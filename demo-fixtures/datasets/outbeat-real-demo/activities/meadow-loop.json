@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "meadow-loop",
+  "name": "Meadow loop",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -85,
+    "time": "11:00:17"
+  },
+  "durationSec": 6618.77587890625,
+  "distanceMeters": 3132.72998046875,
+  "calories": 1319,
+  "avgHeartRate": 145,
+  "maxHeartRate": 175,
+  "steps": 4906,
+  "elevationGainMeters": 219.18000000715256,
+  "elevationLossMeters": 229.79000002145767,
+  "trainingEffect": 5,
+  "anaerobicTrainingEffect": 1.7000000476837158,
+  "trainingEffectLabel": "LACTATE_THRESHOLD",
+  "trainingLoad": 209.271484375,
+  "moderateIntensityMinutes": 19,
+  "vigorousIntensityMinutes": 80,
+  "totalIntensityMinutes": 99,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -85,
+        "time": "09:00:17"
+      },
+      "durationSec": 6618.776,
+      "distanceMeters": 3132.73,
+      "avgHeartRate": 145,
+      "elevationGainMeters": 219,
+      "elevationLossMeters": 229
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 56,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 899,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 2614,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 2764,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 273,
+      "lowerBpm": 167
+    }
+  ]
+}

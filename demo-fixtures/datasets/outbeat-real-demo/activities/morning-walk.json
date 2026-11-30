@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "morning-walk",
+  "name": "Morning walk",
+  "sport": "walking",
+  "startedAt": {
+    "dayOffset": -72,
+    "time": "12:42:59"
+  },
+  "durationSec": 6506.81298828125,
+  "distanceMeters": 6714.02978515625,
+  "calories": 634,
+  "avgHeartRate": 95,
+  "maxHeartRate": 131,
+  "steps": 7214,
+  "elevationGainMeters": 59.99000000953674,
+  "elevationLossMeters": 53.12999999523163,
+  "trainingEffect": 1.100000023841858,
+  "anaerobicTrainingEffect": 0,
+  "trainingEffectLabel": "RECOVERY",
+  "trainingLoad": 11.988418579101562,
+  "moderateIntensityMinutes": 80,
+  "vigorousIntensityMinutes": 0,
+  "totalIntensityMinutes": 80,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -72,
+        "time": "10:42:59"
+      },
+      "durationSec": 6506.813,
+      "distanceMeters": 6714.03,
+      "avgHeartRate": 95,
+      "elevationGainMeters": 59,
+      "elevationLossMeters": 53
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 3472,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 200,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 14,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 0,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "week": {
+    "weekOffset": 0
+  },
+  "original": {
+    "title": "This week: ridge day and tempo",
+    "contentMarkdown": "## Plan\n- **Tue** easy aerobic, 50 min\n- **Wed** tempo run by the river\n- **Thu** strength and mobility\n- **Sat** ridge loop, about 3 hours\n- **Sun** easy spin\n\nKeep Sunday genuinely easy so Monday starts fresh.",
+    "revision": "plan-w0",
+    "savedAt": {
+      "dayOffset": -1,
+      "time": "19:30"
+    }
+  },
+  "latest": {
+    "title": "This week: ridge day and tempo",
+    "contentMarkdown": "## Plan\n- **Tue** easy aerobic, 50 min\n- **Wed** tempo run by the river\n- **Thu** strength and mobility\n- **Sat** ridge loop, about 3 hours\n- **Sun** easy spin\n\nKeep Sunday genuinely easy so Monday starts fresh.",
+    "revision": "plan-w0",
+    "savedAt": {
+      "dayOffset": -1,
+      "time": "19:30"
+    }
+  },
+  "kpis": {
+    "revision": "kpi-w0",
+    "originalId": "set-w0",
+    "latestId": "set-w0",
+    "reviewDefinedId": null,
+    "sets": [
+      {
+        "id": "set-w0",
+        "origin": "planned",
+        "savedAt": {
+          "dayOffset": -1,
+          "time": "19:30"
+        },
+        "provenance": "Agreed with the trainer in chat",
+        "items": [
+          {
+            "id": "ascent",
+            "conceptId": "weekly-ascent",
+            "label": "Weekly ascent",
+            "definition": "Total climbing recorded in hiking, running and cycling activities",
+            "tracks": [
+              {
+                "key": "metres",
+                "kind": "numeric",
+                "unit": "m",
+                "meaning": "Total ascent",
+                "target": {
+                  "comparator": "at-least",
+                  "value": 1000
+                },
+                "availablePoints": 40
+              }
+            ]
+          },
+          {
+            "id": "outing",
+            "conceptId": "long-outing",
+            "label": "Long outing",
+            "definition": "Longest single outdoor session",
+            "tracks": [
+              {
+                "key": "minutes",
+                "kind": "numeric",
+                "unit": "min",
+                "meaning": "Longest session duration",
+                "target": {
+                  "comparator": "at-least",
+                  "value": 150
+                },
+                "availablePoints": 30
+              }
+            ]
+          },
+          {
+            "id": "sessions",
+            "conceptId": "session-count",
+            "label": "Training sessions",
+            "definition": "Sessions of 30 minutes or more",
+            "tracks": [
+              {
+                "key": "count",
+                "kind": "numeric",
+                "unit": "sessions",
+                "meaning": "Sessions of 30 minutes or more",
+                "target": {
+                  "comparator": "at-least",
+                  "value": 4
+                },
+                "availablePoints": 30
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "assessments": [
+      {
+        "setId": "set-w0",
+        "revision": "assess-w0",
+        "savedAt": {
+          "dayOffset": 0,
+          "time": "20:00"
+        },
+        "asOf": {
+          "dayOffset": 0,
+          "time": "20:00"
+        },
+        "status": "provisional",
+        "totalPoints": 86.9,
+        "explanation": "Scored from the synced activities for the week.",
+        "items": [
+          {
+            "itemId": "ascent",
+            "actuals": [
+              {
+                "trackKey": "metres",
+                "value": 860,
+                "awardedPoints": 34.4
+              }
+            ],
+            "status": "provisional",
+            "evidence": {
+              "origin": "garmin",
+              "references": ["Activity summaries"],
+              "qualification": "Measured from imported activities"
+            },
+            "explanation": "Ridge hike and gravel ride carried the climbing."
+          },
+          {
+            "itemId": "outing",
+            "actuals": [
+              {
+                "trackKey": "minutes",
+                "value": 205,
+                "awardedPoints": 30
+              }
+            ],
+            "status": "provisional",
+            "evidence": {
+              "origin": "garmin",
+              "references": ["Activity summaries"],
+              "qualification": "Measured from imported activities"
+            }
+          },
+          {
+            "itemId": "sessions",
+            "actuals": [
+              {
+                "trackKey": "count",
+                "value": 3,
+                "awardedPoints": 22.5
+              }
+            ],
+            "status": "provisional",
+            "evidence": {
+              "origin": "garmin",
+              "references": ["Activity summaries"],
+              "qualification": "Measured from imported activities"
+            }
+          }
+        ],
+        "extras": []
+      }
+    ]
+  }
+}

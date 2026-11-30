@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "gym-strength",
+  "name": "Gym strength",
+  "sport": "strength_training",
+  "startedAt": {
+    "dayOffset": -4,
+    "time": "08:05:00"
+  },
+  "durationSec": 4130,
+  "distanceMeters": 0,
+  "calories": 550,
+  "avgHeartRate": 123,
+  "maxHeartRate": 158,
+  "trainingEffect": 2.299999952316284,
+  "anaerobicTrainingEffect": 1.2000000476837158,
+  "trainingEffectLabel": "ANAEROBIC_CAPACITY",
+  "trainingLoad": 53.319671630859375,
+  "moderateIntensityMinutes": 36,
+  "vigorousIntensityMinutes": 20,
+  "totalIntensityMinutes": 56,
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 2100,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 2377,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 1308,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 38,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "id": "crest-trail",
+  "name": "Crest trail",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -7,
+    "time": "11:09:33"
+  },
+  "durationSec": 11959.982421875,
+  "distanceMeters": 10694.4501953125,
+  "calories": 1568,
+  "avgHeartRate": 124,
+  "maxHeartRate": 157,
+  "steps": 12146,
+  "elevationGainMeters": 484.27000001072884,
+  "elevationLossMeters": 474,
+  "trainingEffect": 3,
+  "anaerobicTrainingEffect": 0.30000001192092896,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 75.99092102050781,
+  "moderateIntensityMinutes": 97,
+  "vigorousIntensityMinutes": 54,
+  "totalIntensityMinutes": 151,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -7,
+        "time": "11:09:33"
+      },
+      "durationSec": 16668.412,
+      "distanceMeters": 10694.45,
+      "avgSpeedMps": 0.894,
+      "avgHeartRate": 124,
+      "maxHeartRate": 157,
+      "elevationGainMeters": 484,
+      "elevationLossMeters": 474
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 1947,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 6160,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 3318,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 535,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

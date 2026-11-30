@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "park-walk",
+  "name": "Park walk",
+  "sport": "walking",
+  "startedAt": {
+    "dayOffset": -49,
+    "time": "08:09:54"
+  },
+  "durationSec": 1570.2989501953125,
+  "distanceMeters": 2021.8699951171875,
+  "calories": 204,
+  "avgHeartRate": 117,
+  "maxHeartRate": 149,
+  "steps": 2594,
+  "elevationGainMeters": 19.050000000745058,
+  "elevationLossMeters": 60.37000000476837,
+  "trainingEffect": 1.2999999523162842,
+  "anaerobicTrainingEffect": 0,
+  "trainingEffectLabel": "RECOVERY",
+  "trainingLoad": 10.194320678710938,
+  "moderateIntensityMinutes": 22,
+  "vigorousIntensityMinutes": 3,
+  "totalIntensityMinutes": 25,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -49,
+        "time": "06:09:54"
+      },
+      "durationSec": 1570.299,
+      "distanceMeters": 2021.87,
+      "avgHeartRate": 117,
+      "elevationGainMeters": 19,
+      "elevationLossMeters": 60
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 357,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 1032,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 136,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 23,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

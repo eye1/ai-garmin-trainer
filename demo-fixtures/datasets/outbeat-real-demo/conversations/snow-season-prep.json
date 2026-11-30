@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "snow-season-prep",
+  "title": "Preparing for the snowboard season",
+  "createdAt": {
+    "dayOffset": -10,
+    "time": "21:00"
+  },
+  "messages": [
+    {
+      "id": "u1",
+      "role": "user",
+      "content": "How should I prepare for the snowboard season?",
+      "at": {
+        "dayOffset": -10,
+        "time": "21:00"
+      }
+    },
+    {
+      "id": "a1",
+      "role": "assistant",
+      "content": "Two things matter most: leg endurance and ankle and core stability. Keep the weekly strength session, add single-leg work and continue the long weekend outings so your first resort days feel easy.",
+      "at": {
+        "dayOffset": -10,
+        "time": "21:01"
+      }
+    }
+  ]
+}

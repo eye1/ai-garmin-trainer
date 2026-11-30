@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "overlook-hike",
+  "name": "Overlook hike",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -20,
+    "time": "11:17:02"
+  },
+  "durationSec": 9169.89453125,
+  "distanceMeters": 5574.64013671875,
+  "calories": 1220,
+  "avgHeartRate": 125,
+  "maxHeartRate": 147,
+  "steps": 5470,
+  "elevationGainMeters": 490.1599999964237,
+  "elevationLossMeters": 485.6899999976158,
+  "trainingEffect": 3,
+  "anaerobicTrainingEffect": 0.20000000298023224,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 73.02105712890625,
+  "moderateIntensityMinutes": 117,
+  "vigorousIntensityMinutes": 46,
+  "totalIntensityMinutes": 163,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -20,
+        "time": "10:17:02"
+      },
+      "durationSec": 14333.428,
+      "distanceMeters": 5574.64,
+      "avgHeartRate": 125,
+      "elevationGainMeters": 490,
+      "elevationLossMeters": 485
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 618,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 5158,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 3393,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 0,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

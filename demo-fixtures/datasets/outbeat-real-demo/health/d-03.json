@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "day": {
+    "dayOffset": -3
+  },
+  "availability": "complete",
+  "restingHeartRate": 61,
+  "hrvStatus": "BALANCED",
+  "stressAvg": 51,
+  "steps": 7515,
+  "calories": 3265,
+  "activeCalories": 761,
+  "restingCalories": 2504,
+  "totalCalories": 3265,
+  "intensityMinutes": 51,
+  "bodyBatteryAvg": 16,
+  "bodyBatteryMorning": 56,
+  "bodyBatteryEvening": 10,
+  "hrvDetail": {
+    "weeklyAvgMs": 43,
+    "baselineBalancedLowMs": 39,
+    "baselineBalancedUpperMs": 62,
+    "feedbackCode": "HRV_BALANCED_7"
+  },
+  "stress": {
+    "totalSeconds": 84900,
+    "restSeconds": 6060,
+    "lowSeconds": 9840,
+    "mediumSeconds": 8640,
+    "highSeconds": 6120,
+    "activitySeconds": 9840,
+    "uncategorizedSeconds": 44400
+  },
+  "bodyBattery": {
+    "charged": 6,
+    "drained": 46,
+    "latestLevel": 16
+  }
+}

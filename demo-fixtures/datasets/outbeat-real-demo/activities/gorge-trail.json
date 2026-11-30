@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "gorge-trail",
+  "name": "Gorge trail",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -55,
+    "time": "11:21:37"
+  },
+  "durationSec": 6510.81298828125,
+  "distanceMeters": 4911.43994140625,
+  "calories": 1080,
+  "avgHeartRate": 125,
+  "maxHeartRate": 169,
+  "steps": 9398,
+  "elevationGainMeters": 342.85000002384186,
+  "elevationLossMeters": 327.64999997615814,
+  "trainingEffect": 3.9000000953674316,
+  "anaerobicTrainingEffect": 0,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 115.52973937988281,
+  "moderateIntensityMinutes": 52,
+  "vigorousIntensityMinutes": 48,
+  "totalIntensityMinutes": 100,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -55,
+        "time": "09:21:37"
+      },
+      "durationSec": 10373.871,
+      "distanceMeters": 4911.44,
+      "avgHeartRate": 125,
+      "elevationGainMeters": 342,
+      "elevationLossMeters": 327
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 1392,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 2567,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 1225,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 936,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 74,
+      "lowerBpm": 167
+    }
+  ]
+}

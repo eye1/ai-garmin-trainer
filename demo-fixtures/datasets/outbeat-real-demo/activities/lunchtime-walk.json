@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "lunchtime-walk",
+  "name": "Lunchtime walk",
+  "sport": "walking",
+  "startedAt": {
+    "dayOffset": -41,
+    "time": "14:06:33"
+  },
+  "durationSec": 3798.031982421875,
+  "distanceMeters": 2132.77001953125,
+  "calories": 437,
+  "avgHeartRate": 107,
+  "maxHeartRate": 143,
+  "steps": 4580,
+  "elevationGainMeters": 154.89999997615814,
+  "elevationLossMeters": 159,
+  "trainingEffect": 1.899999976158142,
+  "anaerobicTrainingEffect": 0,
+  "trainingEffectLabel": "RECOVERY",
+  "trainingLoad": 19.740814208984375,
+  "moderateIntensityMinutes": 22,
+  "vigorousIntensityMinutes": 11,
+  "totalIntensityMinutes": 33,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -41,
+        "time": "12:06:33"
+      },
+      "durationSec": 3798.032,
+      "distanceMeters": 2132.77,
+      "avgHeartRate": 107,
+      "elevationGainMeters": 154,
+      "elevationLossMeters": 159
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 1876,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 803,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 487,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 0,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

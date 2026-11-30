@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "id": "team-session",
+  "name": "Team session",
+  "sport": "volleyball",
+  "startedAt": {
+    "dayOffset": -352,
+    "time": "18:37:54"
+  },
+  "durationSec": 5123,
+  "distanceMeters": 1351.75,
+  "calories": 757,
+  "avgHeartRate": 147,
+  "maxHeartRate": 172,
+  "trainingEffect": 4.099999904632568,
+  "anaerobicTrainingEffect": 2.5999999046325684,
+  "trainingEffectLabel": "TEMPO",
+  "trainingLoad": 205.53184509277344,
+  "moderateIntensityMinutes": 27,
+  "vigorousIntensityMinutes": 52,
+  "totalIntensityMinutes": 79,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -352,
+        "time": "17:37:54"
+      },
+      "durationSec": 6503.746,
+      "distanceMeters": 3497.61,
+      "avgHeartRate": 140
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 9,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 270,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 2517,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 2258,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 69,
+      "lowerBpm": 167
+    }
+  ]
+}

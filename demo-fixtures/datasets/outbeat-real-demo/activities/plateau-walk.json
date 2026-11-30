@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "plateau-walk",
+  "name": "Plateau walk",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -62,
+    "time": "10:45:01"
+  },
+  "durationSec": 15523.986328125,
+  "distanceMeters": 8985.240234375,
+  "calories": 2404,
+  "avgHeartRate": 129,
+  "maxHeartRate": 167,
+  "steps": 7640,
+  "elevationGainMeters": 708.419999986887,
+  "elevationLossMeters": 706.3899999856949,
+  "trainingEffect": 4,
+  "anaerobicTrainingEffect": 1,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 158.17987060546875,
+  "moderateIntensityMinutes": 95,
+  "vigorousIntensityMinutes": 102,
+  "totalIntensityMinutes": 197,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -62,
+        "time": "08:45:01"
+      },
+      "durationSec": 19592.103,
+      "distanceMeters": 8985.24,
+      "avgHeartRate": 129,
+      "elevationGainMeters": 708,
+      "elevationLossMeters": 706
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 2356,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 6354,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 3770,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 2996,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 13,
+      "lowerBpm": 167
+    }
+  ]
+}
