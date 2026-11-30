@@ -571,50 +571,50 @@ export function projectKpis(
   return result;
 }
 /**
- * Adaptation is open for the current and upcoming weeks, and for the previous
- * week only while it has no saved review and no saved assessment. Everything
- * else is read-only; each refusal says exactly why.
+ * The current and upcoming weeks are open. The immediately previous week stays
+ * open, as an adaptation of its saved original, until its review is saved; a
+ * saved assessment alone does not close it. Everything else is read-only and
+ * each refusal says exactly why. `subject` names what is being changed.
  */
-function requireCommitmentWindow(
-  commitment: KpiSetInput,
+export function requireOpenWeek(
   weekStart: string,
   current: WeeklyKpis | null,
   record: WeeklyRecord | null,
   now: Date,
   timeZone: string,
-  at: (field: string) => string,
+  subject: { what: "plans" | "recipes"; origin?: KpiSetInput["origin"] },
+  at: (field: string) => string = (field) => field,
 ) {
   const calendar = weeklyCalendar(now, timeZone);
   if ([calendar.weekStart, calendar.upcoming].includes(weekStart)) return;
   const previous = addDays(calendar.weekStart, -7);
+  const closed =
+    subject.what === "plans"
+      ? "its targets are closed to adaptation"
+      : "its measurement recipes are closed";
   requireValid(
     weekStart === previous,
     at("weekStart"),
-    `plans can change only for the current week (${calendar.weekStart}), the upcoming week (${calendar.upcoming}) or the unreviewed, unassessed previous week (${previous}); ${weekStart} is read-only`,
+    `${subject.what} can change only for the current week (${calendar.weekStart}), the upcoming week (${calendar.upcoming}) or the unreviewed previous week (${previous}); ${weekStart} is read-only`,
     "historical_or_distant_plan_read_only",
   );
-  requireValid(
-    commitment.origin === "adaptation",
-    at("commitment.origin"),
-    `the previous week (${previous}) can only be rescored as an "adaptation" of its existing original, not as "${commitment.origin}"`,
-    "historical_or_distant_plan_read_only",
-  );
+  if (subject.origin !== undefined)
+    requireValid(
+      subject.origin === "adaptation",
+      at("commitment.origin"),
+      `the previous week (${previous}) can only be rescored as an "adaptation" of its existing original, not as "${subject.origin}"`,
+      "historical_or_distant_plan_read_only",
+    );
   requireValid(
     current?.originalId,
-    at("commitment.origin"),
-    `the previous week (${previous}) has no saved original set to adapt`,
+    at(subject.origin !== undefined ? "commitment.origin" : "weekStart"),
+    `the previous week (${previous}) has no saved original set${subject.what === "plans" ? " to adapt" : ""}`,
     "historical_or_distant_plan_read_only",
-  );
-  requireValid(
-    !current.assessments.length,
-    at("weekStart"),
-    `week ${previous} already has a saved KPI assessment, so its targets are closed to adaptation`,
-    "previous_week_assessed",
   );
   requireValid(
     !record?.review,
     at("weekStart"),
-    `week ${previous} already has a saved review, so its targets are closed to adaptation`,
+    `week ${previous} already has a saved review, so ${closed}`,
     "previous_week_reviewed",
   );
 }
@@ -701,13 +701,13 @@ export function applyKpiChange(
         "review_defined_requires_legacy_plan",
       );
     else {
-      requireCommitmentWindow(
-        commitment,
+      requireOpenWeek(
         change.weekStart,
         current,
         record,
         now,
         turn.timeZone,
+        { what: "plans", origin: commitment.origin },
         at,
       );
       requireValid(
@@ -1110,6 +1110,48 @@ function automaticPoints(
     // qualification cutoff compactly, never advance it to the measured cutoff.
     asOf: measured.asOf,
     ...(track.requiresCondition ? { qualificationAsOf: reviewedAsOf } : {}),
+  };
+}
+
+export type KpiWeekTotal = {
+  weekStart: string;
+  status: "available" | "partial" | "unavailable";
+  total: number | null;
+  available: number | null;
+  provisional: boolean;
+  reason: string | null;
+  /** Scored measurements without points, named by KPI label and track key. */
+  missing: { kpi: string; trackKey: string | null; reason: string | null }[];
+};
+
+/**
+ * The week's resulting total from the shared read projection, so a save reply
+ * can say when points are missing instead of claiming completion.
+ */
+export function kpiWeekTotal(kpis: KpiRead): KpiWeekTotal {
+  const score = latestKpiScore(kpis);
+  const missing = score.tracks
+    .filter((track) => track.amount === null)
+    .map((track) => ({
+      kpi:
+        score.set?.items.find((item) => item.id === track.itemId)?.label ??
+        track.itemId,
+      trackKey: track.trackKey,
+      reason: track.reason,
+    }));
+  return {
+    weekStart: kpis.weekStart,
+    status:
+      score.total !== null
+        ? "available"
+        : missing.length < score.tracks.length
+          ? "partial"
+          : "unavailable",
+    total: score.total,
+    available: score.available,
+    provisional: score.provisional,
+    reason: score.reason,
+    missing: missing.slice(0, 12),
   };
 }
 

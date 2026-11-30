@@ -227,6 +227,69 @@ it("plots only target and actual from zero; preserves exact range bounds, unknow
   expect(figure.textContent).toContain("target 2 sessions – 6 sessions");
   expect(figure.textContent).toContain("Unknown");
 });
+it("joins weeks on concept, key, kind and unit, so a redefined meaning keeps one series with each week's own target and actual", async () => {
+  const data = progress();
+  const measured = (weekStart: string, meaning: string, count: number) => ({
+    weekStart,
+    timeZone: "UTC",
+    revision: `m-${weekStart}`,
+    concepts: {
+      "authored-sessions": {
+        success: {
+          recipeVersion: 1,
+          status: "measured" as const,
+          values: { count },
+          signatures: {
+            count: JSON.stringify(["numeric", "sessions", meaning]),
+          },
+          measuredAt: now.toISOString(),
+          asOf: now.toISOString(),
+          basis: "b",
+        },
+      },
+    },
+  });
+  // Week 1: same concept/key/kind/unit under an older, gated meaning.
+  const older = authoredWeeklyKpis(now);
+  older.latestId = older.originalId;
+  older.assessments = [];
+  const olderTrack = older.sets[0].items[0];
+  olderTrack.tracks[0].meaning = "Gated selected session count";
+  olderTrack.tracks[0].target = { comparator: "at-least", value: 2 };
+  data.weeks[0] = {
+    weekStart: "2026-10-26",
+    kpis: {
+      ...projectKpis("2026-10-26", older),
+      measured: measured("2026-10-26", "Gated selected session count", 4),
+    },
+  };
+  // Week 2: the same key with a different unit is not the same measurement.
+  const otherUnit = structuredClone(older);
+  otherUnit.sets[0].items[0].tracks[0].unit = "outings";
+  data.weeks[1] = {
+    weekStart: "2026-11-02",
+    kpis: projectKpis("2026-11-02", otherUnit),
+  };
+  data.weeks[2].kpis = {
+    ...data.weeks[2].kpis,
+    measured: measured("2026-11-09", "Selected session count", 6),
+  };
+  setup(() => data);
+  const figure = await screen.findByRole("figure", {
+    name: /T0319 authored sessions · sessions/,
+  });
+  const values = series(within(figure).getByTestId("saved-chart"));
+  expect(
+    values.map((v: { target: number | null; actual: number | null }) => [
+      v.target,
+      v.actual,
+    ]),
+  ).toEqual([
+    [2, 4],
+    [null, null],
+    [5, 6],
+  ]);
+});
 it("keeps achievement for KPI-free latest plan and offers failure-only incomplete read recovery", async () => {
   const data = progress();
   data.latestPlan = { ...projectKpis("2026-11-16", null), complete: false };

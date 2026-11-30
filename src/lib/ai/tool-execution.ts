@@ -1,4 +1,8 @@
-import { executeMeasurementTool, executeWeeklyTool } from "./tool-weekly";
+import {
+  attachWeekTotals,
+  executeMeasurementTool,
+  executeWeeklyTool,
+} from "./tool-weekly";
 import { addDays, weeklyCalendar } from "../weekly/calendar";
 import { executeAnalyticsTool } from "./tool-analytics";
 import { executeLocalDataTool } from "./tool-local-data";
@@ -31,16 +35,16 @@ export async function executeTrainerTool(
           // Save already committed. This one best-effort effect must never
           // change its result or cause an uncertain/repeated weekly save; a
           // refresh failure is only noted in the summary.
+          const changes =
+            input.toolName === "saveWeeklyKpis"
+              ? [input.input]
+              : (input.input.kpiChanges ?? []);
           try {
             const current = weeklyCalendar(
               new Date(),
               input.weeklyTurn.timeZone,
             ).weekStart;
             const eligibleWeeks = [current, addDays(current, -7)];
-            const changes =
-              input.toolName === "saveWeeklyKpis"
-                ? [input.input]
-                : (input.input.kpiChanges ?? []);
             for (const week of eligibleWeeks) {
               if (
                 changes.some(
@@ -62,9 +66,23 @@ export async function executeTrainerTool(
             step.summary += ` The saved change stands; the follow-up measurement refresh did not complete (${describeDetail(exceptionDetail(error))}).`;
           }
         }
+        // Read after the refresh settled; the status never changes the save.
+        if (step.status === "succeeded" && ports.weekly)
+          attachWeekTotals(
+            step,
+            input.toolName === "saveWeeklyKpis"
+              ? [input.input.weekStart]
+              : (input.input.kpiChanges ?? []).map((c) => c.weekStart),
+            ports.weekly,
+          );
         return step;
       }
-      case "saveKpiRecipes":
+      case "saveKpiRecipes": {
+        const step = await executeMeasurementTool(input, ports.measurements);
+        if (step.status === "succeeded" && ports.weekly)
+          attachWeekTotals(step, [input.input.weekStart], ports.weekly);
+        return step;
+      }
       case "refreshKpiMeasurements":
         return await executeMeasurementTool(input, ports.measurements);
       case "analyzeActivityTerrain":

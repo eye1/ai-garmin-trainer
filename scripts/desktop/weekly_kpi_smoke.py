@@ -192,6 +192,32 @@ def enter_weekly(run):
     return wait_kpis(run)
 
 
+def continuity_proof(run, week):
+    """T0407: an earlier week saved under a differently qualified meaning of the
+    same concept/key/kind/unit joins the same Progress series with its own target."""
+    earlier = (datetime.date.fromisoformat(week) - datetime.timedelta(days=21)).isoformat()
+    progress = json.loads(
+        api(
+            run,
+            'GET',
+            '/api/weekly?view=progress&from=' + earlier + '&through=' + week + '&timeZone=UTC',
+        )
+    )
+    meanings = {}
+    for entry in progress['weeks']:
+        kpis = entry['kpis']
+        selected = next((s for s in kpis['sets'] if s['id'] == kpis.get('latestPlanSetId')), None)
+        if selected:
+            track = selected['items'][0]['tracks'][0]
+            meanings[entry['weekStart']] = (track['key'], track['unit'], track['meaning'])
+    if (
+        meanings.get(earlier, (None, None, None))[:2] != ('count', 'sessions')
+        or meanings[earlier][2] == meanings.get(week, (None, None, None))[2]
+    ):
+        raise ValueError('Authored earlier meaning for Progress continuity missing')
+    return {'week': earlier, 'meaning': meanings[earlier][2], 'currentMeaning': meanings[week][2]}
+
+
 def scenario(run, automatic=False, refresh_only=False):
     captures = []
     observed = enter_weekly(run)
@@ -240,6 +266,7 @@ def scenario(run, automatic=False, refresh_only=False):
                     and observed['chartsSized']
                     and observed['rangeCorrect']
                     and observed['gaps']
+                    and observed['continuity']
                     if progress_view
                     else observed['notesCorrect']
                 )
@@ -381,6 +408,8 @@ def main():
             )
             receipt['captures'] = scenario(run, args.automatic_points, args.refresh_only)
             week = current_week()
+            if not args.refresh_only:
+                receipt['progressContinuity'] = continuity_proof(run, week)
             refreshed, receipt['refresh'] = refresh_proof(run, week, args.automatic_points)
             receipt['captures'] += refreshed
             expected = saved_hash(run.database)

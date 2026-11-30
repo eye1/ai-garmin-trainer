@@ -134,7 +134,7 @@ Actual two-week Refresh/persistence plus fixed score/gap/layout proof. `--automa
 
 `npm run smoke:weekly-kpi-chat -- --scratch "$scratch" --bundle "$bundle"`
 
-Exclusive fake provider and closed 16-call sequence: preload-backed establishment/assessment/correction, adaptation with canonical recovery, no-save, read-only unavailable-version/empty-week evidence, automatic points and restart, plus a previous-week rescoring with one visible rejection and corrected retry, one separate preloaded General Plan concurrent-edit rejection and three further previous-week calls. Textual tool/SQLite evidence, not KPI screenshots or real reasoning. [KPI chat](smoke/features.md#finite-authored-weekly-kpis).
+Exclusive fake provider and closed 16-call sequence: preload-backed establishment/assessment/correction, adaptation with canonical recovery, no-save, read-only unavailable-version/empty-week evidence, automatic points and restart, plus a previous-week rescoring with one visible rejection and corrected retry, one separate preloaded General Plan concurrent-edit rejection and three further previous-week calls, then six calls redefining an assessed previous week onto its original KPI, measuring it with a previous-week recipe and stating the reported totals. Textual tool/SQLite evidence, not KPI screenshots or real reasoning. [KPI chat](smoke/features.md#finite-authored-weekly-kpis).
 
 ## quick — CI-minimal debug synthetic Profile; not full regression
 

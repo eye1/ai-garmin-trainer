@@ -13,6 +13,22 @@ import type {
 import { WeeklyValidationError } from "../weekly/validation-error";
 import { LocalFailure } from "../diagnostics/local-failure";
 
+/**
+ * Track identity is kind and unit. Signatures keep their saved meaning as
+ * history (`[kind, unit, meaning]`); a changed meaning is the same track.
+ */
+function sameTrackIdentity(stored: string, signature: string): boolean {
+  const [kind, unit] = readWeeklyJson<unknown[]>(
+    stored,
+    "Saved KPI track signature is not valid JSON.",
+  );
+  const [nextKind, nextUnit] = readWeeklyJson<unknown[]>(
+    signature,
+    "KPI track signature is not valid JSON.",
+  );
+  return kind === nextKind && unit === nextUnit;
+}
+
 function readWeeklyJson<T>(record: string, rule: string): T {
   try {
     return JSON.parse(record) as T;
@@ -107,11 +123,11 @@ export function createWeeklyStore(
           "select signature from weekly_kpi_track where concept_id=? and track_key=?",
         )
         .get(concept, key) as { signature: string } | undefined;
-      if (existing && existing.signature !== signature)
+      if (existing && !sameTrackIdentity(existing.signature, signature))
         throw new WeeklyValidationError(
           "incompatible_kpi_track_identity",
           "",
-          `track "${key}" of concept "${concept}" is already saved with a different kind, unit or meaning; keep them or use a new conceptId/track key`,
+          `track "${key}" of concept "${concept}" is already saved with a different kind or unit; keep them or use a new conceptId/track key`,
         );
       db.prepare(
         "insert or ignore into weekly_kpi_track(concept_id,track_key,signature) values (?,?,?)",
@@ -121,6 +137,19 @@ export function createWeeklyStore(
       const rows = getDatabase()
         .prepare(
           "select recipe_json from weekly_kpi_recipe r where version=(select max(version) from weekly_kpi_recipe where concept_id=r.concept_id) order by concept_id",
+        )
+        .all() as { recipe_json: string }[];
+      return rows.map((row) =>
+        readWeeklyJson<KpiRecipe>(
+          row.recipe_json,
+          "Saved measurement recipe is not valid JSON.",
+        ),
+      );
+    },
+    recipeVersions() {
+      const rows = getDatabase()
+        .prepare(
+          "select recipe_json from weekly_kpi_recipe order by concept_id, version desc",
         )
         .all() as { recipe_json: string }[];
       return rows.map((row) =>
