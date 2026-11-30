@@ -31,7 +31,7 @@ VIEWS = {
 def load_scene(path, only):
     result = subprocess.run(
         [str(REPO / 'node_modules/.bin/tsx'), str(REPO / 'scripts/demo/scene.ts'), str(path)]
-        + ([only] if only else []),
+        + ([only] if only is not None else []),
         cwd=REPO,
         capture_output=True,
         text=True,
@@ -70,6 +70,8 @@ def exclusive_output(path, names):
     if path is None:
         yield None
         return
+    if path == '':
+        raise ValueError('--out requires an existing local directory')
     folder = Path(os.path.abspath(path))
     fd = os.open(canonical(folder), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:

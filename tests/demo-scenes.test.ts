@@ -83,7 +83,10 @@ describe("demo scene preflight", () => {
     },
   );
 
-  it("refuses an unknown capture selection", () => {
-    expect(() => check(scene, "missing")).toThrow(/unit-scene\.json.*--only/);
-  });
+  it.each(["missing", ""])(
+    "refuses an unknown capture selection (%s)",
+    (only) => {
+      expect(() => check(scene, only)).toThrow(/unit-scene\.json.*--only/);
+    },
+  );
 });

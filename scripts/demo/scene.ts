@@ -162,7 +162,7 @@ export function loadScene(repositoryRoot: string, file: string, only?: string) {
       }
     }
     if (
-      (!only || action.name === only) &&
+      (only === undefined || action.name === only) &&
       (action.kind === "window-still" || action.kind === "recording")
     ) {
       throw new FixtureError(
@@ -174,7 +174,7 @@ export function loadScene(repositoryRoot: string, file: string, only?: string) {
   }
   if (!names.size)
     throw new FixtureError(file, "steps", "at least one capture required");
-  if (only && !names.has(only))
+  if (only !== undefined && !names.has(only))
     throw new FixtureError(file, "--only", "capture not found");
   return { ...scene, anchor: dataset.dataset.anchor };
 }

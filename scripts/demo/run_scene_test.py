@@ -46,6 +46,13 @@ class SceneTests(unittest.TestCase):
             launch.assert_not_called()
             self.assertTrue((scratch / 'shot.png').is_symlink())
 
+    def test_explicit_empty_output_does_not_use_the_checkout(self):
+        with run_scene.exclusive_output(None, []) as default:
+            self.assertIsNone(default)
+        with self.assertRaisesRegex(ValueError, 'out requires'):
+            with run_scene.exclusive_output('', []):
+                self.fail('empty output path was accepted')
+
     def test_late_conflict_does_not_overwrite(self):
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp).resolve()
