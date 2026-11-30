@@ -385,6 +385,8 @@ it("loads production mixed-auth DTOs and persists explicit route/account through
   view.unmount();
   render(<Harness />);
   await waitFor(() => expect(select().value).toBe("entry_plan"));
+  expect(screen.queryByRole("link", { name: "Manage usage" })).toBeNull();
+  expect(screen.queryByText("Manage usage")).toBeNull();
   expect(app.selection()).toMatchObject({
     registrationId,
     provider: "chatgpt",

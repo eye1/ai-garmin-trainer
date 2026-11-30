@@ -90,7 +90,15 @@ it("keeps the inline model selector compact with no card, disclosure or nested s
   const containerRule = css.match(/\.chat-model-control\s*\{([^}]+)\}/)?.[1];
   expect(containerRule).toBeTruthy();
   expect(containerRule).not.toMatch(/overflow|max-height|height:/);
-  expect(css).toMatch(/\.chat-model-control select\s*\{[^}]*height:\s*32px;/);
+  expect(css).toMatch(
+    /\.chat-model-control select\s*\{[^}]*height:\s*var\(--composer-control-height\);/,
+  );
+  expect(css).toMatch(
+    /\.chat-model-control\s*\{[^}]*grid-template-columns: auto minmax\(0, 1fr\);[^}]*gap: var\(--composer-control-gap\);/,
+  );
+  expect(css).toMatch(
+    /\.chat-model-save-state\s*\{[^}]*position: absolute;[^}]*top: calc\(100% \+ 2px\);/,
+  );
 });
 
 it("keeps relocated Sync groups content-sized inside the outer scroll region", () => {

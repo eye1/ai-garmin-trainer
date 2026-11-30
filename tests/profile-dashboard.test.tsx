@@ -1243,12 +1243,20 @@ describe("TrainerDashboard Profile hydration", () => {
     expect(composerTextareaBlock).toContain("padding: 16px;");
     expect(composerTextareaBlock).toContain("font-weight: 400;");
     expect(actionsBlock).toContain("position: static;");
-    expect(actionsBlock).toContain("flex-wrap: wrap;");
+    expect(actionsBlock).toContain("flex-wrap: nowrap;");
+    expect(actionsBlock).toContain("--composer-control-height: 44px;");
+    expect(actionsBlock).toContain("--composer-control-gap: 10px;");
+    expect(actionsBlock).toContain("gap: var(--composer-control-gap);");
     expect(actionsBlock).toContain("margin-top: 10px;");
-    expect(actionsBlock).toContain("padding: 0 8px;");
+    expect(actionsBlock).toContain("padding: 0 8px 18px;");
+    expect(css).toMatch(
+      /\.composer-actions > button,\s*\.composer-submit-group > button\s*\{[^}]*height: var\(--composer-control-height\);[^}]*padding: 0 18px;/,
+    );
     const submitGroup =
       css.match(/\.composer-submit-group\s*\{([\s\S]*?)\}/)?.[1] ?? "";
     expect(submitGroup).toContain("display: flex;");
+    expect(submitGroup).toContain("align-items: center;");
+    expect(submitGroup).toContain("gap: var(--composer-control-gap);");
     expect(submitGroup).toContain("max-width: 100%;");
     expect(submitGroup).toContain("min-width: 0;");
     expect(submitGroup).toContain("justify-content: flex-end;");

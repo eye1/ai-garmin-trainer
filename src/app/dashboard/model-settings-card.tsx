@@ -66,16 +66,6 @@ export function ModelSettingsCard({
               : "Saved"}
         </span>
       ) : null}
-      {entry?.provider === "chatgpt" && entry.available ? (
-        <span className="chat-model-save-state">
-          <a
-            href="https://chatgpt.com/settings/usage"
-            title="ChatGPT plan or credit usage"
-          >
-            Manage usage
-          </a>
-        </span>
-      ) : null}
       {snapshot?.unavailableReason ? (
         <p role="alert">{snapshot.unavailableReason}</p>
       ) : null}

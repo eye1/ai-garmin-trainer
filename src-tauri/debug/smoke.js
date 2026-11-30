@@ -2062,7 +2062,16 @@
   }
 
   let composerTextarea;
+  let composerPreview = null;
   let keysNoSend = false;
+  function resetComposerPreview() {
+    if (!composerPreview) return;
+    const preview = composerPreview;
+    composerPreview = null;
+    clearTimeout(preview.expiry);
+    globalThis.fetch = preview.fetch;
+    preview.controller?.error(new DOMException("Preview ended", "AbortError"));
+  }
   const composerDraft = () =>
     `T0246-composer-${globalThis.__trainerOrdinaryIsolated?.runId}`;
   function composerElements() {
@@ -2078,7 +2087,11 @@
     ].filter(visible);
     const sends = [
       ...document.querySelectorAll(".composer-dock button"),
-    ].filter((el) => visible(el) && name(el) === "Send");
+    ].filter(
+      (el) =>
+        visible(el) &&
+        (name(el) === "Send" || (composerPreview && name(el) === "Streaming…")),
+    );
     if (textareas.length !== 1 || selects.length !== 1 || sends.length !== 1)
       throw Error("Composer unavailable/ambiguous");
     return { textarea: textareas[0], select: selects[0], send: sends[0] };
@@ -2175,15 +2188,47 @@
         select.value === "" &&
         select.selectedOptions[0]?.textContent === footerUnselected,
       keysNoSend,
+      streamingPreview: !!composerPreview && name(send) === "Streaming…",
+      footerAligned: (() => {
+        const controls = [
+          ...document.querySelectorAll(".composer-actions > button"),
+          document.querySelector(".chat-model-control label"),
+          select,
+          send,
+        ].filter(Boolean);
+        const boxes = controls.map((el) => el.getBoundingClientRect());
+        return boxes.every(
+          (box, index) =>
+            Math.abs(
+              box.top + box.height / 2 - (model.top + model.height / 2),
+            ) < 1 &&
+            (controls[index].tagName === "LABEL" ||
+              Math.abs(box.height - 44) < 1) &&
+            (!index || Math.abs(box.left - boxes[index - 1].right - 10) < 1),
+        );
+      })(),
     };
   }
   function composerAction(command) {
     if (
       Object.keys(command).sort().join(",") !== "action,type" ||
-      !["observe", "draft", "choose", "keys"].includes(command.action)
+      ![
+        "observe",
+        "draft",
+        "choose",
+        "keys",
+        "preview-stream",
+        "preview-reset",
+      ].includes(command.action)
     )
       throw Error("Unsupported composer action/fields");
-    const { textarea, select } = composerElements();
+    const { textarea, select, send } = composerElements();
+    if (command.action === "preview-reset") {
+      if (!composerPreview) throw Error("No owned preview");
+      const observation = composerObservation(command.action);
+      resetComposerPreview();
+      return observation;
+    }
     if (
       command.action !== "observe" &&
       (!knownFooterCatalog(select) ||
@@ -2191,7 +2236,48 @@
         (select.disabled && command.action !== "draft"))
     )
       throw Error("Composer not ready or catalog private");
-    if (command.action === "draft") {
+    if (command.action === "preview-stream") {
+      if (
+        composerPreview ||
+        send.disabled ||
+        textarea.value !== composerDraft() ||
+        select.value !== footerEntries[0][0]
+      )
+        throw Error("Owned synthetic catalog and draft required");
+      const preview = {
+        fetch: globalThis.fetch,
+        controller: null,
+        expiry: null,
+      };
+      composerPreview = preview;
+      globalThis.fetch = (input, init) => {
+        if (String(input) === "/api/chat" && init?.method === "POST") {
+          const body = JSON.parse(init.body);
+          if (body.message !== composerDraft() || body.stream !== true)
+            return Promise.reject(Error("Synthetic preview only"));
+          return Promise.resolve(
+            new Response(
+              new ReadableStream({
+                start(controller) {
+                  preview.controller = controller;
+                  init.signal.addEventListener(
+                    "abort",
+                    () => resetComposerPreview(),
+                    { once: true },
+                  );
+                },
+              }),
+              { headers: { "content-type": "application/x-ndjson" } },
+            ),
+          );
+        }
+        if (init?.method && init.method !== "GET")
+          return Promise.reject(Error("Preview cannot mutate backend"));
+        return preview.fetch(input, init);
+      };
+      preview.expiry = setTimeout(resetComposerPreview, 120000);
+      send.click();
+    } else if (command.action === "draft") {
       if (textarea.value && textarea.value !== composerDraft())
         throw Error("Existing draft is private");
       composerTextarea = textarea;
@@ -2234,12 +2320,19 @@
         observation.modelReady ||
         (observation.noEligibleChoices && observation.unavailableChoice)
       ) ||
-      !observation.draftMatches ||
+      (!observation.draftMatches && !observation.streamingPreview) ||
       !observation.textareaStable
     )
       throw Error("Capture requires canonical synthetic composer");
     const reveal = (el) => el.setAttribute("data-smoke-reveal", "");
     [textarea, select, ...select.options, send].forEach(reveal);
+    if (observation.streamingPreview) {
+      for (const el of document.querySelectorAll(
+        ".composer-actions > button",
+      )) {
+        if (name(el) === "Cancel") reveal(el);
+      }
+    }
     for (const el of document.querySelectorAll(".chat-model-control p")) {
       if (
         [

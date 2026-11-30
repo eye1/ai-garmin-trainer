@@ -540,6 +540,8 @@ class OrdinaryContracts(unittest.TestCase):
                 'draftMatches',
                 'textareaStable',
                 'keysNoSend',
+                'footerAligned',
+                'streamingPreview',
             ]
         }
         run.command = lambda command: calls.append(command) or observation
@@ -560,7 +562,7 @@ class OrdinaryContracts(unittest.TestCase):
                 for command in calls
                 if command['type'] == 'composer' and command['action'] != 'observe'
             ],
-            ['draft', 'keys', 'choose'],
+            ['draft', 'keys', 'choose', 'preview-stream', 'preview-reset', 'draft'],
         )
         self.assertEqual(
             [
@@ -570,13 +572,16 @@ class OrdinaryContracts(unittest.TestCase):
             ],
             [
                 ('composer', preset)
-                for _state in ['unselected', 'saved']
+                for _state in ['unselected', 'saved', 'streaming']
                 for preset in ['wide', 'narrow', 'wide-short', 'narrow-short']
             ],
         )
         receipt = json.loads((run.root / 'composer-scenario.json').read_text())
         self.assertTrue(receipt['chatDataUnchanged'])
-        self.assertEqual(receipt['providerSend'], 'not invoked')
+        self.assertEqual(
+            receipt['providerSend'],
+            'not invoked; renderer-only stalled response exercises streaming controls',
+        )
         self.assertNotIn('value', repr(calls))
 
     def test_composer_persistence_failure_does_not_replay_choice_or_continue_capture(self):
