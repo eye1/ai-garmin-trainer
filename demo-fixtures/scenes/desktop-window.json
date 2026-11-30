@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-demo",
+  "viewport": { "width": 1180, "height": 760 },
+  "steps": [
+    { "type": "navigate", "view": "trainer" },
+    { "type": "settle", "durationMs": 700 },
+    { "type": "scroll", "region": "chat", "position": 0 },
+    { "type": "capture", "kind": "window-still", "name": "outbeat-window" },
+    {
+      "type": "capture",
+      "kind": "recording",
+      "name": "outbeat-window-hold",
+      "durationMs": 2000
+    }
+  ]
+}

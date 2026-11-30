@@ -161,16 +161,6 @@ export function loadScene(repositoryRoot: string, file: string, only?: string) {
         );
       }
     }
-    if (
-      (only === undefined || action.name === only) &&
-      (action.kind === "window-still" || action.kind === "recording")
-    ) {
-      throw new FixtureError(
-        file,
-        `${path}.kind`,
-        "native window capture is not available",
-      );
-    }
   }
   if (!names.size)
     throw new FixtureError(file, "steps", "at least one capture required");

@@ -12,11 +12,13 @@ import sys
 import time
 import uuid
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from open_demo import open_demo
+from open_demo import open_demo, stop_event
 from native_smoke import REPO, canonical
 from ordinary_smoke import private_directory
 import smoke_resources as resources
+from window_capture import WINDOW_KINDS, capture_window, check_permission, compile_helper
 
 VIEWS = {
     'trainer': 'Trainer',
@@ -57,8 +59,10 @@ def frame_count(step):
 
 def filenames(step):
     name = step['name']
-    if step['kind'] == 'still':
+    if step['kind'] in ('still', 'window-still'):
         return [name + '.png']
+    if step['kind'] == 'recording':
+        return [name + '.mp4']
     count = frame_count(step)
     width = 4 if count > 999 else 3
     return [f'{name}-{index:0{width}d}.jpg' for index in range(count)]
@@ -114,10 +118,11 @@ def png_size(path):
 
 
 class SceneRenderer:
-    def __init__(self, run, replay, done):
+    def __init__(self, run, replay, done, window_helper=None):
         self.run = run
         self.replay = replay
         self.done = done
+        self.window_helper = window_helper
 
     def check_running(self):
         if self.done.is_set() or self.run.child.poll() is not None:
@@ -185,6 +190,25 @@ class SceneRenderer:
 
     def capture(self, step, destination):
         filename, *rest = filenames(step)
+        if step['kind'] in WINDOW_KINDS:
+            if self.window_helper is None:
+                raise ValueError('Native window capture was not opted in')
+            self.check_running()
+            with TemporaryDirectory(prefix='window-capture-', dir=self.run.root / 'tmp') as tmp:
+                path = Path(tmp) / filename
+                info = capture_window(self.window_helper, self.run, self.done, step, path)
+                with path.open('rb') as raw, create_output(destination, filename) as output:
+                    shutil.copyfileobj(raw, output)
+            result = {
+                'name': step['name'],
+                'kind': step['kind'],
+                'files': [filename],
+                'size': [info['width'], info['height']],
+                'encoder': 'ScreenCaptureKit',
+            }
+            if step['kind'] == 'recording':
+                result.update(codec='h264', durationMs=info['durationMs'])
+            return result
         if step['kind'] == 'still':
             source = self.snapshot()
             size = png_size(source)
@@ -247,11 +271,34 @@ class SceneRenderer:
         }
 
 
-def render(scene_file, bundle, scratch, out=None, only=None):
+def render(
+    scene_file,
+    bundle,
+    scratch,
+    out=None,
+    only=None,
+    *,
+    window_capture=False,
+    request_screen_recording=False,
+):
     scene_file = Path(os.path.abspath(scene_file))
     scene = load_scene(scene_file, only)
     planned = list(actions(scene, only))
     captures = [item for _, item in planned if item['type'] == 'capture']
+    native_capture = next(
+        (
+            (index, item)
+            for index, item in planned
+            if item['type'] == 'capture' and item['kind'] in WINDOW_KINDS
+        ),
+        None,
+    )
+    if native_capture is not None and not window_capture:
+        raise ValueError(
+            f'{scene_file} → steps[{native_capture[0]}].kind: native capture requires --window-capture'
+        )
+    if request_screen_recording and (not window_capture or native_capture is None):
+        raise ValueError('--request-screen-recording requires an opted-in native window capture')
     names = [name for step in captures for name in filenames(step)] + ['manifest.json']
     if len(set(names)) != len(names):
         raise ValueError(f'{scene_file} → steps: capture output filenames collide')
@@ -259,6 +306,11 @@ def render(scene_file, bundle, scratch, out=None, only=None):
         raise ValueError('ffmpeg required for frame sequences')
     scratch = canonical(scratch)
     with exclusive_output(out, names) as output:
+        helper = compile_helper(REPO) if native_capture is not None else None
+        stop = None
+        if helper is not None:
+            stop = stop_event()
+            check_permission(helper, stop, request=request_screen_recording)
         destination = output
         results = []
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip()
@@ -271,7 +323,7 @@ def render(scene_file, bundle, scratch, out=None, only=None):
                 folder = private_directory(screenshots) / ('demo-scene-' + str(uuid.uuid4()))
                 folder.mkdir(mode=0o700)
                 destination = folder, None
-            renderer = SceneRenderer(run, replay, done)
+            renderer = SceneRenderer(run, replay, done, helper)
             viewport = scene['viewport']
             if isinstance(viewport, str):
                 run.command({'type': 'setViewport', 'preset': viewport})
@@ -292,6 +344,7 @@ def render(scene_file, bundle, scratch, out=None, only=None):
             bundle,
             scene['dataset'],
             scene.get('anchor'),
+            **({'done': stop} if stop is not None else {}),
             emit=lambda _: None,
             scene=execute,
         )
@@ -316,10 +369,28 @@ def main():
     parser.add_argument('--scratch', required=True)
     parser.add_argument('--out', help='Existing local output directory; never overwrite')
     parser.add_argument('--only', help='Render only this capture, applying its preceding actions')
+    parser.add_argument(
+        '--window-capture',
+        action='store_true',
+        help='Opt in to native window stills and recordings',
+    )
+    parser.add_argument(
+        '--request-screen-recording',
+        action='store_true',
+        help='Request macOS permission if needed; requires operator approval',
+    )
     args = parser.parse_args()
     os.umask(0o077)
     try:
-        manifest = render(args.scene, args.bundle, args.scratch, args.out, args.only)
+        manifest = render(
+            args.scene,
+            args.bundle,
+            args.scratch,
+            args.out,
+            args.only,
+            window_capture=args.window_capture,
+            request_screen_recording=args.request_screen_recording,
+        )
         print(json.dumps({'manifest': str(manifest)}))
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
         print(f'demo:scene refused: {error}', file=sys.stderr)
