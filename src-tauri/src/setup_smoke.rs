@@ -74,6 +74,10 @@ struct Observation {
     saved_unapplied: bool,
     pending_restart: bool,
     restart_visible: bool,
+    #[serde(default)]
+    restart_copy_visible: bool,
+    #[serde(default)]
+    warning_visible: bool,
     restart_focused: bool,
     save_focused: bool,
     edits_cancelled: bool,
@@ -422,6 +426,9 @@ pub fn execute(app: &tauri::AppHandle, config: &Config, action: Action) -> Resul
     let mut value = serde_json::to_value(evaluate(&window, &action)?)
         .map_err(|_| "Settings result encoding")?;
     value["privateActionsDenied"] = json!(crate::private_setup_only(&window).is_err());
+    // Native window truth: a completed Save/Cancel hides Settings; the runner
+    // observes that closed state, then reopens through the same `show()` as the menu.
+    value["windowVisible"] = json!(window.is_visible().unwrap_or(false));
     Ok(value)
 }
 

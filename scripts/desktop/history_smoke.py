@@ -560,6 +560,18 @@ class HistoryRun(OrdinaryRun):
     def settings_action(self, action):
         return self.command({'type': 'historySettings', 'action': action})
 
+    def reopen_settings(self, label):
+        """A completed ordinary Save/Cancel (or dismissed notice) hides Settings.
+
+        Observe the closed window, then reopen it like File → Settings…; a
+        refused action would have left it visible, so this also proves that.
+        """
+        self.wait_settings(lambda value: value['windowVisible'] is False, label + ': closed')
+        self.settings_action('open')
+        return self.wait_settings(
+            lambda value: value['windowVisible'] is True and value['ready'], label + ': reopened'
+        )
+
     def wait_settings(self, predicate, label):
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
@@ -696,6 +708,7 @@ class HistoryRun(OrdinaryRun):
             'legacy optional-limit Save',
         )
         self.settings_action('dismissRestart')
+        self.reopen_settings('optional-limit dismissal')
         if self.http('/identity')['origin'] != original_origin:
             raise ValueError('Save unexpectedly changed running backend')
         image = {'scenario': 'saved-optional-limit', **self.settings_action('capture')}
@@ -715,6 +728,7 @@ class HistoryRun(OrdinaryRun):
             'clear limit Save',
         )
         self.settings_action('dismissRestart')
+        self.reopen_settings('clear-limit dismissal')
         self.stop()
         self.start(self.binary)
         return image
@@ -999,6 +1013,7 @@ class HistoryRun(OrdinaryRun):
             lambda value: value['ready'] and value['savedForNextLaunch'], 'auto-sync Save settled'
         )
         self.settings_action('dismissRestart')
+        self.reopen_settings('auto-sync dismissal')
         # Capture only fixed public controls; temporarily use the existing blank
         # history draft for its finite mask, then reload without saving that draft.
         self.settings_action('automatic')
@@ -1009,6 +1024,7 @@ class HistoryRun(OrdinaryRun):
             }
         )
         self.settings_action('cancelDraft')
+        self.reopen_settings('auto-sync Cancel')
         self.wait_settings(
             lambda value: value['autoSyncOn' if enabled else 'autoSyncOff'],
             'saved auto-sync roundtrip',

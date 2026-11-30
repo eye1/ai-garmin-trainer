@@ -158,6 +158,7 @@ def save(run, enabled, active, models):
         'summary-only pending restart',
     )
     run.settings_action('dismissRestart')
+    run.reopen_settings('summary-only dismissal')
     verify_saved(run, enabled)
     current = metadata(run)
     if current['enabled'] != active or api(run, 'GET', '/api/model-settings') != models:
@@ -251,6 +252,7 @@ def main():
             raise ValueError('Render/draft binding wrote settings')
         receipt['captures'] += captures(run, 'catalog-binding-draft')
         run.settings_action('cancelDraft')
+        run.reopen_settings('scalar Cancel')
         run.wait_settings(
             lambda value: value['ready'] and value['summaryScalar'],
             'cancel restores scalar without write',
@@ -264,6 +266,7 @@ def main():
             'explicit catalog identity Save',
         )
         run.settings_action('dismissRestart')
+        run.reopen_settings('binding dismissal')
         bound = json_document(run.root / 'config/settings-v3.json')[1]
         if (
             bound['fields']['SUMMARY_MODEL'] != CLOUD_CHOICE

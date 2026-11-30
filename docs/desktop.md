@@ -60,7 +60,7 @@ Save commits privately **before** live-applying only catalog/three shared provid
 
 No backend/busy/refusal means saved/not-applied; deadline/disconnect means saved/live outcome unknown. Reload reconciles metadata without replay. Unresolved uncertainty refuses another write; stale/invalid/precommit failure preserves prior bytes.
 
-Restart notice requires confirmed durable commit and a field changed by this Save still differing from effective startup. Default-equivalent/repeated/live-only Saves with old pending state, or restoration to active values, do not prompt. Unknown commit/projection/failed reload suppresses notice but retains warnings. Modal focuses OK, traps Tab, dismisses via OK/Escape and restores focus; never restarts. Close/reload clears stale notice. First-run Finish keeps separate same-session behavior.
+Restart notice requires confirmed durable commit and a field changed by this Save still differing from effective startup. Default-equivalent/repeated/live-only Saves with old pending state, or restoration to active values, do not prompt. Unknown commit/projection/failed reload suppresses notice but retains warnings. One notice dialog shows restart copy, a native `warning` (fixed allowlisted sentences, also kept in the status text) or both; it focuses OK, traps Tab, dismisses via OK/Escape, restores focus and never restarts. Dismissing it, or a clean ordinary Save or successful Cancel, closes Settings through `settings_close`: setup-only, hide-only, sharing the window-close cleanup, refused (Settings stays open) when Trainer is absent and never quitting. Close/reload clears a stale notice without closing. First-run Finish keeps separate same-session behavior and never closes.
 
 ### Legacy settings and Keychain
 

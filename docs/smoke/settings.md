@@ -50,7 +50,7 @@ Nine images: initial/retained-choice/new-choice/post-add at both widths plus nar
 
 ### Finite live-settings evidence
 
-`--live-settings` permits only fixed synthetic catalog/key changes, clear/empty operations and restart dimension 2048↔1536. Save preserves explicit Trainer intent. Restart modal tests OK/Escape/Tab/focus return plus Cancel/revert/stale/repeat/restore negatives; while open, other actions refuse. `stopBackend` can dispose only the exact admitted debug service, never caller PIDs/listeners/ordinary/normal targets. Actual restart requires settlement/fresh admission.
+`--live-settings` permits only fixed synthetic catalog/key changes, clear/empty operations and restart dimension 2048↔1536. Save preserves explicit Trainer intent. Restart/warning modal tests OK/Escape/Tab/focus return plus Cancel/revert/stale/repeat/restore negatives; while open, other actions refuse. A completed ordinary Save, dismissed notice or Cancel hides Settings: the runner observes `windowVisible: false`, then reopens through the menu's `show()`; a refused Save must stay visible. `stopBackend` can dispose only the exact admitted debug service, never caller PIDs/listeners/ordinary/normal targets. Actual restart requires settlement/fresh admission.
 
 Prove live eligibility/choice stability/deleted-choice unavailability/empty catalog and native/backend PID/origin/DB continuity separately from pending-restart feedback. Capture modal and exact Applied state only; private/vendor/unknown text or rendered mask leaks refuse.
 

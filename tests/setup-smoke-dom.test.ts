@@ -69,6 +69,7 @@ beforeEach(async () => {
           OPENAI_API_KEY: "not configured",
           DEEPSEEK_API_KEY: "not configured",
           OPENROUTER_API_KEY: "not configured",
+          ANTHROPIC_API_KEY: "not configured",
         },
         garmin: "not configured",
         saved: true,
@@ -463,6 +464,7 @@ it.each(["liveCatalog", "liveRotate", "liveClear", "liveEmpty"])(
                 OPENAI_API_KEY: "configured",
                 DEEPSEEK_API_KEY: "configured",
                 OPENROUTER_API_KEY: "configured",
+                ANTHROPIC_API_KEY: "configured",
               },
             }
           : result;
@@ -511,6 +513,7 @@ it.each(["liveCatalog", "liveRotate", "liveClear", "liveEmpty"])(
       "OPENAI_API_KEY",
       "DEEPSEEK_API_KEY",
       "OPENROUTER_API_KEY",
+      "ANTHROPIC_API_KEY",
     ]) {
       expect(payload.keys[slot]).toEqual(
         action === "liveClear" || action === "liveEmpty"
@@ -545,14 +548,15 @@ it.each(["liveCatalog", "liveRotate", "liveClear", "liveEmpty"])(
   },
 );
 
-async function openRestart() {
+async function openRestart(warning: string | null = null, restart = true) {
   const original = invoke.getMockImplementation()!;
   invoke.mockImplementation(async (command, args) =>
     command === "save_settings"
       ? {
           message:
             "Settings committed. Live fields applied for subsequent operations; captured work is unchanged.",
-          restartRequired: true,
+          restartRequired: restart,
+          warning,
         }
       : original(command, args),
   );
@@ -614,6 +618,56 @@ it.each(["captureRestartWide", "captureRestartNarrow"])(
     }
   },
 );
+const warningText =
+  "Saved; live fields not applied. Reload to reconcile, or explicitly quit/reopen; no automatic retry.";
+it.each([
+  ["warning only", false, ["restart-heading", "save-warning"]],
+  [
+    "restart and warning",
+    true,
+    ["restart-heading", "restart-description", "save-warning"],
+  ],
+])(
+  "observes and masks the %s notice to exact fixed nodes",
+  async (_label, restart, revealed) => {
+    await openRestart(warningText, restart);
+    expect(controller.__trainerSetupSmoke("observe")).toMatchObject({
+      restartVisible: true,
+      restartCopyVisible: restart,
+      warningVisible: true,
+    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(24, 24, 300, 45),
+    );
+    vi.useFakeTimers();
+    try {
+      expect(controller.__trainerSetupSmoke("captureRestartWide").ok).toBe(
+        true,
+      );
+      for (const el of document.body.querySelectorAll("*"))
+        if (el instanceof HTMLElement)
+          expect(getComputedStyle(el).visibility).toBe(
+            ["restart-required", "restart-dismiss", ...revealed].includes(el.id)
+              ? "visible"
+              : "hidden",
+          );
+      vi.advanceTimersByTime(5000);
+      for (const el of document.body.querySelectorAll("*"))
+        expect((el as HTMLElement).style.cssText).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+it("refuses to capture a warning that is not a fixed native sentence", async () => {
+  await openRestart("private-sentinel database detail", false);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(24, 24, 300, 45),
+  );
+  expect(controller.__trainerSetupSmoke("captureRestartWide").ok).toBe(false);
+  for (const el of document.body.querySelectorAll("*"))
+    expect((el as HTMLElement).style.cssText).toBe("");
+});
 it.each(["private-copy", "nested", "overflow", "ineffective-mask", "focus"])(
   "refuses modal capture on %s and restores all styles",
   async (fault) => {
