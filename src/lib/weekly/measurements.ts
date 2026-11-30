@@ -189,7 +189,13 @@ export function createKpiMeasurements(
     const existing = waiting.get(key);
     if (existing) return existing;
     if (waiting.size >= MAX_QUEUED)
-      return Promise.reject(new Error("measurement_refresh_busy"));
+      return Promise.reject(
+        new WeeklyValidationError(
+          "measurement_refresh_busy",
+          "weekStart",
+          `${MAX_QUEUED} measurement refreshes are already queued; nothing was refreshed, retry shortly`,
+        ),
+      );
     const work = tail.then(() => {
       waiting.delete(key);
       return measure(weekStart, timeZone);

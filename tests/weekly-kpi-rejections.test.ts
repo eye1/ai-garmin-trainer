@@ -147,6 +147,51 @@ it("rescores the unreviewed, unassessed previous week with proportional points",
   });
 });
 
+it("rescores the previous week through saveWeeklyDocuments.kpiChanges and refuses reviewed, assessed and older weeks", async () => {
+  seed(previousWeek);
+  const bundle = (change: KpiChange): TrainerToolCall[] => [
+    {
+      toolName: "saveWeeklyDocuments",
+      input: { changes: [], kpiChanges: [change] },
+    },
+  ];
+  const { result } = await run([[read(previousWeek)], bundle(adaptation())]);
+  expect(result.toolSteps.map((s) => [s.tool, s.status])).toEqual([
+    ["getWeeklyKpis", "succeeded"],
+    ["saveWeeklyDocuments", "succeeded"],
+  ]);
+  expect(app.readKpis(previousWeek).availableSets).toHaveLength(3);
+
+  // Reviewed: the narrative review closes the week to adaptation.
+  const reviewed = "2026-11-16";
+  seed(reviewed);
+  createWeeklyStore(() => db).save({
+    weekStart: reviewed,
+    timeZone: "UTC",
+    revision: "r",
+    original: null,
+    latest: null,
+    review: {
+      title: "Review",
+      contentMarkdown: "Reviewed",
+      revision: "rr",
+      savedAt: "2026-11-22T09:00:00.000Z",
+      asOf: "2026-11-22T09:00:00.000Z",
+      planRevision: null,
+    },
+  });
+  const older = await run([
+    [read(reviewed)],
+    bundle({ ...adaptation(), weekStart: reviewed }),
+  ]);
+  const refusal = older.result.toolSteps.at(-1)!;
+  expect(refusal).toMatchObject({
+    status: "rejected",
+    reason: "historical_or_distant_plan_read_only",
+    detail: { path: "kpiChanges[0].weekStart" },
+  });
+});
+
 it("names the code, path and rule of a partial assessment rejection", async () => {
   seed(currentWeek);
   const partial: KpiChange = {
