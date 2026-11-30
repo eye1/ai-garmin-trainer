@@ -56,7 +56,12 @@ export function demoSettings(
       AI_PROVIDER: "ollama",
       OLLAMA_MODEL: modelId,
       OLLAMA_BASE_URL: replayBaseUrl,
-      MEMORY_ENABLED: "false",
+      // Memory is shown from the fixture rows with no network: deterministic
+      // local embeddings, and no model call to extract new memories.
+      MEMORY_ENABLED: "true",
+      MEMORY_EMBEDDING_PROVIDER: "deterministic",
+      MEMORY_EMBEDDING_DIMS: "64",
+      MEMORY_EXTRACTION_MODE: "off",
     },
     chatCatalog: catalog,
     selectionCompatibility: { database: null, catalog },
