@@ -420,3 +420,47 @@ describe("private home file", () => {
     expect(readFileSync(path, "utf8")).toContain("99");
   });
 });
+
+describe("committed sanitized real-data dataset", () => {
+  const folder = join(repository, "demo-fixtures/datasets/outbeat-real-demo");
+
+  it("builds and verifies with the approved shape", () => {
+    const built = build({
+      repositoryRoot: repository,
+      dataset: "outbeat-real-demo",
+      scratch: scratch(),
+      anchor: "2026-11-30",
+    });
+    expect(built.coverage).toMatchObject({
+      activities: 36,
+      routes: 34,
+      snowRuns: 67,
+      health: 120,
+      sleep: 119,
+    });
+  });
+
+  it("keeps every stream within the cap and carries no absolute date", () => {
+    const loaded = loadDataset(repository, "outbeat-real-demo", "2026-11-30");
+    expect(loaded.activities).toHaveLength(36);
+    for (const activity of loaded.activities)
+      expect(activity.stream?.rows.length ?? 0).toBeLessThanOrEqual(1500);
+    for (const part of ["activities", "streams", "health"])
+      for (const file of readdirSync(join(folder, part)))
+        expect(readFileSync(join(folder, part, file), "utf8")).not.toMatch(
+          /20\d\d-\d\d-\d\d/,
+        );
+  });
+
+  it("holds only neutral slug ids, names and Garmin-style codes", () => {
+    for (const file of readdirSync(join(folder, "activities"))) {
+      const activity = JSON.parse(
+        readFileSync(join(folder, "activities", file), "utf8"),
+      ) as { id: string; name: string; trainingEffectLabel?: string };
+      expect(activity.id).toMatch(/^[a-z0-9-]+$/);
+      expect(activity.name).toMatch(/^[A-Z][A-Za-z ]+$/);
+      if (activity.trainingEffectLabel)
+        expect(activity.trainingEffectLabel).toMatch(/^[A-Z][A-Z0-9_]*$/);
+    }
+  });
+});
