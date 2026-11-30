@@ -99,7 +99,7 @@ Downloads bundle Node/Next/SQLite and need no system Node/Rust/checkout or Garmi
 
 Use physical canonical task checkout/bundle, independent mutable build output and canonical scratch root. Managed packaging allocates bulk in disposable and diagnostics in evidence; outputs survive immediate completion, not scheduler expiry. No worktree/history deletion.
 
-For local developer evidence, `npm ci`, `release:check`, `desktop:build`, then the package/verify commands above. Package never rebuilds/launches/signs/installs/rewrites the producer. It locks and verifies original v2 source/context/inventory, stages exclusively, and uses ditto/hdiutil without overwrite. DMG contains only AI Trainer for Garmin Connect.app, no Applications alias/Finder automation.
+For local developer evidence, `npm ci`, `release:check`, `desktop:build`, then the package/verify commands above. Package never rebuilds/launches/signs/installs/rewrites the producer. It locks and verifies original v2 source/context/inventory, stages exclusively, and uses ditto/hdiutil without overwrite. DMG contains only Outbeat.app, no Applications alias/Finder automation.
 
 Readonly non-browsing mount verification compares all bytes/modes/xattrs, app/version, ARM64 app/Node/SQLite, provenance, required notices and private exclusions. Report unsigned/linker-ad-hoc, not Developer ID; no trust/notarization/quarantine action. DMG above **140,000,000 bytes** refuses before record creation. Retained `size-report.json` reports DMG/app/runtime/Next/redistribution groups for diagnosis, not as a release asset. Raise the budget only through a reviewed measured breakdown.
 
@@ -163,8 +163,8 @@ Users install and update with the user-run root [`install.sh`](../install.sh), d
 
 Manual placement remains available:
 
-1. Review exact repository/tag/source and signing/rights/upgrade warnings. Download DMG/checksum; run `shasum -a 256 -c AI-Trainer-for-Garmin-Connect-<version>-macos-arm64.dmg.sha256`.
-2. Mount and manually copy AI Trainer for Garmin Connect.app to an explicitly chosen Applications destination, then eject normally.
+1. Review exact repository/tag/source and signing/rights/upgrade warnings. Download DMG/checksum; run `shasum -a 256 -c Outbeat-<version>-macos-arm64.dmg.sha256`.
+2. Mount and manually copy Outbeat.app to an explicitly chosen Applications destination, then eject normally.
 3. macOS blocks the first launch of a copy downloaded in a browser. Allow that one app in System Settings → Privacy & Security → Open Anyway, or use `install.sh`, whose curl download carries no quarantine attribute; if macOS reports the app as damaged, only `install.sh` applies. Never globally disable Gatekeeper, strip quarantine, change trust, grant automation or acquire certificates to force launch. Policy refusal needs an approved distribution path.
 
 On either route, separately approved replacement requires quitting owners and preserving prior compatible app/backups. Launch only when authorized, then [native setup](settings.md#first-run-and-settings). Private settings are plaintext and originals remain preserved; [adoption](desktop.md#explicit-private-state-adoption) owns details.

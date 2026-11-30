@@ -108,7 +108,7 @@ pub fn show(app: &tauri::AppHandle) -> Result<(), tauri::Error> {
         return Ok(());
     }
     WebviewWindowBuilder::new(app, "about", WebviewUrl::App("about.html".into()))
-        .title("About AI Trainer for Garmin Connect")
+        .title("About Outbeat")
         .inner_size(420.0, 250.0)
         .resizable(false)
         .maximizable(false)

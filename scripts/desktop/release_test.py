@@ -112,9 +112,7 @@ class MetadataTests(unittest.TestCase):
         (self.root / 'release-notes/unreleased/README.md').write_text('guide')
         metadata.prepare(self.root, '0.2.0')
         _, text = metadata.check(self.root, '0.2.0', prepared=True)
-        self.assertTrue(
-            text.startswith('# AI Trainer for Garmin Connect 0.2.0\n\nStatus: prepared\n\n')
-        )
+        self.assertTrue(text.startswith('# Outbeat 0.2.0\n\nStatus: prepared\n\n'))
         self.assertIn(
             '## Changes\n\n### Added\n\n- Added thing.\n\n### Fixed\n\n- Fixed sync.\n', text
         )
@@ -169,7 +167,7 @@ class MetadataTests(unittest.TestCase):
 
     def test_notes_accept_current_and_former_product_headings_only(self):
         notes = self.root / 'release-notes/releases/0.1.0.md'
-        for product in (metadata.PRODUCT, metadata.FORMER_PRODUCT):
+        for product in (metadata.PRODUCT, *metadata.FORMER_PRODUCTS):
             notes.write_text(
                 metadata.heading(product, '0.1.0') + 'unreleased\n\n' + metadata.WARNINGS
             )

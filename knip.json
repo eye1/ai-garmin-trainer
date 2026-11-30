@@ -13,6 +13,7 @@
     "scripts/desktop/chatgpt-oauth.mjs!",
     "scripts/desktop/conversation_seed.ts!",
     "scripts/desktop/python.mjs!",
+    "scripts/desktop/render_icons.mjs!",
     "scripts/desktop/runtime.ts!",
     "scripts/desktop/smoke_recipe.ts!",
     "scripts/desktop/summary_seed.ts!",

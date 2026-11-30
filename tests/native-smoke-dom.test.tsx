@@ -1073,7 +1073,7 @@ describe("native-installed rendered smoke boundary", () => {
     render(
       <header>
         <div className="app-brand">
-          <h1 className="app-title">AI Trainer for Garmin Connect</h1>
+          <h1 className="app-title">Outbeat</h1>
         </div>
         <div className="app-mobile-menu">
           <button className="app-menu-toggle">Menu</button>
@@ -1091,9 +1091,8 @@ describe("native-installed rendered smoke boundary", () => {
       ).result.ok,
     ).toBe(true);
     expect(
-      getComputedStyle(
-        screen.getByRole("heading", { name: "AI Trainer for Garmin Connect" }),
-      ).visibility,
+      getComputedStyle(screen.getByRole("heading", { name: "Outbeat" }))
+        .visibility,
     ).toBe("visible");
     expect(
       getComputedStyle(screen.getByRole("button", { name: "Menu" })).visibility,

@@ -15,8 +15,9 @@ REPOSITORY = next(
     if line.startswith("REPOSITORY='")
 )
 DOWNLOADS = f'https://github.com/{REPOSITORY}/releases/download/v1.2.3/'
-IMAGE = 'AI-Trainer-for-Garmin-Connect-1.2.3-macos-arm64.dmg'
-APP = 'AI Trainer for Garmin Connect.app'
+IMAGE = 'Outbeat-1.2.3-macos-arm64.dmg'
+APP = 'Outbeat.app'
+MIDDLE_APP = 'AI Trainer for Garmin Connect.app'
 FORMER_APP = 'Garmin Trainer.app'
 TOOLS = ('uname', 'sysctl', 'pgrep', 'curl', 'shasum', 'hdiutil', 'ditto')
 # One program stands in for every system tool the installer calls.
@@ -140,7 +141,7 @@ class InstallScriptTests(unittest.TestCase):
         self.assertEqual(list(self.work.iterdir()), [])
         self.assertEqual(len(self.calls('hdiutil detach')), 1)
         self.assertIn('Installed ' + APP, result.stdout)
-        self.assertNotIn(FORMER_APP, result.stdout)
+        self.assertNotIn('earlier', result.stdout)
 
     def test_replaces_only_the_installed_app(self):
         installed = self.app(self.destination, APP, 'old')
@@ -164,19 +165,51 @@ class InstallScriptTests(unittest.TestCase):
             sorted(path.name for path in self.destination.iterdir()), [existing.name, APP]
         )
 
-    def test_keeps_the_former_named_app_and_says_so(self):
+    def test_upgrade_removes_each_former_bundle_after_the_swap(self):
+        for former in (MIDDLE_APP, FORMER_APP):
+            with self.subTest(former=former):
+                self.app(self.destination, former, 'former')
+                result = self.install()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.marker(), 'new')
+                self.assertFalse((self.destination / former).exists())
+                self.assertIn('Removed the earlier ' + former, result.stdout)
+                self.assertIn('Dock pin or Login Item', result.stdout)
+                self.assertEqual([path.name for path in self.destination.iterdir()], [APP])
+
+    def test_upgrade_removes_both_former_bundles_and_keeps_other_apps(self):
+        self.app(self.destination, MIDDLE_APP, 'middle')
         self.app(self.destination, FORMER_APP, 'former')
+        self.app(self.destination, 'Other.app', 'other')
         result = self.install()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.marker(FORMER_APP), 'former')
-        self.assertIn(FORMER_APP, result.stdout)
+        self.assertEqual(
+            sorted(path.name for path in self.destination.iterdir()), ['Other.app', APP]
+        )
+        self.assertEqual(self.marker('Other.app'), 'other')
 
-    def test_installs_a_release_published_under_the_former_name(self):
+    def test_a_running_former_app_keeps_every_bundle(self):
+        self.app(self.destination, MIDDLE_APP, 'former')
+        (self.state / 'running').touch()
+        self.assert_refused(self.install(), 'running')
+        self.assertEqual(self.marker(MIDDLE_APP), 'former')
+        self.assertFalse((self.destination / APP).exists())
+
+    def test_a_failed_copy_keeps_the_former_bundle(self):
+        self.app(self.destination, MIDDLE_APP, 'former')
+        (self.state / 'copy-fails').touch()
+        self.assert_refused(self.install(), 'copy failed')
+        self.assertEqual(self.marker(MIDDLE_APP), 'former')
+
+    def test_a_release_published_under_a_former_name_keeps_the_other_bundles(self):
         (self.state / 'image' / APP).rename(self.state / 'image' / FORMER_APP)
         self.publish(image='Garmin-Trainer-0.1.4-macos-arm64.dmg')
+        self.app(self.destination, MIDDLE_APP, 'middle')
         result = self.install()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.marker(FORMER_APP), 'new')
+        self.assertEqual(self.marker(MIDDLE_APP), 'middle')
+        self.assertIn(MIDDLE_APP, result.stdout)
 
     def test_checksum_mismatch_installs_nothing(self):
         self.app(self.destination, APP, 'old')

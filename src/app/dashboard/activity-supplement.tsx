@@ -81,13 +81,13 @@ export function supplementSummary(supplement: ActivitySupplement | undefined) {
 }
 
 const ZONE_COLORS = [
-  "#5b6578",
-  "#7fb2ff",
-  "#49d6c8",
-  "#e3b866",
-  "#ff9c5c",
-  "#ff6b6b",
-  "#c05cff",
+  "#7d7080",
+  "#7f9bd0",
+  "#8fb58a",
+  "#f2c07e",
+  "#f2966b",
+  "#d9607a",
+  "#b07ab8",
 ];
 
 type ZoneBucket = LapZoneEvidence["buckets"][number];

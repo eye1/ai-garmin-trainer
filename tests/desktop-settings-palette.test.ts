@@ -78,7 +78,7 @@ describe("independent native Settings palette", () => {
 
   it("retains control, responsive, disabled and modal geometry", () => {
     for (const [selector, declaration] of [
-      ["body", "17px/1.5 system-ui"],
+      ["body", '17px/1.5 "Avenir Next"'],
       ["main", "max-width: 820px"],
       ["button", "padding: 12px 18px"],
       ["button:disabled", "opacity: 0.5"],

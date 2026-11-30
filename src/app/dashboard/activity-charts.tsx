@@ -1034,8 +1034,8 @@ export function RouteMap({
           >
             <defs>
               <linearGradient id="route-map-bg" x1="0" x2="1" y1="0" y2="1">
-                <stop offset="0%" stopColor="rgba(73, 214, 200, 0.16)" />
-                <stop offset="100%" stopColor="rgba(90, 180, 255, 0.08)" />
+                <stop offset="0%" stopColor="rgba(242, 166, 107, 0.16)" />
+                <stop offset="100%" stopColor="rgba(201, 138, 160, 0.08)" />
               </linearGradient>
               <filter
                 id="route-map-shadow"
