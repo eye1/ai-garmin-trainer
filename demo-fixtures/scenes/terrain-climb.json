@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-demo",
+  "viewport": "wide",
+  "steps": [
+    { "type": "navigate", "view": "activities" },
+    { "type": "activity", "id": "alpine-ridge-hike" },
+    { "type": "terrain", "section": 1 },
+    { "type": "capture", "kind": "still", "name": "climb" },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "climb-hold",
+      "durationMs": 250
+    }
+  ]
+}

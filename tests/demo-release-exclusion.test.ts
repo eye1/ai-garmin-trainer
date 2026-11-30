@@ -7,7 +7,7 @@ import {
   statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const repository = resolve(import.meta.dirname, "..");
@@ -69,6 +69,7 @@ describe("demo fixtures never ship", () => {
       "demo-fixtures",
       "scripts/demo",
       "tests/demo-fixtures.test.ts",
+      "tests/demo-scenes.test.ts",
     ]);
     const tree = text(["write-tree"]).trim();
     // Non-vacuous: the tree holds the fixtures, tooling and the attribute file.
@@ -77,6 +78,8 @@ describe("demo fixtures never ship", () => {
       "demo-fixtures/datasets/outbeat-demo/profile.json",
     );
     expect(inTree).toContain("scripts/demo/build.ts");
+    expect(inTree).toContain("demo-fixtures/scenes/terrain-climb.json");
+    expect(inTree).toContain("scripts/demo/run_scene.py");
     expect(inTree).toContain(".gitattributes");
     const archive = run(["archive", "--format=tar", tree]);
     const names = execFileSync("tar", ["-tf", "-"], {
@@ -90,6 +93,7 @@ describe("demo fixtures never ship", () => {
     );
     expect(names.filter((name) => name.startsWith("scripts/demo"))).toEqual([]);
     expect(names).not.toContain("tests/demo-fixtures.test.ts");
+    expect(names).not.toContain("tests/demo-scenes.test.ts");
   });
 
   it("keeps fixture paths out of every packaged runtime input", () => {
@@ -116,6 +120,26 @@ describe("demo fixtures never ship", () => {
         "utf8",
       ),
     ).not.toMatch(/demo-fixtures/);
+  });
+
+  it("finds no fixture, scene or runner in a completed Next trace", () => {
+    const next = join(repository, ".next");
+    if (!existsSync(join(next, "next-server.js.nft.json"))) return; // Absent before next build.
+    const manifests = walk(next).filter((file) => file.endsWith(".nft.json"));
+    expect(manifests.length).toBeGreaterThan(0);
+    for (const manifest of manifests) {
+      const trace = JSON.parse(
+        readFileSync(join(repository, manifest), "utf8"),
+      ) as { files: string[] };
+      expect(
+        trace.files.filter((file) =>
+          /(?:^|\/)(?:demo-fixtures|scripts\/demo)\//.test(
+            resolve(repository, dirname(manifest), file).replaceAll("\\", "/"),
+          ),
+        ),
+        manifest,
+      ).toEqual([]);
+    }
   });
 
   it("finds no fixture in assembled resources when a build exists", () => {

@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from urllib.parse import urlsplit
 
 DESKTOP = Path(__file__).resolve().parents[1] / 'desktop'
 sys.path.insert(0, str(DESKTOP))
@@ -114,7 +115,7 @@ def stop_event():
 
 
 @resources.invocation
-def open_demo(scratch, bundle, dataset, anchor=None, done=None, emit=None):
+def open_demo(scratch, bundle, dataset, anchor=None, done=None, emit=None, *, scene=None):
     done = done or stop_event()
     emit = emit or (lambda line: print(line, flush=True))
     scratch = private_directory(resources.configure(canonical(scratch)))
@@ -127,7 +128,13 @@ def open_demo(scratch, bundle, dataset, anchor=None, done=None, emit=None):
         with ordinary_preparation(REPO, bundle, source, scratch) as (verified, inventory):
             try:
                 run = OrdinaryRun(
-                    scratch, Path(built['database']), source, bundle, inventory, verified=verified
+                    scratch,
+                    Path(built['database']),
+                    source,
+                    bundle,
+                    inventory,
+                    verified=verified,
+                    demo_replay_port=urlsplit(replay.base_url).port,
                 )
                 install_settings(run, demo_settings(built, run, replay.base_url))
                 run.start(run.binary)  # Verifies the hydrated renderer round trip.
@@ -145,14 +152,19 @@ def open_demo(scratch, bundle, dataset, anchor=None, done=None, emit=None):
                         }
                     )
                 )
-                while not done.wait(0.5):
-                    if run.child.poll() is not None:
-                        raise RuntimeError('The demo app exited; nothing else was touched')
+                if scene is not None:
+                    scene(run, replay, done)
+                else:
+                    while not done.wait(0.5):
+                        if run.child.poll() is not None:
+                            raise RuntimeError('The demo app exited; nothing else was touched')
             finally:
                 if run is not None:
-                    run.stop()
+                    with resources.preserve_failure():
+                        run.stop()
     finally:
-        replay.stop()
+        with resources.preserve_failure():
+            replay.stop()
     emit(json.dumps({'closed': True, 'replayServed': replay.replay.log[-20:]}))
 
 

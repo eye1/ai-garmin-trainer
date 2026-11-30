@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-demo",
+  "viewport": "wide",
+  "steps": [
+    { "type": "navigate", "view": "progress" },
+    { "type": "settle", "durationMs": 500 },
+    { "type": "capture", "kind": "still", "name": "progress" },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "progress-scroll",
+      "durationMs": 500,
+      "pace": { "kind": "scroll", "region": "plan", "from": 0, "to": 0.4 }
+    }
+  ]
+}

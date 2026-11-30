@@ -12,6 +12,8 @@ use std::{
 use tauri::Manager;
 #[path = "dev_capture.rs"]
 pub(crate) mod capture;
+#[path = "demo_scene.rs"]
+mod demo_scene;
 #[cfg(debug_assertions)]
 #[path = "dev_input.rs"]
 mod input;
@@ -37,9 +39,15 @@ impl Config {
             .map(|a| a.verify().is_ok())
             .unwrap_or(true)
     }
-    fn permits(&self, command: &Command) -> bool {
+    pub(crate) fn permits(&self, command: &Command) -> bool {
         match command {
             Command::Capture {} => self.ordinary.is_none(),
+            Command::Demo { .. } => {
+                cfg!(target_os = "macos")
+                    && self.ordinary.as_ref().is_some_and(|run| {
+                        run.descriptor.demo_replay_port.is_some() && run.verify_settings().is_ok()
+                    })
+            }
             Command::HistorySettings { .. } | Command::Sync { .. } => self
                 .ordinary
                 .as_ref()
@@ -167,6 +175,9 @@ pub enum Command {
         value: String,
     },
     Capture {},
+    Demo {
+        step: demo_scene::Step,
+    },
     /// Explicit operator-authorized native naming presentation; no default-launch route.
     PresentNaming {},
     WindowGeometry {
@@ -231,7 +242,11 @@ pub enum Command {
 impl Command {
     fn is_capture(&self) -> bool {
         match self {
-            Self::Capture {} | Self::CaptureView { .. } => true,
+            Self::Capture {}
+            | Self::CaptureView { .. }
+            | Self::Demo {
+                step: demo_scene::Step::Snapshot {},
+            } => true,
             #[cfg(debug_assertions)]
             Self::CaptureDebug {}
             | Self::Health {
@@ -253,7 +268,18 @@ impl Command {
             _ => false,
         }
     }
+    fn unmasked_demo_snapshot(&self) -> bool {
+        matches!(
+            self,
+            Self::Demo {
+                step: demo_scene::Step::Snapshot {}
+            }
+        )
+    }
     fn boundary(&self, ordinary: bool) -> &'static str {
+        if self.unmasked_demo_snapshot() {
+            return "unmasked admitted demo own-WebView";
+        }
         #[cfg(debug_assertions)]
         match self {
             Self::CaptureDebug {} => return "sanitized actual synthetic LLM disclosure subtree",
@@ -280,6 +306,7 @@ impl Command {
             | Self::About { .. }
             | Self::Sync { .. }
             | Self::HistorySettings { .. } => true,
+            Self::Demo { step } => step.valid(),
             Self::SetViewport { preset } => {
                 ["wide", "medium", "narrow", "wide-short", "narrow-short"]
                     .contains(&preset.as_str())
@@ -776,17 +803,20 @@ fn viewport_size(diagnostic: &Value, preset: &str) -> Option<tauri::LogicalSize<
         "narrow" | "narrow-short" => 420.0,
         _ => return None,
     };
+    let height = if preset.ends_with("-short") {
+        600.0
+    } else {
+        850.0
+    };
+    sized_viewport(diagnostic, width, height)
+}
+fn sized_viewport(diagnostic: &Value, width: f64, height: f64) -> Option<tauri::LogicalSize<f64>> {
     let dx = diagnostic["nativeWidth"].as_f64()? - diagnostic["width"].as_f64()?;
     let dy = diagnostic["nativeHeight"].as_f64()? - diagnostic["height"].as_f64()?;
     // Account only for bounded native content insets. Never change requested WebView geometry.
     if !(0.0..=64.0).contains(&dx) || !(0.0..=64.0).contains(&dy) {
         return None;
     }
-    let height = if preset.ends_with("-short") {
-        600.0
-    } else {
-        850.0
-    };
     Some(tauri::LogicalSize::new(width + dx, height + dy))
 }
 fn exact_keys(value: &Value, keys: &[&str]) -> bool {
@@ -1261,6 +1291,7 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
         // renderer callbacks may never supply or spoof them.
         Command::WindowGeometry { .. } => false,
         Command::PresentNaming {} => ordinary && exact_keys(value, &["ok"]),
+        Command::Demo { step } => ordinary && step.safe_result(value),
         Command::SetViewport { preset } => {
             exact_keys(value, &["ok", "preset"]) && value["preset"].as_str() == Some(preset)
         }
@@ -1422,9 +1453,19 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
             ),
         };
     }
-    if let Command::SetViewport { preset } = &request.command {
-        let diagnostic = renderer_diagnostic(app);
-        let Some(size) = viewport_size(&diagnostic, preset) else {
+    let requested_size = match &request.command {
+        Command::SetViewport { preset } => Some(viewport_size(&renderer_diagnostic(app), preset)),
+        Command::Demo {
+            step: demo_scene::Step::Viewport { width, height },
+        } => Some(sized_viewport(
+            &renderer_diagnostic(app),
+            f64::from(*width),
+            f64::from(*height),
+        )),
+        _ => None,
+    };
+    if let Some(size) = requested_size {
+        let Some(size) = size else {
             return (
                 409,
                 json!({"ok":false,"error":"Bounded native viewport insets unavailable"}),
@@ -1528,7 +1569,14 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
             }
             if result["ok"] == true && capturing {
                 let boundary = request.command.boundary(state.config.ordinary.is_some());
-                result = match capture::png(&window) {
+                let png = if request.command.unmasked_demo_snapshot()
+                    && renderer_diagnostic(app)["maskActive"] != false
+                {
+                    Err("Unmasked demo requires a mask-free renderer".into())
+                } else {
+                    capture::png(&window)
+                };
+                result = match png {
                     Ok(bytes) => {
                         captured = Some(bytes);
                         json!({"ok":true,"boundary":boundary})

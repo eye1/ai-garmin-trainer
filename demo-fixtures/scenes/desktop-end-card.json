@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-demo",
+  "viewport": { "width": 1180, "height": 760 },
+  "steps": [
+    { "type": "navigate", "view": "trainer" },
+    { "type": "settle", "durationMs": 700 },
+    { "type": "scroll", "region": "chat", "position": 0 },
+    { "type": "capture", "kind": "still", "name": "desktop-end-card" },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "desktop-end-card-hold",
+      "durationMs": 250
+    }
+  ]
+}

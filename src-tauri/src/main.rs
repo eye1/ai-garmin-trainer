@@ -467,11 +467,10 @@ fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
             }
         };
         app.add_capability(serde_json::json!({"identifier":identifier, "windows":["trainer"], "local":false, "remote":{"urls":[format!("{origin}/*")]}, "permissions":[permission]}).to_string()).map_err(|_| "Isolated result capability unavailable")?;
-        if bridge.config.ordinary.is_some() {
+        if let Some(run) = &bridge.config.ordinary {
             window = window.initialization_script(format!(
-                "globalThis.__trainerOrdinaryIsolated = {{runId:{}}};",
-                serde_json::to_string(&bridge.config.run_id)
-                    .map_err(|_| "Run identity unavailable")?
+                "globalThis.__trainerOrdinaryIsolated = Object.freeze({});",
+                serde_json::json!({"runId": bridge.config.run_id, "demo": run.descriptor.demo_replay_port.is_some()})
             ));
         }
         window = window.initialization_script(include_str!("../debug/smoke.js"));
