@@ -10,7 +10,7 @@ Optional ChatGPT subscription is separate from OpenAI API keys/billing. This loc
 4. Check Models to add, Add selected, then Save settings. Picker counts only new selections; existing pairs are hidden and exhausted picker disappears. Whole batch must fit 32-entry limit or nothing adds. Catalog rows include drafts; Cancel restores saved rows but cannot undo independently committed credentials.
 5. Select exact ChatGPT plan/model in Trainer. Shared summary/title model is separate explicit Settings choice; connecting does not replace an API-key choice.
 
-First plan-enabled connection discloses usage once; Trainer labels route and opens only fixed official Manage usage destination. Calls may consume plan/credits, not free/unlimited access, API-priced invoices or remaining-quota estimates. Catalog/key Save uses [live acknowledgment](desktop.md#save-and-live-activation); connection also updates secret-free availability. Unknown/saved-not-applied means inspect saved state/reopen explicitly, not rollback or blind retry.
+First plan-enabled connection discloses usage once; Trainer labels the route. Native Settings → ChatGPT → Manage usage opens the fixed official usage destination. Calls may consume plan/credits, not free/unlimited access, API-priced invoices or remaining-quota estimates. Catalog/key Save uses [live acknowledgment](desktop.md#save-and-live-activation); connection also updates secret-free availability. Unknown/saved-not-applied means inspect saved state/reopen explicitly, not rollback or blind retry.
 
 ### Bounded failure diagnostics
 

@@ -190,7 +190,7 @@ const footerOptions = [
     available: true,
   },
 ];
-function composerFixture(eligibility?: "mixed" | "empty") {
+function composerFixture(eligibility?: "mixed" | "empty", preview = false) {
   const posts = vi.fn();
   let preference: string | null = eligibility ? "entry_hidden_0" : null;
   const cloud = ["openai", "openai", "deepseek", "openrouter"].map(
@@ -231,6 +231,24 @@ function composerFixture(eligibility?: "mixed" | "empty") {
   function Fixture() {
     const model = useModelSettings(true);
     const [draft, setDraft] = useState("");
+    const [streaming, setStreaming] = useState(false);
+    async function send() {
+      if (!preview) return posts();
+      setStreaming(true);
+      setDraft("");
+      try {
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          body: JSON.stringify({ message: draft, stream: true }),
+          signal: new AbortController().signal,
+        });
+        await response.body!.getReader().read();
+      } catch {
+        // The finite preview ends by aborting its renderer-only response.
+      } finally {
+        setStreaming(false);
+      }
+    }
     return (
       <>
         <div className="transcript">private copied transcript</div>
@@ -241,11 +259,19 @@ function composerFixture(eligibility?: "mixed" | "empty") {
             onInput={(event) => setDraft(event.currentTarget.value)}
             onChange={(event) => setDraft(event.currentTarget.value)}
           />
-          <div className="composer-submit-group">
-            <ModelSettingsCard modelSettings={model} />
-            <button disabled={!draft} onClick={posts}>
-              Send
-            </button>
+          <div className="composer-actions">
+            {streaming ? <button>Cancel</button> : null}
+            <div className="composer-submit-group">
+              <ModelSettingsCard modelSettings={model} />
+              <button
+                disabled={!draft || streaming}
+                onClick={() => {
+                  send().catch(posts);
+                }}
+              >
+                {streaming ? "Streaming…" : "Send"}
+              </button>
+            </div>
           </div>
         </div>
       </>
@@ -392,6 +418,44 @@ describe("native-installed rendered smoke boundary", () => {
     expect(
       getComputedStyle(screen.getByText(/private-scope-canary/)).visibility,
     ).toBe("hidden");
+  });
+  it("bounds the streaming preview to the synthetic draft/catalog, restores fetch and never posts to the backend", async () => {
+    smoke.__trainerOrdinaryIsolated = { runId: "unit" };
+    const { fetcher, posts } = composerFixture(undefined, true);
+    await screen.findByRole("option", { name: footerOptions[0].label });
+    expect(
+      (await command({ type: "composer", action: "preview-stream" })).result.ok,
+    ).toBe(false);
+    await command({ type: "composer", action: "draft" });
+    await command({ type: "composer", action: "choose" });
+    await waitFor(() =>
+      expect(screen.queryByText("Saving model setting…")).toBeNull(),
+    );
+    await command({ type: "composer", action: "preview-stream" });
+    await screen.findByRole("button", { name: "Streaming…" });
+    expect(
+      (await command({ type: "composer", action: "observe" })).result
+        .streamingPreview,
+    ).toBe(true);
+    expect(
+      (await command({ type: "composer", action: "preview-stream" })).result.ok,
+    ).toBe(false);
+    expect(posts).not.toHaveBeenCalled();
+    await expect(fetch("/api/profile", { method: "POST" })).rejects.toThrow(
+      "Preview cannot mutate backend",
+    );
+    await expect(
+      fetch("/api/chat", {
+        method: "POST",
+        body: JSON.stringify({ message: "private", stream: true }),
+      }),
+    ).rejects.toThrow("Synthetic preview only");
+    await command({ type: "composer", action: "preview-reset" });
+    await screen.findByRole("button", { name: "Send" });
+    expect(globalThis.fetch).toBe(fetcher);
+    expect(
+      (await command({ type: "composer", action: "preview-reset" })).result.ok,
+    ).toBe(false);
   });
   it("drives fixed actual model owner explicit selection and synthetic draft/keys, returning only booleans and masking all copied content", async () => {
     smoke.__trainerOrdinaryIsolated = { runId: "unit" };
