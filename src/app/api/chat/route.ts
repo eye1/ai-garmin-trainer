@@ -1,4 +1,5 @@
 import { localFailureResponse } from "../local-failure";
+import { noteLocalFailure } from "@/lib/diagnostics/local-failure";
 import { validTimeZone } from "@/lib/weekly/calendar";
 import type { UIMessage } from "ai";
 import { after, NextResponse } from "next/server";
@@ -104,9 +105,10 @@ export async function POST(request: Request) {
       after(async () => {
         try {
           await completeConversationTitle(turn);
-        } catch {
-          console.warn(
-            "Chat title: background completion failed; excerpt retained.",
+        } catch (error) {
+          noteLocalFailure(
+            "Complete background chat title; excerpt retained",
+            error,
           );
         }
       });

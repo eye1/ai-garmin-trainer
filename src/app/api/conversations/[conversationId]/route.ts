@@ -104,13 +104,19 @@ export async function PATCH(request: Request, context: RouteContext) {
       conversation: conversationSummary(conversation),
     });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "conversation rename failed";
-    const status =
-      message.includes("Conversation id") || message.includes("title")
-        ? 400
-        : 500;
-    return NextResponse.json({ error: message }, { status });
+    const message = error instanceof Error ? error.message : undefined;
+    if (
+      message === "Conversation title cannot be empty" ||
+      message ===
+        "Conversation id must be a local opaque id with letters, numbers, dashes, underscores, dots, or colons only"
+    )
+      return NextResponse.json({ error: message }, { status: 400 });
+    return localFailureResponse(
+      "Rename conversation",
+      error,
+      500,
+      "Check the saved title before retrying.",
+    );
   }
 }
 
