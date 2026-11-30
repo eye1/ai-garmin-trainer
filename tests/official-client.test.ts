@@ -72,6 +72,24 @@ describe("official transport", () => {
     expect(api.count(TOKEN)).toBe(2);
   });
 
+  it("names the endpoint and response problem without echoing Garmin content", async () => {
+    const { client, api } = harness({
+      [`POST ${TOKEN}`]: () => text("opaque-token-without-claims-1234"),
+      [`GET ${PROBE}`]: () => text("{private Garmin sentinel"),
+    });
+    const error = await failure(
+      client.json(PROBE, undefined, "profile-settings"),
+    );
+    expect(error).toMatchObject({ kind: "protocol", status: 200 });
+    expect(error?.message).toContain(
+      "profile-settings: response was not valid JSON",
+    );
+    expect(error?.message).not.toMatch(
+      /private Garmin sentinel|opaque-token|synthetic-key/,
+    );
+    expect(api.count(PROBE)).toBe(1);
+  });
+
   it("uses a short fallback lifetime when the bearer carries no expiry", async () => {
     let clock = 0;
     const { api, client } = harness(

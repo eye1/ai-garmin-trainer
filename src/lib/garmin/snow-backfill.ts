@@ -1,6 +1,7 @@
 import type { GarminReader } from "./import-ports";
 import type { SnowSplitEvidence } from "./extra-types";
 import { historyFailureClass, shiftDate, SyncPause } from "./history-policy";
+import { describeGarminFailure } from "./import-policy";
 
 type Candidate = { garminId: string; startedAt: number };
 type SnowBackfillStore = {
@@ -34,7 +35,8 @@ export async function runSnowBackfill(input: {
   const result = (
     status: "completed" | "stopped" | "refused",
     reason: string | null,
-  ) => ({ status, reason, counts });
+    detail?: string,
+  ) => ({ status, reason, counts, ...(detail ? { detail } : {}) });
   try {
     const validDate = (s: string) =>
       /^\d{4}-\d{2}-\d{2}$/.test(s) &&
@@ -68,7 +70,11 @@ export async function runSnowBackfill(input: {
       try {
         saved = JSON.parse(raw);
       } catch {
-        return result("refused", "checkpoint-corrupt");
+        return result(
+          "refused",
+          "checkpoint-corrupt",
+          "Saved snow backfill checkpoint is not valid JSON.",
+        );
       }
       if (
         !saved ||
@@ -118,6 +124,7 @@ export async function runSnowBackfill(input: {
       // its file read/write. Missing/deleted subjects need explicit reconciliation.
       if (!listed.has(candidate.garminId))
         return result("refused", "account-or-target-mismatch");
+      let operation = "Read snow activity FIT evidence";
       try {
         counts.fitReads++;
         const reply = await reader.activityDetail(candidate.garminId);
@@ -132,6 +139,7 @@ export async function runSnowBackfill(input: {
               status: reply.fitFailure ? "failed" : "unavailable",
               reason: reply.fitFailure ?? "no-original-file",
             };
+        operation = "Store snow activity split evidence";
         store.commit(
           () => store.upsertSnowSplits(candidate.garminId, evidence),
           checkpoint,
@@ -157,7 +165,11 @@ export async function runSnowBackfill(input: {
           checkpoint,
         );
         // Preserve original failing subject and stop, no implicit retry storm.
-        return result("stopped", "read-or-store-failed");
+        return result(
+          "stopped",
+          "read-or-store-failed",
+          describeGarminFailure(operation, error),
+        );
       }
     }
     return result(
@@ -168,6 +180,9 @@ export async function runSnowBackfill(input: {
     return result(
       "stopped",
       error instanceof SyncPause ? error.reason : historyFailureClass(error),
+      error instanceof SyncPause
+        ? undefined
+        : describeGarminFailure("Settle snow backfill", error),
     );
   } finally {
     reader.close();

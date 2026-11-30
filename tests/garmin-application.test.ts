@@ -971,7 +971,7 @@ describe("Garmin imports with supplied capabilities, no infrastructure mocks", (
       if (operation === "effort")
         expect(await f.app.backfillActivityEffortFields()).toMatchObject({
           status: "failed",
-          detail: "startup",
+          detail: "Start Garmin activity effort reader failed (Error).",
           updated: 0,
         });
       if (operation === "detail")

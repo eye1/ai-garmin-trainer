@@ -32,7 +32,7 @@ import {
   discoveryState,
 } from "./discovery-policy";
 import type { GarminSyncResult, ProgressReporter } from "./import-contracts";
-import { isoDate } from "./import-policy";
+import { describeGarminFailure, isoDate } from "./import-policy";
 import {
   FRESHNESS_CHECKPOINT,
   coveredHealth,
@@ -44,7 +44,6 @@ import {
 } from "./latest-policy";
 import { dayCoverage } from "./coverage-policy";
 import type { PrimaryUpload } from "./primary-upload";
-import { GarminSafeFailure } from "./failure";
 import { createBaselineImports } from "./baseline-import";
 import { createDetailImports } from "./detail-import";
 import {
@@ -77,26 +76,16 @@ class NoHistoryProgress extends Error {
   }
 }
 
-/**
- * Closed, secret-free failure text: adapter failures that are fixed vocabulary
- * pass through; anything else stays generic so no vendor/storage text reaches
- * the UI.
- */
-function officialFailure(error: unknown): string {
-  return error instanceof GarminSafeFailure
-    ? error.message
-    : "Garmin sync stopped after a connection or storage failure; committed data and unresolved history are retained.";
-}
-
 export function createGarminImports({
   store,
   createReader,
   historyStartDate,
   clock,
   wait,
+  reportFailure = describeGarminFailure,
 }: GarminImportPorts) {
-  const baseline = createBaselineImports(store, clock);
-  const details = createDetailImports(store, createReader);
+  const baseline = createBaselineImports(store, clock, reportFailure);
+  const details = createDetailImports(store, createReader, reportFailure);
   let running = false;
   // Explicit server-side cancel; independent of HTTP disconnect propagation.
   let cancelRequested = false;
@@ -167,7 +156,11 @@ export function createGarminImports({
           : history.limit,
         history.health.nextDate,
       );
-    } catch {
+    } catch (error) {
+      reportFailure(
+        "Read saved Garmin history and discovery checkpoints",
+        error,
+      );
       invalid = true;
     }
     const scope = historyScope({
@@ -179,14 +172,16 @@ export function createGarminImports({
     let latest: SyncState["latest"] = null;
     try {
       latest = latestSyncState(store.getCheckpoint(LATEST_CHECKPOINT));
-    } catch {
+    } catch (error) {
+      reportFailure("Read saved latest Garmin checkpoint", error);
       /* Preserve unsupported bytes; no refresh result is claimed. */
     }
     let operation: SyncOperation | null = null;
     let operationInvalid = false;
     try {
       operation = syncOperation(store.getCheckpoint(SYNC_CHECKPOINT));
-    } catch {
+    } catch (error) {
+      reportFailure("Read saved Garmin operation checkpoint", error);
       operationInvalid = true;
       /* Unsupported operation state remains unknown; never rewrite on read. */
     }
@@ -572,7 +567,7 @@ export function createGarminImports({
         state.failureClass = historyFailureClass(error);
         const source =
           error instanceof UnrecognizedHealthReply ? `, ${error.source}` : "";
-        failure = `Some Garmin health reads failed (${state.failureClass}${source}); unresolved dates are retained for bounded retry.`;
+        failure = `${reportFailure("Read or store Garmin health", error)} (${state.failureClass}${source}); unresolved dates are retained for bounded retry.`;
         save();
         // Authentication/rate limiting is not a source-empty result or a reason
         // to amplify requests. Other failures remain explicit unresolved work.
@@ -1088,7 +1083,7 @@ export function createGarminImports({
                   : "Internal batch deadline reached; committed progress retained. Refresh durable truth before Resume."
             : error instanceof NoHistoryProgress
               ? error.message
-              : officialFailure(error);
+              : `${reportFailure(historical ? "Import Garmin history" : "Refresh latest Garmin data", error)} Committed data and unresolved history are retained.`;
       }
       detailsRemaining = store.listActivityIdsNeedingDetail().length;
       if (outcome === "settled" && detailsRemaining > 0) {
@@ -1179,6 +1174,7 @@ export function createGarminImports({
         cancelled,
       });
     } catch (error) {
+      reportFailure("Settle automatic Garmin sync", error);
       // Reader construction/close can throw outside normal settlement. Preserve
       // committed progress and expose uncertainty through the existing owner.
       const current = syncOperation(store.getCheckpoint(SYNC_CHECKPOINT));

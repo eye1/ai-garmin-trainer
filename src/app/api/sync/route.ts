@@ -6,15 +6,21 @@ import {
   isGarminSyncRunning,
   cancelGarminSync,
   syncSummary,
+  reportGarminFailure,
 } from "@/lib/garmin/composition";
 import { historicalIntentAdmitted } from "@/lib/garmin/sync-policy";
+import { localFailureResponse } from "../local-failure";
 
 /** Explicit connection check: one official request with the saved key. */
 export async function GET() {
-  const verification = await verifyGarminConnection();
-  return NextResponse.json(verification, {
-    status: verification.ok ? 200 : 409,
-  });
+  try {
+    const verification = await verifyGarminConnection();
+    return NextResponse.json(verification, {
+      status: verification.ok ? 200 : 409,
+    });
+  } catch (error) {
+    return localFailureResponse("Verify Garmin connection", error, 503);
+  }
 }
 
 /** Stop the active Sync at its next safe point; committed data is kept. */
@@ -26,7 +32,12 @@ export async function POST(request?: Request) {
   // Bodyless legacy callers keep their bounded interactive semantics. New UI
   // callers always name one intent; reject unknown inputs before capabilities.
   let intent: import("@/lib/garmin/sync-policy").SyncIntent | undefined;
-  const body = request ? await request.text() : "";
+  let body: string;
+  try {
+    body = request ? await request.text() : "";
+  } catch (error) {
+    return localFailureResponse("Read Garmin Sync request", error, 400);
+  }
   if (body) {
     try {
       if (body.length > 128) throw new Error("oversized");
@@ -112,12 +123,11 @@ export async function POST(request?: Request) {
         );
         send({ type: "result", ...result });
         if (!disconnected) controller.close();
-      } catch {
+      } catch (error) {
         send({
           type: "result",
           status: "failed",
-          detail:
-            "Sync could not settle; refresh durable summary before retrying.",
+          detail: `${reportGarminFailure("Settle Garmin Sync", error)} Refresh the durable summary before retrying.`,
         });
         if (!disconnected) controller.close();
       }

@@ -188,4 +188,5 @@ export type GarminImportPorts = {
   historyStartDate: () => string | undefined;
   clock: () => Date;
   wait?: (milliseconds: number) => Promise<void>;
+  reportFailure?: (operation: string, error: unknown) => string;
 };
