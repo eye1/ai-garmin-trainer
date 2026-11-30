@@ -130,7 +130,10 @@ describe("production SQLite memory management", () => {
     const before = db.prepare("select * from semantic_memory").all();
     await expect(
       management.change({ action: "update", id, text: "I prefer easy spins" }),
-    ).rejects.toThrow("memory embedding Ollama response invalid vector");
+    ).rejects.toMatchObject({
+      code: "memory_embedding_invalid_vector",
+      rule: expect.stringContaining("nonempty finite vector"),
+    });
     expect(db.prepare("select * from semantic_memory").all()).toEqual(before);
   });
   it("deletes and clears before the next list while Off/On preserves rows", async () => {

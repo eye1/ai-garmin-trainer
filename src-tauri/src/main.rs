@@ -496,10 +496,6 @@ fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
                 }
                 return false;
             }
-            if subscription_allowed && url.as_str() == system_open::USAGE_PAGE {
-                std::thread::spawn(|| { let _ = system_open::usage_page(); });
-                return false;
-            }
             url.origin().ascii_serialization() == expected
         })
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)

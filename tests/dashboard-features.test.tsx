@@ -45,7 +45,10 @@ describe("independent dashboard feature ownership", () => {
     await act(() => result.current.loadImportSummary("startup", false));
     await act(() => result.current.syncNow());
     expect(result.current.importSummary?.syncActive).toBe(true);
-    expect(result.current.syncRun.finalMessage).toContain("effect is unknown");
+    expect(result.current.syncRun.finalMessage).toContain("Effect is unknown");
+    expect(result.current.syncRun.finalMessage).toContain(
+      "local Sync connection was interrupted",
+    );
     await act(() => result.current.syncNow());
     expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
       "/api/summary",

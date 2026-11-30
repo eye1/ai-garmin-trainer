@@ -190,8 +190,10 @@ class PersonalizationMemory implements TrainerMemoryStore {
         userDisabled: false,
       };
     }
+    let operation: "storage" | "embedding" = "storage";
     try {
       this.ports.storage.probe();
+      operation = "embedding";
       if (this.ports.settings.embeddingProvider === "ollama")
         await this.ports.embedding("memory readiness probe");
       const detail =
@@ -217,10 +219,10 @@ class PersonalizationMemory implements TrainerMemoryStore {
         ready: false,
         status: "degraded",
         detail:
-          error instanceof Error ? error.message : "SQLite memory check failed",
+          this.ports.readinessFailure?.(operation, error) ??
+          `Memory ${operation} readiness check failed.`,
         embeddingConfigured: false,
-        vectorConfigured:
-          !(error instanceof Error) || !error.message.includes("SQLite"),
+        vectorConfigured: operation !== "storage",
         userDisabled: false,
       };
     }

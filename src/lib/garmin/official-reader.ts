@@ -18,6 +18,7 @@ import {
   type OfficialRequestStats,
 } from "./official-client";
 import { OfficialApiError, officialProtocol } from "./official-error";
+import type { GarminFailureReporter } from "./import-policy";
 import {
   decodeActivityFit,
   estimatedZoneTime,
@@ -75,6 +76,7 @@ export type OfficialReaderDeps = {
     payload: unknown;
   }): void;
   clock?: () => Date;
+  reportFailure?: GarminFailureReporter;
 };
 
 type Row = Record<string, unknown>;
@@ -251,6 +253,7 @@ export function createOfficialReader(
           );
         } catch (error) {
           if (fatal(error)) throw error;
+          deps.reportFailure?.("Read optional VO2 max evidence", error);
           return "failed" as const;
         }
       })();
@@ -354,6 +357,10 @@ export function createOfficialReader(
           );
         } catch (error) {
           if (fatal(error)) throw error;
+          deps.reportFailure?.(
+            "Read optional configured heart-rate zones",
+            error,
+          );
           // Configured zones are optional; settings alone remain a usable profile.
         }
         return officialProfile(settings, zones);
@@ -463,6 +470,10 @@ export function createOfficialReader(
             };
           } catch (error) {
             if (fatal(error)) throw error;
+            deps.reportFailure?.(
+              "Read optional athlete baseline for activity detail",
+              error,
+            );
             // Best-effort baseline recovery, distinct from detail attempt policy.
           }
         }

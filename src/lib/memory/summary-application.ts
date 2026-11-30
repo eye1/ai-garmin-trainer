@@ -10,6 +10,7 @@ import {
 } from "./summary-policy";
 
 import type { ProviderFailureDiagnostic } from "../ai/debug-types";
+import { noteLocalFailure } from "../diagnostics/local-failure";
 
 export type SummaryGeneration = {
   /** Adapter-owned projection; engine policy never inspects SDK errors. */
@@ -82,6 +83,7 @@ export function createSummaryEngine(ports: {
       const { storage } = ports;
       let job: ReturnType<SummaryStorage["admit"]> = null;
       let releaseLease: (() => void) | undefined;
+      let operation = "Admit summary maintenance";
       try {
         job = storage.admit(ports.now(), ports.identity());
         if (!job) return;
@@ -101,6 +103,7 @@ export function createSummaryEngine(ports: {
             [],
           );
         } else {
+          operation = "Reserve summary generation";
           if (!ports.generation) throw new Error("summary_missing_key");
           if (!storage.reserve(job, ports.now()))
             throw new Error("summary_budget_unavailable");
@@ -158,6 +161,7 @@ export function createSummaryEngine(ports: {
             allowance:
               "Generated summary only; manual preferences are composed separately. Select useful durable coaching knowledge from both prior text and new eligible input, then consolidate into one complete replacement. The advisory target is not a quota; concise underfull text is valid. Omit low-value content from summary, not via exclude. Identical text means no useful change; if unable to safely revise, refuse rather than erase prior state.",
           });
+          operation = "Generate summary draft";
           const output = await boundedGeneration(
             ports.generation.generate(
               SUMMARY_SYSTEM,
@@ -167,6 +171,7 @@ export function createSummaryEngine(ports: {
             ),
             signal,
           );
+          operation = "Validate summary draft";
           let rejection: SummaryPatchRejection | undefined;
           let diagnostic: SummaryValueDiagnostic | undefined;
           candidate = validateSummaryReplacement(
@@ -180,14 +185,18 @@ export function createSummaryEngine(ports: {
           );
           // Account only for the actual request. Never persist the private draft
           // or arbitrary provider error, or manufacture a secondary effect.
+          operation = "Record summary generation usage";
           storage.usage(job, output.usage, rejection, diagnostic);
+          operation = "Validate summary draft";
         }
         if (!candidate) throw new Error("summary_invalid_output");
         signal.throwIfAborted();
         if (!ports.current()) throw new Error("summary_configuration_changed");
+        operation = "Publish saved summary";
         if (!storage.publish(job, candidate, ports.now()))
           throw new Error("summary_publication_conflict");
       } catch (error) {
+        if (!signal.aborted) noteLocalFailure(operation, error);
         if (job) {
           const reason = signal.aborted
             ? "summary_interrupted"

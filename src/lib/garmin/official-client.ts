@@ -65,23 +65,45 @@ function utf8(bytes: Uint8Array): string {
 async function readBounded(
   response: Response,
   maxBytes: number,
+  endpoint: OfficialEndpoint,
 ): Promise<Uint8Array> {
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes)
-    throw new OfficialApiError("too-large");
+    throw new OfficialApiError(
+      "too-large",
+      response.status,
+      `${endpoint}: declared response size exceeds the limit.`,
+    );
   if (!response.body) return new Uint8Array(0);
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => undefined);
-      throw new OfficialApiError("too-large");
+  try {
+    for (;;) {
+      let next: ReadableStreamReadResult<Uint8Array>;
+      try {
+        next = await reader.read();
+      } catch {
+        throw new OfficialApiError(
+          "protocol",
+          response.status,
+          `${endpoint}: response body stream ended with an error.`,
+        );
+      }
+      if (next.done) break;
+      total += next.value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new OfficialApiError(
+          "too-large",
+          response.status,
+          `${endpoint}: streamed response exceeded the limit.`,
+        );
+      }
+      chunks.push(next.value);
     }
-    chunks.push(value);
+  } finally {
+    reader.releaseLock();
   }
   const out = new Uint8Array(total);
   let offset = 0;
@@ -129,32 +151,47 @@ export function createOfficialClient(deps: OfficialClientDeps) {
       url.searchParams.set(name, String(value));
     stats.total += 1;
     stats.byEndpoint[endpoint] = (stats.byEndpoint[endpoint] ?? 0) + 1;
+    const deadline = AbortSignal.timeout(timeoutMs);
     try {
       return await deps.fetch(url, {
         method,
         headers,
         redirect: "manual",
-        signal: AbortSignal.any([
-          deps.gate.signal,
-          AbortSignal.timeout(timeoutMs),
-        ]),
+        signal: AbortSignal.any([deps.gate.signal, deadline]),
       });
     } catch {
-      if (deps.gate.signal.aborted) throw new OfficialApiError("network");
-      throw new OfficialApiError("timeout");
+      const interrupted = deps.gate.signal.aborted;
+      throw new OfficialApiError(
+        interrupted || !deadline.aborted ? "network" : "timeout",
+        undefined,
+        `${endpoint}: ${interrupted ? "local request was interrupted." : deadline.aborted ? "request deadline expired." : "transport rejected the request before receiving an HTTP response."}`,
+      );
     }
   }
 
-  function statusFailure(status: number, token: boolean): OfficialApiError {
+  function statusFailure(
+    status: number,
+    endpoint: OfficialEndpoint,
+  ): OfficialApiError {
+    const detail = `${endpoint}: request did not succeed.`;
     if (status === 401 || status === 403)
       return new OfficialApiError(
-        token ? "key-rejected" : "token-rejected",
+        endpoint === "token" ? "key-rejected" : "token-rejected",
         status,
+        detail,
       );
-    if (status === 404) return new OfficialApiError("not-found", status);
-    if (status === 429) return new OfficialApiError("rate-limited", status);
-    if (status >= 500) return new OfficialApiError("service", status);
-    return new OfficialApiError("protocol", status);
+    if (status === 404)
+      return new OfficialApiError("not-found", status, detail);
+    if (status === 429)
+      return new OfficialApiError("rate-limited", status, detail);
+    if (status >= 500) return new OfficialApiError("service", status, detail);
+    return new OfficialApiError(
+      "protocol",
+      status,
+      status >= 300 && status < 400
+        ? `${endpoint}: redirects are not accepted.`
+        : detail,
+    );
   }
 
   async function acquire(): Promise<string> {
@@ -170,23 +207,33 @@ export function createOfficialClient(deps: OfficialClientDeps) {
     );
     if (response.status !== 200) {
       await response.body?.cancel().catch(() => undefined);
-      const failure = statusFailure(response.status, true);
+      const failure = statusFailure(response.status, "token");
       // A rejected key stays rejected for this client; never loop on it.
       if (failure.kind === "key-rejected") keyRejected = true;
       throw failure;
     }
+    const bytes = await readBounded(
+      response,
+      OFFICIAL_LIMITS.tokenBytes,
+      "token",
+    );
     let text: string;
     try {
-      text = utf8(
-        await readBounded(response, OFFICIAL_LIMITS.tokenBytes),
-      ).trim();
-    } catch (error) {
-      if (error instanceof OfficialApiError) throw error;
-      throw new OfficialApiError("protocol");
+      text = utf8(bytes).trim();
+    } catch {
+      throw new OfficialApiError(
+        "protocol",
+        response.status,
+        "token: response was not valid UTF-8.",
+      );
     }
     // Raw text, never JSON: refuse anything not shaped like a compact token.
     if (!/^[A-Za-z0-9._~+/=-]{16,}$/.test(text))
-      throw new OfficialApiError("protocol");
+      throw new OfficialApiError(
+        "protocol",
+        response.status,
+        "token: response did not contain a compact access token.",
+      );
     const issued = now();
     const expiry = tokenExpiryMs(text);
     const lifetime =
@@ -230,7 +277,7 @@ export function createOfficialClient(deps: OfficialClientDeps) {
       }
       if (response.status === 200 || response.status === 204) return response;
       await response.body?.cancel().catch(() => undefined);
-      throw statusFailure(response.status, false);
+      throw statusFailure(response.status, options.endpoint);
     }
   }
 
@@ -243,12 +290,30 @@ export function createOfficialClient(deps: OfficialClientDeps) {
     ): Promise<unknown> {
       const response = await get(path, query, { endpoint, accept: "json" });
       if (response.status === 204) return null;
-      const bytes = await readBounded(response, OFFICIAL_LIMITS.jsonBytes);
+      const bytes = await readBounded(
+        response,
+        OFFICIAL_LIMITS.jsonBytes,
+        endpoint,
+      );
       if (bytes.byteLength === 0) return null;
+      let text: string;
       try {
-        return JSON.parse(utf8(bytes)) as unknown;
+        text = utf8(bytes);
       } catch {
-        throw new OfficialApiError("protocol");
+        throw new OfficialApiError(
+          "protocol",
+          response.status,
+          `${endpoint}: response was not valid UTF-8.`,
+        );
+      }
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        throw new OfficialApiError(
+          "protocol",
+          response.status,
+          `${endpoint}: response was not valid JSON.`,
+        );
       }
     },
     /** Binary read (zipped original file); an empty reply is a protocol failure. */
@@ -260,9 +325,17 @@ export function createOfficialClient(deps: OfficialClientDeps) {
         endpoint,
         accept: "binary",
       });
-      const bytes = await readBounded(response, OFFICIAL_LIMITS.binaryBytes);
+      const bytes = await readBounded(
+        response,
+        OFFICIAL_LIMITS.binaryBytes,
+        endpoint,
+      );
       if (response.status === 204 || bytes.byteLength === 0)
-        throw new OfficialApiError("not-found");
+        throw new OfficialApiError(
+          "not-found",
+          response.status,
+          `${endpoint}: response had no activity file.`,
+        );
       return bytes;
     },
     stats: (): OfficialRequestStats => ({

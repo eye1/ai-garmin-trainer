@@ -1,6 +1,7 @@
 import { OfficialApiError } from "./official-error";
 import { garminKeyConfigured, GARMIN_KEY_MISSING } from "./connection";
 import type { GarminReader } from "./import-ports";
+import { describeGarminFailure } from "./import-policy";
 
 export type GarminConnectionCheck = {
   ok: boolean;
@@ -22,6 +23,7 @@ export type GarminConnectionCheck = {
  */
 export function createConnectionCheck(
   createReader: () => Pick<GarminReader, "profile" | "close">,
+  report = describeGarminFailure,
 ) {
   return async function verifyGarminConnection(): Promise<GarminConnectionCheck> {
     if (!garminKeyConfigured())
@@ -36,32 +38,29 @@ export function createConnectionCheck(
       };
     } catch (error) {
       const kind = error instanceof OfficialApiError ? error.kind : undefined;
+      const cause = report("Verify Garmin profile access", error);
       if (kind === "key-rejected" || kind === "token-rejected")
         return {
           ok: false,
           state: "key-rejected",
-          detail:
-            "Garmin rejected the Personal API key; it may be mistyped, expired or revoked. Create a new key, replace it privately in native Settings, Save, then quit and reopen. Saved data remains available.",
+          detail: `${cause} Check the key privately in native Settings. If replaced, save, quit and reopen. Saved data remains available.`,
         };
       if (kind === "rate-limited")
         return {
           ok: false,
           state: "rate-limited",
-          detail:
-            "Garmin rate-limited the request. Retry later; this does not show the key is invalid.",
+          detail: `${cause} This does not show the key is invalid.`,
         };
       if (kind === "network" || kind === "service" || kind === "timeout")
         return {
           ok: false,
           state: "network",
-          detail:
-            "Garmin connection or service is unavailable; key validity is inconclusive. Retry later.",
+          detail: `${cause} Key validity is inconclusive. Retry later.`,
         };
       return {
         ok: false,
         state: "unavailable",
-        detail:
-          "Garmin connection check did not complete; its cause is not established. Saved data remains available.",
+        detail: `${cause} Saved data remains available.`,
       };
     } finally {
       reader.close();

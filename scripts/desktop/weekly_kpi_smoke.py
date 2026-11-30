@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import sqlite3
 import subprocess
 import time
 import uuid
@@ -39,6 +40,34 @@ def saved_hash(database):
 def current_week():
     today = datetime.date.today()
     return (today - datetime.timedelta(days=today.weekday())).isoformat()
+
+
+def storage_error_proof(run):
+    week = current_week()
+    failure = json.loads(api(run, 'GET', '/api/weekly?weekStart=' + week, expected_status=503))
+    if failure.get('detail', {}).get(
+        'reason'
+    ) != 'weekly_stored_json_invalid' or 'T0402-authored-parse-sentinel' in json.dumps(failure):
+        raise ValueError('Weekly storage error missing its safe reason or leaked fixture content')
+    run.command({'type': 'setViewport', 'preset': 'wide'})
+    run.command({'type': 'click', 'target': 'Training Plan'})
+    for _ in range(20):
+        observed = run.command({'type': 'weeklyKpis', 'action': 'observe'})
+        if observed.get('storageErrorVisible'):
+            break
+        time.sleep(0.25)
+    else:
+        raise ValueError(
+            'Persisted Weekly failure was not visible in the native Training Plan pane'
+        )
+    capture = run.command({'type': 'captureView', 'view': 'weeklyKpis', 'preset': 'wide'})
+    with contextlib.closing(readonly(run.database)) as db:
+        saved = db.execute(
+            'select document_json from weekly_artifact where week_start=?', (week,)
+        ).fetchone()
+    if saved != ('{T0402-authored-parse-sentinel',):
+        raise ValueError('Weekly failure rewrote the authored input')
+    return capture
 
 
 def measured(database, week):
@@ -251,7 +280,14 @@ def main():
         action='store_true',
         help='Risk-selected six-image actual two-week refresh/grid proof; omits full historical/period presentation',
     )
+    parser.add_argument(
+        '--storage-error',
+        action='store_true',
+        help='Isolated Weekly malformed-document failure with unchanged persisted bytes',
+    )
     args = parser.parse_args()
+    if args.storage_error and (args.automatic_points or args.refresh_only):
+        parser.error('--storage-error cannot be combined with another scenario')
     os.umask(0o077)
     scratch = private_directory(resources.configure(canonical(args.scratch)))
     bundle = canonical(args.bundle)
@@ -283,6 +319,13 @@ def main():
         )
         database = allocation / name / 'synthetic.sqlite'
         resources.file_created(database)
+        if args.storage_error:
+            with contextlib.closing(sqlite3.connect(database)) as db, db:
+                db.execute(
+                    'insert into weekly_artifact(week_start,document_json) values(?,?) '
+                    'on conflict(week_start) do update set document_json=excluded.document_json',
+                    (current_week(), '{T0402-authored-parse-sentinel'),
+                )
         run = OrdinaryRun(
             scratch,
             database,
@@ -313,6 +356,20 @@ def main():
             observer = Observer(scratch, preparation_locked=True)
             run.observer = observer
             run.start(run.binary)
+            if args.storage_error:
+                receipt['scenario'] = 'weekly-stored-document-json-failure'
+                receipt['limits'] = (
+                    'Actual isolated ordinary WebView on authored invalid SQLite document; exact safe message only, no real data or provider.'
+                )
+                receipt['captures'] = [storage_error_proof(run)]
+                if (
+                    source_identity() != source
+                    or audit(bundle) != inventory
+                    or audit(run.bundle) != inventory
+                ):
+                    raise ValueError('Candidate/source changed during storage error scenario')
+                receipt['passed'] = True
+                return
             receipt['automaticPoints'] = args.automatic_points
             receipt['scope'] = (
                 'two-week-refresh-only'

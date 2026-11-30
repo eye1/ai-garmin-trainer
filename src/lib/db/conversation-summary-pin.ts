@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { getDatabase } from "./connection";
 import { summaryStorage } from "./summary-storage";
+import { LocalFailure, noteLocalFailure } from "../diagnostics/local-failure";
 import {
   validSummaryValue,
   SUMMARY_MODEL_CONTEXT,
@@ -58,7 +59,8 @@ export function adoptSummaryPin(conversationId: string, replace = false): void {
   try {
     const revision = summaryStorage.revision();
     if (revision) pin = { version: 2, ...revision, omitted: 0, tokens: null };
-  } catch {
+  } catch (error) {
+    noteLocalFailure("Pin saved summary for chat", error);
     reason = "summary_unavailable";
   }
   const previous = existing ? readSummaryPin(conversationId) : null;
@@ -88,11 +90,22 @@ export function readSummaryPin(conversationId: string): SummaryPin | null {
     )
     .get(conversationId) as
     { version: number; payload: string; seal: string } | undefined;
-  if (!row || row.version !== 2 || row.payload.length > 1024 * 1024)
+  if (!row) return null;
+  const unreadable = (rule: string) => {
+    noteLocalFailure(
+      "Read pinned summary",
+      new LocalFailure("summary_pin_unreadable", rule),
+    );
     return null;
+  };
+  if (row.version !== 2)
+    return unreadable("Unsupported pinned summary format.");
+  if (row.payload.length > 1024 * 1024)
+    return unreadable("Pinned summary exceeds its storage limit.");
   if (row.payload === "null") return null;
   // Corruption preserves bytes and refuses consumption; it is not reset authority.
-  if (seal(row.payload) !== row.seal) return null;
+  if (seal(row.payload) !== row.seal)
+    return unreadable("Pinned summary seal does not match.");
   try {
     const pin = JSON.parse(row.payload) as SummaryPin;
     if (
@@ -115,7 +128,9 @@ export function readSummaryPin(conversationId: string): SummaryPin | null {
           pin.tokens < 0 ||
           pin.tokens > SUMMARY_MODEL_CONTEXT))
     )
-      return null;
+      return unreadable(
+        "Pinned summary does not match the supported document shape.",
+      );
     if (!summaryStorage.isGenerationCurrent(pin.stamp)) {
       db.prepare(
         "update conversation_summary_pin set payload='null',seal='',reason='invalidated' where conversation_id=? and seal=?",
@@ -123,7 +138,8 @@ export function readSummaryPin(conversationId: string): SummaryPin | null {
       return null;
     }
     return pin;
-  } catch {
+  } catch (error) {
+    noteLocalFailure("Decode or reconcile pinned summary", error);
     return null;
   }
 }
@@ -163,8 +179,9 @@ export function conversationSummaryStatus(conversationId: string) {
       grounding?.conversationContext?.summaryRevision === pin.stamp.revision &&
       !grounding.conversationContext.summaryRevoked,
     );
-  } catch {
-    /* Unreadable old observation is not evidence of use. */
+  } catch (error) {
+    // Unreadable old observation is not evidence of use.
+    noteLocalFailure("Decode prior summary-use observation", error);
   }
   return {
     conversationId,

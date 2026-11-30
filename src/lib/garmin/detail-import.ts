@@ -5,11 +5,12 @@ import type {
   DetailRefreshOptions,
 } from "./import-contracts";
 import { normalizeUnsupportedActivityDetail } from "./detail-normalize";
-import { classifyDetailError } from "./import-policy";
+import { classifyDetailError, describeGarminFailure } from "./import-policy";
 
 export function createDetailImports(
   store: DetailStore,
   createReader: () => GarminReader,
+  report = describeGarminFailure,
 ) {
   const {
     upsertActivities,
@@ -26,7 +27,8 @@ export function createDetailImports(
   ) {
     try {
       store.upsertFitActivityExtras?.(garminId, extras);
-    } catch {
+    } catch (error) {
+      report("Store activity FIT extras", error);
       store.recordExtraCoverage?.([
         {
           group: "lap_hr_zones",
@@ -54,7 +56,8 @@ export function createDetailImports(
       if (!activity) return false;
       upsertActivities([activity]);
       return true;
-    } catch {
+    } catch (error) {
+      report("Read or store activity effort", error);
       return false;
     }
   }
@@ -65,8 +68,10 @@ export function createDetailImports(
     const ids = listActivityIdsNeedingEffortBackfill(options.limit ?? 100);
     const client = createReader();
     let updated = 0;
+    let operation = "Start Garmin activity effort reader";
     try {
       await client.start();
+      operation = "Backfill activity effort";
       for (const garminId of ids) {
         if (await fetchAndStoreActivityEffort(client, garminId)) updated += 1;
       }
@@ -88,10 +93,7 @@ export function createDetailImports(
         attempted: ids.length,
         updated,
         remaining,
-        detail: (error instanceof Error
-          ? error.message
-          : "activity effort back-sync failed"
-        ).slice(0, 500),
+        detail: report(operation, error),
       };
     } finally {
       client.close();
@@ -107,7 +109,8 @@ export function createDetailImports(
       if (!normalized) return false;
       upsertActivityHrZoneTime(normalized);
       return true;
-    } catch {
+    } catch (error) {
+      report("Read or store activity heart-rate zones", error);
       // Garmin activity HR-zone totals are an additive dashboard source. Preserve
       // existing FIT detail behavior and any previous usable HR-zone rows when the
       // connector endpoint is unavailable or returns an unrecognized shape.
@@ -205,7 +208,7 @@ export function createDetailImports(
           reason: "read-failed",
         },
       ]);
-      const classified = classifyDetailError(error);
+      const classified = classifyDetailError(error, report);
       const preservedPrevious = Boolean(
         previous && ["available", "partial"].includes(previous.status),
       );

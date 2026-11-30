@@ -1,21 +1,49 @@
 import { SyncPause, historyFailureClass } from "./history-policy";
+import { GarminSafeFailure } from "./failure";
+
+export type GarminFailureReporter = (
+  operation: string,
+  error: unknown,
+) => string;
+
+export function describeGarminFailure(
+  operation: string,
+  error: unknown,
+): string {
+  if (error instanceof GarminSafeFailure) {
+    return `${operation}: ${error.message}`;
+  }
+  const kind =
+    error instanceof SyntaxError
+      ? "SyntaxError"
+      : error instanceof TypeError
+        ? "TypeError"
+        : error instanceof Error
+          ? "Error"
+          : "NonErrorThrown";
+  return `${operation} failed (${kind}).`;
+}
 
 export function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function compactError(error: unknown): string {
+export function compactError(
+  error: unknown,
+  report: GarminFailureReporter,
+): string {
   if (
     error instanceof SyncPause ||
     ["auth", "rate-limit"].includes(historyFailureClass(error))
   )
     throw error;
-  return (
-    error instanceof Error ? error.message : "Garmin connector fetch failed"
-  ).slice(0, 500);
+  return report("Read Garmin source", error);
 }
 
-export function classifyDetailError(error: unknown): {
+export function classifyDetailError(
+  error: unknown,
+  report: GarminFailureReporter,
+): {
   errorClass: string;
   message: string;
   retryable: boolean;
@@ -39,7 +67,7 @@ export function classifyDetailError(error: unknown): {
         : stableUnsupported
           ? "unsupported"
           : "connector",
-    message: message.slice(0, 1000),
+    message: report("Read or store activity detail", error),
     retryable: !stableUnsupported,
   };
 }

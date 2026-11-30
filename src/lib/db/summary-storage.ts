@@ -3,6 +3,11 @@ import { getDatabase } from "./connection";
 import { getTrainerProfile } from "./profile-repository";
 import { safeFailureDiagnostic } from "../diagnostics/provider-failure";
 import {
+  LocalFailure,
+  localException,
+  noteLocalFailure,
+} from "../diagnostics/local-failure";
+import {
   summarySourceRestricted,
   restrictSummaryInputs,
 } from "./summary-privacy";
@@ -89,7 +94,11 @@ function hash(
 }
 function currentValue(row: State, cap: number): SummaryValue {
   summaryCap(cap); // Configuration validity is independent of generated text size.
-  if (row.format_version !== 2) throw new Error("summary_unknown_version");
+  if (row.format_version !== 2)
+    throw new LocalFailure(
+      "summary_unknown_version",
+      "Saved summary format is not supported by this build.",
+    );
   const checkpoint = (
     getDatabase()
       .prepare(
@@ -104,25 +113,47 @@ function currentValue(row: State, cap: number): SummaryValue {
       )
       .get() as { n: number }
   ).n;
-  if (
-    !Number.isSafeInteger(row.revision) ||
-    row.revision < 0 ||
-    !Number.isSafeInteger(row.frontier) ||
-    row.frontier < 0 ||
-    row.frontier !== checkpoint ||
-    row.privacy_generation !== privacy
-  )
-    throw new Error("summary_corrupt");
+  const requireIntegrity = (valid: boolean, rule: string) => {
+    if (!valid) throw new LocalFailure("summary_corrupt", rule);
+  };
+  requireIntegrity(
+    Number.isSafeInteger(row.revision) && row.revision >= 0,
+    "Saved summary revision is invalid.",
+  );
+  requireIntegrity(
+    Number.isSafeInteger(row.frontier) &&
+      row.frontier >= 0 &&
+      row.frontier === checkpoint,
+    "Saved summary checkpoint does not match its disposition history.",
+  );
+  requireIntegrity(
+    row.privacy_generation === privacy,
+    "Saved summary privacy version does not match conversation history.",
+  );
   if (!row.checksum && row.payload === EMPTY) return emptySummary();
-  if (row.checksum !== hash(row) || row.payload.length > 1024 * 1024)
-    throw new Error("summary_corrupt");
+  requireIntegrity(
+    row.payload.length <= 1024 * 1024,
+    "Saved summary exceeds its storage limit.",
+  );
+  requireIntegrity(
+    row.checksum === hash(row),
+    "Saved summary checksum does not match.",
+  );
+  let value: unknown;
   try {
-    const value: unknown = JSON.parse(row.payload);
-    if (validSummaryValue(value)) return value;
-  } catch {
-    /* Parsing failures must never echo private stored text in status. */
+    value = JSON.parse(row.payload);
+  } catch (error) {
+    throw new LocalFailure(
+      "summary_corrupt",
+      "Saved summary is not valid JSON.",
+      error,
+    );
   }
-  throw new Error("summary_corrupt");
+  if (validSummaryValue(value)) return value;
+  throw new LocalFailure(
+    "summary_corrupt",
+    "Saved summary does not match the supported document shape.",
+  );
 }
 function sources(frontier: number, upper?: number): SummarySource[] {
   const c = control();
@@ -727,14 +758,21 @@ export const summaryStorage: SummaryStorage = {
       count = pending(s.frontier);
     let value = emptySummary(),
       reason = c.reason,
-      result: SummaryStatus["state"];
+      result: SummaryStatus["state"],
+      failureDetail: string | undefined;
     try {
       value = currentValue(s, c.cap);
       result =
         s.published_at === null ? "never-produced" : count ? "stale" : "fresh";
     } catch (error) {
       result = "unavailable";
-      reason = error instanceof Error ? error.message : "summary_corrupt";
+      noteLocalFailure("Read saved summary", error);
+      reason = error instanceof LocalFailure ? error.code : "summary_corrupt";
+      const { code, errorClass } = localException(error);
+      failureDetail =
+        error instanceof LocalFailure
+          ? error.rule
+          : `Read saved summary failed (${code ?? errorClass}).`;
     }
     if (!c.enabled) result = "disabled";
     else if (!c.model) result = "unselected";
@@ -746,6 +784,9 @@ export const summaryStorage: SummaryStorage = {
       version: 1,
       state: result,
       reason,
+      ...(failureDetail && (result === "unavailable" || result === "stale")
+        ? { failureDetail }
+        : {}),
       processing:
         !c.enabled || !summaryModelAvailable(c.model) || reason !== c.reason
           ? { state: "inactive" }

@@ -314,6 +314,7 @@ class OrdinaryRun(Run):
                         'draftMatches',
                         'textareaStable',
                         'keysNoSend',
+                        'footerAligned',
                     ]
                 ):
                     raise ValueError(
@@ -321,6 +322,28 @@ class OrdinaryRun(Run):
                     )
         if self.chat_hash() != before:
             raise ValueError('Selector/draft actions changed saved chat data')
+        self.command({'type': 'composer', 'action': 'preview-stream'})
+        self.composer_wait(lambda value: value['streamingPreview'], 'streaming preview rendered')
+        try:
+            self.capture_state = 'streaming'
+            for preset in ['wide', 'narrow', 'wide-short', 'narrow-short']:
+                self.command({'type': 'setViewport', 'preset': preset})
+                observed = self.command({'type': 'composer', 'action': 'observe'})
+                if not all(
+                    observed[key]
+                    for key in ['streamingPreview', 'footerAligned', 'fitsViewport', 'footerOrder']
+                ):
+                    raise ValueError('Streaming footer alignment/fit failed')
+                image = self.command({'type': 'captureView', 'view': 'composer', 'preset': preset})
+                images.append(
+                    {'state': 'streaming', 'preset': preset, **image, 'observation': observed}
+                )
+        finally:
+            self.command({'type': 'composer', 'action': 'preview-reset'})
+        self.composer_wait(lambda value: not value['streamingPreview'], 'preview settled')
+        self.command({'type': 'composer', 'action': 'draft'})
+        if self.chat_hash() != before:
+            raise ValueError('Streaming preview changed saved chat data')
         private_json(
             self.root / 'composer-scenario.json',
             {
@@ -330,7 +353,7 @@ class OrdinaryRun(Run):
                 'freshUnselected': True,
                 'chatDataUnchanged': True,
                 'keyboard': 'synthetic DOM Enter/Space on owned selector; not trusted/native/hardware input',
-                'providerSend': 'not invoked',
+                'providerSend': 'not invoked; renderer-only stalled response exercises streaming controls',
                 'cleanup': 'copy-only preference/draft/Goals deferred to task-scratch expiry',
             },
         )
@@ -1038,7 +1061,7 @@ def capture_points(group):
     view = 'memory'
     narrow = ()
     if group == 'composer':
-        states, view = ('unselected', 'saved'), 'composer'
+        states, view = ('unselected', 'saved', 'streaming'), 'composer'
         presets = ('wide', 'narrow', 'wide-short', 'narrow-short')
     elif group == 'model-eligibility':
         states, view = ('hidden-saved', 'replacement'), 'composer'
