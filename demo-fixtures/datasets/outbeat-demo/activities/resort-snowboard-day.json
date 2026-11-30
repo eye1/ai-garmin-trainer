@@ -7,12 +7,12 @@
     "dayOffset": -9,
     "time": "09:00"
   },
-  "durationSec": 4415,
-  "distanceMeters": 38200,
+  "durationSec": 4435,
+  "distanceMeters": 27745,
   "calories": 1040,
-  "avgHeartRate": 120,
-  "maxHeartRate": 151,
-  "elevationGainMeters": 0,
+  "avgHeartRate": 126,
+  "maxHeartRate": 159,
+  "elevationGainMeters": 2135,
   "elevationLossMeters": 2135,
   "trainingEffect": 2.4,
   "trainingLoad": 96,
@@ -24,9 +24,9 @@
         "dayOffset": -9,
         "time": "09:00"
       },
-      "durationSec": 1471,
-      "distanceMeters": 12700,
-      "avgSpeedMps": 8.63,
+      "durationSec": 1478,
+      "distanceMeters": 9248,
+      "avgSpeedMps": 6.26,
       "avgHeartRate": 114,
       "maxHeartRate": 132,
       "elevationGainMeters": 0,
@@ -38,9 +38,9 @@
         "dayOffset": -9,
         "time": "09:24"
       },
-      "durationSec": 1471,
-      "distanceMeters": 12740,
-      "avgSpeedMps": 8.63,
+      "durationSec": 1478,
+      "distanceMeters": 9288,
+      "avgSpeedMps": 6.26,
       "avgHeartRate": 117,
       "maxHeartRate": 137,
       "elevationGainMeters": 7,
@@ -52,9 +52,9 @@
         "dayOffset": -9,
         "time": "09:49"
       },
-      "durationSec": 1471,
-      "distanceMeters": 12700,
-      "avgSpeedMps": 8.63,
+      "durationSec": 1478,
+      "distanceMeters": 9248,
+      "avgSpeedMps": 6.26,
       "avgHeartRate": 120,
       "maxHeartRate": 133,
       "elevationGainMeters": 14,
@@ -64,22 +64,22 @@
   "heartRateZones": [
     {
       "zone": 1,
-      "seconds": 883,
+      "seconds": 887,
       "lowerBpm": 100
     },
     {
       "zone": 2,
-      "seconds": 1986,
+      "seconds": 1995,
       "lowerBpm": 120
     },
     {
       "zone": 3,
-      "seconds": 1237,
+      "seconds": 1243,
       "lowerBpm": 140
     },
     {
       "zone": 4,
-      "seconds": 309,
+      "seconds": 310,
       "lowerBpm": 160
     },
     {
