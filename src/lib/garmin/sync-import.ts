@@ -453,6 +453,7 @@ export function createGarminImports({
     let bodyMetrics = store.getGarminBodyMetrics();
     let outcome: typeof state.outcome = "settled";
     let failure: string | undefined;
+    let operation = "Start Garmin Sync reader";
     const save = () => {
       state.operations = operations;
       state.updatedAt = clock().toISOString();
@@ -591,6 +592,9 @@ export function createGarminImports({
           "Starting one bounded, explicit read-only Garmin sync…",
         );
         await client.start();
+        operation = historical
+          ? "Import Garmin history"
+          : "Refresh latest Garmin data";
         // First coverage-based run over MCP-era state: persist the transition
         // before any read, so an interruption replays the same idempotent result.
         if (freshness && client.dailyHealthEvidence) {
@@ -1083,7 +1087,7 @@ export function createGarminImports({
                   : "Internal batch deadline reached; committed progress retained. Refresh durable truth before Resume."
             : error instanceof NoHistoryProgress
               ? error.message
-              : `${reportFailure(historical ? "Import Garmin history" : "Refresh latest Garmin data", error)} Committed data and unresolved history are retained.`;
+              : `${reportFailure(operation, error)} Committed data and unresolved history are retained.`;
       }
       detailsRemaining = store.listActivityIdsNeedingDetail().length;
       if (outcome === "settled" && detailsRemaining > 0) {

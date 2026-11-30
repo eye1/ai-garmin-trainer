@@ -403,7 +403,7 @@ describe("Garmin daily health adaptive freshness", () => {
       coverageStart: "2026-07-10",
       coverageEnd: "2026-07-23",
       lastError:
-        "Garmin sync stopped after a connection or storage failure; committed data and unresolved history are retained.",
+        "Start Garmin Sync reader failed (Error). Committed data and unresolved history are retained.",
     });
   });
 
