@@ -245,6 +245,12 @@ h4 {
   font-weight: 650;
 }
 
+strong,
+b,
+th {
+  font-weight: 600;
+}
+
 .shell,
 .dashboard-shell {
   min-height: 100vh;
@@ -1290,7 +1296,7 @@ h4 {
   gap: 8px;
   color: var(--muted);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .training-plan-editor input,
@@ -1375,7 +1381,7 @@ h4 {
   letter-spacing: 0.14em;
   color: var(--muted);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   user-select: none;
 }
 
@@ -1392,7 +1398,7 @@ h4 {
   gap: 8px;
   color: var(--muted);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .activity-search-field input {
@@ -1484,7 +1490,7 @@ h4 {
   border-radius: 999px;
   color: var(--accent);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .activity-stat-grid {
@@ -1529,7 +1535,7 @@ h4 {
 .activity-effort-list dt {
   color: var(--muted);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
@@ -1557,7 +1563,7 @@ h4 {
 
 .activity-effort-list dd {
   margin: 0;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .activity-effort-note {
@@ -1675,7 +1681,7 @@ h4 {
   margin: 8px 0 0;
   color: var(--text);
   font-size: 13px;
-  font-weight: 750;
+  font-weight: 600;
 }
 
 .activity-chart-note {
@@ -1744,7 +1750,7 @@ h4 {
 .hr-zone-card-header > span {
   color: var(--muted);
   font-size: 12px;
-  font-weight: 750;
+  font-weight: 600;
   text-align: right;
 }
 
@@ -1840,7 +1846,7 @@ h4 {
 .route-map-marker text {
   fill: var(--text);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 600;
   paint-order: stroke;
   stroke: rgba(22, 19, 28, 0.88);
   stroke-width: 3;
@@ -1945,7 +1951,7 @@ h4 {
 .lap-table caption {
   padding: 10px;
   color: var(--muted);
-  font-weight: 800;
+  font-weight: 600;
   text-align: left;
 }
 
@@ -1967,7 +1973,7 @@ h4 {
   overflow: hidden;
   color: var(--text);
   font-size: clamp(15px, 2vw, 18px);
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: 0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2074,7 +2080,7 @@ button {
   margin: 0;
   border: 1px solid transparent;
   cursor: pointer;
-  font-weight: 760;
+  font-weight: 600;
 }
 
 button:not(.conversation-select):not(.settings-backdrop):not(
@@ -2286,7 +2292,7 @@ p {
   margin: 0 0 4px;
   color: var(--accent);
   font-size: 11px;
-  font-weight: 850;
+  font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
@@ -2308,7 +2314,7 @@ h2 {
   background: rgba(255, 238, 224, 0.04);
   color: var(--muted);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .pill {
@@ -2507,7 +2513,7 @@ h2 {
 .assistant-table th {
   background: rgba(242, 166, 107, 0.08);
   color: #f6e2d0;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .assistant-table tbody tr:last-child td {
@@ -2823,7 +2829,7 @@ input::placeholder {
   padding: 16px;
   color: var(--text);
   cursor: pointer;
-  font-weight: 820;
+  font-weight: 600;
 }
 
 .settings-card > :not(summary) {
@@ -2844,7 +2850,7 @@ label {
   gap: 8px;
   margin: 12px 0;
   color: var(--text);
-  font-weight: 760;
+  font-weight: 600;
 }
 
 .profile-settings-card > :not(summary) {
@@ -2989,7 +2995,7 @@ label {
 .compact-facts dt {
   color: var(--faint);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 600;
   text-transform: uppercase;
 }
 
