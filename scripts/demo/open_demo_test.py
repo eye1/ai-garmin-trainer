@@ -132,17 +132,14 @@ class OpenTests(unittest.TestCase):
             self.assertEqual(value['dataset'], 'outbeat-demo')
             self.assertEqual(value['screenshots'], str(root / 'screenshots'))
 
-    def test_script_path_must_exist_in_the_fixture_folder(self):
+    def test_script_path_is_the_resolved_copy_in_the_build_folder(self):
         with tempfile.TemporaryDirectory() as folder:
             output = built(folder)
-            self.assertTrue(
-                str(demo_open.script_path(output)).endswith('demo-fixtures/chat/outbeat-demo.json')
-            )
-            Path(output['provenance']).write_text(
-                json.dumps({'dataset': 'x', 'chatScript': 'missing-script'})
-            )
+            output['script'] = str(Path(folder) / 'chat-script.json')
             with self.assertRaises(ValueError):
                 demo_open.script_path(output)
+            Path(output['script']).write_text('{}')
+            self.assertEqual(demo_open.script_path(output), Path(output['script']))
 
     def test_stop_event_sets_on_sigterm(self):
         previous = demo_open.signal.getsignal(demo_open.signal.SIGTERM)

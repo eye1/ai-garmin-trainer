@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-real-demo",
+  "anchor": "2026-11-30",
+  "viewport": "wide",
+  "steps": [
+    {
+      "type": "navigate",
+      "view": "training-plan"
+    },
+    {
+      "type": "plan-tab",
+      "tab": "history"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "history-list"
+    },
+    {
+      "type": "history-week",
+      "index": 1
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "history-week"
+    },
+    {
+      "type": "table",
+      "table": "weekly-points",
+      "axis": "row",
+      "index": 1
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "history-row"
+    },
+    {
+      "type": "cell-mark",
+      "row": 1,
+      "column": 3
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "history-cell"
+    },
+    {
+      "type": "total-mark"
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "history-total"
+    },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "history-hold",
+      "durationMs": 500
+    }
+  ]
+}

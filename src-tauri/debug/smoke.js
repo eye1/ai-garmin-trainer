@@ -4948,8 +4948,18 @@
       requestAnimationFrame(() => requestAnimationFrame(resolve)),
     );
   let demoActivityQuery;
+  let demoSearch;
   let demoChatBefore;
   let demoHighlights = [];
+  let demoLabel = null;
+  let demoLabelObserver = null;
+  const demoPlanTabs = {
+    current: "Current week",
+    next: "Next week",
+    general: "General Plan",
+    history: "History",
+    progress: "Progress",
+  };
   const demoRegions = {
     chat: ".transcript",
     activity: ".selected-activity-detail",
@@ -4993,6 +5003,32 @@
       !demoActivityQuery.previous.includes(rows[0])
       ? rows[0]
       : null;
+  }
+  function demoMarkCells(slots, region) {
+    if (!slots.length) throw Error("No matching demo table cell");
+    if (!document.getElementById("trainer-demo-highlights")) {
+      const style = document.createElement("style");
+      style.id = "trainer-demo-highlights";
+      style.textContent =
+        "[data-trainer-demo-highlight] { background: rgba(235, 169, 102, .23) !important; box-shadow: inset 0 -2px #eba966; }";
+      document.head.append(style);
+    }
+    for (const cell of demoHighlights)
+      cell.removeAttribute("data-trainer-demo-highlight");
+    for (const cell of slots)
+      cell.setAttribute("data-trainer-demo-highlight", "");
+    demoHighlights = slots;
+    demoAlign(slots[0].parentElement, demoUnique(region));
+  }
+  function demoPointsMark(step) {
+    const table = demoUnique(".weekly-kpi-table");
+    const slots =
+      step.action === "total-mark"
+        ? [...(table.tFoot?.rows[0]?.cells ?? [])]
+        : [table.tBodies[0]?.rows[step.row - 1]?.cells[step.column - 1]].filter(
+            Boolean,
+          );
+    demoMarkCells(slots, demoRegions.plan);
   }
   function demoHighlight(step) {
     // The last assistant turn, not an earlier matching fixture table.
@@ -5040,12 +5076,111 @@
     const style = document.createElement("style");
     style.id = "trainer-demo-chart-presentation";
     style.textContent = `
-      :is(.health-sleep-chart, .weekly-kpi-progress)
+      html:not([data-trainer-demo-readout])
+        :is(.health-sleep-chart, .weekly-kpi-progress)
         :is(.recharts-tooltip-wrapper, .recharts-tooltip-cursor) {
         visibility: hidden !important;
       }`;
     document.head.append(style);
   }
+  const demoLoading = () =>
+    [...document.querySelectorAll('.weekly-plan-panel [role="status"]')].some(
+      (el) => /^Loading/.test(el.textContent.trim()),
+    );
+  function demoChartSvg() {
+    return [
+      ...document.querySelectorAll(
+        ".weekly-kpi-progress .weekly-progress-chart svg",
+      ),
+    ].find((svg) => svg.getClientRects().length > 0);
+  }
+  function demoAchievement() {
+    const figure = [
+      ...document.querySelectorAll(".weekly-kpi-progress .weekly-chart-block"),
+    ].filter(
+      (el) =>
+        visible(el) &&
+        el.getAttribute("aria-label") === "Weekly KPI achievement (%)",
+    );
+    if (figure.length !== 1) throw Error("Missing or ambiguous demo chart");
+    return figure[0];
+  }
+  function demoReadoutPoint(step) {
+    const figure = demoAchievement();
+    const wrapper = figure.querySelector(".recharts-wrapper");
+    const dots = [...figure.querySelectorAll(".recharts-line-dot")];
+    const dot = dots[step.point - 1];
+    if (!wrapper || !dot)
+      throw Error(
+        `Chart has ${dots.length} point${dots.length === 1 ? "" : "s"}, fewer than ${step.point}`,
+      );
+    const at = dot.getBoundingClientRect();
+    return {
+      wrapper,
+      init: {
+        bubbles: true,
+        cancelable: true,
+        clientX: at.left + at.width / 2,
+        clientY: at.top + at.height / 2,
+      },
+    };
+  }
+  // Presentation only: the visible model label and the plan calendar zone.
+  function demoApplyLabel() {
+    if (demoLabel === null) return;
+    for (const option of document.querySelectorAll("#trainer-model option"))
+      if (option.value && option.textContent !== demoLabel)
+        option.textContent = demoLabel;
+  }
+  function demoPresentation(step) {
+    demoLabel = step.label;
+    const resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
+    if (!resolved.demoZone)
+      Intl.DateTimeFormat.prototype.resolvedOptions = Object.assign(
+        function resolvedOptions() {
+          const value = resolved.call(this);
+          return resolvedOptions.demoZone
+            ? { ...value, timeZone: resolvedOptions.demoZone }
+            : value;
+        },
+        { demoZone: null },
+      );
+    Intl.DateTimeFormat.prototype.resolvedOptions.demoZone = step.zone;
+    if (!demoLabelObserver) {
+      demoLabelObserver = new MutationObserver(demoApplyLabel);
+      demoLabelObserver.observe(document.body, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    }
+    demoApplyLabel();
+  }
+  function demoWatchSearch(value, input) {
+    const status = () =>
+      document.querySelector(".activity-dashboard-status")?.textContent ?? "";
+    const loading = () =>
+      status().startsWith("Loading synced activities") ||
+      !!document
+        .querySelector(".activity-list .empty-chat")
+        ?.textContent?.startsWith("Loading synced");
+    demoSearch?.observer.disconnect();
+    demoSearch = { value, seenLoading: input.value === value, observer: null };
+    const search = demoSearch;
+    search.observer = new MutationObserver(() => {
+      if (loading()) search.seenLoading = true;
+    });
+    search.observer.observe(
+      document.querySelector(".activity-selector-body") ?? document.body,
+      { childList: true, characterData: true, subtree: true },
+    );
+    return () =>
+      input.value === value &&
+      search.seenLoading &&
+      !loading() &&
+      status() !== "";
+  }
+  let demoSearchReady = null;
   async function demoAction(step) {
     if (!demoAdmitted) throw Error("Native demo admission required");
     switch (step.action) {
@@ -5085,7 +5220,7 @@
       }
       case "activity-find": {
         const input = demoUnique('.activity-search-field input[type="search"]');
-        const value = `demo-${step.id}`;
+        const value = step.id;
         demoActivityQuery = {
           value,
           previous:
@@ -5109,8 +5244,149 @@
               ?.textContent ?? ""
           )
             .trim()
-            .endsWith(` ID demo-${step.id}`),
+            .endsWith(` ID ${step.id}`),
         };
+      case "activity-tidy": {
+        // The selection stays; only the search text, which shows the id, is cleared.
+        const input = demoUnique('.activity-search-field input[type="search"]');
+        if (input.value !== "")
+          demoInput(input, HTMLInputElement.prototype, "");
+        break;
+      }
+      case "plan-tab": {
+        demoChartPresentation();
+        demoClick(target(demoPlanTabs[step.tab], ".weekly-tabs button"));
+        break;
+      }
+      case "plan-state": {
+        const button = [
+          ...document.querySelectorAll(".weekly-tabs button"),
+        ].find((el) => el.textContent.trim() === demoPlanTabs[step.tab]);
+        const content = document.querySelector(".training-plan-content");
+        return {
+          ok: true,
+          ready:
+            button?.getAttribute("aria-pressed") === "true" &&
+            !!content &&
+            visible(content) &&
+            !demoLoading() &&
+            (step.tab !== "progress" || !!demoChartSvg()),
+        };
+      }
+      case "history-week": {
+        const buttons = [
+          ...document.querySelectorAll(".training-plan-content li button"),
+        ].filter(visible);
+        const button = buttons[step.index - 1];
+        if (!button)
+          throw Error(
+            `History has ${buttons.length} week${buttons.length === 1 ? "" : "s"}, fewer than ${step.index}`,
+          );
+        demoClick(button);
+        break;
+      }
+      case "history-week-state": {
+        const heading = document.querySelector(".training-plan-content h2");
+        return {
+          ok: true,
+          ready:
+            !!heading &&
+            visible(heading) &&
+            /^\d{4}-\d{2}-\d{2} – /.test(heading.textContent.trim()) &&
+            !demoLoading() &&
+            !!document.querySelector(".weekly-kpi-table"),
+        };
+      }
+      case "health-period": {
+        demoChartPresentation();
+        const label = step.period[0].toUpperCase() + step.period.slice(1);
+        demoClick(target(label, '.health-mode-controls [role="tab"]'));
+        break;
+      }
+      case "health-period-state": {
+        const label = step.period[0].toUpperCase() + step.period.slice(1);
+        const tab = [
+          ...document.querySelectorAll('.health-mode-controls [role="tab"]'),
+        ].find((el) => el.textContent.trim() === label);
+        return {
+          ok: true,
+          ready:
+            tab?.getAttribute("aria-selected") === "true" &&
+            [
+              ...document.querySelectorAll(
+                step.period === "daily"
+                  ? ".health-daily-comparison"
+                  : ".health-rollup-view",
+              ),
+            ].some(visible),
+        };
+      }
+      case "progress-period": {
+        demoChartPresentation();
+        const select = demoUnique(".weekly-progress-controls select");
+        if (![...select.options].some((o) => o.value === step.period))
+          throw Error("Unknown Progress period");
+        if (select.value !== step.period) {
+          Object.getOwnPropertyDescriptor(
+            HTMLSelectElement.prototype,
+            "value",
+          ).set.call(select, step.period);
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        break;
+      }
+      case "progress-period-state": {
+        const select = document.querySelector(
+          ".weekly-progress-controls select",
+        );
+        return {
+          ok: true,
+          ready:
+            select?.value === step.period && !demoLoading() && !!demoChartSvg(),
+        };
+      }
+      case "activity-search": {
+        const input = demoUnique('.activity-search-field input[type="search"]');
+        demoSearchReady = demoWatchSearch(step.text, input);
+        if (input.value !== step.text)
+          demoInput(input, HTMLInputElement.prototype, step.text);
+        break;
+      }
+      case "activity-search-state":
+        return { ok: true, ready: !!demoSearchReady?.() };
+      case "cell-mark":
+      case "total-mark":
+        demoPointsMark(step);
+        break;
+      case "readout": {
+        const { wrapper, init } = demoReadoutPoint(step);
+        document.documentElement.setAttribute("data-trainer-demo-readout", "");
+        wrapper.dispatchEvent(new MouseEvent("mousemove", init));
+        break;
+      }
+      case "readout-state": {
+        const figure = demoAchievement();
+        const tooltip = figure.querySelector(".recharts-tooltip-wrapper");
+        return {
+          ok: true,
+          ready:
+            document.documentElement.hasAttribute(
+              "data-trainer-demo-readout",
+            ) &&
+            !!tooltip &&
+            tooltip.style.visibility !== "hidden" &&
+            tooltip.textContent.trim() !== "",
+        };
+      }
+      case "readout-clear": {
+        const wrapper = demoAchievement().querySelector(".recharts-wrapper");
+        wrapper?.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+        document.documentElement.removeAttribute("data-trainer-demo-readout");
+        break;
+      }
+      case "presentation":
+        demoPresentation(step);
+        break;
       case "terrain": {
         const button = target(
           `Select section ${step.section}`,
@@ -5154,6 +5430,23 @@
           ),
         );
         break;
+      case "chat-pending-state": {
+        const pending = [
+          ...document.querySelectorAll(
+            ".transcript .chat-message.assistant.pending",
+          ),
+        ].filter(visible);
+        const counters = pending[0]?.querySelector(
+          '[data-testid="pending-counters"]',
+        )?.textContent;
+        const succeeded = Number(
+          /Tools: (\d+) succeeded/.exec(counters ?? "")?.[1],
+        );
+        return {
+          ok: true,
+          ready: pending.length === 1 && succeeded >= 1,
+        };
+      }
       case "chat-state": {
         const input = demoUnique(".composer-dock textarea");
         const last = [

@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-real-demo",
+  "anchor": "2026-11-30",
+  "viewport": "wide",
+  "steps": [
+    {
+      "type": "navigate",
+      "view": "activities"
+    },
+    {
+      "type": "activity",
+      "id": "crest-trail"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "hook-trail"
+    },
+    {
+      "type": "navigate",
+      "view": "progress"
+    },
+    {
+      "type": "progress-period",
+      "period": "3m"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "hook-progress"
+    },
+    {
+      "type": "navigate",
+      "view": "health"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "hook-health-daily"
+    },
+    {
+      "type": "navigate",
+      "view": "trainer"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "hook-chat"
+    }
+  ]
+}

@@ -143,7 +143,14 @@ export function createSchemas(mode: DateMode, anchorDay: string) {
     timeZone: z
       .string()
       .refine(validTimeZone, { message: "must be an IANA time zone" }),
-    model: z.strictObject({ modelId: text(256) }),
+    model: z.strictObject({
+      modelId: text(256),
+      /** Demo-renderer label for the model picker (default "Outbeat coach"). */
+      label: z
+        .string()
+        .regex(/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/)
+        .optional(),
+    }),
     chatScript: slug,
     requires: z
       .array(

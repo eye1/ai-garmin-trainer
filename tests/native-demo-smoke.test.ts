@@ -1,0 +1,281 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const source = readFileSync("src-tauri/debug/smoke.js", "utf8");
+const invoke = vi.fn(async (_command: string, _args: unknown) => {});
+type Result = { ok: boolean; ready?: boolean; error?: string };
+const smoke = window as unknown as {
+  __trainerOrdinaryIsolated?: { runId: string; demo?: boolean };
+  __trainerSmoke: (value: unknown) => Promise<void>;
+  __trainerSmokeRestore: () => void;
+};
+
+async function demo(step: Record<string, unknown>): Promise<Result> {
+  await smoke.__trainerSmoke({
+    requestId: "request",
+    expectedRunId: "run",
+    command: { type: "demo", step },
+  });
+  return (invoke.mock.calls.at(-1)![1] as { result: Result }).result;
+}
+
+function load(options: { demo?: boolean; ordinary?: boolean } = {}) {
+  Object.defineProperty(window, "__TAURI_INTERNALS__", {
+    value: { invoke },
+    configurable: true,
+  });
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(
+    () => [{ width: 10 }] as unknown as DOMRectList,
+  );
+  document.body.innerHTML = `<section aria-label="AI trainer dashboard" data-renderer-ready="true">
+    <div class="weekly-plan-panel">
+      <nav class="weekly-tabs">
+        ${["Current week", "Next week", "General Plan", "Progress", "History"]
+          .map(
+            (tab) =>
+              `<button type="button" aria-pressed="false">${tab}</button>`,
+          )
+          .join("")}
+      </nav>
+      <div class="training-plan-content">
+        <ul><li><button>2026-11-23 – 2026-11-29 · Plan · Review</button></li>
+        <li><button>2026-11-16 – 2026-11-22 · Plan · Review</button></li></ul>
+        <table class="weekly-kpi-table">
+          <tbody>
+            <tr><th>Ascent</th><td>900</td><td>812</td><td>36</td></tr>
+            <tr><th>Outing</th><td>120</td><td>186</td><td>30</td></tr>
+          </tbody>
+          <tfoot><tr><th>Total</th><td colspan="3">96 of 100</td></tr></tfoot>
+        </table>
+      </div>
+    </div>
+    <div class="health-mode-controls">
+      ${["Daily", "Weekly", "Monthly"]
+        .map(
+          (tab) => `<button role="tab" aria-selected="false">${tab}</button>`,
+        )
+        .join("")}
+    </div>
+    <div class="weekly-kpi-progress">
+      <div class="weekly-progress-controls">
+        <select>
+          ${["1m", "2m", "3m", "6m", "12m"].map((v) => `<option value="${v}">${v}</option>`).join("")}
+        </select>
+      </div>
+      <figure class="weekly-chart-block" aria-label="Weekly KPI achievement (%)">
+        <div class="weekly-progress-chart">
+          <div class="recharts-wrapper"><svg>
+            <circle class="recharts-line-dot"></circle>
+            <circle class="recharts-line-dot"></circle>
+          </svg>
+          <div class="recharts-tooltip-wrapper" style="visibility: hidden">94%</div></div>
+        </div>
+      </figure>
+    </div>
+    <div class="activity-search-field"><input type="search" /></div>
+    <select id="trainer-model"><option value="e1">Scripted demo — outbeat-demo-script</option></select>
+  </section>`;
+  smoke.__trainerOrdinaryIsolated =
+    options.ordinary === false
+      ? undefined
+      : { runId: "run", demo: options.demo ?? true };
+  window.eval(source);
+}
+
+beforeEach(() => invoke.mockReset());
+afterEach(() => {
+  smoke.__trainerSmokeRestore?.();
+  document.body.replaceChildren();
+  document.documentElement.removeAttribute("data-trainer-demo-readout");
+  delete smoke.__trainerOrdinaryIsolated;
+  vi.restoreAllMocks();
+});
+
+const NEW_STEPS: Record<string, unknown>[] = [
+  { action: "plan-tab", tab: "history" },
+  { action: "plan-state", tab: "history" },
+  { action: "history-week", index: 1 },
+  { action: "history-week-state" },
+  { action: "health-period", period: "monthly" },
+  { action: "health-period-state", period: "monthly" },
+  { action: "progress-period", period: "6m" },
+  { action: "progress-period-state", period: "6m" },
+  { action: "activity-search", text: "snow" },
+  { action: "activity-search-state" },
+  { action: "activity-tidy" },
+  { action: "cell-mark", row: 1, column: 2 },
+  { action: "total-mark" },
+  { action: "readout", chart: "achievement", point: 1 },
+  { action: "readout-state" },
+  { action: "readout-clear" },
+  { action: "chat-pending-state" },
+  { action: "presentation", zone: "UTC", label: "Outbeat coach" },
+];
+
+describe("demo-admitted scene actions", () => {
+  it.each(["default (not isolated)", "ordinary without demo admission"])(
+    "refuse every new action in a %s run",
+    async (mode) => {
+      load(mode.startsWith("default") ? { ordinary: false } : { demo: false });
+      for (const step of NEW_STEPS) {
+        const result = await demo(step);
+        expect(result.ok, String(step.action)).toBe(false);
+      }
+      expect(
+        document.querySelector("[data-trainer-demo-highlight]"),
+      ).toBeNull();
+      expect(
+        document.querySelector("#trainer-model option")!.textContent,
+      ).toContain("Scripted demo");
+    },
+  );
+
+  it("opens a plan tab by clicking the real tab button", async () => {
+    load();
+    const clicked = vi.fn();
+    const button = [...document.querySelectorAll(".weekly-tabs button")].find(
+      (el) => el.textContent === "History",
+    ) as HTMLButtonElement;
+    button.addEventListener("click", () => {
+      clicked();
+      button.setAttribute("aria-pressed", "true");
+    });
+    expect((await demo({ action: "plan-tab", tab: "history" })).ok).toBe(true);
+    expect(clicked).toHaveBeenCalledOnce();
+    expect(
+      document.querySelector(".weekly-plan-panel .weekly-tabs"),
+    ).not.toBeNull();
+  });
+
+  it("opens the Nth History week and refuses one past the list", async () => {
+    load();
+    const second = document.querySelectorAll(
+      ".training-plan-content li button",
+    )[1]!;
+    const clicked = vi.fn();
+    second.addEventListener("click", clicked);
+    expect((await demo({ action: "history-week", index: 2 })).ok).toBe(true);
+    expect(clicked).toHaveBeenCalledOnce();
+    const result = await demo({ action: "history-week", index: 3 });
+    expect(result.ok).toBe(false);
+  });
+
+  it("selects the Health and Progress periods and refuses an unknown period", async () => {
+    load();
+    const clicked = vi.fn();
+    document
+      .querySelectorAll(".health-mode-controls button")[2]!
+      .addEventListener("click", clicked);
+    expect(
+      (await demo({ action: "health-period", period: "monthly" })).ok,
+    ).toBe(true);
+    expect(clicked).toHaveBeenCalledOnce();
+    const select = document.querySelector(
+      ".weekly-progress-controls select",
+    ) as HTMLSelectElement;
+    const changed = vi.fn();
+    select.addEventListener("change", changed);
+    expect((await demo({ action: "progress-period", period: "12m" })).ok).toBe(
+      true,
+    );
+    expect(select.value).toBe("12m");
+    expect(changed).toHaveBeenCalledOnce();
+    expect((await demo({ action: "progress-period", period: "24m" })).ok).toBe(
+      false,
+    );
+  });
+
+  it("types the activity search through the real input and clears it after selection", async () => {
+    load();
+    const input = document.querySelector(
+      "input[type=search]",
+    ) as HTMLInputElement;
+    const seen: string[] = [];
+    input.addEventListener("input", () => seen.push(input.value));
+    expect((await demo({ action: "activity-search", text: "snow" })).ok).toBe(
+      true,
+    );
+    expect(input.value).toBe("snow");
+    expect((await demo({ action: "activity-tidy" })).ok).toBe(true);
+    expect(input.value).toBe("");
+    expect(seen).toEqual(["snow", ""]);
+  });
+
+  it("marks one cell, then the total row, replacing the earlier mark", async () => {
+    load();
+    expect((await demo({ action: "cell-mark", row: 2, column: 3 })).ok).toBe(
+      true,
+    );
+    const marked = () => [
+      ...document.querySelectorAll("[data-trainer-demo-highlight]"),
+    ];
+    expect(marked().map((el) => el.textContent)).toEqual(["186"]);
+    expect((await demo({ action: "total-mark" })).ok).toBe(true);
+    expect(marked().map((el) => el.textContent)).toEqual([
+      "Total",
+      "96 of 100",
+    ]);
+    expect((await demo({ action: "cell-mark", row: 3, column: 1 })).ok).toBe(
+      false,
+    );
+    expect((await demo({ action: "cell-mark", row: 1, column: 9 })).ok).toBe(
+      false,
+    );
+  });
+
+  it("lifts tooltip suppression only for an explicit read-out, then restores it", async () => {
+    load();
+    await demo({ action: "progress-period", period: "3m" }); // installs the suppression
+    const root = document.documentElement;
+    expect(
+      document.getElementById("trainer-demo-chart-presentation")!.textContent,
+    ).toContain("html:not([data-trainer-demo-readout])");
+    const moved = vi.fn();
+    document
+      .querySelector(".recharts-wrapper")!
+      .addEventListener("mousemove", moved);
+    expect(
+      (await demo({ action: "readout", chart: "achievement", point: 2 })).ok,
+    ).toBe(true);
+    expect(moved).toHaveBeenCalledOnce();
+    expect(root.hasAttribute("data-trainer-demo-readout")).toBe(true);
+    expect(
+      (await demo({ action: "readout", chart: "achievement", point: 3 })).ok,
+    ).toBe(false);
+    expect((await demo({ action: "readout-clear" })).ok).toBe(true);
+    expect(root.hasAttribute("data-trainer-demo-readout")).toBe(false);
+  });
+
+  it("relabels the model option for demo runs and keeps it through a re-render", async () => {
+    load();
+    expect(
+      (
+        await demo({
+          action: "presentation",
+          zone: "UTC",
+          label: "Outbeat coach",
+        })
+      ).ok,
+    ).toBe(true);
+    const select = document.querySelector("#trainer-model")!;
+    expect(select.querySelector("option")!.textContent).toBe("Outbeat coach");
+    select.innerHTML =
+      '<option value="e1">Scripted demo — outbeat-demo-script</option>';
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(select.querySelector("option")!.textContent).toBe("Outbeat coach");
+    expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe("UTC");
+    expect(
+      (
+        await demo({
+          action: "presentation",
+          zone: "Europe/Rome",
+          label: "Outbeat coach",
+        })
+      ).ok,
+    ).toBe(true);
+    expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(
+      "Europe/Rome",
+    );
+  });
+});

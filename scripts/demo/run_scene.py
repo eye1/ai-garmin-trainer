@@ -20,6 +20,22 @@ from ordinary_smoke import private_directory
 import smoke_resources as resources
 from window_capture import WINDOW_KINDS, capture_window, check_permission, compile_helper
 
+# Steps whose effect arrives asynchronously: the bridge action, then its readiness check.
+WAITED = {
+    'plan-tab': 'plan-state',
+    'history-week': 'history-week-state',
+    'health-period': 'health-period-state',
+    'progress-period': 'progress-period-state',
+    'readout': 'readout-state',
+}
+WAITED_ARGS = {
+    'plan-tab': ('tab',),
+    'history-week': (),
+    'health-period': ('period',),
+    'progress-period': ('period',),
+    'readout': (),
+}
+
 VIEWS = {
     'trainer': 'Trainer',
     'activities': 'Activities',
@@ -149,9 +165,10 @@ class SceneRenderer:
             self.wait_for('panel-state', view=view)
 
     def wait_for(self, action, **data):
-        deadline = time.monotonic() + (60 if action == 'chat-state' else 8)
+        slow = action in ('chat-state', 'chat-pending-state')
+        deadline = time.monotonic() + (60 if slow else 8)
         while time.monotonic() < deadline:
-            if action == 'chat-state':
+            if slow:
                 with self.replay.replay.lock:
                     latest = list(self.replay.replay.log[-20:])
                 if any(entry['outcome'] == 'no-match' for entry in latest):
@@ -172,14 +189,28 @@ class SceneRenderer:
         elif action == 'navigate':
             self.navigate(step['view'])
         elif action == 'activity':
-            self.send('activity-find', **args)
+            # The numeric id the scene loader derived is what the app lists and shows.
+            self.send('activity-find', id=step['garminId'])
             self.wait_for('activity-listed')
             self.send('activity-select')
-            self.wait_for('activity-state', **args)
+            self.wait_for('activity-state', id=step['garminId'])
+            self.send('activity-tidy')
+        elif action in WAITED:
+            self.send(action, **args)
+            self.wait_for(WAITED[action], **{key: args[key] for key in WAITED_ARGS[action]})
+        elif action == 'activity-search':
+            self.search(step['text'])
+        elif action == 'chat-submit':
+            self.send(action)
+            self.wait_for('chat-pending-state' if step['until'] == 'pending' else 'chat-state')
+        elif action == 'chat-answer':
+            self.wait_for('chat-state')
         else:
             self.send(action, **args)
-            if action == 'chat-submit':
-                self.wait_for('chat-state')
+
+    def search(self, text):
+        self.send('activity-search', text=text)
+        self.wait_for('activity-search-state')
 
     def snapshot(self):
         response = self.send('snapshot')
@@ -222,9 +253,13 @@ class SceneRenderer:
         for index, name in enumerate(files):
             pace = step.get('pace')
             fraction = index / max(1, len(files) - 1) if len(files) > 1 else 1
-            if pace and pace['kind'] == 'typing':
+            if pace and pace['kind'] in ('typing', 'activity-search'):
                 text = pace['text']
-                self.send('chat-text', text=text[: int(len(text) * fraction)])
+                typed = text[: int(len(text) * fraction)]
+                if pace['kind'] == 'typing':
+                    self.send('chat-text', text=typed)
+                else:
+                    self.search(typed)
             elif pace:
                 position = pace['from'] + (pace['to'] - pace['from']) * fraction
                 self.send('scroll', region=pace['region'], position=position)
@@ -329,6 +364,8 @@ def render(
                 run.command({'type': 'setViewport', 'preset': viewport})
             else:
                 renderer.send('viewport', **viewport)
+            if scene.get('timeZone'):
+                renderer.send('presentation', zone=scene['timeZone'], label=scene['modelLabel'])
             for index, step in planned:
                 try:
                     if step['type'] == 'capture':

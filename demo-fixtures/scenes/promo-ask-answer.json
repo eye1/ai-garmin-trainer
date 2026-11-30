@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-real-demo",
+  "anchor": "2026-11-30",
+  "viewport": "wide",
+  "steps": [
+    {
+      "type": "navigate",
+      "view": "trainer"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "ask-typing",
+      "durationMs": 3300,
+      "pace": {
+        "kind": "typing",
+        "text": "How consistent have I been, month by month?"
+      }
+    },
+    {
+      "type": "chat-text",
+      "text": "How consistent have I been, month by month?"
+    },
+    {
+      "type": "chat-submit",
+      "until": "pending"
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "ask-pending"
+    },
+    {
+      "type": "chat-answer"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "ask-answer"
+    },
+    {
+      "type": "table",
+      "table": "chat-answer",
+      "axis": "column",
+      "index": 3
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "ask-answer-column"
+    },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "ask-answer-hold",
+      "durationMs": 500
+    }
+  ]
+}

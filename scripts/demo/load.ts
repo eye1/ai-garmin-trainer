@@ -20,6 +20,12 @@ import {
   type SummaryFixture,
   type WeeklyPlanFixture,
 } from "./schema";
+import { garminIds, referencedFixture } from "./ids";
+import {
+  expandWeeklySeries,
+  unknownPlaceholder,
+  weeklySeriesSchema,
+} from "./weekly_series";
 
 /**
  * Field names that real-data fixtures must never carry (the sanitization
@@ -227,6 +233,46 @@ function checkSlugName(file: string, shown: string) {
     );
 }
 
+/** Weekly records expanded from the optional compact `weekly-series.json`. */
+function generatedWeeks(
+  root: string,
+  file: string,
+  dataset: Dataset,
+  weeklyPlan: z.ZodType<WeeklyPlanFixture>,
+  files: string[],
+): WeeklyPlanFixture[] {
+  const path = join(root, "weekly-series.json");
+  try {
+    lstatSync(path);
+  } catch {
+    return [];
+  }
+  files.push(file);
+  const series = parseFile(weeklySeriesSchema, path, file);
+  if (dataset.dates !== "relative")
+    throw new FixtureError(file, "", "needs a relative dataset");
+  for (const part of ["plan", "review"] as const)
+    for (const field of ["title", "body"] as const) {
+      const unknown = unknownPlaceholder(series[part][field]);
+      if (unknown)
+        throw new FixtureError(
+          file,
+          `${part}.${field}`,
+          `unknown placeholder {${unknown}}; use {week}, {theme}, {percent}, {points} or {total}`,
+        );
+    }
+  return expandWeeklySeries(series, dataset.anchor!).map((record, index) => {
+    const parsed = weeklyPlan.safeParse(record);
+    if (parsed.success) return parsed.data;
+    const issue = parsed.error.issues[0]!;
+    throw new FixtureError(
+      file,
+      `generated week ${series.weeks.from + index}: ${issue.path.join(".")}`,
+      issue.message,
+    );
+  });
+}
+
 export function loadDataset(
   repositoryRoot: string,
   name: string,
@@ -427,6 +473,13 @@ export function loadDataset(
       );
     weeks.add(plan.week);
   }
+  const generated = generatedWeeks(
+    root,
+    shown("weekly-series.json"),
+    dataset,
+    schemas.weeklyPlan,
+    files,
+  ).filter((plan) => !weeks.has(plan.week)); // An authored week wins.
   const optional = <T extends z.ZodType>(
     schema: T,
     file: string,
@@ -446,11 +499,61 @@ export function loadDataset(
     activities,
     healthDays,
     generalPlan: optional(schemas.generalPlan, "general-plan.json"),
-    weeklyPlans,
+    weeklyPlans: [...weeklyPlans, ...generated].sort((a, b) =>
+      a.week.localeCompare(b.week),
+    ),
     conversations,
     memories,
     summary: optional(schemas.summary, "summary.json"),
     files,
+  };
+}
+
+/**
+ * A copy of the script whose symbolic `garminId` arguments (`demo-<fixture id>`)
+ * are replaced by the dataset's numeric ids. Scripts never hold numeric ids: a
+ * hard-coded or unknown reference refuses, naming the script field.
+ */
+export function resolveScriptReferences(
+  script: ChatScript,
+  shown: string,
+  fixtureIds: readonly string[],
+): ChatScript {
+  const { ids, collision } = garminIds(fixtureIds);
+  if (collision)
+    throw new FixtureError(
+      "activities",
+      "id",
+      `activities ${collision[0]} and ${collision[1]} derive the same numeric id`,
+    );
+  return {
+    ...script,
+    turns: script.turns.map((turn, turnIndex) => ({
+      ...turn,
+      steps: turn.steps.map((step, stepIndex) => {
+        if (!("toolCalls" in step)) return step;
+        return {
+          ...step,
+          toolCalls: step.toolCalls.map((call, callIndex) => {
+            const reference = call.arguments.garminId;
+            if (reference === undefined) return call;
+            const at = `turns[${turnIndex}].steps[${stepIndex}].toolCalls[${callIndex}].arguments.garminId`;
+            const fixture =
+              typeof reference === "string"
+                ? referencedFixture(reference)
+                : null;
+            const id = fixture === null ? undefined : ids.get(fixture);
+            if (id === undefined)
+              throw new FixtureError(
+                shown,
+                at,
+                "must be demo-<activity id> naming an activity in the dataset",
+              );
+            return { ...call, arguments: { ...call.arguments, garminId: id } };
+          }),
+        };
+      }),
+    })),
   };
 }
 

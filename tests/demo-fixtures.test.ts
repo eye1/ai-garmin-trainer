@@ -14,12 +14,19 @@ import { join, resolve } from "node:path";
 import Database from "better-sqlite3";
 import { beforeAll, describe, expect, it } from "vitest";
 import { build } from "../scripts/demo/build";
+import { validateSql } from "../src/lib/ai/analytics/policy";
 import { decodeChoice } from "../src/lib/model-settings/policy";
 import {
   FixtureError,
   loadChatScript,
   loadDataset,
+  resolveScriptReferences,
 } from "../scripts/demo/load";
+import { garminIdFor, garminIds } from "../scripts/demo/ids";
+import {
+  expandWeeklySeries,
+  weeklySeriesSchema,
+} from "../scripts/demo/weekly_series";
 import type { WeeklyKpis } from "../src/lib/weekly/kpi-contracts";
 import {
   STREAM_POINT_CAP,
@@ -115,7 +122,7 @@ describe("demo dataset builder", () => {
             id: string;
           }
         ).id,
-      ).toMatch(/^demo-/);
+      ).toMatch(/^\d{11}$/);
       expect(result.coverage).toMatchObject({ activities: 10, snowRuns: 7 });
     } finally {
       db.close();
@@ -494,5 +501,382 @@ describe("fixture KPI shape follows the app contract", () => {
     for (const plan of withKpis)
       expect(asContract(plan.kpis!).latestId).toBe(plan.kpis!.latestId);
     expect(createSchemas("relative", "2026-11-30").weeklyPlan).toBeDefined();
+  });
+});
+
+describe("numeric activity ids", () => {
+  it("are deterministic eleven-digit strings, distinct per fixture id", () => {
+    expect(garminIdFor("alpine-ridge-hike")).toBe(
+      garminIdFor("alpine-ridge-hike"),
+    );
+    expect(garminIdFor("alpine-ridge-hike")).toMatch(/^[1-9]\d{10}$/);
+    expect(garminIdFor("alpine-ridge-hike")).not.toBe(garminIdFor("tempo-run"));
+  });
+
+  it("are unique across both committed datasets", () => {
+    for (const name of ["outbeat-demo", "outbeat-real-demo"]) {
+      const loaded = loadDataset(repository, name, "2026-11-30");
+      const { ids, collision } = garminIds(loaded.activities.map((a) => a.id));
+      expect(collision).toBeNull();
+      expect(new Set(ids.values()).size).toBe(loaded.activities.length);
+    }
+  });
+
+  it("reports the colliding pair instead of choosing one", () => {
+    const first = "a";
+    const ids = garminIds([first, first]);
+    expect(ids.collision).toEqual([first, first]);
+  });
+
+  it("are the stored garmin_id of the built database", () => {
+    const built = build({
+      repositoryRoot: repository,
+      dataset: DATASET,
+      scratch: privateScratch(),
+      anchor: "2026-11-30",
+    });
+    const db = new Database(built.database, { readonly: true });
+    try {
+      const stored = (
+        db.prepare("select garmin_id as id from activity").all() as {
+          id: string;
+        }[]
+      ).map((row) => row.id);
+      expect(new Set(stored)).toEqual(
+        new Set(
+          loadDataset(repository, DATASET, "2026-11-30").activities.map((a) =>
+            garminIdFor(a.id),
+          ),
+        ),
+      );
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("chat script references", () => {
+  const script = (garminId: unknown) =>
+    ({
+      schemaVersion: 1,
+      name: "unit",
+      turns: [
+        {
+          id: "ask",
+          match: { contains: "ride" },
+          steps: [
+            {
+              toolCalls: [
+                { name: "getActivityDashboard", arguments: { garminId } },
+              ],
+            },
+            { text: "Done." },
+          ],
+        },
+      ],
+    }) as never;
+  const ids = ["alpine-ridge-hike", "tempo-run"];
+
+  it("resolves a symbolic reference to the numeric id", () => {
+    const resolved = resolveScriptReferences(
+      script("demo-tempo-run"),
+      "unit.json",
+      ids,
+    );
+    expect(JSON.stringify(resolved)).toContain(garminIdFor("tempo-run"));
+    expect(JSON.stringify(resolved)).not.toContain("demo-tempo-run");
+  });
+
+  it.each([
+    ["a hard-coded numeric id", garminIdFor("tempo-run")],
+    ["an unknown activity", "demo-not-in-dataset"],
+    ["a real-looking value", "REAL-12345"],
+    ["a non-string", 12345],
+  ])("refuses %s and names the field", (_name, value) => {
+    const error = refusal(() =>
+      resolveScriptReferences(script(value), "unit.json", ids),
+    );
+    expect(error.file).toBe("unit.json");
+    expect(error.field).toBe(
+      "turns[0].steps[0].toolCalls[0].arguments.garminId",
+    );
+  });
+
+  it("keeps the denylist: a real-looking garminId is still refused when loading", () => {
+    const root = fixtureCopy();
+    edit(root, "chat/outbeat-demo.json", (f) => {
+      const step = (
+        f.turns as { steps: { toolCalls?: { arguments: object }[] }[] }[]
+      )[1]!.steps[0]!;
+      step.toolCalls![0]!.arguments = { garminId: "12345678901" };
+    });
+    const error = refusal(() => loadChatScript(root, "outbeat-demo"));
+    expect(error.message).toMatch(/denylist/);
+  });
+
+  it("builds every committed script against its dataset", () => {
+    for (const name of ["outbeat-demo", "outbeat-real-demo"]) {
+      const loaded = loadDataset(repository, name, "2026-11-30");
+      expect(() =>
+        resolveScriptReferences(
+          loadChatScript(repository, loaded.dataset.chatScript),
+          "script",
+          loaded.activities.map((a) => a.id),
+        ),
+      ).not.toThrow();
+    }
+  });
+});
+
+describe("weekly series generator", () => {
+  const series = () =>
+    weeklySeriesSchema.parse(
+      JSON.parse(
+        readFileSync(
+          join(
+            repository,
+            "demo-fixtures/datasets/outbeat-real-demo/weekly-series.json",
+          ),
+          "utf8",
+        ),
+      ),
+    );
+
+  it("expands the same records for the same input", () => {
+    expect(expandWeeklySeries(series(), "2026-11-30")).toEqual(
+      expandWeeklySeries(series(), "2026-11-30"),
+    );
+  });
+
+  it("covers each week once, oldest first, with planned and assessed KPIs", () => {
+    const records = expandWeeklySeries(series(), "2026-11-30");
+    expect(records).toHaveLength(10);
+    const offsets = records.map(
+      (r) => (r.week as { weekOffset: number }).weekOffset,
+    );
+    expect(offsets).toEqual([-12, -11, -10, -9, -8, -7, -6, -5, -4, -3]);
+    for (const record of records)
+      expect(
+        createSchemas("relative", "2026-11-30").weeklyPlan.safeParse(record)
+          .success,
+      ).toBe(true);
+  });
+
+  it("changes the numbers with the seed and the achievement pattern", () => {
+    const base = series();
+    expect(expandWeeklySeries({ ...base, seed: 1 }, "2026-11-30")).not.toEqual(
+      expandWeeklySeries({ ...base, seed: 2 }, "2026-11-30"),
+    );
+    const points = (value: ReturnType<typeof series>) =>
+      expandWeeklySeries(value, "2026-11-30").map(
+        (r) =>
+          (r.kpis as { assessments: { totalPoints: number }[] }).assessments[0]!
+            .totalPoints,
+      );
+    expect(points({ ...base, achievement: [1], spread: 0 })).toEqual(
+      Array(10).fill(100),
+    );
+  });
+
+  it("gives the real dataset 10 to 16 past weeks and an authored next week", () => {
+    const loaded = loadDataset(repository, "outbeat-real-demo", "2026-11-30");
+    const past = loaded.weeklyPlans.filter((p) => p.week < "2026-11-30");
+    expect(past.length).toBeGreaterThanOrEqual(10);
+    expect(past.length).toBeLessThanOrEqual(16);
+    expect(loaded.weeklyPlans.some((p) => p.week === "2026-12-07")).toBe(true);
+  });
+
+  it("lets an authored week win over a generated one", () => {
+    const root = fixtureCopy();
+    const folder = join(root, "demo-fixtures/datasets/outbeat-real-demo");
+    const authored = JSON.parse(
+      readFileSync(join(folder, "weekly/w-m1.json"), "utf8"),
+    ) as {
+      week: unknown;
+      original: { title: string };
+      latest: { title: string };
+    };
+    authored.week = { weekOffset: -5 };
+    authored.original.title = authored.latest.title = "Authored wins";
+    writeFileSync(join(folder, "weekly/w-m5.json"), JSON.stringify(authored));
+    const loaded = loadDataset(root, "outbeat-real-demo", "2026-11-30");
+    const week = loaded.weeklyPlans.filter((p) => p.week === "2026-10-26");
+    expect(week).toHaveLength(1);
+    expect(week[0]!.latest?.title).toBe("Authored wins");
+  });
+
+  it.each([
+    [
+      "an unknown placeholder",
+      (f: Record<string, unknown>) =>
+        ((f.plan as Record<string, unknown>).body = "Goal {nope}"),
+      "plan.body",
+      /unknown placeholder \{nope\}/,
+    ],
+    [
+      "a reversed range",
+      (f: Record<string, unknown>) => (f.weeks = { from: -3, to: -9 }),
+      "weeks",
+      /from must not be after to/,
+    ],
+    [
+      "a future week",
+      (f: Record<string, unknown>) => (f.weeks = { from: -3, to: 1 }),
+      "weeks.to",
+      /./,
+    ],
+    [
+      "an unknown key",
+      (f: Record<string, unknown>) => (f.extra = 1),
+      "",
+      /unknown key "extra"/,
+    ],
+    [
+      "a duplicate KPI id",
+      (f: Record<string, unknown>) =>
+        ((f.kpis as object[])[1] = { ...(f.kpis as object[])[0]! }),
+      "kpis",
+      /duplicate KPI id/,
+    ],
+    [
+      "an empty achievement pattern",
+      (f: Record<string, unknown>) => (f.achievement = []),
+      "achievement",
+      /./,
+    ],
+  ])("refuses %s with the file and field", (_name, damage, field, message) => {
+    const root = fixtureCopy();
+    edit(root, "datasets/outbeat-real-demo/weekly-series.json", damage);
+    const error = refusal(() =>
+      loadDataset(root, "outbeat-real-demo", "2026-11-30"),
+    );
+    expect(error.file).toContain("weekly-series.json");
+    expect(error.field).toContain(field);
+    expect(error.message).toMatch(message);
+  });
+});
+
+describe("demo model label", () => {
+  it("accepts a plain label and refuses markup", () => {
+    const root = fixtureCopy();
+    edit(root, "datasets/outbeat-real-demo/dataset.json", (f) => {
+      (f.model as Record<string, unknown>).label = "Trail coach";
+    });
+    expect(
+      loadDataset(root, "outbeat-real-demo", "2026-11-30").dataset.model.label,
+    ).toBe("Trail coach");
+    edit(root, "datasets/outbeat-real-demo/dataset.json", (f) => {
+      (f.model as Record<string, unknown>).label = "<b>coach</b>";
+    });
+    expect(
+      refusal(() => loadDataset(root, "outbeat-real-demo", "2026-11-30")).field,
+    ).toBe("model.label");
+  });
+});
+
+describe("real-data chat answers", () => {
+  const dataset = "outbeat-real-demo";
+  const script = () => loadChatScript(repository, dataset);
+  const answerTurns = [
+    "consistency-by-month",
+    "compare-hikes",
+    "pace-long-hike",
+    "easy-week-plan",
+    "autumn-climbing",
+    "days-outside",
+  ];
+
+  it("keeps the earlier turns first and adds a table answer with tool steps for each question", () => {
+    const turns = script().turns;
+    expect(turns.slice(0, 4).map((turn) => turn.id)).toEqual([
+      "ridge-loop-summary",
+      "snow-day-runs",
+      "weekly-targets",
+      "sleep-trend",
+    ]);
+    for (const id of answerTurns) {
+      const turn = turns.find((item) => item.id === id)!;
+      expect(turn, id).toBeDefined();
+      expect(
+        turn.steps.some((step) => "toolCalls" in step),
+        id,
+      ).toBe(true);
+      const last = turn.steps.at(-1)!;
+      expect("text" in last, id).toBe(true);
+    }
+    for (const id of answerTurns.slice(0, 4)) {
+      const last = turns.find((item) => item.id === id)!.steps.at(-1)!;
+      expect("text" in last && last.text).toMatch(/\| --- \|/);
+    }
+  });
+
+  it("matches each v8 question to the intended turn, first match wins", () => {
+    const turns = script().turns;
+    const first = (question: string) =>
+      turns.find((turn) => {
+        const { equals, contains, regex } = turn.match;
+        const text = question.toLowerCase();
+        if (equals) return text === equals.toLowerCase();
+        if (contains) return text.includes(contains.toLowerCase());
+        return new RegExp(regex!, "i").test(question);
+      })?.id;
+    expect(first("How consistent have I been, month by month?")).toBe(
+      "consistency-by-month",
+    );
+    expect(first("Compare my Crest trail and Hillside climb")).toBe(
+      "compare-hikes",
+    );
+    expect(first("How should I pace my next long hike?")).toBe(
+      "pace-long-hike",
+    );
+    expect(first("Plan an easy week with two longer hikes.")).toBe(
+      "easy-week-plan",
+    );
+    expect(first("Which autumn walk had the most climbing?")).toBe(
+      "autumn-climbing",
+    );
+    expect(first("How many days did I get outside this month?")).toBe(
+      "days-outside",
+    );
+    expect(first("Tell me about my ridge loop")).toBe("ridge-loop-summary");
+    expect(first("How did I sleep?")).toBe("sleep-trend");
+  });
+
+  it("states only numbers that the scripted SQL returns from the fixtures at the pinned anchor", () => {
+    const built = build({
+      repositoryRoot: repository,
+      dataset,
+      scratch: privateScratch(),
+      anchor: "2026-11-30",
+    });
+    const db = new Database(built.database, { readonly: true });
+    try {
+      for (const id of answerTurns) {
+        const turn = script().turns.find((item) => item.id === id)!;
+        const text = turn.steps
+          .map((step) => ("text" in step ? step.text : ""))
+          .join("\n");
+        for (const step of turn.steps) {
+          if (!("toolCalls" in step)) continue;
+          for (const call of step.toolCalls) {
+            expect(call.name).toBe("runReadOnlySql");
+            const sql = String(call.arguments.sql);
+            expect(validateSql(sql).ok, `${id}: ${sql}`).toBe(true);
+            const rows = db.prepare(sql).all() as Record<string, unknown>[];
+            expect(rows.length, id).toBeGreaterThan(0);
+            for (const row of rows)
+              for (const value of Object.values(row))
+                if (typeof value === "number")
+                  expect(text, `${id}: ${value}`).toMatch(
+                    new RegExp(
+                      `(^|[^\\d.])${String(value).replace(".", "\\.")}([^\\d]|$)`,
+                    ),
+                  );
+          }
+        }
+      }
+    } finally {
+      db.close();
+    }
   });
 });

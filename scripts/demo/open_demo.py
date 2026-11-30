@@ -55,11 +55,10 @@ def build_dataset(dataset, scratch, anchor=None, runner=subprocess.run):
 
 
 def script_path(built):
-    provenance = json.loads(Path(built['provenance']).read_text())
-    name = provenance['chatScript']
-    path = REPO / 'demo-fixtures/chat' / (name + '.json')
+    """The build's private copy of the chat script, with activity references resolved."""
+    path = Path(built['script'])
     if not path.is_file() or path.is_symlink():
-        raise ValueError('Chat script %s.json is missing from demo-fixtures/chat' % name)
+        raise ValueError('The built chat script is missing from the demo build folder')
     return path
 
 
