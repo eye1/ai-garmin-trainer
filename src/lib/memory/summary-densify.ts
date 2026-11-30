@@ -1,5 +1,10 @@
 import type { SummaryGeneration } from "./summary-application";
 import {
+  LocalFailure,
+  localException,
+  noteLocalFailure,
+} from "../diagnostics/local-failure";
+import {
   characters,
   validSummaryValue,
   type SummaryBatch,
@@ -24,6 +29,7 @@ export type DensifyReview = {
   target: number;
   shorter: boolean;
   modelLabel?: string;
+  failureDetail?: string;
 };
 export type DensifyStorage = Pick<
   SummaryStorage,
@@ -137,12 +143,17 @@ export function createSummaryDensify(ports: {
         }, 5000);
         const deadline = setTimeout(cancel, 60000);
         let outcome = "densify_unknown";
+        let stage = "Reserve summary rewrite";
         try {
           if (
             !ports.storage.reserve(batch, ports.now()) ||
             abort.signal.aborted
           )
-            throw new Error("summary_densify_unavailable");
+            throw new LocalFailure(
+              "summary_densify_unavailable",
+              "The summary rewrite could not be reserved.",
+            );
+          stage = "Generate summary rewrite";
           const operation = owner.generation
             .generate(
               DENSIFY_SYSTEM,
@@ -174,6 +185,7 @@ export function createSummaryDensify(ports: {
                 });
             },
           );
+          stage = "Validate summary rewrite";
           const raw = output.patch;
           if (
             !raw ||
@@ -181,7 +193,10 @@ export function createSummaryDensify(ports: {
             Array.isArray(raw) ||
             Object.keys(raw).join() !== "summary"
           )
-            throw new Error("summary_invalid_output");
+            throw new LocalFailure(
+              "summary_invalid_output",
+              "The provider did not return a document with exactly one summary field.",
+            );
           const value = {
             version: 2,
             text: (raw as { summary: unknown }).summary,
@@ -191,14 +206,21 @@ export function createSummaryDensify(ports: {
             !value.text.trim() ||
             JSON.stringify(value).length > 1024 * 1024
           )
-            throw new Error("summary_invalid_output");
+            throw new LocalFailure(
+              "summary_invalid_output",
+              "The replacement is empty, malformed or exceeds the storage limit.",
+            );
+          stage = "Verify current summary revision before review";
           if (
             abort.signal.aborted ||
             !owner.current() ||
             !ports.storage.current(batch) ||
             !ports.storage.heartbeat(batch, ports.now())
           )
-            throw new Error("summary_stale_action");
+            throw new LocalFailure(
+              "summary_stale_action",
+              "Saved memory or the active rewrite changed before review.",
+            );
           const after = characters(value.text);
           entry.review = {
             ...entry.review,
@@ -212,9 +234,19 @@ export function createSummaryDensify(ports: {
             if (slot === entry) inspect();
           }, 5000);
           outcome = "densify_previewed";
-        } catch {
-          if (entry.review.state === "running")
+        } catch (error) {
+          if (entry.review.state === "running") {
+            if (!abort.signal.aborted) {
+              noteLocalFailure(stage, error);
+              const { code, errorClass } = localException(error);
+              const failure =
+                error instanceof LocalFailure
+                  ? error.rule
+                  : `${stage} failed (${code ?? errorClass}).`;
+              entry.review = { ...entry.review, failureDetail: failure };
+            }
             revoke(abort.signal.aborted ? "cancelled" : "failed");
+          }
         } finally {
           clearInterval(heartbeat);
           clearTimeout(deadline);

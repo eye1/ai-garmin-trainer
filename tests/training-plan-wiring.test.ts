@@ -198,8 +198,12 @@ it("retains route aliases, precedence, exact error mapping and sensitive manual-
     }),
   );
   expect(malformed.status).toBe(500);
-  expect(await malformed.json()).toEqual({
-    error: "Training Plan could not be saved.",
+  expect(await malformed.json()).toMatchObject({
+    detail: {
+      operation: "Read General Plan request",
+      reason: "invalid_plan_body",
+      rule: "Request body must be valid JSON.",
+    },
   });
   const fallback = await route.PUT(
     request({ contentMarkdown: null, markdown: "alias", title: 17 }),
@@ -227,9 +231,16 @@ it("maps storage failure to existing HTTP 500 while tool persistence failure pro
   );
   const response = await route.PUT(request({ contentMarkdown: "x" }));
   expect(response.status).toBe(500);
-  expect(await response.json()).toEqual({
-    error: "Training Plan could not be saved.",
+  const failure = await response.json();
+  expect(failure).toMatchObject({
+    detail: {
+      operation: "Save General Plan",
+      errorClass: "SqliteError",
+      code: "SQLITE_CONSTRAINT_TRIGGER",
+    },
   });
+  expect(failure.error).toContain("SQLITE_CONSTRAINT_TRIGGER");
+  expect(JSON.stringify(failure)).not.toContain("rejected_write");
   expect(() => saveGuardedTrainingPlan({ contentMarkdown: "x" })).toThrow(
     "rejected_write",
   );

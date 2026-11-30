@@ -4,6 +4,11 @@ import {
   unsafeMemoryReason,
 } from "./filters";
 import { mapKind, mapRow, rankMemories } from "./retrieval-policy";
+import {
+  LocalFailure,
+  localException,
+  noteLocalFailure,
+} from "../diagnostics/local-failure";
 import type { MemoryPorts, MemoryWrite } from "./ports";
 import {
   LOCAL_MEMORY_USER_ID,
@@ -191,7 +196,16 @@ class PersonalizationMemory implements TrainerMemoryStore {
       };
     }
     try {
-      this.ports.storage.probe();
+      try {
+        this.ports.storage.probe();
+      } catch (error) {
+        const { code, errorClass } = localException(error);
+        throw new LocalFailure(
+          "memory_storage_probe_failed",
+          `SQLite memory storage check failed (${code ?? errorClass}).`,
+          error,
+        );
+      }
       if (this.ports.settings.embeddingProvider === "ollama")
         await this.ports.embedding("memory readiness probe");
       const detail =
@@ -211,16 +225,21 @@ class PersonalizationMemory implements TrainerMemoryStore {
         userDisabled: false,
       };
     } catch (error) {
+      noteLocalFailure("Check memory readiness", error);
       return {
         ...base,
         enabled: true,
         ready: false,
         status: "degraded",
         detail:
-          error instanceof Error ? error.message : "SQLite memory check failed",
+          error instanceof LocalFailure
+            ? error.rule
+            : `Memory embedding readiness failed (${localException(error).errorClass}).`,
         embeddingConfigured: false,
-        vectorConfigured:
-          !(error instanceof Error) || !error.message.includes("SQLite"),
+        vectorConfigured: !(
+          error instanceof LocalFailure &&
+          error.code === "memory_storage_probe_failed"
+        ),
         userDisabled: false,
       };
     }

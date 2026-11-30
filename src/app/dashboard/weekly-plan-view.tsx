@@ -108,7 +108,7 @@ export function WeeklyPlanView({
               <p role="status">Loading weekly plans…</p>
             ) : state === "error" ? (
               <div role="alert">
-                <p>Weekly plans could not be loaded.</p>
+                <p>{weekly.loadError || "Weekly plans could not be loaded."}</p>
                 <button
                   type="button"
                   className="chrome-button"

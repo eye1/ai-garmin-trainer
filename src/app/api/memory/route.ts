@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { activeMemoryStatus, memoryManagement } from "@/lib/memory/composition";
+import { localFailureResponse } from "../local-failure";
 
 export async function GET(request?: Request) {
   const statusOnly =
@@ -11,15 +12,10 @@ export async function GET(request?: Request) {
       });
     return NextResponse.json(await memoryManagement.read());
   } catch (error) {
-    return NextResponse.json(
-      {
-        error: statusOnly
-          ? "Memory status unavailable; no readiness claim."
-          : error instanceof Error
-            ? error.message
-            : "memory list failed",
-      },
-      { status: 500 },
+    return localFailureResponse(
+      statusOnly ? "Read memory readiness" : "List memories",
+      error,
+      500,
     );
   }
 }
@@ -34,11 +30,11 @@ export async function PATCH(request: Request) {
     };
     return NextResponse.json(await memoryManagement.change(body));
   } catch (error) {
-    return NextResponse.json(
-      {
-        error: error instanceof Error ? error.message : "memory action failed",
-      },
-      { status: 400 },
+    return localFailureResponse(
+      "Change memory",
+      error,
+      400,
+      "Reload before repeating a change.",
     );
   }
 }

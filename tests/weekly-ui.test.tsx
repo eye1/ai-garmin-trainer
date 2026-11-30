@@ -171,6 +171,8 @@ it("renders saved narrative safely without redundant chat actions", () => {
   const load = vi.fn(async () => {});
   const weekly = {
     mode: "history" as const,
+    loadError: "",
+    measurementError: "",
     kpis: null,
     progress: null,
     progressRange: null,
@@ -243,6 +245,8 @@ it("keeps general editor separately accessible and history secondary", () => {
   const load = vi.fn(async () => {});
   const weekly = {
     mode: "general" as const,
+    loadError: "",
+    measurementError: "",
     kpis: null,
     progress: null,
     progressRange: null,

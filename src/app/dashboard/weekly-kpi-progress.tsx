@@ -160,7 +160,10 @@ export function WeeklyKpiProgress({
           </button>
         ) : null}
         {weekly.measuring === "error" ? (
-          <span role="status">Some measurements failed; last values kept.</span>
+          <span role="status">
+            {weekly.measurementError ||
+              "Some measurements failed; last values kept."}
+          </span>
         ) : weekly.measuring === "no_plan" ? (
           <span role="status">No plan for this week</span>
         ) : null}
@@ -169,7 +172,7 @@ export function WeeklyKpiProgress({
         <p role="status">Loading saved progress…</p>
       ) : weekly.state === "error" ? (
         <div role="alert">
-          <p>Saved progress could not be loaded.</p>
+          <p>{weekly.loadError || "Saved progress could not be loaded."}</p>
           <button
             type="button"
             className="chrome-button"

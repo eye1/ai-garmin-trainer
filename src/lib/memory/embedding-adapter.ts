@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { LocalFailure, localException } from "../diagnostics/local-failure";
 import type { MemoryRuntimeConfig } from "./config";
+
 function withTimeout<T>(
   operation: Promise<T>,
   timeoutMs: number,
@@ -8,7 +10,10 @@ function withTimeout<T>(
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const timer = new Promise<never>((_, reject) => {
     timeout = setTimeout(
-      () => reject(new Error(`${label} timed out`)),
+      () =>
+        reject(
+          new LocalFailure("memory_embedding_timeout", `${label} timed out.`),
+        ),
       timeoutMs,
     );
   });
@@ -46,10 +51,16 @@ function providerVector(vector: unknown, label: string): number[] {
       (value) => typeof value === "number" && Number.isFinite(value),
     )
   )
-    throw new Error(`${label} response invalid vector`);
+    throw new LocalFailure(
+      "memory_embedding_invalid_vector",
+      `${label} response did not contain a nonempty finite vector.`,
+    );
   const normalized = normalize(vector);
   if (!normalized.some((value) => value !== 0))
-    throw new Error(`${label} response invalid vector`);
+    throw new LocalFailure(
+      "memory_embedding_invalid_vector",
+      `${label} vector could not be normalized to nonzero values.`,
+    );
   return normalized;
 }
 
@@ -57,70 +68,81 @@ function joinUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/+$/, "")}${path}`;
 }
 
-function ollamaFailureMessage(
-  status: number,
-  error: unknown,
-  model: string,
-): string {
-  const detail = typeof error === "string" ? error.toLowerCase() : "";
-  if (status === 404 || detail.includes("not found") || detail.includes("pull"))
-    return `memory embedding Ollama model not found; run ollama pull ${model}`;
-  return `memory embedding Ollama HTTP ${status}`;
+async function embeddingResponse<T>(
+  operation: Promise<Response>,
+  label: string,
+  timeout: number,
+  missingModel?: string,
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await withTimeout(operation, timeout, label);
+  } catch (error) {
+    if (error instanceof LocalFailure) throw error;
+    const { code, errorClass } = localException(error);
+    throw new LocalFailure(
+      "memory_embedding_transport_failed",
+      `${label} request did not complete (${code ?? errorClass}).`,
+      error,
+    );
+  }
+  if (!response.ok) {
+    const recovery =
+      response.status === 404 && missingModel
+        ? `; model not found, run ollama pull ${missingModel}`
+        : "";
+    throw new LocalFailure(
+      "memory_embedding_http_failed",
+      `${label} returned HTTP ${response.status}${recovery}.`,
+    );
+  }
+  try {
+    return (await response.json()) as T;
+  } catch (error) {
+    throw new LocalFailure(
+      "memory_embedding_response_invalid",
+      `${label} returned an unreadable JSON response.`,
+      error,
+    );
+  }
 }
 
 export function createEmbedding(config: MemoryRuntimeConfig) {
   return async function embedding(text: string): Promise<number[]> {
-    if (config.embeddingProvider === "deterministic") {
+    if (config.embeddingProvider === "deterministic")
       return deterministicEmbedding(text, config.embeddingDims);
-    }
     if (config.embeddingProvider === "ollama") {
       const url = joinUrl(config.embeddingBaseUrl!, "/api/embed");
-      let response: Response;
-      try {
-        response = await withTimeout(
-          fetch(url, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              model: config.embeddingModel,
-              input: text,
-            }),
-          }),
-          config.timeoutMs,
-          "memory embedding Ollama",
-        );
-      } catch (error) {
-        if (error instanceof Error && error.message.includes("timed out"))
-          throw new Error("memory embedding Ollama timed out");
-        throw new Error(
-          "memory embedding Ollama daemon unavailable; start Ollama",
-        );
-      }
-      const body = (await response.json().catch(() => ({}))) as {
+      const body = await embeddingResponse<{
         embeddings?: unknown[];
         embedding?: unknown;
-        error?: unknown;
-      };
-      if (!response.ok)
-        throw new Error(
-          ollamaFailureMessage(
-            response.status,
-            body.error,
-            config.embeddingModel,
-          ),
-        );
+      } | null>(
+        fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ model: config.embeddingModel, input: text }),
+        }),
+        "memory embedding Ollama",
+        config.timeoutMs,
+        config.embeddingModel,
+      );
       return providerVector(
-        body.embeddings?.[0] ?? body.embedding,
+        body?.embeddings?.[0] ?? body?.embedding,
         "memory embedding Ollama",
       );
     }
     if (!config.embeddingApiKey)
-      throw new Error("memory embedding key missing");
+      throw new LocalFailure(
+        "memory_embedding_key_missing",
+        "Memory embedding provider key is missing.",
+      );
     const url = joinUrl(
       config.embeddingBaseUrl ?? "https://api.openai.com/v1",
       "/embeddings",
     );
-    const response = await withTimeout(
+    const body = await embeddingResponse<{
+      data?: Array<{ embedding?: unknown }>;
+    } | null>(
       fetch(url, {
         method: "POST",
         headers: {
@@ -133,14 +155,9 @@ export function createEmbedding(config: MemoryRuntimeConfig) {
           dimensions: config.embeddingDims,
         }),
       }),
-      config.timeoutMs,
       "memory embedding",
+      config.timeoutMs,
     );
-    if (!response.ok)
-      throw new Error(`memory embedding HTTP ${response.status}`);
-    const body = (await response.json()) as {
-      data?: Array<{ embedding?: unknown }>;
-    };
-    return providerVector(body.data?.[0]?.embedding, "memory embedding");
+    return providerVector(body?.data?.[0]?.embedding, "memory embedding");
   };
 }

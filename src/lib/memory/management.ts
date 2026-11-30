@@ -1,4 +1,5 @@
 import type { TrainerMemoryStore } from "./types";
+import { LocalFailure } from "../diagnostics/local-failure";
 
 function compactText(value: unknown): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
@@ -41,20 +42,31 @@ export function createMemoryManagement(ports: {
         return read();
       }
       const id = compactText(body.id);
-      if (!id) throw new Error("Memory id is required");
+      if (!id)
+        throw new LocalFailure("memory_id_required", "Memory id is required.");
       if (action === "delete") {
         await store.delete(id);
         return read();
       }
       if (action === "update") {
         const text = compactText(body.text);
-        if (!text) throw new Error("Memory text is required");
+        if (!text)
+          throw new LocalFailure(
+            "memory_text_required",
+            "Memory text is required.",
+          );
         if (text.length > 700)
-          throw new Error("Memory text must be 700 characters or fewer");
+          throw new LocalFailure(
+            "memory_text_too_long",
+            "Memory text must be 700 characters or fewer.",
+          );
         await store.update(id, text);
         return read();
       }
-      throw new Error("Unsupported memory action");
+      throw new LocalFailure(
+        "memory_action_unsupported",
+        "Use a supported memory action.",
+      );
     },
   };
 }

@@ -12,6 +12,11 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { realLocalPath } from "./local-path";
+import {
+  LocalFailure,
+  localException,
+  noteLocalFailure,
+} from "../diagnostics/local-failure";
 
 // A cooperative admission lease, not a SQLite transaction or a multi-user lock.
 // Never steal a stale lease: PID reuse and delayed writers make that unsafe.
@@ -53,10 +58,14 @@ function exclusiveProbe(database: string): void {
   let fd: number;
   try {
     fd = openSync(database, constants.O_RDONLY | EXCLUSIVE);
-  } catch {
-    throw new Error(
-      "Database is open elsewhere or writer ownership could not be verified. Quit its owner first.",
+  } catch (error) {
+    const failure = new LocalFailure(
+      "database_writer_probe_failed",
+      `Exclusive database open failed (${localException(error).code ?? "unknown OS code"}). Quit its owner before retrying.`,
+      error,
     );
+    noteLocalFailure("Verify exclusive database access", failure);
+    throw failure;
   }
   closeSync(fd);
 }
@@ -90,10 +99,17 @@ export function acquireDatabaseWriter(databasePath: string): () => void {
   let fd: number;
   try {
     fd = openSync(path, "wx", 0o600);
-  } catch {
-    throw new Error(
-      "Database writer lease exists or cannot be created. Quit the other app; inspect stale ownership before recovery. Never remove a live lease.",
+  } catch (error) {
+    const code = localException(error).code;
+    const failure = new LocalFailure(
+      "database_writer_lease_failed",
+      code === "EEXIST"
+        ? "Database writer lease already exists. Quit the other app; never remove a live lease."
+        : `Could not create the database writer lease (${code ?? "unknown OS code"}).`,
+      error,
     );
+    noteLocalFailure("Acquire database writer lease", failure);
+    throw failure;
   }
   try {
     writeFileSync(fd, identity);
@@ -115,17 +131,25 @@ export function acquireDatabaseWriter(databasePath: string): () => void {
         encoding: "utf8",
         timeout: 5000,
       });
-      if (
-        result.error ||
-        ![0, 1].includes(result.status ?? -1) ||
-        result.stdout
-          .trim()
-          .split(/\s+/)
-          .some((pid) => pid && pid !== String(process.pid))
-      )
-        throw new Error(
-          "Database is open elsewhere or writer ownership could not be verified. Quit its owner first.",
+      const rule = result.error
+        ? "The local ownership check could not run."
+        : ![0, 1].includes(result.status ?? -1)
+          ? `The local ownership check did not succeed${result.status === null ? " (no exit status)" : ` (exit ${result.status})`}.`
+          : result.stdout
+                .trim()
+                .split(/\s+/)
+                .some((pid) => pid && pid !== String(process.pid))
+            ? "Database is open elsewhere. Quit its owner first."
+            : undefined;
+      if (rule) {
+        const failure = new LocalFailure(
+          "database_writer_probe_failed",
+          rule,
+          result.error,
         );
+        noteLocalFailure("Verify database writer ownership", failure);
+        throw failure;
+      }
     }
     leases.set(path, identity);
     return release;

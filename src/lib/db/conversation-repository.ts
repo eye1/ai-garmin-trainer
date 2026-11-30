@@ -25,6 +25,7 @@ export type {
 import { getDatabase } from "./connection";
 import { adoptSummaryPin } from "./conversation-summary-pin";
 import { safeFailureDiagnostic } from "../diagnostics/provider-failure";
+import { noteLocalFailure } from "../diagnostics/local-failure";
 
 let lastChatMessageTimestamp = 0;
 
@@ -71,7 +72,8 @@ function parseGrounding(value: string | null): ChatGrounding | null {
   if (!value) return null;
   try {
     return projectFailures(JSON.parse(value) as ChatGrounding);
-  } catch {
+  } catch (error) {
+    noteLocalFailure("Decode saved conversation grounding", error);
     return null;
   }
 }
@@ -239,7 +241,8 @@ function parseConversationCursor(cursor: string | null | undefined): {
     const id = decoded.slice(separator + 1);
     if (!Number.isFinite(createdAt) || !id) return null;
     return { createdAt, id };
-  } catch {
+  } catch (error) {
+    noteLocalFailure("Decode conversation history cursor", error);
     return null;
   }
 }

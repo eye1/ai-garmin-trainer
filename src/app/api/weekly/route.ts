@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { localFailureResponse } from "../local-failure";
+import { LocalFailure } from "@/lib/diagnostics/local-failure";
+import { WeeklyValidationError } from "@/lib/weekly/validation-error";
 import { kpiMeasurements, weekly } from "@/lib/weekly/composition";
 import {
   PROGRESS_MAX_WEEKS,
@@ -33,10 +36,11 @@ export function GET(request: Request) {
       calendar,
       interval: weekInterval(weekStart, detail.record?.timeZone ?? timeZone),
     });
-  } catch {
-    return NextResponse.json(
-      { error: "Weekly document unavailable; check the date and retry." },
-      { status: 400 },
+  } catch (error) {
+    return localFailureResponse(
+      "Read weekly document",
+      error,
+      error instanceof WeeklyValidationError ? 400 : 503,
     );
   }
 }
@@ -44,12 +48,31 @@ export function GET(request: Request) {
 /** Explicit recomputation of current and previous week actuals; GET stays a
  * saved read. Points and assessments are never changed. */
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as {
-    action?: unknown;
-    timeZone?: unknown;
-  } | null;
+  let body: { action?: unknown; timeZone?: unknown } | null;
+  try {
+    body = await request.json();
+  } catch (error) {
+    return localFailureResponse(
+      "Read measurement refresh request",
+      new LocalFailure(
+        "invalid_refresh",
+        "Request body must be valid JSON.",
+        error,
+      ),
+      400,
+    );
+  }
   if (body?.action !== "refresh-current-week" || !validTimeZone(body.timeZone))
-    return NextResponse.json({ error: "Invalid refresh" }, { status: 400 });
+    return localFailureResponse(
+      "Validate measurement refresh request",
+      new LocalFailure(
+        "invalid_refresh",
+        body?.action !== "refresh-current-week"
+          ? "The action must be refresh-current-week."
+          : "The timeZone must be a recognized IANA time zone.",
+      ),
+      400,
+    );
   try {
     const result = await kpiMeasurements.refresh(body.timeZone);
     return NextResponse.json({
@@ -65,10 +88,12 @@ export async function POST(request: Request) {
         0,
       ),
     });
-  } catch {
-    return NextResponse.json(
-      { error: "Measurements could not be refreshed; saved values are kept." },
-      { status: 503 },
+  } catch (error) {
+    return localFailureResponse(
+      "Refresh weekly measurements",
+      error,
+      503,
+      "Reload the saved week before retrying.",
     );
   }
 }

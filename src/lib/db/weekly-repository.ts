@@ -11,6 +11,15 @@ import type {
   WeeklyKpis,
 } from "../weekly/kpi-contracts";
 import { WeeklyValidationError } from "../weekly/validation-error";
+import { LocalFailure } from "../diagnostics/local-failure";
+
+function readWeeklyJson<T>(record: string, rule: string): T {
+  try {
+    return JSON.parse(record) as T;
+  } catch (error) {
+    throw new LocalFailure("weekly_stored_json_invalid", rule, error);
+  }
+}
 
 type WeeklyDatabase = ReturnType<typeof getDatabase>;
 export function createWeeklyStore(
@@ -24,7 +33,12 @@ export function createWeeklyStore(
           "select document_json from weekly_artifact where week_start = ?",
         )
         .get(weekStart) as { document_json: string } | undefined;
-      return row ? (JSON.parse(row.document_json) as WeeklyRecord) : null;
+      return row
+        ? readWeeklyJson<WeeklyRecord>(
+            row.document_json,
+            "Saved weekly document is not valid JSON.",
+          )
+        : null;
     },
     history(before, limit) {
       const rows = getDatabase()
@@ -72,7 +86,12 @@ export function createWeeklyStore(
       const row = getDatabase()
         .prepare("select state_json from weekly_kpi where week_start=?")
         .get(weekStart) as { state_json: string } | undefined;
-      return row ? (JSON.parse(row.state_json) as WeeklyKpis) : null;
+      return row
+        ? readWeeklyJson<WeeklyKpis>(
+            row.state_json,
+            "Saved weekly KPIs are not valid JSON.",
+          )
+        : null;
     },
     saveKpis(weekStart, state) {
       getDatabase()
@@ -104,7 +123,12 @@ export function createWeeklyStore(
           "select recipe_json from weekly_kpi_recipe r where version=(select max(version) from weekly_kpi_recipe where concept_id=r.concept_id) order by concept_id",
         )
         .all() as { recipe_json: string }[];
-      return rows.map((row) => JSON.parse(row.recipe_json) as KpiRecipe);
+      return rows.map((row) =>
+        readWeeklyJson<KpiRecipe>(
+          row.recipe_json,
+          "Saved measurement recipe is not valid JSON.",
+        ),
+      );
     },
     saveRecipe(recipe) {
       // Versions are immutable: a conflicting insert fails the transaction.
@@ -120,7 +144,12 @@ export function createWeeklyStore(
           "select state_json from weekly_kpi_measurement where week_start=?",
         )
         .get(weekStart) as { state_json: string } | undefined;
-      return row ? (JSON.parse(row.state_json) as KpiWeekMeasurements) : null;
+      return row
+        ? readWeeklyJson<KpiWeekMeasurements>(
+            row.state_json,
+            "Saved weekly measurements are not valid JSON.",
+          )
+        : null;
     },
     saveMeasurements(state) {
       getDatabase()

@@ -1157,6 +1157,7 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
         Command::WeeklyKpis { action } => {
             let booleans = [
                 "ready",
+                "storageErrorVisible",
                 "progress",
                 "aboveHundred",
                 "unknown",
@@ -2357,8 +2358,11 @@ mod tests {
             };
             assert!(command.valid());
             assert!(!config().permits(&command));
-            let result = json!({"ok":true,"action":action,"trustedInput":false,"ready":true,"progress":false,"aboveHundred":true,"unknown":true,"gaps":false,"contained":true,"allCharts":true,"chartsSized":true,"rangeCorrect":true,"notesCorrect":true,"bottomVisible":false,"viewportHeight":600,"paneHeight":400,"paneScrollHeight":2000,"paneScrollTop":0,"lastChartBottom":2000,"paneBottom":600});
+            let result = json!({"ok":true,"action":action,"trustedInput":false,"ready":true,"storageErrorVisible":false,"progress":false,"aboveHundred":true,"unknown":true,"gaps":false,"contained":true,"allCharts":true,"chartsSized":true,"rangeCorrect":true,"notesCorrect":true,"bottomVisible":false,"viewportHeight":600,"paneHeight":400,"paneScrollHeight":2000,"paneScrollTop":0,"lastChartBottom":2000,"paneBottom":600});
             assert!(super::safe_result(&command, &result, true));
+            let mut invalid_storage_error = result.clone();
+            invalid_storage_error["storageErrorVisible"] = json!("private failure content");
+            assert!(!super::safe_result(&command, &invalid_storage_error, true));
             assert!(!safe_result(&command, &result));
             for (key, value) in [
                 ("private", json!("secret")),
