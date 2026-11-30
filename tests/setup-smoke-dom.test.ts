@@ -962,6 +962,7 @@ it("exercises finite configured/replacement/removal/absent fields and copies onl
       },
       DEEPSEEK_API_KEY: { intent: "clear" },
       OPENROUTER_API_KEY: { intent: "unchanged" },
+      ANTHROPIC_API_KEY: { intent: "unchanged" },
     }),
   );
   expect(JSON.stringify(controller.__trainerSetupSmoke("observe"))).not.toMatch(

@@ -18,9 +18,17 @@ const count = (value: unknown): number | undefined =>
     ? value
     : undefined;
 
-function tokenUsage(usage?: LanguageModelUsage): TrainerTokenUsage | undefined {
+/**
+ * `normalized` is for adapters whose raw usage has a different meaning from the
+ * OpenAI shapes (Anthropic reports `input_tokens` without cache reads/writes).
+ * Use the SDK-normalized counts and never inspect the raw object.
+ */
+function tokenUsage(
+  usage?: LanguageModelUsage,
+  normalized = false,
+): TrainerTokenUsage | undefined {
   if (!usage) return undefined;
-  const raw = usage.raw;
+  const raw = normalized ? undefined : usage.raw;
   const responses = raw && "input_tokens" in raw;
   const chat = raw && "prompt_tokens" in raw;
   const details = responses
@@ -104,6 +112,22 @@ function explicitCaching(model: unknown): boolean {
     )
   );
 }
+
+/** Anthropic Messages models accept one explicit ephemeral cache breakpoint. */
+function isAnthropicModel(model: unknown): boolean {
+  return (
+    Boolean(model) &&
+    typeof model === "object" &&
+    (model as { provider?: unknown }).provider === "anthropic.messages"
+  );
+}
+
+const ANTHROPIC_CACHE_BREAKPOINT = {
+  anthropic: { cacheControl: { type: "ephemeral" } },
+} as const;
+const OPENAI_CACHE_BREAKPOINT = {
+  openai: { promptCacheBreakpoint: { mode: "explicit" } },
+} as const;
 
 function reviewedConversationModel(model: unknown): boolean {
   const identity = model as { provider?: string; modelId?: string } | null;
@@ -190,8 +214,15 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
           tokenUsage: tokenUsage(generated.usage),
         };
       }
-      const cachePolicy =
-        typeof request.system !== "string" && explicitCaching(model);
+      const structuredSystem = typeof request.system !== "string";
+      const openaiCache = structuredSystem && explicitCaching(model);
+      const anthropicCache = structuredSystem && isAnthropicModel(model);
+      const cachePolicy = openaiCache || anthropicCache;
+      // Tools render before system, so one breakpoint on the stable policy
+      // covers tools plus policy; volatile context stays after it.
+      const policyBreakpoint = anthropicCache
+        ? ANTHROPIC_CACHE_BREAKPOINT
+        : OPENAI_CACHE_BREAKPOINT;
       const system =
         typeof request.system === "string"
           ? request.system
@@ -200,9 +231,7 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
                 {
                   role: "system",
                   content: request.system.policy,
-                  providerOptions: {
-                    openai: { promptCacheBreakpoint: { mode: "explicit" } },
-                  },
+                  providerOptions: policyBreakpoint,
                 },
                 { role: "system", content: request.system.context },
               ]
@@ -219,13 +248,7 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
               {
                 role: "system",
                 content: structured.policy,
-                ...(cachePolicy
-                  ? {
-                      providerOptions: {
-                        openai: { promptCacheBreakpoint: { mode: "explicit" } },
-                      },
-                    }
-                  : {}),
+                ...(cachePolicy ? { providerOptions: policyBreakpoint } : {}),
               },
             ]
           : system,
@@ -264,7 +287,7 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
                 openai: {
                   parallelToolCalls: true,
                   ...(hasImages ? { store: false } : {}),
-                  ...(cachePolicy
+                  ...(openaiCache
                     ? { promptCacheOptions: { mode: "explicit", ttl: "30m" } }
                     : {}),
                 },
@@ -273,12 +296,12 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
             }
           : {
               // Plain text only: no action tools or response certificate.
-              ...(cachePolicy || hasImages
+              ...(openaiCache || hasImages
                 ? {
                     providerOptions: {
                       openai: {
                         ...(hasImages ? { store: false } : {}),
-                        ...(cachePolicy
+                        ...(openaiCache
                           ? {
                               promptCacheOptions: {
                                 mode: "explicit",
@@ -306,7 +329,7 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
                   ...(request.purpose === "planner"
                     ? { parallelToolCalls: true }
                     : {}),
-                  ...(cachePolicy
+                  ...(openaiCache
                     ? { promptCacheOptions: { mode: "explicit", ttl: "30m" } }
                     : {}),
                 },
@@ -334,9 +357,9 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
         // SDK totalUsage/usage aggregation drops raw presence and can turn
         // missing cache counters into adapter-default zeroes. One generation
         // has one SDK step here; retain that step's observed wire usage.
-        tokenUsage: tokenUsage(
-          observedUsage?.raw ? observedUsage : generated.usage,
-        ),
+        tokenUsage: isAnthropicModel(model)
+          ? tokenUsage(observedUsage ?? generated.usage, true)
+          : tokenUsage(observedUsage?.raw ? observedUsage : generated.usage),
       };
     } catch (error) {
       // Subscription errors are already closed/sanitized and retain actionable

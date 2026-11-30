@@ -62,8 +62,15 @@ impl Catalog {
         let mut tuples = HashSet::new();
         for entry in &self.entries {
             if !id(&entry.id)
-                || !["openai", "deepseek", "ollama", "openrouter", "chatgpt"]
-                    .contains(&entry.provider.as_str())
+                || ![
+                    "openai",
+                    "deepseek",
+                    "ollama",
+                    "openrouter",
+                    "anthropic",
+                    "chatgpt",
+                ]
+                .contains(&entry.provider.as_str())
                 || !text(&entry.model_id, 256)
                 || if entry.provider == "chatgpt" {
                     !entry
@@ -170,6 +177,30 @@ pub fn legacy(fields: &BTreeMap<String, String>, keys: &BTreeMap<String, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn anthropic_entries_are_literal_and_legacy_projection_omits_them() {
+        let catalog = Catalog {
+            version: 1,
+            entries: vec![Entry {
+                id: "entry_claude".into(),
+                provider: "anthropic".into(),
+                registration_id: None,
+                model_id: "claude-Literal:Id".into(),
+                display_name: None,
+            }],
+            default_entry_id: None,
+        };
+        assert!(catalog.validate().is_ok());
+        let mut registered = catalog.clone();
+        registered.entries[0].registration_id =
+            Some("registration_11111111-1111-4111-8111-111111111111".into());
+        assert!(registered.validate().is_err());
+        let legacy = legacy(&BTreeMap::new(), &BTreeMap::new());
+        assert!(legacy
+            .entries
+            .iter()
+            .all(|entry| entry.provider != "anthropic"));
+    }
     #[test]
     fn strict_literals_duplicates_defaults_and_bounds() {
         let mut catalog = Catalog {

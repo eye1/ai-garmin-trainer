@@ -1,5 +1,5 @@
 export type ChatProvider =
-  "openai" | "deepseek" | "ollama" | "openrouter" | "chatgpt";
+  "openai" | "deepseek" | "ollama" | "openrouter" | "anthropic" | "chatgpt";
 export type ChatEntry = {
   id: string;
   provider: ChatProvider;

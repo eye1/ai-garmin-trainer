@@ -29,6 +29,46 @@ describe("bounded cross-provider catalog", () => {
     expect(entryLabel(value.entries[1])).toBe("openrouter / Vendor/Second");
     expect(validateChatCatalog(catalog([], null)).entries).toEqual([]);
   });
+  it("accepts literal Anthropic entries, rejects registration IDs and omits them without a key", () => {
+    const claude = {
+      id: "entry_claude",
+      provider: "anthropic" as const,
+      modelId: "claude-Literal:Id",
+    };
+    expect(validateChatCatalog(catalog([claude], null)).entries).toEqual([
+      claude,
+    ]);
+    expect(() =>
+      validateChatCatalog(
+        catalog(
+          [
+            {
+              ...claude,
+              registrationId:
+                "registration_11111111-1111-4111-8111-111111111111",
+            },
+          ],
+          null,
+        ),
+      ),
+    ).toThrow();
+    for (const anthropic of [false, true]) {
+      const [option] = modelSettingsSnapshot(
+        { version: 1, status: "unselected" },
+        {
+          catalog: validateChatCatalog(catalog([claude], null)),
+          configured: {
+            openai: false,
+            deepseek: false,
+            ollama: false,
+            openrouter: false,
+            anthropic,
+          },
+        },
+      ).options;
+      expect(option.available).toBe(anthropic);
+    }
+  });
   it("ignores repeated legacy names in API labels without changing metadata, choice or eligibility", () => {
     const named = catalog(
       [
@@ -46,6 +86,7 @@ describe("bounded cross-provider catalog", () => {
         configured: {
           openai: false,
           deepseek: false,
+          anthropic: false,
           ollama: true,
           openrouter: false,
         },

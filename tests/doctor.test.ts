@@ -130,6 +130,38 @@ describe("source-beta doctor and redaction", () => {
     );
   });
 
+  it("reports Anthropic configuration as a boolean without probing or exposing its key", () => {
+    const report = runDoctor({
+      ...baseEnv,
+      AI_PROVIDER: "anthropic",
+      ANTHROPIC_API_KEY: "sk-ant-sentinel-key",
+      ANTHROPIC_MODEL: "claude-literal",
+    });
+    expect(report.facts.provider).toMatchObject({
+      selected: "anthropic",
+      anthropicKeyPresent: true,
+      model: "claude-literal",
+    });
+    expect(report.checks).toContainEqual(
+      expect.objectContaining({
+        className: "provider.anthropic_not_probed",
+        status: "warn",
+      }),
+    );
+    expect(JSON.stringify(report)).not.toContain("sk-ant-sentinel-key");
+    const missing = runDoctor({
+      ...baseEnv,
+      AI_PROVIDER: "anthropic",
+      ANTHROPIC_API_KEY: "replace-with-anthropic-key",
+    });
+    expect(missing.checks).toContainEqual(
+      expect.objectContaining({
+        className: "provider.missing_anthropic_key",
+        status: "fail",
+      }),
+    );
+  });
+
   it("fails closed for non-loopback Ollama chat URLs without printing the endpoint", () => {
     const report = runDoctor({
       ...baseEnv,

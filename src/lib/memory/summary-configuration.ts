@@ -50,6 +50,7 @@ function summaryCatalog(env: AppEnv) {
     openai: Boolean(configuredSecret(env.OPENAI_API_KEY)),
     deepseek: Boolean(configuredSecret(env.DEEPSEEK_API_KEY)),
     openrouter: Boolean(configuredSecret(env.OPENROUTER_API_KEY)),
+    anthropic: Boolean(configuredSecret(env.ANTHROPIC_API_KEY)),
     ollama: isLoopbackAiBaseUrl(env.OLLAMA_BASE_URL),
   };
   const catalog =
@@ -124,6 +125,8 @@ export function summaryConfiguration(env: AppEnv = getOptionalEnv()) {
         entry.provider === "deepseek" ? entry.modelId : env.DEEPSEEK_MODEL,
       OPENROUTER_MODEL:
         entry.provider === "openrouter" ? entry.modelId : env.OPENROUTER_MODEL,
+      ANTHROPIC_MODEL:
+        entry.provider === "anthropic" ? entry.modelId : env.ANTHROPIC_MODEL,
       OLLAMA_MODEL:
         entry.provider === "ollama" ? entry.modelId : env.OLLAMA_MODEL,
     },

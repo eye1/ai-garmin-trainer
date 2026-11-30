@@ -19,6 +19,7 @@ function configuration(env: AppEnv): ModelConfiguration {
     openai: hasConfiguredSecret(env.OPENAI_API_KEY),
     deepseek: hasConfiguredSecret(env.DEEPSEEK_API_KEY),
     openrouter: hasConfiguredSecret(env.OPENROUTER_API_KEY),
+    anthropic: hasConfiguredSecret(env.ANTHROPIC_API_KEY),
     ollama: isLoopbackAiBaseUrl(env.OLLAMA_BASE_URL),
   };
   try {
@@ -98,6 +99,8 @@ export function selectedTrainerModel(assertCurrent?: () => void) {
       entry.provider === "deepseek" ? entry.modelId : env.DEEPSEEK_MODEL,
     OPENROUTER_MODEL:
       entry.provider === "openrouter" ? entry.modelId : env.OPENROUTER_MODEL,
+    ANTHROPIC_MODEL:
+      entry.provider === "anthropic" ? entry.modelId : env.ANTHROPIC_MODEL,
     OLLAMA_MODEL:
       entry.provider === "ollama" ? entry.modelId : env.OLLAMA_MODEL,
   };

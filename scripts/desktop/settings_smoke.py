@@ -216,7 +216,12 @@ def live_scenario(run, captures, fixture=None):
             suffix = 'one' if action == 'liveCatalog' else 'two'
             if saved['keys'] != {
                 slot: 'T0257-synthetic-' + slot + '-' + suffix
-                for slot in ['OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'OPENROUTER_API_KEY']
+                for slot in [
+                    'OPENAI_API_KEY',
+                    'DEEPSEEK_API_KEY',
+                    'OPENROUTER_API_KEY',
+                    'ANTHROPIC_API_KEY',
+                ]
             }:
                 raise ValueError('Synthetic complete-key projection mismatch')
             if not all(option['available'] for option in active['options']):

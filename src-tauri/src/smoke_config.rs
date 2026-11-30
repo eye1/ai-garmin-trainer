@@ -246,7 +246,7 @@ impl Config {
     fn synthetic_keys(&self, keys: &std::collections::BTreeMap<String, String>) -> bool {
         #[cfg(debug_assertions)]
         for suffix in ["one", "two"] {
-            if keys.len() == 3
+            if keys.len() == crate::settings::SLOTS.len()
                 && crate::settings::SLOTS.iter().all(|slot| {
                     keys.get(*slot) == Some(&format!("T0257-synthetic-{slot}-{suffix}"))
                 })
@@ -263,7 +263,7 @@ impl Config {
     ) -> bool {
         #[cfg(debug_assertions)]
         {
-            if keys.len() == 3
+            if keys.len() == crate::settings::SLOTS.len()
                 && crate::settings::SLOTS
                     .iter()
                     .all(|slot| matches!(keys.get(*slot), Some(crate::settings::KeyUpdate::Clear)))
@@ -271,7 +271,7 @@ impl Config {
                 return true;
             }
             for suffix in ["one", "two"] {
-                if keys.len() == 3 && crate::settings::SLOTS.iter().all(|slot| matches!(keys.get(*slot), Some(crate::settings::KeyUpdate::Replace { value }) if value == &format!("T0257-synthetic-{slot}-{suffix}"))) { return true; }
+                if keys.len() == crate::settings::SLOTS.len() && crate::settings::SLOTS.iter().all(|slot| matches!(keys.get(*slot), Some(crate::settings::KeyUpdate::Replace { value }) if value == &format!("T0257-synthetic-{slot}-{suffix}"))) { return true; }
             }
         }
         let _ = keys;
@@ -281,7 +281,13 @@ impl Config {
         crate::settings::load(&self.settings())
             .map(|saved| saved.keys == initial_keys())
             .unwrap_or(false)
-            && input.keys.len() == 3
+            // Older peers send the original three slots; the Anthropic slot may
+            // only be present as an unchanged intent.
+            && matches!(input.keys.len(), 3 | 4)
+            && matches!(
+                input.keys.get("ANTHROPIC_API_KEY"),
+                None | Some(crate::settings::KeyUpdate::Unchanged)
+            )
             && matches!(input.keys.get("OPENAI_API_KEY"), Some(crate::settings::KeyUpdate::Replace { value }) if value == "synthetic-openai-replacement")
             && matches!(
                 input.keys.get("DEEPSEEK_API_KEY"),

@@ -94,6 +94,19 @@ it("atomically replaces the complete live projection without merging absent keys
     defaultEntryId: null,
   });
 });
+it("accepts the Anthropic slot and an old three-slot frame without it", () => {
+  applyLiveConfiguration(
+    frame(1, {
+      OPENAI_API_KEY: "synthetic-rotated-openai",
+      ANTHROPIC_API_KEY: "synthetic-anthropic",
+    }),
+  );
+  expect(getOptionalEnv().ANTHROPIC_API_KEY).toBe("synthetic-anthropic");
+  applyLiveConfiguration(
+    frame(2, { OPENAI_API_KEY: "synthetic-rotated-openai" }),
+  );
+  expect(getOptionalEnv().ANTHROPIC_API_KEY).toBeUndefined();
+});
 it("is idempotent only for the exact generation/revision/projection and never regresses", () => {
   applyLiveConfiguration(frame(2));
   const active = getOptionalEnv();

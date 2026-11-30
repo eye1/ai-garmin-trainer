@@ -25,7 +25,12 @@ function trainerMemoryStore(): TrainerMemoryStore {
   // nonlive base; no Save-time store construction, migration or readiness probe.
   if (
     credentialSnapshot &&
-    ["OPENAI_API_KEY", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY"].some(
+    [
+      "OPENAI_API_KEY",
+      "DEEPSEEK_API_KEY",
+      "OPENROUTER_API_KEY",
+      "ANTHROPIC_API_KEY",
+    ].some(
       (slot) =>
         credentialSnapshot![slot as keyof AppEnv] !== env[slot as keyof AppEnv],
     )

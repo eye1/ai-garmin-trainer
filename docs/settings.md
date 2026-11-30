@@ -15,9 +15,9 @@ No env-file/old-pointer import. Invalid/unsupported saved state is not blank-ins
 
 ### Catalog and provider controls
 
-Add/remove literal Model IDs grouped by ChatGPT subscription, OpenAI API, DeepSeek, Ollama and OpenRouter. Keys shared per provider, valid old aliases hidden/preserved. No default/first-option/fallback; explicit Trainer choice even with one eligible entry. [Runtime](local-runtime.md#runtime-trainer-model-preference) owns compatibility.
+Add/remove literal Model IDs grouped by ChatGPT subscription, OpenAI API, DeepSeek, Ollama, OpenRouter and Anthropic API. Keys shared per provider, valid old aliases hidden/preserved. No default/first-option/fallback; explicit Trainer choice even with one eligible entry. [Runtime](local-runtime.md#runtime-trainer-model-preference) owns compatibility.
 
-[ChatGPT](chatgpt.md) uses native browser authorization, retained-versus-new connection and independent credential/catalog commits, not API/Codex keys. Ollama daemon/models stay operator-managed with Advanced loopback endpoint. [OpenRouter](local-runtime.md#opt-in-openrouter-chat) is explicit opt-in with privacy/reliability limits. Catalog edits keep key controls mounted; old extraction/embedding/executable values remain hidden/inert, not normal technical editors.
+[ChatGPT](chatgpt.md) uses native browser authorization, retained-versus-new connection and independent credential/catalog commits, not API/Codex keys. Ollama daemon/models stay operator-managed with Advanced loopback endpoint. [OpenRouter](local-runtime.md#opt-in-openrouter-chat) is explicit opt-in with privacy/reliability limits. [Anthropic API](local-runtime.md#anthropic-api-console-key-and-plan-credits) takes a Claude Console key. Catalog edits keep key controls mounted; old extraction/embedding/executable values remain hidden/inert, not normal technical editors.
 
 ### Save and activation
 

@@ -21,7 +21,13 @@ const config = (): ModelConfiguration => ({
     ],
     defaultEntryId: "entry_local",
   },
-  configured: { openai: true, deepseek: true, ollama: true, openrouter: false },
+  configured: {
+    openai: true,
+    deepseek: true,
+    ollama: true,
+    openrouter: false,
+    anthropic: false,
+  },
 });
 function fixture(v2: string | null = null, legacy: string | null = null) {
   let current: string | null = null;

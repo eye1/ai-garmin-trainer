@@ -66,6 +66,7 @@
     "knip": "knip && knip --production"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.15",
     "@ai-sdk/deepseek": "3.0.11",
     "@ai-sdk/openai": "4.0.15",
     "@next/env": "16.4.6",

@@ -26,7 +26,15 @@ const optionalEnvSchema = z.object({
       .optional(),
   ),
   AI_PROVIDER: z
-    .enum(["auto", "openai", "deepseek", "ollama", "openrouter", "chatgpt"])
+    .enum([
+      "auto",
+      "openai",
+      "deepseek",
+      "ollama",
+      "openrouter",
+      "anthropic",
+      "chatgpt",
+    ])
     .default("auto"),
   AI_MODEL: z.string().default("gpt-6-luna"),
   // Native metadata/admission only. No tokens or owner capabilities in env.
@@ -45,6 +53,9 @@ const optionalEnvSchema = z.object({
     .trim()
     .min(1)
     .default("nvidia/nemotron-3.5-lightning:free"),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  // Set only from the selected catalog entry; never a desktop env input.
+  ANTHROPIC_MODEL: z.string().trim().min(1).optional(),
   OLLAMA_MODEL: z.string().default("qwen3.5:4b"),
   OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434/v1"),
   SUMMARY_CONTRACT_VERSION: z.literal("2").default("2"),
@@ -278,6 +289,7 @@ export function applyLiveConfiguration(input: unknown) {
     "OPENAI_API_KEY",
     "DEEPSEEK_API_KEY",
     "OPENROUTER_API_KEY",
+    "ANTHROPIC_API_KEY",
   ] as const;
   if (
     Object.keys(secrets).some(
@@ -299,6 +311,7 @@ export function applyLiveConfiguration(input: unknown) {
     OPENAI_API_KEY: secrets.OPENAI_API_KEY as string | undefined,
     DEEPSEEK_API_KEY: secrets.DEEPSEEK_API_KEY as string | undefined,
     OPENROUTER_API_KEY: secrets.OPENROUTER_API_KEY as string | undefined,
+    ANTHROPIC_API_KEY: secrets.ANTHROPIC_API_KEY as string | undefined,
   });
   const projection = JSON.stringify([
     frame.revision,

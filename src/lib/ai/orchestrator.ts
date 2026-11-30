@@ -169,7 +169,7 @@ function generationFailureMessage(
 ): string {
   if (
     !input.planningPreload ||
-    ["chatgpt", "openrouter"].includes(input.debug?.provider ?? "")
+    ["chatgpt", "openrouter", "anthropic"].includes(input.debug?.provider ?? "")
   )
     return providerFailureMessage(input.debug?.provider, error);
   // Legacy direct-provider errors may echo the fresh document-bearing request.
@@ -737,7 +737,9 @@ async function orchestrateTurn(
       }
       return finish(
         {
-          text: ["openrouter", "chatgpt"].includes(input.debug?.provider ?? "")
+          text: ["openrouter", "chatgpt", "anthropic"].includes(
+            input.debug?.provider ?? "",
+          )
             ? `${providerFailureMessage(input.debug?.provider, error)} No Garmin tool was executed.`
             : "I could not get a valid response from the configured model. No Garmin tool was executed.",
           grounding: null,

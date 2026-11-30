@@ -19,7 +19,7 @@ I use Garmin for hiking and navigation, but wanted a training plan built around 
 - **No mystery scores.** The app adds no readiness or recovery number of its own. The only score is the one you agreed, and when the trainer compares or ranks, it says what it counted and what was missing.
 - **It never asks for your Garmin password.** You create a key in Garmin Connect and paste it in. The app uses Garmin's official Personal API and can only read.
 - **Your history lives on your computer.** There is no account to create and no server behind the app. Only what a question needs is sent to the AI model you chose.
-- **Use the AI you already pay for.** Sign in with your ChatGPT subscription, bring an OpenAI, DeepSeek or OpenRouter key, or run a local model with Ollama. The app never switches models on its own.
+- **Use the AI you already pay for.** Sign in with your ChatGPT subscription, bring an OpenAI, DeepSeek, OpenRouter or Anthropic (Claude Console) key, or run a local model with Ollama. The app never switches models on its own.
 
 It is an independent app, not an interface to Garmin Coach or Garmin's suggested workouts: you build your own weekly plan with the AI. It works alongside Garmin Connect, not instead of it. Your watch still syncs to Garmin; this app reads a copy, uses that data as evidence for coaching and measurement, and never writes anything back.
 
@@ -99,13 +99,14 @@ You can also download the `.dmg` from [Releases](../../releases/latest) and copy
 
 ### Choose a model
 
-| Provider             | What you need                         | Good to know                                                                                            |
-| -------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| ChatGPT subscription | A ChatGPT plan; sign in from Settings | Uses your plan's usage, with no API key. [ChatGPT access](docs/chatgpt.md)                              |
-| OpenAI API           | An API key                            | Billed by OpenAI per use, separately from a ChatGPT plan                                                |
-| DeepSeek             | An API key                            | Billed by DeepSeek per use                                                                              |
-| OpenRouter           | An API key                            | Privacy and reliability depend on the model. [OpenRouter](docs/local-runtime.md#opt-in-openrouter-chat) |
-| Ollama               | Ollama running on this Mac            | Chat requests stay on your Mac. You install and manage Ollama and its models yourself                   |
+| Provider             | What you need                         | Good to know                                                                                                                                                    |
+| -------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ChatGPT subscription | A ChatGPT plan; sign in from Settings | Uses your plan's usage, with no API key. [ChatGPT access](docs/chatgpt.md)                                                                                      |
+| OpenAI API           | An API key                            | Billed by OpenAI per use, separately from a ChatGPT plan                                                                                                        |
+| DeepSeek             | An API key                            | Billed by DeepSeek per use                                                                                                                                      |
+| OpenRouter           | An API key                            | Privacy and reliability depend on the model. [OpenRouter](docs/local-runtime.md#opt-in-openrouter-chat)                                                         |
+| Anthropic API        | A Claude Console API key              | Billed per use, or from the monthly API credits of a Max, Ultra or Team plan. [Anthropic API](docs/local-runtime.md#anthropic-api-console-key-and-plan-credits) |
+| Ollama               | Ollama running on this Mac            | Chat requests stay on your Mac. You install and manage Ollama and its models yourself                                                                           |
 
 There is no default model and no automatic fallback. How well the trainer works depends on the model: it must call tools reliably, which small local models may not do.
 
