@@ -74,7 +74,14 @@ describe("demo scene preflight", () => {
       },
       /text/,
     ],
-    [{ ...scene, steps: [{ ...still, kind: "window-still" }] }, /kind/],
+    [
+      {
+        ...scene,
+        steps: [{ ...still, kind: "recording", durationMs: 60_001 }],
+      },
+      /durationMs/,
+    ],
+    [{ ...scene, steps: [{ ...still, kind: "window-still", pid: 7 }] }, /pid/],
   ])(
     "rejects invalid scene and names its file and field (%#)",
     (value, field) => {
@@ -82,6 +89,14 @@ describe("demo scene preflight", () => {
       expect(() => check(value)).toThrow(field);
     },
   );
+
+  it("parses both native capture kinds without target arguments", () => {
+    const steps = [
+      { ...still, kind: "window-still" },
+      { ...still, name: "movie", kind: "recording", durationMs: 2000 },
+    ];
+    expect(check({ ...scene, steps }).steps).toEqual(steps);
+  });
 
   it.each(["missing", ""])(
     "refuses an unknown capture selection (%s)",

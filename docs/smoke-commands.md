@@ -14,7 +14,7 @@ After `npm ci`, exclusively prepares synthetic SQLite/provenance. Use the stdout
 
 `npm run demo:build -- --dataset outbeat-demo --scratch "$scratch"`; `npm run demo:open -- --dataset outbeat-demo --bundle "$bundle" --scratch "$scratch"`; `npm run demo:scene -- --scene <file> --bundle "$bundle" --scratch "$scratch"`; `npm run demo:record -- --upstream <https base URL> --model <id> --out <file>`
 
-Fictional or sanitized JSON builds a verified database and keyless settings. `demo:open` presents an owned copy of the ordinary build on that data with keyless scripted chat and stays open until stopped. `demo:scene` uses the same admission to render local app-view PNGs and stepped JPEG frames for video; frame encoding needs `ffmpeg`. `demo:record` records scripted replies through a loopback proxy and needs exact provider, model and spend approval. Not a regression run; no private or service authority. [Fixture owner](demo-fixtures.md) · [Scene owner](demo-scenes.md).
+Fictional or sanitized JSON builds a verified database and keyless settings. `demo:open` presents an owned copy of the ordinary build on that data with keyless scripted chat and stays open until stopped. `demo:scene` uses the same admission to render local app-view PNGs and stepped JPEG frames for video (`ffmpeg`), or opt in to an owned macOS window still/recording with Screen Recording permission. `demo:record` records scripted replies through a loopback proxy and needs exact provider, model and spend approval. Not a regression run; no private or service authority. [Fixture owner](demo-fixtures.md) · [Scene owner](demo-scenes.md).
 
 ## snow-runs — Ordinary authored individual snow run table and coverage
 
