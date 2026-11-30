@@ -6,6 +6,7 @@ import { addDays, weeklyCalendar } from "../weekly/calendar";
 import type { WeeklyRead, WeeklyTurn } from "../weekly/contracts";
 import type { KpiRead } from "../weekly/kpi-contracts";
 import type { TrainerToolStep } from "./tool-types";
+import { isCorrectableWeeklyRejection } from "./tool-step-diagnostics";
 import type {
   PlanningPreload,
   PlanningWeek,
@@ -67,7 +68,10 @@ export function readPlanningPreload(
 }
 
 // Even an uncertain effect may have committed. Require fresh reads afterward.
+// A typed pre-write rejection committed nothing, so earlier reads stay valid for
+// the one corrected attempt; the domain still re-checks revision and completeness.
 export function invalidatesWeeklyEvidence(step: TrainerToolStep): boolean {
+  if (isCorrectableWeeklyRejection(step)) return false;
   return [
     "saveWeeklyDocuments",
     "saveWeeklyKpis",

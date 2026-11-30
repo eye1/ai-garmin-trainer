@@ -4,7 +4,7 @@ import {
   type ValidatedTrainerToolCall,
 } from "./tool-contracts";
 import { TRAINER_EXECUTION_POLICY } from "./execution-budget";
-import { failedStep } from "./tool-step-diagnostics";
+import { failedStep, retainsFailedInput } from "./tool-step-diagnostics";
 import type {
   TrainerToolCall,
   TrainerToolName,
@@ -77,15 +77,19 @@ export function selectSafeToolCalls(input: {
   for (const [order, call] of input.toolCalls.entries()) {
     const accepted = validateTrainerToolCall(call);
     if (!accepted.ok) {
-      return {
-        ok: false,
-        step: failedStep(
-          stepIndex,
-          accepted.reason,
-          attemptedToolName(call),
-          `Provider selected ${input.toolCalls.length} tools (${toolNames.join(", ") || "none recognized"}); call ${order + 1} was rejected as ${accepted.reason}, so no tools from that provider response were executed.`,
-        ),
-      };
+      const issues = accepted.issues;
+      const step = failedStep(
+        stepIndex,
+        accepted.reason,
+        attemptedToolName(call),
+        `Provider selected ${input.toolCalls.length} tools (${toolNames.join(", ") || "none recognized"}); call ${order + 1} was rejected as ${accepted.reason}${issues?.length ? ` (${issues.map(({ path, rule }) => `${path || "(input)"}: ${rule}`).join("; ")})` : ""}, so no tools from that provider response were executed.`,
+      );
+      if (issues?.length) {
+        step.detail = { issues };
+        if (retainsFailedInput(attemptedToolName(call)))
+          step.rawInput = call.input;
+      }
+      return { ok: false, step };
     }
     evaluated.push({ call, order, accepted });
   }

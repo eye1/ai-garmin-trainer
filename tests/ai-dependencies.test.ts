@@ -47,6 +47,9 @@ const allowed = new Set([
   "weekly/kpi-contracts.ts",
   "weekly/kpis.ts",
   "weekly/calendar.ts",
+  // Typed weekly rejection: a plain Error subclass with no outer dependency.
+  "weekly/validation-error.ts",
+  "ai/tool-error-detail.ts",
   "weekly/application.ts",
   // T0328 measurement policy: weekly contracts/calendar/kpis only; the
   // bounded execution port is supplied by composition, never imported here.

@@ -1,5 +1,6 @@
 import { addDays, validWeek, weekInterval, weeklyCalendar } from "./calendar";
 import { projectKpis } from "./kpis";
+import { WeeklyValidationError } from "./validation-error";
 import type { WeeklyStore, WeeklyTurn } from "./contracts";
 import type {
   KpiConceptMeasurement,
@@ -212,7 +213,11 @@ export function createKpiMeasurements(
         weekStart > current ||
         weekStart < addDays(current, -7 * (MEASUREMENT_HISTORY_WEEKS - 1))
       )
-        throw new Error("invalid_measurement_week");
+        throw new WeeklyValidationError(
+          "invalid_measurement_week",
+          "weekStart",
+          `must be a Monday from ${addDays(current, -7 * (MEASUREMENT_HISTORY_WEEKS - 1))} to the current week (${current})`,
+        );
       return enqueue(weekStart, timeZone);
     }
     const independent = (week: string): Promise<RecentWeekRefresh> =>
@@ -247,7 +252,14 @@ export function createKpiMeasurements(
       inputs.length > 6 ||
       new Set(inputs.map((input) => input.conceptId)).size !== inputs.length
     )
-      throw new Error("invalid_recipe_bundle");
+      throw new WeeklyValidationError(
+        "invalid_recipe_bundle",
+        !validWeek(weekStart) ||
+          ![calendar.weekStart, calendar.upcoming].includes(weekStart)
+          ? "weekStart"
+          : "recipes",
+        `recipes apply to the current week (${calendar.weekStart}) or the upcoming week (${calendar.upcoming}) and need 1 to 6 recipes with distinct conceptIds`,
+      );
     const state = store.readKpis(weekStart);
     const set = weekSet(store, weekStart);
     const read = snapshots
@@ -259,7 +271,11 @@ export function createKpiMeasurements(
       read.revision !== (state?.revision ?? null) ||
       !read.sets.some((value) => value.id === set.id)
     )
-      throw new Error("prior_complete_kpi_read_required");
+      throw new WeeklyValidationError(
+        "prior_complete_kpi_read_required",
+        "weekStart",
+        `a complete KPI read of ${weekStart} showing its latest set, in an earlier step of this turn, is required before saving recipes`,
+      );
     const existing = store.currentRecipes();
     const candidates: KpiRecipe[] = inputs.map((input) => {
       const item = set.items.find(
@@ -276,7 +292,11 @@ export function createKpiMeasurements(
         new Set(input.tracks).size !== input.tracks.length ||
         tracks.some((track) => !track)
       )
-        throw new Error("recipe_tracks_not_in_plan");
+        throw new WeeklyValidationError(
+          "recipe_tracks_not_in_plan",
+          `recipes[${inputs.indexOf(input)}]`,
+          `concept "${input.conceptId}" must be in the latest set and every listed track must be a distinct numeric track of it`,
+        );
       const prior = existing.find((r) => r.conceptId === input.conceptId);
       return {
         conceptId: input.conceptId,
@@ -317,9 +337,18 @@ export function createKpiMeasurements(
     if (failures.length)
       return { status: "refused" as const, failures, saved: [] };
     const saved = store.transaction(() => {
-      if (!store.isCurrentTurn(turn)) throw new Error("weekly_turn_superseded");
+      if (!store.isCurrentTurn(turn))
+        throw new WeeklyValidationError(
+          "weekly_turn_superseded",
+          "turn",
+          "a newer message replaced this turn, so nothing was saved",
+        );
       if ((store.readKpis(weekStart)?.revision ?? null) !== read.revision)
-        throw new Error("week_changed_read_again");
+        throw new WeeklyValidationError(
+          "week_changed_read_again",
+          "weekStart",
+          `week ${weekStart} changed after it was read; read it again`,
+        );
       for (const recipe of changed) store.saveRecipe(recipe);
       return changed.map(({ conceptId, version }) => ({ conceptId, version }));
     });

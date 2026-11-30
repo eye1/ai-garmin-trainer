@@ -1190,14 +1190,27 @@ describe("trainer orchestrator fail-closed policy", async () => {
         userRequest: "check local status",
       });
       expect(dataCounts).not.toHaveBeenCalled();
+      const malformed = reason === "malformed_input";
       expect(result.toolSteps).toEqual([
         {
           index: 1,
           tool,
           status: "rejected",
           reason,
+          ...(malformed
+            ? {
+                detail: {
+                  issues: [
+                    {
+                      path: "availabilityLimit",
+                      rule: "Too small: expected number to be >=1",
+                    },
+                  ],
+                },
+              }
+            : {}),
           summary:
-            `Provider selected 31 tools (getSyncStatus, ${toolName}); call 31 was rejected as ${reason}, so no tools from that provider response were executed.`.replace(
+            `Provider selected 31 tools (getSyncStatus, ${toolName}); call 31 was rejected as ${reason}${malformed ? " (availabilityLimit: Too small: expected number to be >=1)" : ""}, so no tools from that provider response were executed.`.replace(
               "getSyncStatus, getSyncStatus",
               "getSyncStatus",
             ),

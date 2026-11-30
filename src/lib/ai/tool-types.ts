@@ -29,6 +29,20 @@ export type TrainerToolSelectionMetadata = {
   selectedTool?: TrainerToolName;
 };
 
+/**
+ * Structured, bounded explanation of a rejected or failed step. A typed domain
+ * rejection carries `path` and `rule`; a schema failure lists its `issues`; an
+ * unexpected exception carries its class, safe message and driver code.
+ */
+export type TrainerToolStepDetail = {
+  path?: string;
+  rule?: string;
+  issues?: Array<{ path: string; rule: string }>;
+  errorClass?: string;
+  message?: string;
+  code?: string;
+};
+
 export type TrainerToolStep = {
   index: number;
   tool: TrainerToolStepName;
@@ -40,6 +54,11 @@ export type TrainerToolStep = {
   correctionAllowed?: boolean;
   failureMessage?: string;
   correctionHint?: string;
+  detail?: TrainerToolStepDetail;
+  /** Admitted input of a rejected/failed mutation, kept for the local debug trace only. */
+  validatedInput?: unknown;
+  /** Provider input that failed schema validation, for the local debug trace only. */
+  rawInput?: unknown;
   selection?: TrainerToolSelectionMetadata;
   result?: unknown;
 };

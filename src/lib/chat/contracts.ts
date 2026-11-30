@@ -1,4 +1,5 @@
 import type { LlmDebugTrace } from "@/lib/ai/debug-types";
+import type { TrainerToolStepDetail } from "@/lib/ai/tool-types";
 
 export type ChatRole = "user" | "assistant";
 
@@ -57,6 +58,7 @@ export type ChatGrounding = {
     activityIds?: string[];
     privacy: string;
     reason?: string;
+    detail?: TrainerToolStepDetail;
     selection?: {
       reason: "multiple_tool_calls";
       count: number;

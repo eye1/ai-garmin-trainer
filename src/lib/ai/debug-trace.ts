@@ -7,6 +7,7 @@ import type {
 } from "./debug-types";
 export type { LlmDebugProviderCall, LlmDebugTrace } from "./debug-types";
 import { safeFailureDiagnostic } from "./provider-errors";
+import { isMutationTool } from "./tool-step-diagnostics";
 
 const LLM_DEBUG_TRACE_CAPS = {
   string: 1200,
@@ -19,6 +20,13 @@ const LLM_DEBUG_TRACE_CAPS = {
   toolSteps: 4,
 } as const;
 
+/**
+ * A rejected or failed mutation is the evidence of a failure, so it is kept
+ * whatever its position, with its full admitted input. Depth is wider than the
+ * general cap because a KPI commitment nests deeper than ordinary results.
+ */
+const MUTATION_INPUT_DEPTH = 12;
+
 type BoundedResult = { value: unknown; truncated: boolean };
 type DebuggableToolStep = Pick<
   TrainerToolStep,
@@ -28,7 +36,14 @@ type DebuggableToolStep = Pick<
   reason?: string;
   result?: unknown;
   selection?: unknown;
+  detail?: unknown;
+  validatedInput?: unknown;
+  rawInput?: unknown;
 };
+
+function failedMutation(step: DebuggableToolStep): boolean {
+  return step.status !== "succeeded" && isMutationTool(step.tool);
+}
 
 function compactString(value: string, max: number): BoundedResult {
   const compact = value.replace(/\s+/g, " ").trim();
@@ -203,53 +218,78 @@ export function buildLlmDebugTrace(input: {
     truncated ||
     input.providerCalls.length > providerCalls.length ||
     providerCalls.some((call) => call.truncated);
-  const toolSteps = input.toolSteps
-    .slice(0, LLM_DEBUG_TRACE_CAPS.toolSteps)
-    .map((step) => {
-      const result = boundedDebugValue(
-        input.planningPreloaded
-          ? {
-              resultContent:
-                "omitted for planning context; see compact step summary",
-            }
-          : [
-                "getTrainingPlan",
-                "getWeeklyPlan",
-                "getWeeklyKpis",
-                "getKpiProgress",
-                "proposeWeeklyDocuments",
-              ].includes(step.tool)
-            ? { documentContent: "omitted; see compact step summary" }
-            : step.result,
-      );
-      truncated = truncated || result.truncated;
-      const summary = compactString(step.summary, LLM_DEBUG_TRACE_CAPS.string);
-      const privacy = compactString(step.privacy, LLM_DEBUG_TRACE_CAPS.string);
-      const reason = step.reason
-        ? compactString(step.reason, LLM_DEBUG_TRACE_CAPS.string)
+  const keptSteps = input.toolSteps.filter(
+    (step, position) =>
+      position < LLM_DEBUG_TRACE_CAPS.toolSteps || failedMutation(step),
+  );
+  const toolSteps = keptSteps.map((step) => {
+    const result = boundedDebugValue(
+      input.planningPreloaded
+        ? {
+            resultContent:
+              "omitted for planning context; see compact step summary",
+          }
+        : [
+              "getTrainingPlan",
+              "getWeeklyPlan",
+              "getWeeklyKpis",
+              "getKpiProgress",
+              "proposeWeeklyDocuments",
+            ].includes(step.tool)
+          ? { documentContent: "omitted; see compact step summary" }
+          : step.result,
+    );
+    const input_ =
+      step.validatedInput !== undefined
+        ? boundedDebugValue(step.validatedInput, MUTATION_INPUT_DEPTH)
         : null;
-      truncated =
-        truncated ||
-        summary.truncated ||
-        privacy.truncated ||
-        Boolean(reason?.truncated);
-      return {
-        index: step.index,
-        tool: step.tool,
-        status: step.status,
-        result: result.value,
-        summary: summary.value as string,
-        privacy: privacy.value as string,
-        ...(reason ? { reason: reason.value as string } : {}),
-        ...(step.selection ? { selection: step.selection } : {}),
-        ...(result.truncated ||
-        summary.truncated ||
-        privacy.truncated ||
-        reason?.truncated
-          ? { truncated: true }
-          : {}),
-      };
-    });
+    const rawInput =
+      step.rawInput !== undefined
+        ? boundedDebugValue(step.rawInput, MUTATION_INPUT_DEPTH)
+        : null;
+    const detail =
+      step.detail !== undefined
+        ? boundedDebugValue(step.detail, MUTATION_INPUT_DEPTH)
+        : null;
+    truncated =
+      truncated ||
+      result.truncated ||
+      Boolean(input_?.truncated) ||
+      Boolean(rawInput?.truncated) ||
+      Boolean(detail?.truncated);
+    const summary = compactString(step.summary, LLM_DEBUG_TRACE_CAPS.string);
+    const privacy = compactString(step.privacy, LLM_DEBUG_TRACE_CAPS.string);
+    const reason = step.reason
+      ? compactString(step.reason, LLM_DEBUG_TRACE_CAPS.string)
+      : null;
+    truncated =
+      truncated ||
+      summary.truncated ||
+      privacy.truncated ||
+      Boolean(reason?.truncated);
+    return {
+      index: step.index,
+      tool: step.tool,
+      status: step.status,
+      result: result.value,
+      ...(input_ ? { validatedInput: input_.value } : {}),
+      ...(rawInput ? { rawInput: rawInput.value } : {}),
+      ...(detail ? { detail: detail.value } : {}),
+      summary: summary.value as string,
+      privacy: privacy.value as string,
+      ...(reason ? { reason: reason.value as string } : {}),
+      ...(step.selection ? { selection: step.selection } : {}),
+      ...(result.truncated ||
+      input_?.truncated ||
+      rawInput?.truncated ||
+      detail?.truncated ||
+      summary.truncated ||
+      privacy.truncated ||
+      reason?.truncated
+        ? { truncated: true }
+        : {}),
+    };
+  });
   truncated = truncated || input.toolSteps.length > toolSteps.length;
   return {
     schemaVersion: 1,

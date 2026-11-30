@@ -13,6 +13,10 @@ from weekly_kpi_provider import (
     RECOVERY_MARKER,
     CONFLICT_ORIGINAL,
     CONFLICT_PROPOSED,
+    RESCORED,
+    REJECTION_CODE,
+    REJECTION_PATH,
+    previous_week,
 )
 from chat_smoke import AuthoredProvider
 
@@ -116,7 +120,7 @@ class WeeklyKpiProviderTests(unittest.TestCase):
             [track['pointsRule'] for track in planned['commitment']['items'][0]['tracks']],
         )
         self.assertEqual(response(7, body, WEEK), {'role': 'assistant', 'content': NO_SAVE})
-        for bad in [17, -1, 99]:
+        for bad in [20, -1, 99]:
             with self.assertRaises(ValueError):
                 response(bad, body, WEEK)
 
@@ -266,3 +270,84 @@ class WeeklyKpiProviderTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PreviousWeekRescoringTests(unittest.TestCase):
+    """Calls 17-19: one authored defect, the exact refusal read back, one correction."""
+
+    def body(self, previous_read, evidence=None):
+        messages = [
+            {
+                'role': 'system',
+                'content': 'Foreground planning preload (not tool execution). Authored.\n'
+                + json.dumps(
+                    {
+                        'source': 'foreground_preload',
+                        'weeks': [
+                            {
+                                'weekStart': previous_week(WEEK),
+                                'document': {
+                                    'status': 'complete',
+                                    'value': {'weekStart': previous_week(WEEK), 'record': None},
+                                },
+                                'kpis': {'status': 'complete', 'value': previous_read},
+                            }
+                        ],
+                    }
+                ),
+            }
+        ]
+        if evidence:
+            messages.append({'role': 'system', 'content': evidence})
+        return {
+            'model': 'qwen3.5:4b',
+            'stream': False,
+            'messages': messages,
+            'tools': [{'function': {'name': 'saveWeeklyKpis'}}],
+        }
+
+    def read(self, assessed=False):
+        return {
+            'weekStart': previous_week(WEEK),
+            'complete': True,
+            'latestPlanSetId': 'prior',
+            'sets': [dict(commitment('adaptation'), id='prior')],
+            'assessments': [{'setId': 'prior'}] if assessed else [],
+        }
+
+    def call(self, index, body):
+        function = response(index, body, WEEK)['tool_calls'][0]['function']
+        self.assertEqual(function['name'], 'saveWeeklyKpis')
+        return json.loads(function['arguments'])
+
+    def test_first_attempt_is_the_single_authored_defect_for_the_previous_week(self):
+        first = self.call(17, self.body(self.read()))
+        self.assertEqual(first['weekStart'], previous_week(WEEK))
+        tracks = first['commitment']['items'][0]['tracks']
+        self.assertEqual(first['commitment']['origin'], 'adaptation')
+        self.assertEqual(tracks[0]['target']['comparator'], 'at-most')
+        self.assertTrue(all(track['pointsRule'] == {'kind': 'proportional'} for track in tracks))
+
+    def test_retry_needs_the_exact_refusal_as_server_evidence_and_corrects_it(self):
+        with self.assertRaises(ValueError):
+            response(18, self.body(self.read()), WEEK)
+        seen = 'weekly save rejected (%s \u2014 %s: needs at-least)' % (
+            REJECTION_CODE,
+            REJECTION_PATH,
+        )
+        corrected = self.call(18, self.body(self.read(), seen))
+        tracks = corrected['commitment']['items'][0]['tracks']
+        self.assertEqual(tracks[0]['target']['comparator'], 'at-least')
+
+    def test_final_answer_requires_the_refusal_evidence(self):
+        with self.assertRaises(ValueError):
+            response(19, self.body(self.read()), WEEK)
+        seen = REJECTION_CODE + ' ' + REJECTION_PATH
+        self.assertEqual(
+            response(19, self.body(self.read(), seen), WEEK),
+            {'role': 'assistant', 'content': RESCORED},
+        )
+
+    def test_an_assessed_previous_week_is_not_authored_as_open(self):
+        with self.assertRaises(ValueError):
+            response(17, self.body(self.read(assessed=True)), WEEK)

@@ -135,16 +135,30 @@ function compactGroundingForStorage(grounding: ChatGrounding): ChatGrounding {
               ...(call.failure ? { failure: call.failure } : {}),
               truncated: true,
             })),
-            toolSteps: trace.toolSteps.slice(0, 4).map((step) => ({
-              index: step.index,
-              tool: step.tool,
-              status: step.status,
-              summary: step.summary
-                ? truncateJsonString(step.summary, 160)
-                : undefined,
-              reason: step.reason,
-              truncated: true,
-            })),
+            // A failed mutation keeps its structured detail and input even
+            // under storage pressure: it is the reproduction of the failure.
+            toolSteps: trace.toolSteps
+              .filter(
+                (step, position) =>
+                  position < 4 ||
+                  (step.status !== "succeeded" && step.validatedInput),
+              )
+              .map((step) => ({
+                index: step.index,
+                tool: step.tool,
+                status: step.status,
+                summary: step.summary
+                  ? truncateJsonString(step.summary, 160)
+                  : undefined,
+                reason: step.reason,
+                ...(step.status !== "succeeded" && step.detail
+                  ? { detail: step.detail }
+                  : {}),
+                ...(step.status !== "succeeded" && step.validatedInput
+                  ? { validatedInput: step.validatedInput }
+                  : {}),
+                truncated: true,
+              })),
             truncated: true,
           },
         }

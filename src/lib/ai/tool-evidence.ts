@@ -16,7 +16,11 @@ function redactSensitiveText(value: string): string {
     .replace(/(tokens will be saved to:\s*)[^\r\n]+/gi, "$1[redacted]")
     .replace(/\/Users\/[^\s'"`]+/g, "[redacted-path]")
     .replace(/\b[A-Z0-9._%+-]+_API_KEY=\S+/gi, "[redacted-api-key]")
-    .replace(/\b(refresh|access)_token\s*[=:]\s*\S+/gi, "$1_token=[redacted]");
+    .replace(/\b(refresh|access)_token\s*[=:]\s*\S+/gi, "$1_token=[redacted]")
+    .replace(
+      /\b(credential|password|passwd|secret|authorization|bearer|api[_-]?key)s?\s*[=:]\s*\S+/gi,
+      "$1=[redacted]",
+    );
 }
 
 export function boundedText(value: string, max = 500): string {
@@ -49,6 +53,8 @@ export function renderToolSteps(steps: TrainerToolStep[]): string {
     );
     if (step.status !== "succeeded" && step.reason)
       lines.push(`Reason: ${step.reason}.`);
+    if (step.status !== "succeeded" && step.detail)
+      lines.push(`Detail: ${JSON.stringify(step.detail)}.`);
     if (step.tool === "verifyActivityReference" && step.result) {
       const evidence = step.result as ActivityVerificationEvidence;
       lines.push(
@@ -219,6 +225,7 @@ export function groundingForSteps(steps: TrainerToolStep[]) {
       activityIds: step.activityIds?.slice(0, 10),
       privacy: step.privacy,
       reason: step.reason,
+      ...(step.detail ? { detail: step.detail } : {}),
       correctionAllowed: step.correctionAllowed,
       selection: step.selection,
     })),

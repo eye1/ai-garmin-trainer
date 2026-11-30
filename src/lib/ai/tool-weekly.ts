@@ -2,6 +2,14 @@ import type { KpiLookupRecovery } from "../weekly/kpi-contracts";
 import type { TrainerToolExecutionInput } from "./tool-execution-input";
 import type { TrainerToolPorts } from "./tool-ports";
 import type { TrainerToolStep } from "./tool-types";
+import {
+  describeDetail,
+  exceptionDetail,
+  isDomainRejection,
+  rejectionDetail,
+} from "./tool-error-detail";
+
+const MUTATING_WEEKLY_TOOLS = ["saveWeeklyKpis", "saveWeeklyDocuments"];
 
 /** Trainer evidence stays bounded to 12 weeks; the app view may read more. */
 const KPI_PROGRESS_TOOL_MAX_WEEKS = 12;
@@ -37,8 +45,8 @@ export function executeWeeklyTool(
           result = weekly.readKpis(input.input.weekStart, input.input.setId);
         } catch (error) {
           if (
-            !(error instanceof Error) ||
-            error.message !== "kpi_set_unavailable" ||
+            !isDomainRejection(error) ||
+            error.code !== "kpi_set_unavailable" ||
             !input.input.setId
           )
             throw error;
@@ -100,18 +108,48 @@ export function executeWeeklyTool(
       result,
     };
   } catch (error) {
-    const reason =
-      error instanceof Error && /^[a-z_]+$/.test(error.message)
-        ? error.message
-        : "weekly_persistence_uncertain";
+    return weeklyFailureStep(base, input, error);
+  }
+}
+
+/**
+ * Typed domain rejection happened before any write: `rejected`, with its exact
+ * path and rule, and one corrected attempt may follow. Anything else after the
+ * operation began keeps its own safe detail but stays `failed` and is never
+ * replayed, because the write may have committed.
+ */
+function weeklyFailureStep(
+  base: Pick<TrainerToolStep, "index" | "tool" | "privacy">,
+  input: TrainerToolExecutionInput,
+  error: unknown,
+): TrainerToolStep {
+  const mutation = MUTATING_WEEKLY_TOOLS.includes(input.toolName);
+  if (isDomainRejection(error)) {
+    const detail = rejectionDetail(error);
     return {
       ...base,
-      status: reason === "weekly_persistence_uncertain" ? "failed" : "rejected",
-      reason,
-      summary:
-        "Weekly operation did not return confirmed success. Re-read current state before a future attempt; no repeated weekly save in this turn.",
+      status: "rejected",
+      reason: error.code,
+      detail,
+      // A superseded turn cannot be corrected; every other typed rejection can.
+      ...(mutation && error.code !== "weekly_turn_superseded"
+        ? { correctionAllowed: true }
+        : {}),
+      summary: mutation
+        ? `Weekly save rejected before anything was saved (${error.code} — ${describeDetail(detail)}). Nothing changed.${error.code === "weekly_turn_superseded" ? "" : " Correct exactly that field and save once more; a second rejection ends the turn."}`
+        : `Weekly read rejected (${error.code} — ${describeDetail(detail)}). Nothing changed.`,
     };
   }
+  const detail = exceptionDetail(error);
+  return {
+    ...base,
+    status: "failed",
+    reason: "weekly_persistence_uncertain",
+    detail,
+    summary: mutation
+      ? `Weekly operation did not return confirmed success (${describeDetail(detail)}). It may or may not have been saved. Re-read current state before a future attempt; no repeated weekly save in this turn.`
+      : `Weekly read did not complete (${describeDetail(detail)}). Nothing was changed.`,
+  };
 }
 
 /** Measurement-only effects: recipes and stored actuals, never points. */
@@ -149,7 +187,7 @@ export async function executeMeasurementTool(
         summary:
           result.status === "saved"
             ? `KPI measurement recipes verified and saved: ${result.saved.map((r) => `${r.conceptId} v${r.version}`).join(", ") || "none changed"}. Reviewed points are unchanged; declared rules may advance provisional points.`
-            : "Recipe verification failed; nothing was saved and the previous recipes/values remain.",
+            : `Recipe verification failed; nothing was saved and the previous recipes/values remain. ${result.failures.map((failure) => `${failure.conceptId}: ${failure.reason}`).join("; ")}`,
         result,
       };
     }
@@ -174,17 +212,23 @@ export async function executeMeasurementTool(
     }
     throw new Error("invalid_measurement_tool");
   } catch (error) {
-    const reason =
-      error instanceof Error && /^[a-z_]+$/.test(error.message)
-        ? error.message
-        : "measurement_outcome_uncertain";
+    if (isDomainRejection(error)) {
+      const detail = rejectionDetail(error);
+      return {
+        ...base,
+        status: "rejected",
+        reason: error.code,
+        detail,
+        summary: `Measurement operation rejected before anything was saved (${error.code} — ${describeDetail(detail)}). Nothing changed.`,
+      };
+    }
+    const detail = exceptionDetail(error);
     return {
       ...base,
-      status:
-        reason === "measurement_outcome_uncertain" ? "failed" : "rejected",
-      reason,
-      summary:
-        "Measurement operation did not return confirmed success. Re-read progress before a future attempt; no repeated save in this turn.",
+      status: "failed",
+      reason: "measurement_outcome_uncertain",
+      detail,
+      summary: `Measurement operation did not return confirmed success (${describeDetail(detail)}). Re-read progress before a future attempt; no repeated save in this turn.`,
     };
   }
 }

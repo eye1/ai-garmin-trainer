@@ -1,11 +1,12 @@
 import { executeMeasurementTool, executeWeeklyTool } from "./tool-weekly";
-import { weeklyCalendar } from "../weekly/calendar";
+import { addDays, weeklyCalendar } from "../weekly/calendar";
 import { executeAnalyticsTool } from "./tool-analytics";
 import { executeLocalDataTool } from "./tool-local-data";
 import { executeTrainingPlanTool } from "./tool-training-plan";
 import type { TrainerToolExecutionInput } from "./tool-execution-input";
 import type { TrainerToolStep } from "./tool-types";
 import type { TrainerToolPorts } from "./tool-ports";
+import { describeDetail, exceptionDetail } from "./tool-error-detail";
 
 /** Executes an admitted, parsed call; orchestration retains all admission policy. */
 export async function executeTrainerTool(
@@ -28,31 +29,37 @@ export async function executeTrainerTool(
           ports.measurements
         ) {
           // Save already committed. This one best-effort effect must never
-          // change its result or cause an uncertain/repeated weekly save.
+          // change its result or cause an uncertain/repeated weekly save; a
+          // refresh failure is only noted in the summary.
           try {
-            const week = weeklyCalendar(
+            const current = weeklyCalendar(
               new Date(),
               input.weeklyTurn.timeZone,
             ).weekStart;
+            const eligibleWeeks = [current, addDays(current, -7)];
             const changes =
               input.toolName === "saveWeeklyKpis"
                 ? [input.input]
                 : (input.input.kpiChanges ?? []);
-            if (
-              changes.some(
-                (change) =>
-                  change.weekStart === week &&
-                  change.commitment &&
-                  change.commitment.origin !== "review-defined",
-              ) &&
-              ports.weekly.readKpis(week).latestId !==
-                input.kpiSnapshots?.find((read) => read.weekStart === week)
-                  ?.latestId
-            ) {
-              await ports.measurements.refresh(input.weeklyTurn.timeZone, week);
+            for (const week of eligibleWeeks) {
+              if (
+                changes.some(
+                  (change) =>
+                    change.weekStart === week &&
+                    change.commitment &&
+                    change.commitment.origin !== "review-defined",
+                ) &&
+                ports.weekly.readKpis(week).latestId !==
+                  input.kpiSnapshots?.find((read) => read.weekStart === week)
+                    ?.latestId
+              )
+                await ports.measurements.refresh(
+                  input.weeklyTurn.timeZone,
+                  week,
+                );
             }
-          } catch {
-            /* Measurement failure does not undo a confirmed save. */
+          } catch (error) {
+            step.summary += ` The saved change stands; the follow-up measurement refresh did not complete (${describeDetail(exceptionDetail(error))}).`;
           }
         }
         return step;
@@ -77,15 +84,28 @@ export async function executeTrainerTool(
       case "saveTrainingPlan":
         return executeTrainingPlanTool(input, ports.trainingPlan);
     }
-  } catch {
+  } catch (error) {
+    // Garmin connector errors can carry credentials; their detail is class/code only.
+    const detail = exceptionDetail(
+      error,
+      input.toolName === "runGarminSync" ||
+        input.toolName === "forceRefreshActivityDetail",
+    );
+    const mutating = [
+      "saveWeeklyDocuments",
+      "saveWeeklyKpis",
+      "saveKpiRecipes",
+      "saveTrainingPlan",
+    ].includes(input.toolName);
     return {
       index: input.index,
       tool: input.toolName,
       status: "failed",
-      summary: `${input.toolName} failed before returning bounded evidence.`,
+      summary: `${input.toolName} failed before returning bounded evidence (${describeDetail(detail)}).${mutating ? " It may or may not have been saved; re-read before any future attempt." : ""}`,
       privacy:
-        "No raw provider, connector, credential, or stream details are exposed in this failure.",
+        "Error class and a redacted, bounded message only; no raw provider, connector, credential, or stream details are exposed.",
       reason: "tool_exception",
+      detail,
     };
   }
 }

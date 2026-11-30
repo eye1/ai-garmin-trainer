@@ -97,8 +97,16 @@ describe("deterministic trainer tool selection", () => {
           status: "rejected",
           reason: "malformed_input",
           privacy,
+          detail: {
+            issues: [
+              {
+                path: "sql",
+                rule: "Invalid input: expected string, received undefined",
+              },
+            ],
+          },
           summary:
-            "Provider selected 3 tools (getSyncStatus, runReadOnlySql, unknown); call 2 was rejected as malformed_input, so no tools from that provider response were executed.",
+            "Provider selected 3 tools (getSyncStatus, runReadOnlySql, unknown); call 2 was rejected as malformed_input (sql: Invalid input: expected string, received undefined), so no tools from that provider response were executed.",
         },
       });
     },

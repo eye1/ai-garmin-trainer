@@ -16,6 +16,7 @@ const groups = [
       "provider-errors",
       "reliability-fixtures",
       "tool-contracts",
+      "tool-error-detail",
       "tool-evidence",
       "tool-execution-context",
       "tool-execution-input",
@@ -282,7 +283,7 @@ const groups = [
     "weekly",
     "domain",
     "lib/weekly",
-    ["contracts", "calendar", "kpi-contracts"],
+    ["contracts", "calendar", "kpi-contracts", "validation-error"],
   ],
   [
     "weekly",

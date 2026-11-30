@@ -10,6 +10,7 @@ import type {
   KpiWeekMeasurements,
   WeeklyKpis,
 } from "../weekly/kpi-contracts";
+import { WeeklyValidationError } from "../weekly/validation-error";
 
 type WeeklyDatabase = ReturnType<typeof getDatabase>;
 export function createWeeklyStore(
@@ -88,7 +89,11 @@ export function createWeeklyStore(
         )
         .get(concept, key) as { signature: string } | undefined;
       if (existing && existing.signature !== signature)
-        throw new Error("incompatible_kpi_track_identity");
+        throw new WeeklyValidationError(
+          "incompatible_kpi_track_identity",
+          "",
+          `track "${key}" of concept "${concept}" is already saved with a different kind, unit or meaning; keep them or use a new conceptId/track key`,
+        );
       db.prepare(
         "insert or ignore into weekly_kpi_track(concept_id,track_key,signature) values (?,?,?)",
       ).run(concept, key, signature);
