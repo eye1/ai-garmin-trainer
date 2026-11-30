@@ -11,6 +11,8 @@ import {
 import type { TrainerTokenUsage } from "./debug-types";
 import { activityExchangeMessages } from "./provider-activity-images";
 import { isChatgptModel, ChatgptRequestError } from "./chatgpt-transport";
+import { ProviderRequestFailure } from "./provider-errors";
+import { LocalFailure } from "../diagnostics/local-failure";
 import { chatgptText, chatgptTrainerGeneration } from "./chatgpt-generation";
 
 const count = (value: unknown): number | undefined =>
@@ -375,7 +377,11 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
           )
         )
           throw error;
-        throw new Error("activity_image_provider_unavailable");
+        throw new ProviderRequestFailure(
+          "activity_image_provider_unavailable",
+          undefined,
+          error,
+        );
       }
       if (
         !request.conversation ||
@@ -392,8 +398,13 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
           ].includes(error.message))
       )
         throw error;
-      // New replay must not put an upstream echoed prompt/body into local traces.
-      throw new Error("conversation_provider_unavailable");
+      // Linked history must never enter the diagnostic, even as an upstream echo.
+      if (error instanceof LocalFailure) throw error;
+      throw new ProviderRequestFailure(
+        "conversation_provider_unavailable",
+        undefined,
+        error,
+      );
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
     }

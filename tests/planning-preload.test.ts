@@ -128,7 +128,7 @@ it("does not persist document echoes in provider errors, arguments or debug resu
   expect(JSON.stringify(failure.debugTrace)).not.toContain(content);
   expect(failure.debugTrace!.providerCalls[0]).toMatchObject({
     outcome: "failed",
-    error: "provider_generation_unavailable",
+    error: expect.stringContaining("request did not return a usable response"),
     elapsedMs: expect.any(Number),
   });
   const generate = vi

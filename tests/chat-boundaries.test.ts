@@ -661,10 +661,14 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
         if (stage === "orchestrator")
           f.orchestrate.mockRejectedValueOnce(error);
         const response = await post({ message: "hello", stream });
-        const expected =
+        const operation =
           stage === "select"
-            ? error.message
-            : "Trainer chat failed before a safe answer was persisted. Run npm run doctor to check local provider readiness, then retry.";
+            ? "Select chat model"
+            : stage === "context"
+              ? "Read local chat context"
+              : "Generate chat answer";
+        const expected = `${operation} failed (Error). Check saved conversation state before retrying.`;
+        expect(expected).not.toContain(error.message);
         if (stream) {
           const list = await events(response);
           expect(list.map((e) => e.type)).toEqual(["start", "status", "error"]);

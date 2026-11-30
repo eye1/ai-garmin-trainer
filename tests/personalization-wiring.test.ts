@@ -210,9 +210,11 @@ it("wires real chat completion, Profile routes, singleton reset and memory-only 
   expect(await (await profile.GET()).json()).toEqual(beforeProfile);
   expect(repository.dataCounts()).toEqual(beforeGarmin);
   expect((await memory.PATCH(request("memory", null))).status).toBe(400);
-  await expect(
-    profile.POST(request("profile", null, "POST")),
-  ).rejects.toThrow();
+  const invalidProfile = await profile.POST(request("profile", null, "POST"));
+  expect(invalidProfile.status).toBe(500);
+  expect(await invalidProfile.json()).toMatchObject({
+    detail: { operation: "Save local Profile", errorClass: "TypeError" },
+  });
   expect(
     (
       await memory.PATCH(
@@ -223,14 +225,17 @@ it("wires real chat completion, Profile routes, singleton reset and memory-only 
       )
     ).status,
   ).toBe(400);
-  await expect(
-    profile.POST(
-      new Request("http://localhost/api/profile", {
-        method: "POST",
-        body: "{",
-      }),
-    ),
-  ).rejects.toThrow();
+  const malformedProfile = await profile.POST(
+    new Request("http://localhost/api/profile", { method: "POST", body: "{" }),
+  );
+  expect(malformedProfile.status).toBe(400);
+  expect(await malformedProfile.json()).toMatchObject({
+    detail: {
+      operation: "Read Profile save request",
+      errorClass: "SyntaxError",
+    },
+  });
+  expect(await (await profile.GET()).json()).toEqual(beforeProfile);
 });
 
 it("keeps SQL upsert conflict metadata, eight-source cap and active/expiry/scope filtering", async () => {

@@ -3018,7 +3018,11 @@
         node.childElementCount === 1 &&
         node.firstElementChild.tagName === "P" &&
         node.firstElementChild.childElementCount === 0 &&
-        node.textContent === ordinaryChatAnswer,
+        [
+          ordinaryChatAnswer,
+          "Ollama authentication/permission failed. Check the selected connection in Settings. (HTTP 403 · upstream request · permission_error) No alternate model was selected. No Garmin tool was executed.",
+          "Ollama authentication/permission failed. Check the selected connection in Settings. (HTTP 403 · upstream request · http_403) No alternate model was selected. No Garmin tool was executed.",
+        ].includes(node.textContent),
     );
     if (matches.length !== 1)
       throw Error("Canonical authored chat answer required");

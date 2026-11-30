@@ -21,6 +21,15 @@ import type {
   ChatTurnPorts,
 } from "./ports";
 
+export class ChatPreparationFailure extends Error {
+  constructor(
+    readonly operation: string,
+    readonly failure: unknown,
+  ) {
+    super(operation);
+  }
+}
+
 export const CHAT_HISTORY_LIMIT = 40;
 export type MemoryProposalResult = { status: "none" };
 
@@ -122,7 +131,12 @@ export function createChatTurns(ports: ChatTurnPorts) {
         })),
     };
     input.assertCurrent?.();
-    const generate = ports.selectGeneration(input.assertCurrent);
+    let generate: ReturnType<typeof ports.selectGeneration>;
+    try {
+      generate = ports.selectGeneration(input.assertCurrent);
+    } catch (error) {
+      throw new ChatPreparationFailure("Select chat model", error);
+    }
     if (generate.assertCurrent) {
       const historyCurrent = input.assertCurrent;
       input.assertCurrent = () => {
@@ -172,11 +186,16 @@ export function createChatTurns(ports: ChatTurnPorts) {
           }
         : undefined;
     if (memoryOnly) contextReason = "configured-memory";
-    const system = await buildSystemContext(
-      input.latestMessage,
-      replay ? [] : [...input.previousMessages, input.userRecord],
-      input.conversationId,
-    );
+    let system: Awaited<ReturnType<typeof buildSystemContext>>;
+    try {
+      system = await buildSystemContext(
+        input.latestMessage,
+        replay ? [] : [...input.previousMessages, input.userRecord],
+        input.conversationId,
+      );
+    } catch (error) {
+      throw new ChatPreparationFailure("Read local chat context", error);
+    }
     const last = input.previousMessages.at(-1);
     const weeklyTurn = {
       conversationId: input.conversationId,

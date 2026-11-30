@@ -77,7 +77,7 @@ it.each([
   [400, /model or chat\/tool/],
   [404, /model or chat\/tool/],
   [422, /model or chat\/tool/],
-  [503, /unavailable/],
+  [503, /HTTP 503/],
 ])(
   "classifies HTTP %s without copying upstream credentials or payloads",
   (statusCode, expected) => {
@@ -99,7 +99,7 @@ it("redacts network and malformed-response errors without silent substitution", 
     null,
   ]) {
     expect(providerFailureMessage("openrouter", error)).toMatch(
-      /unavailable or returned an invalid response/,
+      /request did not return a usable response/,
     );
     expect(providerFailureMessage("openrouter", error)).not.toContain(
       "sentinel-router-key",

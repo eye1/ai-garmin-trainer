@@ -1,3 +1,4 @@
+import { localFailureResponse } from "../local-failure";
 import { NextResponse } from "next/server";
 import { listActivitiesForDashboard } from "@/lib/local-data/composition";
 
@@ -39,12 +40,6 @@ export async function GET(request: Request) {
       offset: page.offset,
     });
   } catch (error) {
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "activity search failed",
-      },
-      { status: 500 },
-    );
+    return localFailureResponse("Search saved activities", error, 500);
   }
 }

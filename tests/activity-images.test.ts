@@ -489,7 +489,10 @@ it("sanitizes legacy image provider failures and disables SDK retries", async ()
         },
       ],
     }),
-  ).rejects.toThrow(/^activity_image_provider_unavailable$/);
+  ).rejects.toMatchObject({
+    code: "activity_image_provider_unavailable",
+    message: expect.stringMatching(/HTTP 500/),
+  });
   expect(transport).toHaveBeenCalledTimes(1);
 });
 

@@ -1,3 +1,4 @@
+import { localFailureResponse } from "../../../local-failure";
 import { NextResponse } from "next/server";
 import {
   activitySupplement,
@@ -45,12 +46,6 @@ export async function GET(_request: Request, context: RouteContext) {
       supplement: dashboardSupplement(activitySupplement(garminId)),
     });
   } catch (error) {
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "activity dashboard failed",
-      },
-      { status: 500 },
-    );
+    return localFailureResponse("Read activity dashboard", error, 500);
   }
 }

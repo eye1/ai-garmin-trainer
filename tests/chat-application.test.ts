@@ -182,7 +182,13 @@ describe("chat turn factories with supplied ports, no infrastructure mocks", () 
       } else {
         await expect(
           app.generateChatTurn(turn, { debugTraceEnabled: false }),
-        ).rejects.toThrow("failure");
+        ).rejects.toMatchObject({
+          operation:
+            stage === "select"
+              ? "Select chat model"
+              : "Read local chat context",
+          failure: expect.objectContaining({ message: "failure" }),
+        });
       }
       expect(messages).toHaveLength(1);
       if (stage === "select")

@@ -294,6 +294,7 @@ class AuthoredProvider:
         memory_curation=False,
         weekly_kpis=False,
         extra_data=False,
+        provider_error=False,
         scratch=None,
     ):
         if (weekly_kpis or extra_data) and (
@@ -303,6 +304,7 @@ class AuthoredProvider:
         self.weekly_kpis = weekly_kpis
         self.conflict_run = None
         self.extra_data = extra_data
+        self.provider_error = provider_error
         self.calls = []
         self.measurements = []
         self.memory_curation = memory_curation
@@ -342,6 +344,15 @@ class AuthoredProvider:
                     return
                 try:
                     body = json.loads(self.rfile.read(int(length)))
+                    if owner.provider_error:
+                        raw = b'{"error":{"type":"permission_error","message":"T0402-private-provider-sentinel"}}'
+                        owner.calls.append({'status': 403})
+                        self.send_response(403)
+                        self.send_header('Content-Type', 'application/json')
+                        self.send_header('Content-Length', str(len(raw)))
+                        self.end_headers()
+                        self.wfile.write(raw)
+                        return
                     memory = owner.memory_curation and body.get('model') == MEMORY_MODEL
                     if owner.weekly_kpis:
                         message = weekly_kpi_response(len(owner.calls), body, owner.week)
@@ -943,8 +954,15 @@ def main():
         action='store_true',
         help='Finite authored guarded describe/SQL/math over the T0352 extra Garmin relations; no live model',
     )
+    parser.add_argument(
+        '--provider-error',
+        action='store_true',
+        help='One authored provider HTTP 403 without private body exposure',
+    )
     parser.set_defaults(input_file=None, grant_file=None, provenance_file=None, anchor=None)
     args = parser.parse_args()
+    if args.provider_error and (args.extra_data or args.activity_images or args.memory_curation):
+        parser.error('Provider error is a separate scenario')
     if args.memory_curation and args.activity_images:
         parser.error('Memory curation and image fixtures are separate scenarios')
     if args.extra_data and (args.memory_curation or args.activity_images):
@@ -972,12 +990,67 @@ def main():
                 activity_images=args.activity_images,
                 memory_curation=args.memory_curation,
                 extra_data=args.extra_data,
+                provider_error=args.provider_error,
                 scratch=scratch,
             )
             seed_run(run, provider)
             observer = Observer(scratch, preparation_locked=True)
             run.observer = observer
             run.start(run.binary)
+            if args.provider_error:
+                conversation = 't0402-provider-error-' + str(uuid.uuid4())
+                payload = json.loads(
+                    api(
+                        run,
+                        'POST',
+                        '/api/chat',
+                        {
+                            'conversationId': conversation,
+                            'message': 'How should I train this week?',
+                            'stream': False,
+                        },
+                    )
+                )
+                answer = payload['assistant']['content']
+                if (
+                    'HTTP 403' not in answer
+                    or 'authentication/permission failed' not in answer
+                    or 'T0402-private-provider-sentinel' in json.dumps(payload)
+                    or provider.calls != [{'status': 403}]
+                ):
+                    raise ValueError('Provider failure disclosure or dispatch count mismatch')
+                api(run, 'PUT', '/api/conversations/selection', {'conversationId': conversation})
+                run.stop()
+                run.start(run.binary)
+                run.wait(
+                    lambda value: value['view'] == 'Trainer' and value['hydrated'],
+                    'Provider failure after restart',
+                )
+                run.command({'type': 'setViewport', 'preset': 'wide'})
+                capture = None
+                for _ in range(30):
+                    try:
+                        capture = run.command(
+                            {'type': 'captureView', 'view': 'ordinary-chat', 'preset': 'wide'}
+                        )
+                        break
+                    except RuntimeError as error:
+                        if 'Canonical authored chat answer required' not in str(error):
+                            raise
+                        time.sleep(0.25)
+                if not capture:
+                    raise ValueError('Authored provider failure was not rendered')
+                receipt.update(
+                    {
+                        'scenario': 'provider-http-403',
+                        'source': source,
+                        'runId': run.id,
+                        'calls': provider.calls,
+                        'captures': [capture],
+                        'passed': True,
+                    }
+                )
+                return
             ids = exercise(run, provider)
             old_boot = run.boot
             run.stop()

@@ -33,6 +33,7 @@ import { trainerProfile } from "@/lib/profile/composition";
 import { createChatContext } from "./context";
 import { createChatTurns } from "./turn";
 import { generateConversationTitle } from "./title-adapter";
+import { noteLocalFailure } from "../diagnostics/local-failure";
 
 // Factories bind capabilities only. DB, memory, environment and provider reads
 // stay at their original request-time boundaries, never at composition/import.
@@ -151,7 +152,8 @@ export const completeChatTurn: typeof turns.completeChatTurn = (...args) => {
         try {
           noteSummaryActivity(Date.now());
           notifySummaryActivity();
-        } catch {
+        } catch (error) {
+          noteLocalFailure("Notify memory of committed chat answer", error);
           // A summary notification cannot undo a committed answer. The existing
           // native discovery tick recovers durable journal backlog without replay.
         }

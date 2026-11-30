@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
 import { conversations } from "@/lib/chat/conversation-composition";
+import { localFailureResponse } from "../../local-failure";
 
 export function GET() {
   try {
     return NextResponse.json(conversations.resolveSelection());
-  } catch {
-    return NextResponse.json(
-      { error: "Conversation selection could not be loaded. Please retry." },
-      { status: 500 },
-    );
+  } catch (error) {
+    return localFailureResponse("Read conversation selection", error, 500);
   }
 }
 
@@ -34,13 +32,16 @@ export async function PUT(request: Request) {
   } catch (error) {
     const invalid =
       error instanceof Error && error.message.startsWith("Conversation id");
-    return NextResponse.json(
-      {
-        error: invalid
-          ? "Invalid conversation id"
-          : "Conversation selection could not be saved. Please retry.",
-      },
-      { status: invalid ? 400 : 500 },
+    if (invalid)
+      return NextResponse.json(
+        { error: "Invalid conversation id" },
+        { status: 400 },
+      );
+    return localFailureResponse(
+      "Save conversation selection",
+      error,
+      500,
+      "Reload the selection before retrying.",
     );
   }
 }

@@ -135,8 +135,8 @@ it.each([
   [404, "not_found_error", /rejected the model or chat\/tool/],
   [413, undefined, /rejected the model or chat\/tool/],
   [422, undefined, /rejected the model or chat\/tool/],
-  [529, "overloaded_error", /unavailable or overloaded/],
-  [500, undefined, /unavailable or overloaded/],
+  [529, "overloaded_error", /HTTP 529.*overloaded_error/],
+  [500, undefined, /HTTP 500/],
 ])(
   "classifies Anthropic HTTP %s (%s) without copying upstream text or keys",
   (statusCode, type, expected) => {
@@ -171,7 +171,7 @@ it("treats an unstructured error type as non-billing and redacts malformed failu
     null,
   ]) {
     const message = providerFailureMessage("anthropic", error);
-    expect(message).toMatch(/unavailable or overloaded/);
+    expect(message).toMatch(/request did not return a usable response/);
     expect(message).not.toContain("sk-ant-sentinel-key");
   }
 });
