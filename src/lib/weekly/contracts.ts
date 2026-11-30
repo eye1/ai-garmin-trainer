@@ -60,9 +60,12 @@ export type WeeklyStore = {
   save(record: WeeklyRecord): void;
   readKpis(weekStart: string): WeeklyKpis | null;
   saveKpis(weekStart: string, state: WeeklyKpis): void;
+  /** Refuses a changed kind or unit; a changed meaning keeps the identity. */
   registerTrack(concept: string, key: string, signature: string): void;
   /** Latest version per concept; older versions stay stored unchanged. */
   currentRecipes(): KpiRecipe[];
+  /** Every immutable version, newest first within each concept. */
+  recipeVersions(): KpiRecipe[];
   saveRecipe(recipe: KpiRecipe): void;
   readMeasurements(weekStart: string): KpiWeekMeasurements | null;
   saveMeasurements(state: KpiWeekMeasurements): void;

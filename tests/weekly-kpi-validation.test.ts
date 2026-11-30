@@ -458,9 +458,31 @@ describe("previous-week adaptation window", () => {
     expect(app.readKpis(previous).availableSets).toHaveLength(3);
   });
 
+  it("allows an adaptation of an assessed but unreviewed previous week", () => {
+    seed(true);
+    for (const bundled of [false, true])
+      if (bundled)
+        app.save(
+          [],
+          turn,
+          [],
+          [adapt() as KpiChange],
+          [app.readKpis(previous)],
+        );
+      else app.saveKpis(adapt() as KpiChange, turn, [app.readKpis(previous)]);
+    const read = app.readKpis(previous);
+    expect(read.availableSets).toHaveLength(4);
+    // The older assessment stays bound to its exact set, not the new latest.
+    expect(read.assessments.map((a) => a.setId)).not.toContain(read.latestId);
+  });
+
   it.each([
     ["reviewed", () => (seed(), review(previous)), "previous_week_reviewed"],
-    ["assessed", () => seed(true), "previous_week_assessed"],
+    [
+      "reviewed and assessed",
+      () => (seed(true), review(previous)),
+      "previous_week_reviewed",
+    ],
   ])("refuses a %s previous week", (_name, arrange, code) => {
     arrange();
     for (const bundled of [false, true]) {
@@ -527,7 +549,7 @@ describe("previous-week adaptation window", () => {
     expect(error.rule).toContain("no saved original");
   });
 
-  it("closes the week to further adaptation once it is assessed", () => {
+  it("keeps the week open to re-adaptation and a new assessment after an assessment", () => {
     seed();
     const change = adapt() as Json;
     change.assessments = [
@@ -542,6 +564,12 @@ describe("previous-week adaptation window", () => {
     ];
     app.saveKpis(change as KpiChange, turn, [app.readKpis(previous)]);
     expect(app.readKpis(previous).assessments).toHaveLength(1);
-    expect(rejection(adapt()).code).toBe("previous_week_assessed");
+    // Re-adapt, then assess the new set in the same change.
+    app.saveKpis(change as KpiChange, turn, [app.readKpis(previous)]);
+    const read = app.readKpis(previous);
+    expect(read.availableSets).toHaveLength(4);
+    expect(read.assessments.map((a) => a.setId)).toContain(read.latestId);
+    review(previous);
+    expect(rejection(adapt()).code).toBe("previous_week_reviewed");
   });
 });

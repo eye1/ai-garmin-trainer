@@ -79,7 +79,8 @@ export function WeeklyKpiProgress({
             ? `${item.label} · ${kpiTrackLabel(track, tracks)}${kpiTrackLabel(track, tracks) === track.unit ? "" : ` (${track.unit})`}`
             : `${item.label} (${track.unit})`,
         measurements: weeks.map(({ weekStart, kpis }) => {
-          // Each week's own latest-set target, joined by exact meaning.
+          // Each week's own latest-set track, joined by identity (concept, key,
+          // kind, unit); its own meaning binds that week's target and actual.
           const set = latestKpiScore(kpis).set;
           const weekTrack = set?.items
             .find((value) => value.conceptId === item.conceptId)
@@ -87,8 +88,7 @@ export function WeeklyKpiProgress({
               (value) =>
                 value.key === track.key &&
                 value.kind === track.kind &&
-                value.unit === track.unit &&
-                value.meaning === track.meaning,
+                value.unit === track.unit,
             );
           const point = weekTrack
             ? kpiActual(kpis, item.conceptId, weekTrack)

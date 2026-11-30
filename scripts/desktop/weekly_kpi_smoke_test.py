@@ -36,6 +36,7 @@ class Run:
             'allCharts': self.progress,
             'chartsSized': self.progress,
             'rangeCorrect': self.progress,
+            'continuity': self.progress,
             'bottomVisible': command.get('action') == 'bottom',
         }
 

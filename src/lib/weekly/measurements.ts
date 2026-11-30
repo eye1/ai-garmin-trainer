@@ -1,5 +1,5 @@
 import { addDays, validWeek, weekInterval, weeklyCalendar } from "./calendar";
-import { projectKpis } from "./kpis";
+import { projectKpis, requireOpenWeek } from "./kpis";
 import { WeeklyValidationError } from "./validation-error";
 import type { WeeklyStore, WeeklyTurn } from "./contracts";
 import type {
@@ -65,6 +65,18 @@ function applicable(recipe: KpiRecipe, set: KpiSet): boolean {
   );
 }
 
+/**
+ * Per concept, the newest immutable version that applies to this week's own
+ * latest set. Redefining one week never blanks another week's measurement.
+ */
+function recipesFor(store: WeeklyStore, set: KpiSet): KpiRecipe[] {
+  const selected = new Map<string, KpiRecipe>();
+  for (const recipe of store.recipeVersions())
+    if (!selected.has(recipe.conceptId) && applicable(recipe, set))
+      selected.set(recipe.conceptId, recipe);
+  return [...selected.values()];
+}
+
 export function createKpiMeasurements(
   store: WeeklyStore,
   execution: KpiMeasurementExecution,
@@ -104,11 +116,9 @@ export function createKpiMeasurements(
   ): KpiWeekMeasurements | null {
     return store.transaction(() => {
       if (weekSet(store, window.weekStart)?.id !== set.id) return null;
-      const current = store
-        .currentRecipes()
-        .filter((recipe) =>
-          recipes.some((r) => r.conceptId === recipe.conceptId),
-        );
+      const current = recipesFor(store, set).filter((recipe) =>
+        recipes.some((r) => r.conceptId === recipe.conceptId),
+      );
       if (versions(current) !== expectedVersions) return null;
       if (!run.basis || execution.basis(window) !== run.basis) return null;
       const previous = store.readMeasurements(window.weekStart);
@@ -160,9 +170,7 @@ export function createKpiMeasurements(
     const set = weekSet(store, weekStart);
     if (!set)
       return { weekStart, status: "no_plan", measured: null, failed: [] };
-    const recipes = store
-      .currentRecipes()
-      .filter((recipe) => applicable(recipe, set));
+    const recipes = recipesFor(store, set);
     if (!recipes.length)
       return { weekStart, status: "no_recipes", measured: null, failed: [] };
     const window = windowOf(weekStart, timeZoneOf(weekStart, timeZone));
@@ -240,9 +248,10 @@ export function createKpiMeasurements(
   }
 
   /**
-   * Establish or revise reusable recipes. Each one must execute successfully on
-   * the target and the previous week through the bounded path before atomic
-   * acceptance; the target week then publishes from the same verified run.
+   * Establish or revise reusable recipes for an open week (current, upcoming or
+   * the unreviewed previous week). Each one must execute successfully on the
+   * target and its preceding week through the bounded path before atomic
+   * acceptance; only the target week then publishes from the same verified run.
    */
   async function saveRecipes(
     weekStart: string,
@@ -250,23 +259,28 @@ export function createKpiMeasurements(
     turn: WeeklyTurn,
     snapshots: KpiRead[],
   ) {
-    const calendar = weeklyCalendar(clock(), turn.timeZone);
     if (
       !validWeek(weekStart) ||
-      ![calendar.weekStart, calendar.upcoming].includes(weekStart) ||
       !inputs.length ||
       inputs.length > 6 ||
       new Set(inputs.map((input) => input.conceptId)).size !== inputs.length
     )
       throw new WeeklyValidationError(
         "invalid_recipe_bundle",
-        !validWeek(weekStart) ||
-          ![calendar.weekStart, calendar.upcoming].includes(weekStart)
-          ? "weekStart"
-          : "recipes",
-        `recipes apply to the current week (${calendar.weekStart}) or the upcoming week (${calendar.upcoming}) and need 1 to 6 recipes with distinct conceptIds`,
+        !validWeek(weekStart) ? "weekStart" : "recipes",
+        "weekStart must be a Monday and the bundle needs 1 to 6 recipes with distinct conceptIds",
       );
     const state = store.readKpis(weekStart);
+    requireOpenWeek(
+      weekStart,
+      state,
+      store.read(weekStart),
+      clock(),
+      turn.timeZone,
+      {
+        what: "recipes",
+      },
+    );
     const set = weekSet(store, weekStart);
     const read = snapshots
       .filter((value) => value.weekStart === weekStart)
@@ -282,7 +296,10 @@ export function createKpiMeasurements(
         "weekStart",
         `a complete KPI read of ${weekStart} showing its latest set, in an earlier step of this turn, is required before saving recipes`,
       );
-    const existing = store.currentRecipes();
+    // Versions are global per concept; "unchanged" compares with the version
+    // this week's own set measures with now.
+    const latestVersions = store.currentRecipes();
+    const inUse = recipesFor(store, set);
     const candidates: KpiRecipe[] = inputs.map((input) => {
       const item = set.items.find(
         (value) => value.conceptId === input.conceptId,
@@ -303,10 +320,12 @@ export function createKpiMeasurements(
           `recipes[${inputs.indexOf(input)}]`,
           `concept "${input.conceptId}" must be in the latest set and every listed track must be a distinct numeric track of it`,
         );
-      const prior = existing.find((r) => r.conceptId === input.conceptId);
+      const latest = latestVersions.find(
+        (r) => r.conceptId === input.conceptId,
+      );
       return {
         conceptId: input.conceptId,
-        version: (prior?.version ?? 0) + 1,
+        version: (latest?.version ?? 0) + 1,
         sql: input.sql.trim(),
         tracks: tracks.map((track) => ({
           key: track!.key,
@@ -316,7 +335,7 @@ export function createKpiMeasurements(
       };
     });
     const changed = candidates.filter((candidate) => {
-      const prior = existing.find((r) => r.conceptId === candidate.conceptId);
+      const prior = inUse.find((r) => r.conceptId === candidate.conceptId);
       return (
         !prior ||
         prior.sql !== candidate.sql ||

@@ -662,9 +662,29 @@ it("discovers latest canonical identities outside the chart range and reuses the
     db.prepare("select count(*) as n from weekly_kpi_track").get(),
   ).toEqual({ n: 2 });
   expect(app.context(turn).latestPlanWeek).toBe(future);
-  const incompatible = structuredClone(canonical.items);
-  incompatible[0].tracks[0].meaning =
-    "Genuinely different qualifying selection";
+  // Same kind and unit keeps the identity: a changed selection is an edit.
+  const redefined = structuredClone(canonical.items);
+  redefined[0].tracks[0].meaning = "Genuinely different qualifying selection";
+  app.saveKpis(
+    {
+      weekStart: future,
+      commitment: {
+        origin: "adaptation",
+        provenance: "Authored redefinition on the same identity",
+        items: redefined,
+      },
+    },
+    turn,
+    [app.readKpis(future)],
+  );
+  expect(app.readKpis(future).sets).toHaveLength(2);
+  // The stored signature keeps its first meaning as history, unrewritten.
+  expect(
+    db.prepare("select count(*) as n from weekly_kpi_track").get(),
+  ).toEqual({ n: 2 });
+  // A unit change on the same key is still a different measurement.
+  const incompatible = structuredClone(redefined);
+  incompatible[0].tracks[0].unit = "km";
   expect(() =>
     app.saveKpis(
       {
@@ -679,7 +699,7 @@ it("discovers latest canonical identities outside the chart range and reuses the
       [app.readKpis(future)],
     ),
   ).toThrow("incompatible_kpi_track_identity");
-  expect(app.readKpis(future).sets).toHaveLength(1);
+  expect(app.readKpis(future).sets).toHaveLength(2);
 });
 
 it("carries complete canonical prior-pass data through real dispatch and stores explained above100 compound results", async () => {

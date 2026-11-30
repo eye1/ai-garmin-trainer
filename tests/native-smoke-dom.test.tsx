@@ -2469,6 +2469,40 @@ it("exercises finite previous-week and current-plan measurement actions on real 
   ).weekStart;
   const previous = addDays(week, -7);
   const current = projectKpis(week, authoredAssessedLatestKpis());
+  // T0407: the week three back saved a differently qualified meaning of the
+  // same concept/key/kind/unit; it stays on the sessions series.
+  const earlierState = authoredAssessedLatestKpis();
+  earlierState.latestId = earlierState.originalId;
+  earlierState.assessments = [];
+  earlierState.sets[0].items[0].tracks[0].meaning =
+    "Selected session count, gated by authored qualification";
+  let earlier = {
+    ...projectKpis(addDays(week, -21), earlierState),
+    measured: {
+      weekStart: addDays(week, -21),
+      timeZone: earlierState.timeZone,
+      revision: "m",
+      concepts: {
+        "authored-sessions": {
+          success: {
+            recipeVersion: 1,
+            status: "measured" as const,
+            values: { count: 1 },
+            signatures: {
+              count: JSON.stringify([
+                "numeric",
+                "sessions",
+                "Selected session count, gated by authored qualification",
+              ]),
+            },
+            measuredAt: new Date().toISOString(),
+            asOf: new Date().toISOString(),
+            basis: "b",
+          },
+        },
+      },
+    },
+  };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -2493,7 +2527,13 @@ it("exercises finite previous-week and current-plan measurement actions on real 
                   },
                   (_, index) => {
                     const weekStart = addDays(query.get("from")!, index * 7);
-                    return { weekStart, kpis: { ...current, weekStart } };
+                    return {
+                      weekStart,
+                      kpis:
+                        weekStart === addDays(week, -21)
+                          ? earlier
+                          : { ...current, weekStart },
+                    };
                   },
                 ),
                 latestPlan: current,
@@ -2616,6 +2656,20 @@ it("exercises finite previous-week and current-plan measurement actions on real 
     ).toEqual([count, count, count, count, count]);
   }
   expect(document.querySelectorAll(".weekly-chart-block")).toHaveLength(5);
+  expect(
+    (await command({ type: "weeklyKpis", action: "observe" })).result
+      .continuity,
+  ).toBe(true);
+  // A different unit on the same key is not the same series: no continuity.
+  earlier = structuredClone(earlier);
+  earlier.sets[0].items[0].tracks[0].unit = "outings";
+  expect(
+    (await command({ type: "weeklyKpis", action: "threeMonths" })).result.ok,
+  ).toBe(true);
+  expect(
+    (await command({ type: "weeklyKpis", action: "observe" })).result
+      .continuity,
+  ).toBe(false);
   // jsdom has no chart geometry. Bind the mask fixture to the installed
   // Recharts tick generator, not a guessed axis; actual native smoke is separate.
   const authoredTicks = getNiceTickValues([0, 5], 5);
