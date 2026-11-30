@@ -41,11 +41,11 @@ class Run:
                 {
                     slot: 'T0257-synthetic-' + slot + '-' + suffix
                     for slot in [
-                    'OPENAI_API_KEY',
-                    'DEEPSEEK_API_KEY',
-                    'OPENROUTER_API_KEY',
-                    'ANTHROPIC_API_KEY',
-                ]
+                        'OPENAI_API_KEY',
+                        'DEEPSEEK_API_KEY',
+                        'OPENROUTER_API_KEY',
+                        'ANTHROPIC_API_KEY',
+                    ]
                 }
                 if self.action in ['liveCatalog', 'liveRotate']
                 else {}
