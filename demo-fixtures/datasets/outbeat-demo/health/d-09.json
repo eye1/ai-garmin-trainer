@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "day": {
+    "dayOffset": -9
+  },
+  "availability": "partial",
+  "restingHeartRate": 53,
+  "steps": 8093,
+  "calories": 2349,
+  "activeCalories": 589,
+  "restingCalories": 1740,
+  "totalCalories": 2349,
+  "intensityMinutes": 50
+}

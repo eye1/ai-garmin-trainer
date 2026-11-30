@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "id": "tempo-run",
+  "name": "Tempo run by the river",
+  "sport": "running",
+  "startedAt": {
+    "dayOffset": -2,
+    "time": "06:45"
+  },
+  "durationSec": 2871,
+  "distanceMeters": 11480,
+  "calories": 520,
+  "avgHeartRate": 168,
+  "maxHeartRate": 172,
+  "steps": 6900,
+  "elevationGainMeters": 64,
+  "elevationLossMeters": 61,
+  "trainingEffect": 3.6,
+  "anaerobicTrainingEffect": 1.1,
+  "trainingEffectLabel": "Tempo",
+  "trainingLoad": 112,
+  "totalIntensityMinutes": 44,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -2,
+        "time": "06:45"
+      },
+      "durationSec": 717,
+      "distanceMeters": 2870,
+      "avgSpeedMps": 4.0,
+      "avgHeartRate": 150,
+      "maxHeartRate": 168,
+      "elevationGainMeters": 16,
+      "elevationLossMeters": 15
+    },
+    {
+      "lapNumber": 2,
+      "startTime": {
+        "dayOffset": -2,
+        "time": "06:56"
+      },
+      "durationSec": 717,
+      "distanceMeters": 2910,
+      "avgSpeedMps": 4.0,
+      "avgHeartRate": 153,
+      "maxHeartRate": 173,
+      "elevationGainMeters": 23,
+      "elevationLossMeters": 20
+    },
+    {
+      "lapNumber": 3,
+      "startTime": {
+        "dayOffset": -2,
+        "time": "07:08"
+      },
+      "durationSec": 717,
+      "distanceMeters": 2870,
+      "avgSpeedMps": 4.0,
+      "avgHeartRate": 156,
+      "maxHeartRate": 169,
+      "elevationGainMeters": 30,
+      "elevationLossMeters": 25
+    },
+    {
+      "lapNumber": 4,
+      "startTime": {
+        "dayOffset": -2,
+        "time": "07:20"
+      },
+      "durationSec": 717,
+      "distanceMeters": 2910,
+      "avgSpeedMps": 4.0,
+      "avgHeartRate": 159,
+      "maxHeartRate": 174,
+      "elevationGainMeters": 37,
+      "elevationLossMeters": 30
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 57,
+      "lowerBpm": 100
+    },
+    {
+      "zone": 2,
+      "seconds": 344,
+      "lowerBpm": 120
+    },
+    {
+      "zone": 3,
+      "seconds": 863,
+      "lowerBpm": 140
+    },
+    {
+      "zone": 4,
+      "seconds": 1320,
+      "lowerBpm": 160
+    },
+    {
+      "zone": 5,
+      "seconds": 287,
+      "lowerBpm": 180
+    }
+  ]
+}

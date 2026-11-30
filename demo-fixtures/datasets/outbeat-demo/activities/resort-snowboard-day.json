@@ -1,0 +1,322 @@
+{
+  "schemaVersion": 1,
+  "id": "resort-snowboard-day",
+  "name": "Resort snowboard day",
+  "sport": "resort_snowboarding",
+  "startedAt": {
+    "dayOffset": -9,
+    "time": "09:00"
+  },
+  "durationSec": 4435,
+  "distanceMeters": 27745,
+  "calories": 1040,
+  "avgHeartRate": 126,
+  "maxHeartRate": 159,
+  "elevationGainMeters": 2135,
+  "elevationLossMeters": 2135,
+  "trainingEffect": 2.4,
+  "trainingLoad": 96,
+  "totalIntensityMinutes": 58,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -9,
+        "time": "09:00"
+      },
+      "durationSec": 1478,
+      "distanceMeters": 9248,
+      "avgSpeedMps": 6.26,
+      "avgHeartRate": 114,
+      "maxHeartRate": 132,
+      "elevationGainMeters": 0,
+      "elevationLossMeters": 700
+    },
+    {
+      "lapNumber": 2,
+      "startTime": {
+        "dayOffset": -9,
+        "time": "09:24"
+      },
+      "durationSec": 1478,
+      "distanceMeters": 9288,
+      "avgSpeedMps": 6.26,
+      "avgHeartRate": 117,
+      "maxHeartRate": 137,
+      "elevationGainMeters": 7,
+      "elevationLossMeters": 705
+    },
+    {
+      "lapNumber": 3,
+      "startTime": {
+        "dayOffset": -9,
+        "time": "09:49"
+      },
+      "durationSec": 1478,
+      "distanceMeters": 9248,
+      "avgSpeedMps": 6.26,
+      "avgHeartRate": 120,
+      "maxHeartRate": 133,
+      "elevationGainMeters": 14,
+      "elevationLossMeters": 710
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 887,
+      "lowerBpm": 100
+    },
+    {
+      "zone": 2,
+      "seconds": 1995,
+      "lowerBpm": 120
+    },
+    {
+      "zone": 3,
+      "seconds": 1243,
+      "lowerBpm": 140
+    },
+    {
+      "zone": 4,
+      "seconds": 310,
+      "lowerBpm": 160
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 180
+    }
+  ],
+  "snow": {
+    "summaries": [
+      {
+        "splitType": "SKI_RUN_SPLIT",
+        "splitCount": 7,
+        "durationSec": 1447,
+        "distanceMeters": 18190,
+        "maxSpeedMps": 19.3,
+        "maxDistanceMeters": 2890
+      },
+      {
+        "splitType": "SKI_LIFT_SPLIT",
+        "splitCount": 7,
+        "durationSec": 2940,
+        "distanceMeters": 9555,
+        "maxDistanceMeters": 1410
+      }
+    ],
+    "splits": [
+      {
+        "key": "lift-01",
+        "messageIndex": 0,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "09:00:00"
+        },
+        "timerSeconds": 420,
+        "distanceMeters": 1320,
+        "ascentMeters": 305
+      },
+      {
+        "key": "run-01",
+        "messageIndex": 1,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "09:07:00"
+        },
+        "endTime": {
+          "dayOffset": -9,
+          "time": "09:10:10"
+        },
+        "timerSeconds": 190,
+        "distanceMeters": 2400,
+        "descentMeters": 305,
+        "maxSpeedMps": 15.5,
+        "avgSpeedMps": 12.63
+      },
+      {
+        "key": "lift-02",
+        "messageIndex": 2,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "09:10:10"
+        },
+        "timerSeconds": 420,
+        "distanceMeters": 1335,
+        "ascentMeters": 305
+      },
+      {
+        "key": "run-02",
+        "messageIndex": 3,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "09:17:10"
+        },
+        "endTime": {
+          "dayOffset": -9,
+          "time": "09:20:37"
+        },
+        "timerSeconds": 207,
+        "distanceMeters": 2490,
+        "descentMeters": 305,
+        "maxSpeedMps": 16.8,
+        "avgSpeedMps": 12.03
+      },
+      {
+        "key": "lift-03",
+        "messageIndex": 4,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "09:20:37"
+        },
+        "timerSeconds": 420,
+        "distanceMeters": 1350,
+        "ascentMeters": 305
+      },
+      {
+        "key": "run-03",
+        "messageIndex": 5,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "09:27:37"
+        },
+        "endTime": {
+          "dayOffset": -9,
+          "time": "09:31:21"
+        },
+        "timerSeconds": 224,
+        "distanceMeters": 2580,
+        "descentMeters": 305,
+        "maxSpeedMps": 18.1,
+        "avgSpeedMps": 11.52
+      },
+      {
+        "key": "lift-04",
+        "messageIndex": 6,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "09:31:21"
+        },
+        "timerSeconds": 420,
+        "distanceMeters": 1365,
+        "ascentMeters": 305
+      },
+      {
+        "key": "run-04",
+        "messageIndex": 7,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "09:38:21"
+        },
+        "endTime": {
+          "dayOffset": -9,
+          "time": "09:41:42"
+        },
+        "timerSeconds": 201,
+        "distanceMeters": 2670,
+        "descentMeters": 305,
+        "maxSpeedMps": 19.4,
+        "avgSpeedMps": 13.28
+      },
+      {
+        "key": "lift-05",
+        "messageIndex": 8,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "09:41:42"
+        },
+        "timerSeconds": 420,
+        "distanceMeters": 1380,
+        "ascentMeters": 305
+      },
+      {
+        "key": "run-05",
+        "messageIndex": 9,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "09:48:42"
+        },
+        "endTime": {
+          "dayOffset": -9,
+          "time": "09:52:20"
+        },
+        "timerSeconds": 218,
+        "distanceMeters": 2760,
+        "descentMeters": 305,
+        "maxSpeedMps": 15.7,
+        "avgSpeedMps": 12.66
+      },
+      {
+        "key": "lift-06",
+        "messageIndex": 10,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "09:52:20"
+        },
+        "timerSeconds": 420,
+        "distanceMeters": 1395,
+        "ascentMeters": 305
+      },
+      {
+        "key": "run-06",
+        "messageIndex": 11,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "09:59:20"
+        },
+        "endTime": {
+          "dayOffset": -9,
+          "time": "10:02:35"
+        },
+        "timerSeconds": 195,
+        "distanceMeters": 2850,
+        "descentMeters": 305,
+        "maxSpeedMps": 17.0,
+        "avgSpeedMps": 14.62
+      },
+      {
+        "key": "lift-07",
+        "messageIndex": 12,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "10:02:35"
+        },
+        "timerSeconds": 420,
+        "distanceMeters": 1410,
+        "ascentMeters": 305
+      },
+      {
+        "key": "run-07",
+        "messageIndex": 13,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -9,
+          "time": "10:09:35"
+        },
+        "endTime": {
+          "dayOffset": -9,
+          "time": "10:13:07"
+        },
+        "timerSeconds": 212,
+        "distanceMeters": 2440,
+        "descentMeters": 305,
+        "maxSpeedMps": 18.3,
+        "avgSpeedMps": 11.51
+      }
+    ]
+  }
+}

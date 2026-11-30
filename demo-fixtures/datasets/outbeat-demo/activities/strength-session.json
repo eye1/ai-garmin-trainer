@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "strength-session",
+  "name": "Strength and mobility",
+  "sport": "strength_training",
+  "startedAt": {
+    "dayOffset": -3,
+    "time": "18:15"
+  },
+  "durationSec": 2700,
+  "distanceMeters": 0,
+  "calories": 240,
+  "avgHeartRate": 102,
+  "maxHeartRate": 131,
+  "trainingEffect": 1.2,
+  "trainingLoad": 28,
+  "totalIntensityMinutes": 12
+}

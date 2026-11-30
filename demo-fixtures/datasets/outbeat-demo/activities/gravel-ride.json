@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "id": "gravel-ride",
+  "name": "Gravel ride over the pass",
+  "sport": "cycling",
+  "startedAt": {
+    "dayOffset": -6,
+    "time": "09:30"
+  },
+  "durationSec": 10056,
+  "distanceMeters": 42793,
+  "calories": 1260,
+  "avgHeartRate": 149,
+  "maxHeartRate": 159,
+  "elevationGainMeters": 612,
+  "elevationLossMeters": 615,
+  "trainingEffect": 3.3,
+  "anaerobicTrainingEffect": 0.8,
+  "trainingEffectLabel": "Productive",
+  "trainingLoad": 190,
+  "totalIntensityMinutes": 96,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -6,
+        "time": "09:30"
+      },
+      "durationSec": 2011,
+      "distanceMeters": 8559,
+      "avgSpeedMps": 4.26,
+      "avgHeartRate": 130,
+      "maxHeartRate": 148,
+      "elevationGainMeters": 120,
+      "elevationLossMeters": 121
+    },
+    {
+      "lapNumber": 2,
+      "startTime": {
+        "dayOffset": -6,
+        "time": "10:03"
+      },
+      "durationSec": 2011,
+      "distanceMeters": 8599,
+      "avgSpeedMps": 4.26,
+      "avgHeartRate": 133,
+      "maxHeartRate": 153,
+      "elevationGainMeters": 127,
+      "elevationLossMeters": 126
+    },
+    {
+      "lapNumber": 3,
+      "startTime": {
+        "dayOffset": -6,
+        "time": "10:37"
+      },
+      "durationSec": 2011,
+      "distanceMeters": 8559,
+      "avgSpeedMps": 4.26,
+      "avgHeartRate": 136,
+      "maxHeartRate": 149,
+      "elevationGainMeters": 134,
+      "elevationLossMeters": 131
+    },
+    {
+      "lapNumber": 4,
+      "startTime": {
+        "dayOffset": -6,
+        "time": "11:10"
+      },
+      "durationSec": 2011,
+      "distanceMeters": 8599,
+      "avgSpeedMps": 4.26,
+      "avgHeartRate": 139,
+      "maxHeartRate": 154,
+      "elevationGainMeters": 141,
+      "elevationLossMeters": 136
+    },
+    {
+      "lapNumber": 5,
+      "startTime": {
+        "dayOffset": -6,
+        "time": "11:44"
+      },
+      "durationSec": 2011,
+      "distanceMeters": 8559,
+      "avgSpeedMps": 4.26,
+      "avgHeartRate": 131,
+      "maxHeartRate": 150,
+      "elevationGainMeters": 125,
+      "elevationLossMeters": 124
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 502,
+      "lowerBpm": 100
+    },
+    {
+      "zone": 2,
+      "seconds": 3016,
+      "lowerBpm": 120
+    },
+    {
+      "zone": 3,
+      "seconds": 4226,
+      "lowerBpm": 140
+    },
+    {
+      "zone": 4,
+      "seconds": 2011,
+      "lowerBpm": 160
+    },
+    {
+      "zone": 5,
+      "seconds": 301,
+      "lowerBpm": 180
+    }
+  ]
+}

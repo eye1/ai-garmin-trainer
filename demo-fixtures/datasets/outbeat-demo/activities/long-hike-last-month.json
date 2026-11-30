@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "long-hike-last-month",
+  "name": "Long hike to the glacier lake",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -17,
+    "time": "07:40"
+  },
+  "durationSec": 19800,
+  "distanceMeters": 17800,
+  "calories": 1920,
+  "avgHeartRate": 121,
+  "maxHeartRate": 158,
+  "steps": 31200,
+  "elevationGainMeters": 1240,
+  "elevationLossMeters": 1236,
+  "trainingEffect": 3.8,
+  "trainingLoad": 240,
+  "totalIntensityMinutes": 176
+}

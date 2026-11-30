@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "id": "hill-repeats",
+  "name": "Hill repeats",
+  "sport": "running",
+  "startedAt": {
+    "dayOffset": -12,
+    "time": "06:30"
+  },
+  "durationSec": 3300,
+  "distanceMeters": 8100,
+  "calories": 640,
+  "avgHeartRate": 162,
+  "maxHeartRate": 181,
+  "steps": 8300,
+  "elevationGainMeters": 210,
+  "elevationLossMeters": 210,
+  "trainingEffect": 4.1,
+  "anaerobicTrainingEffect": 2.0,
+  "trainingEffectLabel": "VO2 max",
+  "trainingLoad": 175,
+  "totalIntensityMinutes": 51,
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 99,
+      "lowerBpm": 100
+    },
+    {
+      "zone": 2,
+      "seconds": 495,
+      "lowerBpm": 120
+    },
+    {
+      "zone": 3,
+      "seconds": 660,
+      "lowerBpm": 140
+    },
+    {
+      "zone": 4,
+      "seconds": 1221,
+      "lowerBpm": 160
+    },
+    {
+      "zone": 5,
+      "seconds": 825,
+      "lowerBpm": 180
+    }
+  ]
+}

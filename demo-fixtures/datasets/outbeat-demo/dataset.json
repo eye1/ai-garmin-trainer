@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "name": "outbeat-demo",
+  "description": "Fictional athlete with hiking, running, cycling and a resort snowboard day, health and sleep, three weekly plans with KPIs, chats, memory and a summary. Entirely invented; safe to publish.",
+  "dates": "relative",
+  "timeZone": "UTC",
+  "model": {
+    "modelId": "outbeat-demo-script"
+  },
+  "chatScript": "outbeat-demo",
+  "requires": [
+    "profile",
+    "activities",
+    "routes",
+    "laps",
+    "heartRateZones",
+    "terrain",
+    "snowRuns",
+    "health",
+    "sleep",
+    "weeklyPlans",
+    "kpis",
+    "generalPlan",
+    "conversations",
+    "memory",
+    "summary"
+  ]
+}

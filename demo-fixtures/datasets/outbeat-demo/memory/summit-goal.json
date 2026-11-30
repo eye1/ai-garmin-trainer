@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "summit-goal",
+  "kind": "conversation",
+  "text": "Working toward a 2,500 m summit in early summer.",
+  "source": "chat",
+  "createdAt": {
+    "dayOffset": -18,
+    "time": "19:00"
+  }
+}

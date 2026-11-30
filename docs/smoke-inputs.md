@@ -10,6 +10,8 @@ npm run smoke:ordinary -- --scratch '/canonical/0700/task-scratch' --task-id T02
 
 `--task-id` defaults from `PIVAN_TASK_PATH`, otherwise `local`. The recorded anchor defaults once to UTC today; an explicit real date reproduces logical contents, not output UUIDs or the product clock. Use a current anchor for current Health navigation.
 
+Presentable demo data for screenshots and video is a separate owner: [demo fixtures](demo-fixtures.md) builds a database and keyless settings from reviewable JSON (`npm run demo:build`) and opens the real app on it (`npm run demo:open`). It does not change this recipe.
+
 ## Finite recipe and verification
 
 The recipe uses authoritative migrations in memory, typed inserts and exclusive private publication. It covers fictional chats, Profile, activities and Health, including absent/partial/zero values, additional-Garmin coverage states, multisport/HRV/sleep/stress/battery evidence, lap HR and snow runs. `scripts/desktop/smoke_recipe.ts` owns exact rows and values; no personal example is copied. Snow cases distinguish aggregate totals from individual runs, unsupported/unknown/latest-failed coverage, proven UTC/lap-file limits from unproven clocks, and null from zero.

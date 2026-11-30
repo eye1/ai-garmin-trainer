@@ -10,6 +10,12 @@ Read the [playbook](dev-bridge.md) once for setup, impact selection, image inspe
 
 After `npm ci`, exclusively prepares synthetic SQLite/provenance. Use the stdout record containing `prepared`, then `<prepared>/selection.json`; disposition is separate. Pass the task root, not a category child. Outputs survive immediate exit, not scheduled expiry. No runtime proof. [Inputs](smoke-inputs.md).
 
+## demo — Editable demo fixtures: build, open and record scripted chat
+
+`npm run demo:build -- --dataset outbeat-demo --scratch "$scratch"`; `npm run demo:open -- --dataset outbeat-demo --bundle "$bundle" --scratch "$scratch"`; `npm run demo:record -- --upstream <https base URL> --model <id> --out <file>`
+
+Fictional or sanitized JSON builds a verified database and keyless settings; `demo:open` launches an owned, presented copy of the ordinary build on it, with chat answered by a loopback script replay (no live model), and stays open until Ctrl-C/SIGTERM. A question with no scripted answer returns an explicit error. `demo:record` is a loopback proxy and needs the operator's provider, model and spend approval; the key is read at run time only. Developer-only: fixtures never ship. Not a regression run and no private or service authority. [Owner](demo-fixtures.md).
+
 ## snow-runs — Ordinary authored individual snow run table and coverage
 
 `npm run env -- python3 scripts/desktop/snow_runs_smoke.py --scratch "$scratch" --bundle "$bundle"`
