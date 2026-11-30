@@ -1,5 +1,6 @@
 """Real classifier/context/producer/consumer contracts; no app build or provider calls."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -181,7 +182,9 @@ class OrdinaryIdentityTests(unittest.TestCase):
     def test_changed_context_diagnostics_and_legacy_exact_key_admission(self):
         self.build()
         with patch.dict(os.environ, {'RUSTFLAGS': 'private-value-not-for-diagnostics'}):
-            with self.assertRaisesRegex(ValueError, 'mismatch: environment;') as error:
+            with self.assertRaisesRegex(
+                ValueError, r'mismatch: environment \(added: RUSTFLAGS\);'
+            ) as error:
                 self.verify()
             self.assertNotIn('private-value', str(error.exception))
         with patch('smoke_build.toolchain', return_value=[['synthetic-new-tool']]):
@@ -198,6 +201,33 @@ class OrdinaryIdentityTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'mismatch: unknown'):
                     self.verify()
         self.assertEqual(len(self.calls), 2)
+
+    def test_environment_difference_names_added_removed_and_changed_variables_only(self):
+
+        def digest(value):
+            return hashlib.sha256(value.encode()).hexdigest()
+
+        original = {'KEPT': digest('same'), 'GONE': digest('old-secret'), 'EDIT': digest('before')}
+        current = {
+            'KEPT': digest('same'),
+            'EDIT': digest('after-secret'),
+            'NEW_B': digest('new-secret'),
+            'NEW_A': digest('other-secret'),
+        }
+        components = {'environment': current, 'tools': 'same'}
+        value = {'buildContextComponents': {'environment': original, 'tools': 'same'}}
+        message = identity.context_difference(value, {'components': components})
+        self.assertEqual(message, 'environment (added: NEW_A, NEW_B; removed: GONE; changed: EDIT)')
+        for private in ['secret', 'before', 'after', 'same', 'old']:
+            self.assertNotIn(private, message)
+        # Category-only fallbacks: no names for malformed detail, tools stay unlabelled.
+        for bad in ['not-a-map', {'X': 1}, None]:
+            value['buildContextComponents']['environment'] = bad
+            self.assertEqual(
+                identity.context_difference(value, {'components': components}), 'environment'
+            )
+        value['buildContextComponents'] = {'environment': original, 'other': 'x'}
+        self.assertIn('unknown', identity.context_difference(value, {'components': components}))
 
     def test_default_included_dirty_deleted_unknown_renamed_and_untracked_inputs_refuse(self):
         self.build()

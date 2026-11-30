@@ -225,12 +225,31 @@ def context_key(repo, snapshot):
     return context_identity(repo, snapshot)['key']
 
 
+def environment_difference(original, current):
+    """Names of added, removed or changed variables, or '' without usable detail."""
+    if not all(
+        isinstance(side, dict) and all(isinstance(hash_, str) for hash_ in side.values())
+        for side in (original, current)
+    ):
+        return ''
+    groups = {
+        'added': current.keys() - original.keys(),
+        'removed': original.keys() - current.keys(),
+        'changed': {
+            name for name in original.keys() & current.keys() if original[name] != current[name]
+        },
+    }
+    return '; '.join(
+        label + ': ' + ', '.join(sorted(names)) for label, names in groups.items() if names
+    )
+
+
 def context_difference(value, current):
     """Diagnostic only: component hashes never substitute for the complete key.
 
     Legacy v2 producers without components may still match the exact key. A
     mismatch with missing/malformed detail is unknown, never permission to rebind.
-    Report categories, not private environment values or paths.
+    Report categories and, for the environment, variable names; never values or paths.
     """
     original = value.get('buildContextComponents')
     if not isinstance(original, dict) or original.keys() != current['components'].keys():
@@ -238,7 +257,15 @@ def context_difference(value, current):
     changed = [
         name for name in current['components'] if original[name] != current['components'][name]
     ]
-    return ', '.join(sorted(changed)) if changed else 'preparation lock identity'
+    labels = []
+    for name in sorted(changed):
+        names = (
+            environment_difference(original[name], current['components'][name])
+            if name == 'environment'
+            else ''
+        )
+        labels.append(name + ' (' + names + ')' if names else name)
+    return ', '.join(labels) if labels else 'preparation lock identity'
 
 
 def preparation_directory(repo):
