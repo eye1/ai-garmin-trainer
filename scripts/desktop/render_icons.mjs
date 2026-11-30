@@ -1,15 +1,34 @@
-// Renders the app icon set from the single tracked master `src/app/icon.svg`.
+// Renders the app icon set from the single tracked master `src/app/icon.png`,
+// the operator-approved artwork used byte-for-byte as supplied.
 // Repeat with: node scripts/desktop/render_icons.mjs
-// Output: src-tauri/icons/icon.{png,icns,ico}; every size is rendered from the
-// vector, nothing is downloaded and no platform tool is required.
+// Output: src-tauri/icons/icon.{png,icns,ico}; every size is resampled from the
+// master PNG with the pinned resvg renderer, nothing is downloaded and no
+// platform tool is required. A second run produces identical output.
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 
+// SHA-256 of the operator-approved reference (see the T0410 trace). Rendering
+// from any other master would silently change the shipped artwork.
+const MASTER_SHA256 =
+  "4c2c8292493300fad0002c92b9425ad81bce046c66450128b77a3b30f050373d";
+
 const root = new URL("../../", import.meta.url);
-const svg = await readFile(new URL("src/app/icon.svg", root), "utf8");
+const master = await readFile(new URL("src/app/icon.png", root));
+const digest = createHash("sha256").update(master).digest("hex");
+if (digest !== MASTER_SHA256)
+  throw new Error(
+    `src/app/icon.png digest ${digest} is not the approved master`,
+  );
+
 await initWasm(
   readFile(new URL("node_modules/@resvg/resvg-wasm/index_bg.wasm", root)),
 );
+
+// resvg rasterises SVG only, so the master PNG is embedded as a full-canvas
+// image; every output size is a resample of the untouched master pixels.
+const { width, height } = pngSize(master);
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><image width="${width}" height="${height}" href="data:image/png;base64,${master.toString("base64")}"/></svg>`;
 
 const png = (size) =>
   Buffer.from(
@@ -65,3 +84,8 @@ await writeFile(
   out("icon.ico"),
   Buffer.concat([icoHead, ...entries, ...images]),
 );
+
+// Reads width and height from the PNG IHDR chunk (bytes 16-23, big-endian).
+function pngSize(buffer) {
+  return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+}

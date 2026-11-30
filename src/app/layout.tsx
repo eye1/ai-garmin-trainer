@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: "Outbeat — AI trainer for Garmin Connect",
   description: "Local private AI trainer grounded in normalized Garmin data",
   icons: {
-    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    icon: [{ url: "/icon.png", type: "image/png" }],
   },
 };
 

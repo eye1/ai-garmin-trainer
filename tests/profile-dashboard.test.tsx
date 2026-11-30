@@ -289,7 +289,7 @@ describe("app metadata", () => {
   it("uses the Outbeat tab title with the Garmin descriptor and favicon", () => {
     expect(metadata.title).toBe("Outbeat — AI trainer for Garmin Connect");
     expect(metadata.icons).toEqual({
-      icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+      icon: [{ url: "/icon.png", type: "image/png" }],
     });
   });
 });
