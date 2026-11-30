@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "weeks": {
+    "from": -12,
+    "to": -3
+  },
+  "seed": 413,
+  "achievement": [0.62, 0.7, 0.78, 0.72, 0.84, 0.9, 0.86, 0.94, 0.9, 0.97],
+  "spread": 0.06,
+  "kpis": [
+    {
+      "id": "ascent",
+      "conceptId": "weekly-ascent",
+      "label": "Weekly ascent",
+      "definition": "Total climbing recorded in hiking, running and cycling activities",
+      "unit": "m",
+      "trackKey": "metres",
+      "meaning": "Total ascent",
+      "target": 900,
+      "availablePoints": 40
+    },
+    {
+      "id": "outing",
+      "conceptId": "long-outing",
+      "label": "Long outing",
+      "definition": "Longest single outdoor session",
+      "unit": "min",
+      "trackKey": "minutes",
+      "meaning": "Longest session duration",
+      "target": 120,
+      "availablePoints": 30
+    },
+    {
+      "id": "sessions",
+      "conceptId": "session-count",
+      "label": "Training sessions",
+      "definition": "Sessions of 30 minutes or more",
+      "unit": "sessions",
+      "trackKey": "count",
+      "meaning": "Sessions of 30 minutes or more",
+      "target": 4,
+      "availablePoints": 30
+    }
+  ],
+  "themes": [
+    "steady base with one longer hike",
+    "easy aerobic days and a hill session",
+    "a gentle week after a hard block",
+    "two easy hikes and strength",
+    "longer weekend outing, easy weekdays",
+    "climbing focus on the weekend",
+    "recovery week with short walks",
+    "build week: hills and a long outing",
+    "steady week, extra strength",
+    "long hike on the weekend, easy rest"
+  ],
+  "plan": {
+    "title": "Week of {week}: {theme}",
+    "body": "## Plan\n- Two easy aerobic sessions\n- Focus: {theme}\n- One strength session\n\nKeep the easy days easy."
+  },
+  "review": {
+    "title": "Review: {percent}% of the weekly points",
+    "body": "## What went well\n- Scored {points} of {total} points.\n- The week followed the plan: {theme}.\n\n## What to adjust\n- Keep the easy days genuinely easy."
+  }
+}

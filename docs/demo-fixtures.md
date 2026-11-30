@@ -53,12 +53,16 @@ Every file has `schemaVersion: 1`; unknown keys, duplicate keys, non-finite numb
 - `profile.json`, `general-plan.json`, `summary.json`.
 - `activities/<id>.json`, with optional `laps`, `heartRateZones` and a `snow` block of lift/run splits; `streams/<id>.json` with `columns` and `rows` (route, heart rate, speed, altitude, grade). Each stream is capped at **1,500 points** (`STREAM_POINT_CAP`), thinned by the author so charts and maps look unchanged.
 - `health/<n>.json` (one civil day, with optional sleep, HRV, stress, Body Battery and VO₂ max detail), `weekly/<n>.json` (plan, review and KPI sets with assessments), `conversations/<id>.json`, `memory/<id>.json`.
+- `weekly-series.json` (optional, relative datasets): a compact generator for weekly history. It names an inclusive `weeks` range of past `weekOffset`s, a KPI template, a per-week `achievement` pattern (cycled, oldest first) with a bounded seeded `spread`, and plan and review title and body templates with `{week}`, `{theme}`, `{percent}`, `{points}` and `{total}`. The loader expands it into ordinary weekly records that pass the same schema, so the output is deterministic. A `weekly/*.json` file for the same week overrides the generated one. Write plans and reviews as fiction, never from real data.
+- `dataset.json` `model.label` (optional): the demo-renderer label of the model picker, "Outbeat coach" by default.
 
-Fixture ids become synthetic Garmin ids of the form `demo-<id>`. Chat scripts reference activities by that id.
+Each fixture id becomes a deterministic, Garmin-like numeric activity id (eleven digits, hashed from the fixture id, collision-checked per dataset); it is not a real Garmin id. Scenes and chat scripts keep naming activities by fixture id. A script writes `demo-<id>` in `garminId` arguments, and the build resolves it to the numeric id in a private copy of the script that the replay serves. Hard-coded numeric ids and unknown references refuse.
 
 ## Chat scripts
 
-A script is an ordered list of turns. A turn has a `match` on the latest user text (exactly one of `equals`, `contains`, `regex`, all case-insensitive) and ordered `steps`: `toolCalls` (real tool names and JSON arguments; the app executes them against the demo database) or `text`, each with optional `delayMs`. The first matching turn wins. End each turn with a `text` step. Chat titles are answered locally without consuming a script.
+A script is an ordered list of turns. A turn has a `match` on the latest user text (exactly one of `equals`, `contains`, `regex`, all case-insensitive) and ordered `steps`: `toolCalls` (real tool names and JSON arguments; the app executes them against the demo database) or `text`, each with optional `delayMs`. The first matching turn wins, so keep a specific `match` ahead of a broader one. End each turn with a `text` step. Chat titles are answered locally without consuming a script.
+
+A data answer runs a `runReadOnlySql` step against the demo database, then states a Markdown table of the values it returns. State only numbers the fixtures produce at the scene's `anchor`; `tests/demo-fixtures.test.ts` runs each scripted query and checks that every returned number appears in the answer. A mismatch is a fixture bug: fix the text, not the check.
 
 A question that no turn matches gets an explicit HTTP 422 `demo_script_no_match`, which the app shows as a provider error. There is never a live-model fallback and the replay server makes no network call. Requests with `stream: true` are refused, as the app does not stream. Both replay and recorder bind loopback only.
 
@@ -70,7 +74,7 @@ Any task may add, edit or update demo fixtures and chat scripts when its work ne
 
 Committed fixtures are public. Before any real-derived data is committed, confirm every item:
 
-- No device or account identifier, serial, MAC, email, user or owner id, or real Garmin id: ids are synthetic `demo-` values. The builder refuses fields named like these (`deviceId`, `serialNumber`, `garminId`, `email`, `token`, `apiKey`, `password`, `payload`, `raw`, `fit` and similar).
+- No device or account identifier, serial, MAC, email, user or owner id, or real Garmin id: ids are synthetic, derived from fixture ids. The builder refuses fields named like these (`deviceId`, `serialNumber`, `garminId`, `email`, `token`, `apiKey`, `password`, `payload`, `raw`, `fit` and similar).
 - No raw API payload, FIT file or path to one, and no token or key of any kind.
 - Routes are not a real home, workplace or other identifying place: shift, rotate or replace them, and drop the start and end of a route near them.
 - Names, notes, chat text and memory contain no real person, address, phone or employer.

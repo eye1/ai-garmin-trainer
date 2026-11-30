@@ -326,10 +326,21 @@ describe("real-data import helper (fabricated database)", () => {
       const root = scratch();
       const dataset = join(root, "demo-fixtures/datasets/real-test");
       mkdirSync(dataset, { recursive: true });
-      cpSync(
-        join(repository, "demo-fixtures/chat"),
-        join(root, "demo-fixtures/chat"),
-        { recursive: true },
+      // The fabricated dataset has none of the committed script's activities.
+      mkdirSync(join(root, "demo-fixtures/chat"), { recursive: true });
+      writeFileSync(
+        join(root, "demo-fixtures/chat/outbeat-demo.json"),
+        JSON.stringify({
+          schemaVersion: 1,
+          name: "outbeat-demo",
+          turns: [
+            {
+              id: "hello",
+              match: { contains: "hello" },
+              steps: [{ text: "Hello from the scripted demo." }],
+            },
+          ],
+        }),
       );
       writeFileSync(
         join(dataset, "dataset.json"),

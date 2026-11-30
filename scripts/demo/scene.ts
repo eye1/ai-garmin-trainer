@@ -6,6 +6,7 @@ import {
   type TerrainPoint,
 } from "../../src/lib/analytics/terrain-sections";
 import { storedTime } from "./insert";
+import { garminIdFor } from "./ids";
 import { FixtureError, loadDataset, parseFile } from "./load";
 import { slug } from "./schema";
 
@@ -13,6 +14,8 @@ const int = (min: number, max: number) => z.number().int().min(min).max(max);
 const fraction = z.number().min(0).max(1);
 const region = z.enum(["chat", "activity", "plan", "health"]);
 const chatText = z.string().max(512);
+const searchText = z.string().max(100);
+const planTab = z.enum(["current", "next", "general", "history", "progress"]);
 const table = z.enum(["chat-answer", "weekly-points"]);
 const viewport = z.union([
   z.enum(["wide", "medium", "narrow", "wide-short", "narrow-short"]),
@@ -40,8 +43,35 @@ const step = z.discriminatedUnion("type", [
     index: int(1, 100),
   }),
   z.strictObject({ type: z.literal("scroll"), region, position: fraction }),
+  z.strictObject({ type: z.literal("plan-tab"), tab: planTab }),
+  z.strictObject({ type: z.literal("history-week"), index: int(1, 12) }),
+  z.strictObject({
+    type: z.literal("health-period"),
+    period: z.enum(["daily", "weekly", "monthly"]),
+  }),
+  z.strictObject({
+    type: z.literal("progress-period"),
+    period: z.enum(["1m", "2m", "3m", "6m", "12m"]),
+  }),
+  z.strictObject({ type: z.literal("activity-search"), text: searchText }),
+  z.strictObject({
+    type: z.literal("cell-mark"),
+    row: int(1, 100),
+    column: int(1, 100),
+  }),
+  z.strictObject({ type: z.literal("total-mark") }),
+  z.strictObject({
+    type: z.literal("readout"),
+    chart: z.literal("achievement"),
+    point: int(1, 100),
+  }),
+  z.strictObject({ type: z.literal("readout-clear") }),
   z.strictObject({ type: z.literal("chat-text"), text: chatText }),
-  z.strictObject({ type: z.literal("chat-submit") }),
+  z.strictObject({
+    type: z.literal("chat-submit"),
+    until: z.enum(["answer", "pending"]).default("answer"),
+  }),
+  z.strictObject({ type: z.literal("chat-answer") }),
   z.strictObject({ type: z.literal("settle"), durationMs: int(0, 5000) }),
   z.discriminatedUnion("kind", [
     z.strictObject({ ...capture, kind: z.enum(["still", "window-still"]) }),
@@ -60,6 +90,10 @@ const step = z.discriminatedUnion("type", [
         .discriminatedUnion("kind", [
           z.strictObject({ kind: z.literal("typing"), text: chatText.min(1) }),
           z.strictObject({
+            kind: z.literal("activity-search"),
+            text: searchText.min(1),
+          }),
+          z.strictObject({
             kind: z.literal("scroll"),
             region,
             from: fraction,
@@ -77,6 +111,9 @@ const schema = z.strictObject({
   viewport,
   steps: z.array(step).min(1).max(100),
 });
+
+/** The demo renderer's model-picker label when a dataset names none. */
+export const DEFAULT_MODEL_LABEL = "Outbeat coach";
 
 type Activity = ReturnType<typeof loadDataset>["activities"][number];
 
@@ -112,6 +149,20 @@ function terrainCount(activity: Activity) {
   ).sections.length;
 }
 
+/** Weeks the History list can open: plans before the anchor's week, first page of 12. */
+function historyWeeks(dataset: ReturnType<typeof loadDataset>) {
+  const anchor = new Date(`${dataset.dataset.anchor}T12:00:00Z`);
+  const monday = new Date(
+    anchor.getTime() - ((anchor.getUTCDay() + 6) % 7) * 86_400_000,
+  )
+    .toISOString()
+    .slice(0, 10);
+  return Math.min(
+    12,
+    dataset.weeklyPlans.filter((plan) => plan.week < monday).length,
+  );
+}
+
 export function loadScene(repositoryRoot: string, file: string, only?: string) {
   const scene = parseFile(schema, file, file);
   const dataset = (() => {
@@ -128,10 +179,94 @@ export function loadScene(repositoryRoot: string, file: string, only?: string) {
   const names = new Set<string>();
   let activity: Activity | undefined;
   let frames = 0;
-  for (const [index, action] of scene.steps.entries()) {
+  let view = "trainer";
+  let tab: z.infer<typeof planTab> | undefined;
+  const weeksBefore = historyWeeks(dataset);
+  const refuse = (index: number, field: string, message: string) => {
+    throw new FixtureError(file, `steps[${index}].${field}`, message);
+  };
+  const requireState = (
+    index: number,
+    ok: boolean,
+    field: string,
+    message: string,
+  ) => {
+    if (!ok) refuse(index, field, message);
+  };
+  const steps = scene.steps.map((action, index) => {
     const path = `steps[${index}]`;
-    if (action.type === "navigate" && action.view !== "activities")
-      activity = undefined;
+    if (action.type === "navigate") {
+      view = action.view;
+      tab =
+        view === "training-plan"
+          ? "current"
+          : view === "progress"
+            ? "progress"
+            : undefined;
+      if (action.view !== "activities") activity = undefined;
+    }
+    if (action.type === "plan-tab") {
+      requireState(
+        index,
+        tab !== undefined,
+        "tab",
+        "needs a Training Plan view first (navigate to training-plan or progress)",
+      );
+      tab = action.tab;
+    }
+    if (action.type === "history-week") {
+      requireState(
+        index,
+        tab === "history",
+        "index",
+        'needs plan-tab "history" first',
+      );
+      requireState(
+        index,
+        action.index <= weeksBefore,
+        "index",
+        `History has ${weeksBefore} week${weeksBefore === 1 ? "" : "s"}, fewer than ${action.index}`,
+      );
+    }
+    if (action.type === "progress-period" || action.type === "readout")
+      requireState(
+        index,
+        tab === "progress",
+        action.type === "readout" ? "chart" : "period",
+        'needs plan-tab "progress" or navigate "progress" first',
+      );
+    if (action.type === "health-period")
+      requireState(
+        index,
+        view === "health" || view === "sleep",
+        "period",
+        'needs navigate "health" first',
+      );
+    if (action.type === "cell-mark" || action.type === "total-mark")
+      requireState(
+        index,
+        tab === "current" || tab === "next" || tab === "history",
+        "type",
+        "needs a plan week with a points table (current, next or an open History week)",
+      );
+    if (action.type === "activity-search")
+      requireState(
+        index,
+        view === "activities",
+        "text",
+        'needs navigate "activities" first',
+      );
+    if (
+      action.type === "capture" &&
+      action.kind === "frames" &&
+      action.pace?.kind === "activity-search"
+    )
+      requireState(
+        index,
+        view === "activities",
+        "pace",
+        'needs navigate "activities" first',
+      );
     if (action.type === "activity") {
       activity = dataset.activities.find((item) => item.id === action.id);
       if (!activity)
@@ -147,26 +282,37 @@ export function loadScene(repositoryRoot: string, file: string, only?: string) {
         "section not present for the selected activity",
       );
     }
-    if (action.type !== "capture") continue;
-    if (names.has(action.name))
-      throw new FixtureError(file, `${path}.name`, "duplicate capture name");
-    names.add(action.name);
-    if (action.kind === "frames") {
-      const count = Math.round((action.durationMs * action.fps) / 1000);
-      if (!count || (frames += count) > 1200) {
-        throw new FixtureError(
-          file,
-          `${path}.durationMs`,
-          "requires at least one frame, and at most 1200 frames per scene",
-        );
+    if (action.type === "capture") {
+      if (names.has(action.name))
+        throw new FixtureError(file, `${path}.name`, "duplicate capture name");
+      names.add(action.name);
+      if (action.kind === "frames") {
+        const count = Math.round((action.durationMs * action.fps) / 1000);
+        if (!count || (frames += count) > 1200) {
+          throw new FixtureError(
+            file,
+            `${path}.durationMs`,
+            "requires at least one frame, and at most 1200 frames per scene",
+          );
+        }
       }
     }
-  }
+    // The runner types and checks the displayed numeric id, never a fixture id.
+    return action.type === "activity"
+      ? { ...action, garminId: garminIdFor(action.id) }
+      : action;
+  });
   if (!names.size)
     throw new FixtureError(file, "steps", "at least one capture required");
   if (only !== undefined && !names.has(only))
     throw new FixtureError(file, "--only", "capture not found");
-  return { ...scene, anchor: dataset.dataset.anchor };
+  return {
+    ...scene,
+    steps,
+    anchor: dataset.dataset.anchor,
+    timeZone: dataset.dataset.timeZone,
+    modelLabel: dataset.dataset.model.label ?? DEFAULT_MODEL_LABEL,
+  };
 }
 
 if (

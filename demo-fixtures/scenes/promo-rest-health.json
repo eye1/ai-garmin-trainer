@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-real-demo",
+  "anchor": "2026-11-30",
+  "viewport": "wide",
+  "steps": [
+    {
+      "type": "navigate",
+      "view": "health"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "health-daily"
+    },
+    {
+      "type": "health-period",
+      "period": "monthly"
+    },
+    {
+      "type": "settle",
+      "durationMs": 500
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "health-monthly"
+    },
+    {
+      "type": "health-period",
+      "period": "daily"
+    },
+    {
+      "type": "navigate",
+      "view": "sleep"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "health-sleep"
+    }
+  ]
+}

@@ -106,6 +106,162 @@
           "delayMs": 900
         }
       ]
+    },
+    {
+      "id": "consistency-by-month",
+      "match": {
+        "contains": "month by month"
+      },
+      "steps": [
+        {
+          "toolCalls": [
+            {
+              "name": "runReadOnlySql",
+              "arguments": {
+                "sql": "select strftime('%Y-%m', started_at/1000, 'unixepoch') as month, count(*) as sessions, count(distinct date(started_at/1000, 'unixepoch')) as active_days from activity where date(started_at/1000, 'unixepoch') >= '2026-08-01' group by month order by month",
+                "purpose": "Sessions and active days per month",
+                "maxRows": 10,
+                "resultName": "months"
+              }
+            }
+          ],
+          "delayMs": 1600
+        },
+        {
+          "text": "You have been more consistent since September, and November is the steadiest month so far.\n\n| Month | Sessions | Active days |\n| --- | --- | --- |\n| August | 3 | 3 |\n| September | 10 | 10 |\n| October | 8 | 8 |\n| November | 9 | 8 |\n\nSessions include walks, hikes and strength work. Keep the same rhythm and protect one rest day each week.",
+          "delayMs": 900
+        }
+      ]
+    },
+    {
+      "id": "compare-hikes",
+      "match": {
+        "contains": "compare my crest trail"
+      },
+      "steps": [
+        {
+          "toolCalls": [
+            {
+              "name": "runReadOnlySql",
+              "arguments": {
+                "sql": "select name, date(started_at/1000, 'unixepoch') as day, round(distance_meters/1000.0, 1) as km, round(duration_sec/60.0) as minutes, round(elevation_gain_meters) as climb_m, avg_heart_rate from activity where name in ('Crest trail', 'Hillside climb') order by started_at",
+                "purpose": "Compare two hikes",
+                "maxRows": 10,
+                "resultName": "hikes"
+              }
+            }
+          ],
+          "delayMs": 1600
+        },
+        {
+          "text": "Both hikes covered about 10 km, but they asked for very different efforts.\n\n| Hike | Date | Distance (km) | Time (min) | Climb (m) | Avg HR (bpm) |\n| --- | --- | --- | --- | --- | --- |\n| Hillside climb | 2026-09-04 | 10 | 291 | 802 | 144 |\n| Crest trail | 2026-11-23 | 10.7 | 199 | 484 | 124 |\n\nCrest trail was faster and gentler: about 92 fewer minutes and 318 fewer metres of climbing, at a lower heart rate.",
+          "delayMs": 900
+        }
+      ]
+    },
+    {
+      "id": "pace-long-hike",
+      "match": {
+        "contains": "pace my next long hike"
+      },
+      "steps": [
+        {
+          "toolCalls": [
+            {
+              "name": "runReadOnlySql",
+              "arguments": {
+                "sql": "select name, round(distance_meters/1000.0, 1) as km, round(duration_sec/60.0) as minutes, avg_heart_rate, round(duration_sec/60.0/(distance_meters/1000.0), 1) as min_per_km from activity where sport = 'hiking' and distance_meters >= 8000 order by distance_meters desc limit 4",
+                "purpose": "Pace on recent long hikes",
+                "maxRows": 10,
+                "resultName": "long_hikes"
+              }
+            }
+          ],
+          "delayMs": 1600
+        },
+        {
+          "text": "Pace by feel on the climbs and let the flat sections set your speed. Your recent long hikes show the pattern:\n\n| Hike | Distance (km) | Time (min) | Avg HR (bpm) | Pace (min/km) |\n| --- | --- | --- | --- | --- |\n| Ridge loop | 12.2 | 223 | 114 | 18.2 |\n| Crest trail | 10.7 | 199 | 124 | 18.6 |\n| Hillside climb | 10 | 291 | 144 | 29.1 |\n| Plateau walk | 9 | 259 | 129 | 28.8 |\n\nThe two easiest hikes sat near 18 min/km with a heart rate under 125. Aim for that on the first half, then add effort only if you feel strong.",
+          "delayMs": 900
+        }
+      ]
+    },
+    {
+      "id": "easy-week-plan",
+      "match": {
+        "contains": "easy week"
+      },
+      "steps": [
+        {
+          "toolCalls": [
+            {
+              "name": "runReadOnlySql",
+              "arguments": {
+                "sql": "select date(started_at/1000, 'unixepoch', 'weekday 0', '-6 days') as week_start, count(*) as sessions, round(sum(duration_sec)/3600.0, 1) as hours, round(max(duration_sec)/3600.0, 1) as longest_h from activity where date(started_at/1000, 'unixepoch') between '2026-11-23' and '2026-11-29' group by week_start",
+                "purpose": "Last week's load",
+                "maxRows": 10,
+                "resultName": "weeks"
+              }
+            }
+          ],
+          "delayMs": 1600
+        },
+        {
+          "text": "Last week you spent 4.5 hours across 2 sessions, with a longest outing of 3.3 hours. An easy week with two longer hikes can stay below that.\n\n| Day | Session | Effort |\n| --- | --- | --- |\n| Tue | Easy walk, 45 min | Easy |\n| Thu | Strength and mobility, 40 min | Easy |\n| Sat | Long hike, about 2 h 30 min | Steady |\n| Sun | Second hike, about 2 h | Easy |\n\nKeep both hikes conversational, and take Monday and Wednesday as rest.",
+          "delayMs": 900
+        }
+      ]
+    },
+    {
+      "id": "autumn-climbing",
+      "match": {
+        "contains": "most climbing"
+      },
+      "steps": [
+        {
+          "toolCalls": [
+            {
+              "name": "runReadOnlySql",
+              "arguments": {
+                "sql": "select name, date(started_at/1000, 'unixepoch') as day, round(elevation_gain_meters) as climb_m, round(distance_meters/1000.0, 1) as km from activity where sport in ('hiking', 'walking') and date(started_at/1000, 'unixepoch') between '2026-09-01' and '2026-11-30' order by elevation_gain_meters desc limit 3",
+                "purpose": "Autumn climbing ranking",
+                "maxRows": 10,
+                "resultName": "climbs"
+              }
+            }
+          ],
+          "delayMs": 1600
+        },
+        {
+          "text": "Hillside climb gave you the most climbing this autumn.\n\n| Walk | Date | Climb (m) | Distance (km) |\n| --- | --- | --- | --- |\n| Hillside climb | 2026-09-04 | 802 | 10 |\n| Plateau walk | 2026-09-29 | 708 | 9 |\n| Pasture loop | 2026-10-31 | 679 | 5.9 |",
+          "delayMs": 900
+        }
+      ]
+    },
+    {
+      "id": "days-outside",
+      "match": {
+        "contains": "outside this month"
+      },
+      "steps": [
+        {
+          "toolCalls": [
+            {
+              "name": "runReadOnlySql",
+              "arguments": {
+                "sql": "select count(distinct date(started_at/1000, 'unixepoch')) as outdoor_days, count(*) as outdoor_sessions from activity where sport in ('hiking', 'walking') and date(started_at/1000, 'unixepoch') between '2026-11-01' and '2026-11-30'",
+                "purpose": "Outdoor days this month",
+                "maxRows": 10,
+                "resultName": "outside"
+              }
+            }
+          ],
+          "delayMs": 1600
+        },
+        {
+          "text": "You got outside on 6 days this month, across 7 hikes and walks. That is a steady rhythm: keep one day between longer outings.",
+          "delayMs": 900
+        }
+      ]
     }
   ]
 }

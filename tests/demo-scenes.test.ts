@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -12,6 +12,9 @@ const scene = {
   viewport: "wide",
   steps: [still],
 };
+const real = { ...scene, dataset: "outbeat-real-demo", anchor: "2026-11-30" };
+const plan = { type: "navigate", view: "training-plan" };
+const tab = (value: string) => ({ type: "plan-tab", tab: value });
 
 function check(value: unknown, only?: string) {
   const root = mkdtempSync(join(tmpdir(), "demo-scenes-"));
@@ -98,10 +101,216 @@ describe("demo scene preflight", () => {
     expect(check({ ...scene, steps }).steps).toEqual(steps);
   });
 
+  it("accepts each new step in a valid order and resolves the numeric id", () => {
+    const parsed = check({
+      ...real,
+      steps: [
+        plan,
+        tab("history"),
+        { type: "history-week", index: 2 },
+        { type: "cell-mark", row: 1, column: 3 },
+        { type: "total-mark" },
+        tab("progress"),
+        { type: "progress-period", period: "6m" },
+        { type: "readout", chart: "achievement", point: 4 },
+        { type: "readout-clear" },
+        { type: "navigate", view: "health" },
+        { type: "health-period", period: "monthly" },
+        { type: "navigate", view: "activities" },
+        { type: "activity-search", text: "snow" },
+        { type: "activity", id: "resort-snowboard-day" },
+        {
+          ...still,
+          name: "typed",
+          kind: "frames",
+          durationMs: 500,
+          pace: { kind: "activity-search", text: "snow" },
+        },
+        { type: "navigate", view: "trainer" },
+        { type: "chat-text", text: "How consistent was I?" },
+        { type: "chat-submit", until: "pending" },
+        { ...still, name: "pending" },
+        { type: "chat-answer" },
+      ],
+    });
+    const submit = parsed.steps.find((step) => step.type === "chat-submit");
+    expect(submit).toMatchObject({ until: "pending" });
+    const found = parsed.steps.find((step) => step.type === "activity");
+    expect(found).toMatchObject({
+      garminId: expect.stringMatching(/^\d{11}$/),
+    });
+    expect(parsed).toMatchObject({
+      timeZone: "UTC",
+      modelLabel: "Outbeat coach",
+    });
+  });
+
+  it("defaults chat-submit to waiting for the answer", () => {
+    const parsed = check({
+      ...scene,
+      steps: [{ type: "chat-submit" }, still],
+    });
+    expect(parsed.steps[0]).toMatchObject({ until: "answer" });
+  });
+
+  it.each([
+    [[tab("history"), still], /steps\[0\]\.tab.*Training Plan view/],
+    [[plan, tab("settings"), still], /steps\[1\]/],
+    [
+      [plan, { type: "history-week", index: 1 }, still],
+      /steps\[1\]\.index.*history/,
+    ],
+    [
+      [plan, tab("history"), { type: "history-week", index: 13 }, still],
+      /steps\[2\]\.index/,
+    ],
+    [
+      [plan, tab("history"), { type: "history-week", index: 0 }, still],
+      /steps\[2\]\.index/,
+    ],
+    [
+      [plan, { type: "progress-period", period: "6m" }, still],
+      /steps\[1\]\.period.*progress/,
+    ],
+    [
+      [
+        plan,
+        tab("progress"),
+        { type: "progress-period", period: "24m" },
+        still,
+      ],
+      /steps\[2\]/,
+    ],
+    [
+      [plan, { type: "readout", chart: "achievement", point: 1 }, still],
+      /steps\[1\]\.chart/,
+    ],
+    [
+      [
+        plan,
+        tab("progress"),
+        { type: "readout", chart: "sleep", point: 1 },
+        still,
+      ],
+      /steps\[2\]/,
+    ],
+    [
+      [
+        plan,
+        tab("progress"),
+        { type: "readout", chart: "achievement", point: 101 },
+        still,
+      ],
+      /steps\[2\]/,
+    ],
+    [
+      [{ type: "health-period", period: "monthly" }, still],
+      /steps\[0\]\.period.*health/,
+    ],
+    [
+      [
+        { type: "navigate", view: "health" },
+        { type: "health-period", period: "yearly" },
+        still,
+      ],
+      /steps\[1\]/,
+    ],
+    [
+      [{ type: "activity-search", text: "snow" }, still],
+      /steps\[0\]\.text.*activities/,
+    ],
+    [
+      [
+        { type: "navigate", view: "activities" },
+        { type: "activity-search", text: "x".repeat(101) },
+        still,
+      ],
+      /steps\[1\]/,
+    ],
+    [
+      [plan, tab("progress"), { type: "cell-mark", row: 1, column: 1 }, still],
+      /steps\[2\]/,
+    ],
+    [[plan, tab("general"), { type: "total-mark" }, still], /steps\[2\]/],
+    [[plan, { type: "cell-mark", row: 0, column: 1 }, still], /steps\[1\]/],
+    [[{ type: "chat-submit", until: "never" }, still], /steps\[0\]/],
+    [
+      [
+        {
+          ...still,
+          kind: "frames",
+          durationMs: 500,
+          pace: { kind: "activity-search", text: "snow" },
+        },
+      ],
+      /steps\[0\]\.pace.*activities/,
+    ],
+    [[{ type: "chat-answer", until: "x" }, still], /steps\[0\]/],
+  ])(
+    "refuses a misplaced or malformed new step with file and field (%#)",
+    (steps, field) => {
+      const value = { ...real, steps };
+      expect(() => check(value)).toThrow(/unit-scene\.json/);
+      expect(() => check(value)).toThrow(field);
+    },
+  );
+
+  it("refuses a History week the dataset does not have", () => {
+    expect(() =>
+      check({
+        ...scene,
+        steps: [
+          plan,
+          tab("history"),
+          { type: "history-week", index: 12 },
+          still,
+        ],
+      }),
+    ).toThrow(/History has \d+ weeks?, fewer than 12/);
+  });
+
   it.each(["missing", ""])(
     "refuses an unknown capture selection (%s)",
     (only) => {
       expect(() => check(scene, only)).toThrow(/unit-scene\.json.*--only/);
     },
   );
+});
+
+describe("committed example scenes", () => {
+  const folder = join(repo, "demo-fixtures/scenes");
+  const files = readdirSync(folder).filter((name) => name.endsWith(".json"));
+
+  it.each(files)("%s passes preflight", (name) => {
+    expect(() => loadScene(repo, join(folder, name))).not.toThrow();
+  });
+
+  it("covers every promo shot type on the real-data dataset", () => {
+    const real = files
+      .map((name) => loadScene(repo, join(folder, name)))
+      .filter((loaded) => loaded.dataset === "outbeat-real-demo");
+    const types = new Set(
+      real.flatMap((loaded) => loaded.steps.map((step) => step.type)),
+    );
+    for (const type of [
+      "plan-tab",
+      "history-week",
+      "health-period",
+      "progress-period",
+      "activity-search",
+      "cell-mark",
+      "total-mark",
+      "readout",
+      "table",
+      "terrain",
+      "activity",
+      "chat-submit",
+      "chat-answer",
+    ])
+      expect(types, type).toContain(type);
+    const submits = real.flatMap((loaded) =>
+      loaded.steps.filter((step) => step.type === "chat-submit"),
+    );
+    expect(submits.some((step) => step.until === "pending")).toBe(true);
+  });
 });

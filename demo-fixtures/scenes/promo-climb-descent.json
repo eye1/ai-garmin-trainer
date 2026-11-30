@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-real-demo",
+  "anchor": "2026-11-30",
+  "viewport": "wide",
+  "steps": [
+    {
+      "type": "navigate",
+      "view": "activities"
+    },
+    {
+      "type": "activity",
+      "id": "hillside-climb"
+    },
+    {
+      "type": "terrain",
+      "section": 1
+    },
+    {
+      "type": "settle",
+      "durationMs": 900
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "climb-up"
+    },
+    {
+      "type": "terrain",
+      "section": 7
+    },
+    {
+      "type": "settle",
+      "durationMs": 900
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "climb-descent"
+    },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "climb-descent-hold",
+      "durationMs": 500
+    }
+  ]
+}

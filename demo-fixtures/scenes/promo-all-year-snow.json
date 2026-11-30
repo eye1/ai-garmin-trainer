@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-real-demo",
+  "anchor": "2026-11-30",
+  "viewport": "wide",
+  "steps": [
+    {
+      "type": "navigate",
+      "view": "activities"
+    },
+    {
+      "type": "settle",
+      "durationMs": 400
+    },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "search-typing",
+      "durationMs": 2400,
+      "pace": {
+        "kind": "activity-search",
+        "text": "resort snow"
+      }
+    },
+    {
+      "type": "activity-search",
+      "text": "resort snow"
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "search-narrowed"
+    },
+    {
+      "type": "activity",
+      "id": "resort-snowboard-day"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "snow-day"
+    },
+    {
+      "type": "scroll",
+      "region": "activity",
+      "position": 0.55
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "snow-runs"
+    },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "snow-runs-scroll",
+      "durationMs": 1500,
+      "pace": {
+        "kind": "scroll",
+        "region": "activity",
+        "from": 0.3,
+        "to": 0.8
+      }
+    }
+  ]
+}

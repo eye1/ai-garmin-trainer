@@ -11,6 +11,44 @@ pub enum Panel {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
+pub enum Tab {
+    Current,
+    Next,
+    General,
+    History,
+    Progress,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HealthPeriod {
+    Daily,
+    Weekly,
+    Monthly,
+}
+
+#[derive(Deserialize, Serialize)]
+pub enum ProgressPeriod {
+    #[serde(rename = "1m")]
+    OneMonth,
+    #[serde(rename = "2m")]
+    TwoMonths,
+    #[serde(rename = "3m")]
+    ThreeMonths,
+    #[serde(rename = "6m")]
+    SixMonths,
+    #[serde(rename = "12m")]
+    TwelveMonths,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Chart {
+    Achievement,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Table {
     ChatAnswer,
     WeeklyPoints,
@@ -39,15 +77,33 @@ pub enum Step {
     Viewport { width: u16, height: u16 },
     Panel { view: Panel },
     PanelState { view: Panel },
+    PlanTab { tab: Tab },
+    PlanState { tab: Tab },
+    HistoryWeek { index: u8 },
+    HistoryWeekState {},
+    HealthPeriod { period: HealthPeriod },
+    HealthPeriodState { period: HealthPeriod },
+    ProgressPeriod { period: ProgressPeriod },
+    ProgressPeriodState { period: ProgressPeriod },
+    ActivitySearch { text: String },
+    ActivitySearchState {},
     ActivityFind { id: String },
     ActivityListed {},
     ActivitySelect {},
     ActivityState { id: String },
+    ActivityTidy {},
+    CellMark { row: u8, column: u8 },
+    TotalMark {},
+    Readout { chart: Chart, point: u8 },
+    ReadoutState {},
+    ReadoutClear {},
+    Presentation { zone: String, label: String },
     Terrain { section: u8 },
     Table { table: Table, axis: Axis, index: u8 },
     Scroll { region: Region, position: f64 },
     ChatText { text: String },
     ChatSubmit {},
+    ChatPendingState {},
     ChatState {},
 }
 
@@ -67,6 +123,18 @@ impl Step {
             Self::Terrain { section } | Self::Table { index: section, .. } => {
                 (1..=100).contains(section)
             }
+            Self::HistoryWeek { index } => (1..=12).contains(index),
+            Self::CellMark { row, column } => (1..=100).contains(row) && (1..=100).contains(column),
+            Self::Readout { point, .. } => (1..=100).contains(point),
+            Self::ActivitySearch { text } => text.encode_utf16().count() <= 100,
+            Self::Presentation { zone, label } => {
+                let word = |c: u8| c.is_ascii_alphanumeric();
+                (1..=64).contains(&zone.len())
+                    && zone.bytes().all(|c| word(c) || b"_+-/".contains(&c))
+                    && (1..=40).contains(&label.len())
+                    && label.bytes().next().is_some_and(word)
+                    && label.bytes().all(|c| word(c) || b" ._-".contains(&c))
+            }
             Self::Scroll { position, .. } => (0.0..=1.0).contains(position),
             Self::ChatText { text } => text.encode_utf16().count() <= 512,
             _ => true,
@@ -78,8 +146,15 @@ impl Step {
         match self {
             Self::ActivityListed {}
             | Self::ActivityState { .. }
+            | Self::ActivitySearchState {}
             | Self::ChatState {}
-            | Self::PanelState { .. } => count == Some(2) && value["ready"].is_boolean(),
+            | Self::ChatPendingState {}
+            | Self::PanelState { .. }
+            | Self::PlanState { .. }
+            | Self::HistoryWeekState {}
+            | Self::HealthPeriodState { .. }
+            | Self::ProgressPeriodState { .. }
+            | Self::ReadoutState {} => count == Some(2) && value["ready"].is_boolean(),
             _ => count == Some(1),
         }
     }
@@ -101,6 +176,19 @@ mod tests {
             json!({"action":"scroll", "region":"plan", "position":1}),
             json!({"action":"chat-text", "text":"How was my invented hike?"}),
             json!({"action":"chat-submit"}),
+            json!({"action":"plan-tab", "tab":"history"}),
+            json!({"action":"history-week", "index":12}),
+            json!({"action":"health-period", "period":"monthly"}),
+            json!({"action":"progress-period", "period":"12m"}),
+            json!({"action":"activity-search", "text":"snow"}),
+            json!({"action":"activity-find", "id":"14600839259"}),
+            json!({"action":"activity-tidy"}),
+            json!({"action":"cell-mark", "row":2, "column":3}),
+            json!({"action":"total-mark"}),
+            json!({"action":"readout", "chart":"achievement", "point":7}),
+            json!({"action":"readout-clear"}),
+            json!({"action":"chat-pending-state"}),
+            json!({"action":"presentation", "zone":"Europe/Rome", "label":"Outbeat coach"}),
         ] {
             assert!(serde_json::from_value::<Step>(valid).unwrap().valid());
         }
@@ -114,9 +202,34 @@ mod tests {
             json!({"action":"chat-text", "text":"🏔".repeat(257)}),
             json!({"action":"chat-submit", "text":"unknown field"}),
             json!({"action":"unknown"}),
+            json!({"action":"plan-tab", "tab":"settings"}),
+            json!({"action":"plan-tab", "tab":"history", "extra":1}),
+            json!({"action":"history-week", "index":0}),
+            json!({"action":"history-week", "index":13}),
+            json!({"action":"health-period", "period":"yearly"}),
+            json!({"action":"progress-period", "period":"24m"}),
+            json!({"action":"activity-search", "text":"x".repeat(101)}),
+            json!({"action":"cell-mark", "row":0, "column":1}),
+            json!({"action":"cell-mark", "row":1, "column":101}),
+            json!({"action":"readout", "chart":"arbitrary", "point":1}),
+            json!({"action":"readout", "chart":"achievement", "point":101}),
+            json!({"action":"total-mark", "selector":"tfoot"}),
+            json!({"action":"presentation", "zone":"../../etc", "label":"Outbeat coach"}),
+            json!({"action":"presentation", "zone":"UTC", "label":"<b>coach</b>"}),
+            json!({"action":"presentation", "zone":"UTC", "label":""}),
         ] {
             assert!(!serde_json::from_value::<Step>(refused).is_ok_and(|step| step.valid()));
         }
+        for ready in [
+            Step::ReadoutState {},
+            Step::ChatPendingState {},
+            Step::HistoryWeekState {},
+            Step::ActivitySearchState {},
+        ] {
+            assert!(ready.safe_result(&json!({"ok":true,"ready":true})));
+            assert!(!ready.safe_result(&json!({"ok":true,"ready":true,"text":"leak"})));
+        }
+        assert!(!Step::TotalMark {}.safe_result(&json!({"ok":true,"ready":true})));
         assert!(Step::ChatState {}.safe_result(&json!({"ok":true,"ready":false})));
         assert!(!Step::ChatState {}.safe_result(&json!({"ok":true,"ready":"text"})));
         assert!(!Step::Snapshot {}.safe_result(&json!({"ok":true,"capture":"untrusted"})));

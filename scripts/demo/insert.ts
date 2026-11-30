@@ -3,13 +3,11 @@
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
 import { FixtureError, type LoadedDataset } from "./load";
+import { garminIdFor } from "./ids";
 import type { ActivityFixture, StreamFixture } from "./schema";
 
 /** The one chat catalog entry the demo settings define; also the saved explicit choice. */
 export const DEMO_ENTRY_ID = "entry_demo_scripted";
-
-/** Fixture IDs become synthetic Garmin IDs; no real identifier is ever derived. */
-const garminIdFor = (fixtureId: string) => `demo-${fixtureId}`;
 
 const STREAM_COLUMN_SQL: Record<string, string> = {
   elapsedSec: "elapsed_sec",

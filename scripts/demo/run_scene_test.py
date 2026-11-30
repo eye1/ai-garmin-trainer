@@ -133,3 +133,142 @@ class SceneTests(unittest.TestCase):
                     ],
                 },
             )
+
+
+class StepTests(unittest.TestCase):
+    """Each new step sends its bridge action, then waits on the matching state check."""
+
+    def renderer(self, ready=True):
+        calls = []
+
+        def command(dto):
+            calls.append(dto['step'])
+            return {'ready': ready}
+
+        run = SimpleNamespace(child=SimpleNamespace(poll=lambda: None), command=command)
+        replay = SimpleNamespace(replay=SimpleNamespace(lock=threading.Lock(), log=[]))
+        return run_scene.SceneRenderer(run, replay, threading.Event()), calls
+
+    def test_asynchronous_steps_wait_for_their_state_check(self):
+        cases = [
+            (
+                {'type': 'plan-tab', 'tab': 'history'},
+                [
+                    {'action': 'plan-tab', 'tab': 'history'},
+                    {'action': 'plan-state', 'tab': 'history'},
+                ],
+            ),
+            (
+                {'type': 'history-week', 'index': 2},
+                [
+                    {'action': 'history-week', 'index': 2},
+                    {'action': 'history-week-state'},
+                ],
+            ),
+            (
+                {'type': 'health-period', 'period': 'monthly'},
+                [
+                    {'action': 'health-period', 'period': 'monthly'},
+                    {'action': 'health-period-state', 'period': 'monthly'},
+                ],
+            ),
+            (
+                {'type': 'progress-period', 'period': '6m'},
+                [
+                    {'action': 'progress-period', 'period': '6m'},
+                    {'action': 'progress-period-state', 'period': '6m'},
+                ],
+            ),
+            (
+                {'type': 'readout', 'chart': 'achievement', 'point': 4},
+                [
+                    {'action': 'readout', 'chart': 'achievement', 'point': 4},
+                    {'action': 'readout-state'},
+                ],
+            ),
+            (
+                {'type': 'activity-search', 'text': 'snow'},
+                [
+                    {'action': 'activity-search', 'text': 'snow'},
+                    {'action': 'activity-search-state'},
+                ],
+            ),
+        ]
+        for step, expected in cases:
+            renderer, calls = self.renderer()
+            renderer.apply(step)
+            self.assertEqual(calls, expected, step['type'])
+
+    def test_immediate_steps_send_only_their_action(self):
+        for step in (
+            {'type': 'cell-mark', 'row': 1, 'column': 2},
+            {'type': 'total-mark'},
+            {'type': 'readout-clear'},
+        ):
+            renderer, calls = self.renderer()
+            renderer.apply(step)
+            self.assertEqual(
+                calls,
+                [
+                    {
+                        'action': step['type'].replace('_', '-'),
+                        **{k: v for k, v in step.items() if k != 'type'},
+                    }
+                ],
+            )
+
+    def test_chat_submit_can_stop_at_the_pending_state_then_wait_for_the_answer(self):
+        renderer, calls = self.renderer()
+        renderer.apply({'type': 'chat-submit', 'until': 'pending'})
+        renderer.apply({'type': 'chat-answer'})
+        self.assertEqual(
+            [call['action'] for call in calls],
+            ['chat-submit', 'chat-pending-state', 'chat-state'],
+        )
+        renderer, calls = self.renderer()
+        renderer.apply({'type': 'chat-submit', 'until': 'answer'})
+        self.assertEqual([call['action'] for call in calls], ['chat-submit', 'chat-state'])
+
+    def test_activity_uses_the_numeric_id_and_tidies_the_search_field(self):
+        renderer, calls = self.renderer()
+        renderer.apply({'type': 'activity', 'id': 'resort-day', 'garminId': '14600839259'})
+        self.assertEqual(
+            calls,
+            [
+                {'action': 'activity-find', 'id': '14600839259'},
+                {'action': 'activity-listed'},
+                {'action': 'activity-select'},
+                {'action': 'activity-state', 'id': '14600839259'},
+                {'action': 'activity-tidy'},
+            ],
+        )
+
+    def test_search_typing_pace_types_growing_prefixes_into_the_search(self):
+        renderer, calls = self.renderer()
+        renderer.run.command = lambda dto: (
+            calls.append(dto['step']) or {'ready': True, 'capture': str(self.png)}
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            self.png = root / 'screenshots' / 'shot.png'
+            self.png.parent.mkdir()
+            self.png.write_bytes(
+                b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR' + struct.pack('>II', 1280, 850)
+            )
+            renderer.run.root = root
+            renderer.search('sn')
+        self.assertEqual(
+            calls,
+            [{'action': 'activity-search', 'text': 'sn'}, {'action': 'activity-search-state'}],
+        )
+
+    def test_a_step_that_never_settles_times_out_naming_the_check(self):
+        renderer, _ = self.renderer(ready=False)
+        renderer.done = SimpleNamespace(is_set=lambda: False, wait=lambda _: None)
+        with patch.object(run_scene.time, 'monotonic', side_effect=[0, 0, 100]):
+            with self.assertRaisesRegex(TimeoutError, 'plan-state did not settle'):
+                renderer.apply({'type': 'plan-tab', 'tab': 'progress'})
+
+
+if __name__ == '__main__':
+    unittest.main()

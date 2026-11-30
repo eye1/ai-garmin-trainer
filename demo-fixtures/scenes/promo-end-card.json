@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-real-demo",
+  "anchor": "2026-11-30",
+  "viewport": {
+    "width": 1180,
+    "height": 760
+  },
+  "steps": [
+    {
+      "type": "navigate",
+      "view": "trainer"
+    },
+    {
+      "type": "settle",
+      "durationMs": 700
+    },
+    {
+      "type": "scroll",
+      "region": "chat",
+      "position": 0
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "end-card"
+    },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "end-card-hold",
+      "durationMs": 250
+    }
+  ]
+}

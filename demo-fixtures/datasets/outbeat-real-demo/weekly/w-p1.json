@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "week": {
+    "weekOffset": 1
+  },
+  "original": {
+    "title": "Next week: hills and a long outing",
+    "contentMarkdown": "## Plan\n- **Tue** easy aerobic, 50 min\n- **Wed** hill repeats\n- **Thu** strength and mobility\n- **Sat** long hike, about 3 hours\n- **Sun** easy walk\n\nBuild the climbing, then keep Sunday easy.",
+    "revision": "plan-w1",
+    "savedAt": {
+      "dayOffset": 0,
+      "time": "19:30"
+    }
+  },
+  "latest": {
+    "title": "Next week: hills and a long outing",
+    "contentMarkdown": "## Plan\n- **Tue** easy aerobic, 50 min\n- **Wed** hill repeats\n- **Thu** strength and mobility\n- **Sat** long hike, about 3 hours\n- **Sun** easy walk\n\nBuild the climbing, then keep Sunday easy.",
+    "revision": "plan-w1",
+    "savedAt": {
+      "dayOffset": 0,
+      "time": "19:30"
+    }
+  },
+  "kpis": {
+    "revision": "kpi-w1",
+    "originalId": "set-w1",
+    "latestId": "set-w1",
+    "reviewDefinedId": null,
+    "sets": [
+      {
+        "id": "set-w1",
+        "origin": "planned",
+        "savedAt": {
+          "dayOffset": 0,
+          "time": "19:30"
+        },
+        "provenance": "Agreed with the trainer in chat",
+        "items": [
+          {
+            "id": "ascent",
+            "conceptId": "weekly-ascent",
+            "label": "Weekly ascent",
+            "definition": "Total climbing recorded in hiking, running and cycling activities",
+            "tracks": [
+              {
+                "key": "metres",
+                "kind": "numeric",
+                "unit": "m",
+                "meaning": "Total ascent",
+                "target": {
+                  "comparator": "at-least",
+                  "value": 1000
+                },
+                "availablePoints": 40
+              }
+            ]
+          },
+          {
+            "id": "outing",
+            "conceptId": "long-outing",
+            "label": "Long outing",
+            "definition": "Longest single outdoor session",
+            "tracks": [
+              {
+                "key": "minutes",
+                "kind": "numeric",
+                "unit": "min",
+                "meaning": "Longest session duration",
+                "target": {
+                  "comparator": "at-least",
+                  "value": 150
+                },
+                "availablePoints": 30
+              }
+            ]
+          },
+          {
+            "id": "sessions",
+            "conceptId": "session-count",
+            "label": "Training sessions",
+            "definition": "Sessions of 30 minutes or more",
+            "tracks": [
+              {
+                "key": "count",
+                "kind": "numeric",
+                "unit": "sessions",
+                "meaning": "Sessions of 30 minutes or more",
+                "target": {
+                  "comparator": "at-least",
+                  "value": 4
+                },
+                "availablePoints": 30
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "assessments": []
+  }
+}

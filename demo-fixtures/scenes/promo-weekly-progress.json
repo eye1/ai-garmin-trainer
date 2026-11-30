@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-real-demo",
+  "anchor": "2026-11-30",
+  "viewport": "wide",
+  "steps": [
+    {
+      "type": "navigate",
+      "view": "progress"
+    },
+    {
+      "type": "progress-period",
+      "period": "3m"
+    },
+    {
+      "type": "settle",
+      "durationMs": 400
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "progress-3m"
+    },
+    {
+      "type": "readout",
+      "chart": "achievement",
+      "point": 8
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "progress-readout"
+    },
+    {
+      "type": "readout-clear"
+    },
+    {
+      "type": "plan-tab",
+      "tab": "current"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "plan-tabs-current",
+      "durationMs": 400
+    },
+    {
+      "type": "plan-tab",
+      "tab": "next"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "plan-next-week"
+    },
+    {
+      "type": "plan-tab",
+      "tab": "general"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "still",
+      "name": "plan-general"
+    },
+    {
+      "type": "plan-tab",
+      "tab": "history"
+    },
+    {
+      "type": "settle",
+      "durationMs": 600
+    },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "plan-tabs-history",
+      "durationMs": 400
+    }
+  ]
+}

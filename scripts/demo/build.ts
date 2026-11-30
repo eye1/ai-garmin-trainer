@@ -15,6 +15,7 @@ import {
   FixtureError,
   loadChatScript,
   loadDataset,
+  resolveScriptReferences,
   type LoadedDataset,
 } from "./load";
 import { DEMO_ENTRY_ID, insertDataset } from "./insert";
@@ -27,6 +28,8 @@ export type BuildResult = {
   database: string;
   settings: string;
   provenance: string;
+  /** The chat script with activity references resolved to the numeric ids. */
+  script: string;
   coverage: DemoCoverage;
 };
 
@@ -131,7 +134,20 @@ export function build(options: {
   const database = join(directory, "app.sqlite");
   const settings = join(directory, "settings-v3.json");
   const provenance = join(directory, "provenance.json");
+  const scriptFile = join(directory, "chat-script.json");
   publishPrivateFile(database, bytes);
+  publishPrivateFile(
+    scriptFile,
+    JSON.stringify(
+      resolveScriptReferences(
+        script,
+        `demo-fixtures/chat/${script.name}.json`,
+        loaded.activities.map((activity) => activity.id),
+      ),
+      null,
+      2,
+    ),
+  );
   publishPrivateFile(
     settings,
     JSON.stringify(
@@ -156,7 +172,14 @@ export function build(options: {
       2,
     ),
   );
-  return { directory, database, settings, provenance, coverage };
+  return {
+    directory,
+    database,
+    settings,
+    provenance,
+    script: scriptFile,
+    coverage,
+  };
 }
 
 function option(args: string[], name: string): string {
