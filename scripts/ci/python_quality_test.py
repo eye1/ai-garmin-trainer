@@ -1,6 +1,8 @@
 """Tracked-file coverage and failure propagation for Python quality commands."""
 
 import importlib.util
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 import sys
 import unittest
@@ -34,6 +36,7 @@ class PythonQualityTest(unittest.TestCase):
                 patch.object(sys, 'argv', ['quality', check]),
                 patch.object(quality.subprocess, 'check_output', return_value=files) as tracked,
                 patch.object(quality.subprocess, 'call', return_value=17) as run,
+                patch.object(quality.importlib.util, 'find_spec', return_value=object()),
             ):
                 self.assertEqual(quality.main(), 17)
                 tracked.assert_called_once_with(
@@ -44,6 +47,23 @@ class PythonQualityTest(unittest.TestCase):
                     [sys.executable, '-m', *command, *selected],
                     cwd=Path(quality.__file__).resolve().parent.parent,
                 )
+
+    def test_missing_tool_fails_with_name_and_setup_link(self):
+        files = b'scripts/a.py\0'
+        for check, tool in [('format', 'Ruff'), ('lint', 'Ruff'), ('deadcode', 'Vulture')]:
+            with (
+                self.subTest(check=check),
+                patch.object(sys, 'argv', ['quality', check]),
+                patch.object(quality.subprocess, 'check_output', return_value=files),
+                patch.object(quality.subprocess, 'call', return_value=0) as run,
+                patch.object(quality.importlib.util, 'find_spec', return_value=None),
+                redirect_stderr(StringIO()) as stderr,
+            ):
+                self.assertNotEqual(quality.main(), 0)
+                run.assert_not_called()
+                message = stderr.getvalue()
+                self.assertIn(tool, message)
+                self.assertIn('docs/validation.md#local-tool-setup', message)
 
 
 if __name__ == '__main__':
