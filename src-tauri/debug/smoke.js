@@ -5033,6 +5033,19 @@
       ),
     );
   }
+  function demoChartPresentation() {
+    if (document.getElementById("trainer-demo-chart-presentation")) return;
+    // These shots have no hover step. A physical pointer left over the owned
+    // window can otherwise cover the plotted series while scrolling into it.
+    const style = document.createElement("style");
+    style.id = "trainer-demo-chart-presentation";
+    style.textContent = `
+      :is(.health-sleep-chart, .weekly-kpi-progress)
+        :is(.recharts-tooltip-wrapper, .recharts-tooltip-cursor) {
+        visibility: hidden !important;
+      }`;
+    document.head.append(style);
+  }
   async function demoAction(step) {
     if (!demoAdmitted) throw Error("Native demo admission required");
     switch (step.action) {
@@ -5048,6 +5061,7 @@
         }
         throw Error("Demo viewport did not settle");
       case "panel":
+        demoChartPresentation();
         if (step.view === "sleep") {
           demoAlign(
             demoUnique(".health-daily-comparison .health-sleep-chart"),
