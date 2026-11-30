@@ -1,4 +1,9 @@
 import { setAppMetadata } from "../db/repository";
+import {
+  LocalFailure,
+  localException,
+  noteLocalFailure,
+} from "../diagnostics/local-failure";
 import { getOptionalEnv, withConfiguration, type AppEnv } from "../env";
 import { memoryExtractionSelection } from "../ai/providers";
 import { memoryStatusProjection } from "./status";
@@ -57,6 +62,17 @@ function trainerMemoryStore(): TrainerMemoryStore {
       },
       storage: sqliteMemoryPersistence,
       embedding: createEmbedding(config),
+      readinessFailure(operation, error) {
+        const label =
+          operation === "storage"
+            ? "Check SQLite memory storage"
+            : "Check memory embeddings";
+        noteLocalFailure(label, error);
+        const { code, errorClass } = localException(error);
+        return error instanceof LocalFailure
+          ? error.rule
+          : `${label} failed (${code ?? errorClass}).`;
+      },
       extractionMode: memoryExtractionMode,
       extract: (...args) =>
         withConfiguration(env, () => extractMemoryCandidatesWithLlm(...args)),

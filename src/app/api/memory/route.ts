@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { activeMemoryStatus, memoryManagement } from "@/lib/memory/composition";
 import { localFailureResponse } from "../local-failure";
+import { LocalFailure } from "@/lib/diagnostics/local-failure";
+import { MemoryActionError } from "@/lib/memory/management";
 
 export async function GET(request?: Request) {
   const statusOnly =
@@ -32,7 +34,9 @@ export async function PATCH(request: Request) {
   } catch (error) {
     return localFailureResponse(
       "Change memory",
-      error,
+      error instanceof MemoryActionError
+        ? new LocalFailure(error.code, error.rule, error)
+        : error,
       400,
       "Reload before repeating a change.",
     );
