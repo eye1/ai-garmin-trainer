@@ -27,7 +27,11 @@ def private_json(path, value):
 def canonical(path):
     path = Path(path)
     if not path.is_absolute() or path.resolve(strict=True) != path or path.is_symlink():
-        raise ValueError('Explicit canonical existing input required')
+        raise ValueError(
+            'Explicit canonical existing input required: pass the physical path from `pwd -P` '
+            '(no symlink or alias) and start the runner through its npm script, '
+            'for example `npm run smoke:about -- --scratch <path> --bundle <path>`'
+        )
     return path
 
 
