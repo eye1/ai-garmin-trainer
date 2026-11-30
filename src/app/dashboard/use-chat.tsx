@@ -15,7 +15,7 @@ import {
   type ConversationSummary,
   type Status,
 } from "./contracts";
-import { readJsonResponse, readResponse } from "./transport";
+import { readJsonResponse } from "./transport";
 import { useActiveConversation } from "../use-active-conversation";
 
 export function useChatFeature({
@@ -748,10 +748,9 @@ export function useChatFeature({
         signal: controller.signal,
       });
       titlePending = response.headers.get("x-chat-title-pending") === "true";
-      if (!response.ok || !response.body) {
-        const body = await readResponse(response);
-        throw new Error(body);
-      }
+      if (!response.ok) await readJsonResponse(response);
+      if (!response.body)
+        throw new Error("The local chat response had no body.");
       if (response.headers.get("content-type")?.includes("application/json")) {
         const payload = (await response.json()) as ChatPayload;
         const nextMessages = payload.messages ?? [];

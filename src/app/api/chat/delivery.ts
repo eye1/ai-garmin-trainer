@@ -11,6 +11,7 @@ import type {
 import { activeTranscriptContext } from "@/lib/chat/context";
 import {
   CHAT_HISTORY_LIMIT,
+  ChatPreparationFailure,
   type PreparedChatTurn,
   type MemoryProposalResult,
   type ChatTurnAnswer,
@@ -21,8 +22,21 @@ import {
   conversationInterruption,
 } from "@/lib/chat/conversation-replay";
 
-const SAFE_CHAT_FAILURE_MESSAGE =
-  "Trainer chat failed before a safe answer was persisted. Run npm run doctor to check local provider readiness, then retry.";
+import {
+  LocalFailure,
+  localException,
+  noteLocalFailure,
+} from "@/lib/diagnostics/local-failure";
+import { ProviderRequestFailure } from "@/lib/ai/provider-errors";
+
+class ChatDeliveryFailure extends Error {
+  constructor(
+    readonly operation: string,
+    readonly failure: unknown,
+  ) {
+    super(operation);
+  }
+}
 
 export function safeChatFailureMessage(error: unknown): string {
   if (
@@ -47,12 +61,29 @@ export function safeChatFailureMessage(error: unknown): string {
     return "This conversation already has an active turn. Wait for it to finish or cancel it, then retry.";
   if (error instanceof Error && error.message === "conversation_text_limit")
     return "This message cannot be stored safely. Use nonempty valid text of at most 12000 UTF-16 units; nothing was silently truncated.";
-  if (
-    error instanceof Error &&
-    /provider|api key|AI_PROVIDER/i.test(error.message)
-  )
-    return error.message;
-  return SAFE_CHAT_FAILURE_MESSAGE;
+  const wrapped = error instanceof ChatDeliveryFailure ? error.failure : error;
+  const operation =
+    wrapped instanceof ChatPreparationFailure
+      ? wrapped.operation
+      : error instanceof ChatDeliveryFailure
+        ? error.operation
+        : "Prepare chat turn";
+  const failure =
+    wrapped instanceof ChatPreparationFailure ? wrapped.failure : wrapped;
+  if (failure instanceof ProviderRequestFailure) {
+    console.warn("Chat provider operation failed", {
+      operation,
+      code: failure.code,
+      diagnostic: failure.failure,
+      message: failure.message,
+    });
+    return failure.message;
+  }
+  noteLocalFailure(operation, failure);
+  const { code, errorClass } = localException(failure);
+  return failure instanceof LocalFailure
+    ? `${operation}: ${failure.rule} (${failure.code}) Check saved conversation state before retrying.`
+    : `${operation} failed (${code ?? errorClass}). Check saved conversation state before retrying.`;
 }
 
 function groundingForApi(
@@ -133,6 +164,7 @@ export function streamingResponse(
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let answer: ChatTurnAnswer | undefined;
+      let operation = "Start chat delivery";
       try {
         input.assertCurrent?.();
         streamJsonEvent(controller, {
@@ -145,6 +177,7 @@ export function streamingResponse(
           "Preparing local data, conversation, and trainer context…",
         );
         let latestCounters: TrainerProgressCounters | undefined;
+        operation = "Generate chat answer";
         answer = await generateChatTurn(input, {
           debugTraceEnabled: input.debugTraceEnabled,
           onStatus: (message, counters) => {
@@ -172,10 +205,12 @@ export function streamingResponse(
           streamJsonEvent(controller, { type: "delta", textDelta });
         }
         if (input.requestSignal.aborted) throw new Error("stream aborted");
+        operation = "Save chat answer";
         const { assistantRecord, messages } = await completeChatTurn(
           input,
           answer,
         );
+        operation = "Deliver saved chat answer";
         input.assertCurrent?.();
         streamJsonEvent(controller, {
           type: "done",
@@ -204,7 +239,11 @@ export function streamingResponse(
           message:
             error instanceof Error && error.message === "stream aborted"
               ? "Chat stream stopped before a complete assistant answer was persisted."
-              : safeChatFailureMessage(failure),
+              : safeChatFailureMessage(
+                  failure instanceof ConversationInterruptionError
+                    ? failure
+                    : new ChatDeliveryFailure(operation, failure),
+                ),
           retryable: true,
         });
         controller.close();
@@ -227,11 +266,13 @@ export async function jsonResponse(
   requestSignal?: AbortSignal,
 ) {
   let answer: ChatTurnAnswer | undefined;
+  let operation = "Generate chat answer";
   try {
     answer = await generateChatTurn(input, { debugTraceEnabled });
     input.assertCurrent?.();
     if (requestSignal?.aborted)
       throw new Error("conversation_delivery_aborted");
+    operation = "Save chat answer";
     const { assistantRecord, messages } = await completeChatTurn(
       input,
       answer,
@@ -239,6 +280,7 @@ export async function jsonResponse(
         failureDebugTraceEnabled: debugTraceEnabled,
       },
     );
+    operation = "Deliver saved chat answer";
     const messagesForContext =
       answer.kind === "previous-failure"
         ? messages
@@ -276,10 +318,17 @@ export async function jsonResponse(
       llmDebugTracesEnabled: debugTraceEnabled,
     });
   } catch (error) {
-    throw conversationInterruption(
+    const failure = conversationInterruption(
       error,
       answer?.kind === "generated" ? answer.toolSteps : [],
     );
+    if (
+      failure instanceof ConversationInterruptionError ||
+      (error instanceof Error &&
+        error.message === "conversation_delivery_aborted")
+    )
+      throw failure;
+    throw new ChatDeliveryFailure(operation, failure);
   } finally {
     input.abandon?.();
   }

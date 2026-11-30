@@ -4,6 +4,7 @@ import {
   COMPACTION_INPUT_LIMIT,
   type ReplayMessage,
 } from "../chat/conversation-replay";
+import { LocalFailure } from "../diagnostics/local-failure";
 
 /** Internal per-request declaration; removed before either provider call. */
 const CONVERSATION_BUDGET_HEADER = "x-pivan-conversation-budget";
@@ -22,15 +23,25 @@ async function countResponseInput(
     { ...init, method: "POST", body },
   );
   if (!response.ok)
-    throw new Error("conversation_token_accounting_unavailable");
+    throw new LocalFailure(
+      "conversation_token_accounting_unavailable",
+      `Provider token accounting returned HTTP ${response.status}.`,
+    );
   const text = await response.text();
   if (text.length > 4096)
-    throw new Error("conversation_token_accounting_invalid");
+    throw new LocalFailure(
+      "conversation_token_accounting_invalid",
+      "Token accounting response exceeded 4096 characters.",
+    );
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch {
-    throw new Error("conversation_token_accounting_invalid");
+  } catch (error) {
+    throw new LocalFailure(
+      "conversation_token_accounting_invalid",
+      "Token accounting response is not valid JSON.",
+      error,
+    );
   }
   const count =
     parsed && typeof parsed === "object" && !Array.isArray(parsed)
@@ -41,7 +52,10 @@ async function countResponseInput(
     !Number.isSafeInteger(count.input_tokens) ||
     count.input_tokens < 0
   )
-    throw new Error("conversation_token_accounting_invalid");
+    throw new LocalFailure(
+      "conversation_token_accounting_invalid",
+      "Provider did not return a nonnegative integer input_tokens count.",
+    );
   return count.input_tokens;
 }
 

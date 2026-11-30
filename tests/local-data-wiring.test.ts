@@ -159,9 +159,14 @@ it.each(["chat-profile", "garmin-all"])(
     db.exec(
       `create trigger reject_delete before delete on ${table} begin select raise(abort, 'injected lifecycle failure'); end`,
     );
-    await expect(route.POST(deletionRequest(scope))).rejects.toThrow(
-      "injected lifecycle failure",
-    );
+    const response = await route.POST(deletionRequest(scope));
+    expect(response.status).toBe(500);
+    const failure = await response.json();
+    expect(failure.detail).toMatchObject({
+      operation: "Delete selected local data",
+      code: "SQLITE_CONSTRAINT_TRIGGER",
+    });
+    expect(JSON.stringify(failure)).not.toContain("injected lifecycle failure");
     expect(rows(db, all)).toEqual(before);
   },
 );
@@ -176,27 +181,34 @@ it.each(["chat-profile", "garmin-all"])(
       (name) => name !== table,
     );
     const before = rows(db, remaining);
-    await expect(route.POST(deletionRequest(scope))).rejects.toThrow(
-      "no such table",
-    );
+    const response = await route.POST(deletionRequest(scope));
+    expect(response.status).toBe(500);
+    const failure = await response.json();
+    expect(failure.detail).toMatchObject({
+      operation: "Delete selected local data",
+      code: "SQLITE_ERROR",
+    });
+    expect(JSON.stringify(failure)).not.toContain(table);
     expect(rows(db, remaining)).toEqual(before);
   },
 );
 
-it("rejects unknown scopes and retains uncaught malformed JSON without mutation", async () => {
+it("rejects unknown scopes and surfaces malformed JSON without mutation", async () => {
   const { db, route } = await fixture();
   const before = rows(db, [...garminTables, ...chatTables, ...preserved]);
   const response = await route.POST(deletionRequest("unknown"));
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ error: "unknown deletion scope" });
-  await expect(
-    route.POST(
-      new Request("http://local.test/api/delete", {
-        method: "POST",
-        body: "{",
-      }),
-    ),
-  ).rejects.toThrow();
+  const malformed = await route.POST(
+    new Request("http://local.test/api/delete", { method: "POST", body: "{" }),
+  );
+  expect(malformed.status).toBe(400);
+  expect(await malformed.json()).toMatchObject({
+    detail: {
+      operation: "Read local deletion request",
+      errorClass: "SyntaxError",
+    },
+  });
   expect(rows(db, [...garminTables, ...chatTables, ...preserved])).toEqual(
     before,
   );

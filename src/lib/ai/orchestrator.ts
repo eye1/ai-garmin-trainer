@@ -172,15 +172,7 @@ function generationFailureMessage(
   input: OrchestrateTrainerChatInput,
   error: unknown,
 ): string {
-  if (
-    !input.planningPreload ||
-    ["chatgpt", "openrouter", "anthropic"].includes(input.debug?.provider ?? "")
-  )
-    return providerFailureMessage(input.debug?.provider, error);
-  // Legacy direct-provider errors may echo the fresh document-bearing request.
-  return error instanceof Error && error.message === "provider_timeout"
-    ? "provider_timeout"
-    : "provider_generation_unavailable";
+  return providerFailureMessage(input.debug?.provider, error);
 }
 
 function providerSelectionFailureText(step: TrainerToolStep): string {
@@ -808,11 +800,7 @@ async function orchestrateTurn(
       }
       return finish(
         {
-          text: ["openrouter", "chatgpt", "anthropic"].includes(
-            input.debug?.provider ?? "",
-          )
-            ? `${providerFailureMessage(input.debug?.provider, error)} No Garmin tool was executed.`
-            : "I could not get a valid response from the configured model. No Garmin tool was executed.",
+          text: `${generationFailureMessage(input, error)} No Garmin tool was executed.`,
           grounding: null,
           toolSteps: [],
           providerCalls,

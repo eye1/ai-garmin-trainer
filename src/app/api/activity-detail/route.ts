@@ -1,3 +1,4 @@
+import { localFailureResponse } from "../local-failure";
 import { NextResponse } from "next/server";
 import { activityDetailRequests } from "@/lib/garmin/composition";
 
@@ -14,12 +15,7 @@ export async function GET() {
       })),
     });
   } catch (error) {
-    return NextResponse.json(
-      {
-        error: error instanceof Error ? error.message : "detail status failed",
-      },
-      { status: 500 },
-    );
+    return localFailureResponse("Read activity detail status", error, 500);
   }
 }
 
@@ -49,12 +45,6 @@ export async function POST(request: Request) {
       status: result.status === "failed" ? 502 : 200,
     });
   } catch (error) {
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "detail backfill failed",
-      },
-      { status: 500 },
-    );
+    return localFailureResponse("Import activity detail", error, 500);
   }
 }

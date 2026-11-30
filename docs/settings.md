@@ -45,4 +45,6 @@ Defaults: Remember across chats **Off**, independent memory/title model **Unsele
 
 Local persistence and memory failures identify the operation and safe cause. The local process log can include structured codes and validation rules; it does not include saved data, credentials, or arbitrary upstream error text. On an uncertain outcome, reload saved state rather than repeating the action blindly.
 
+Chat explains provider failures using safe information such as HTTP status, the failing stage, and documented error types. Local provider diagnostics retain those details without logging arbitrary upstream message text, which can contain credentials or echo your request.
+
 Debug traces are always enabled regardless of LLM_DEBUG_TRACES and may contain private Garmin/chat/tool context. Keep local; never include in screenshots/support artifacts. A rejected or failed weekly, KPI, recipe or General Plan save is always kept in the trace, whatever its position in the turn, with its structured code/path/rule (or exception class and safe message); weekly, KPI and recipe saves also keep their full input so the refusal can be reproduced. Other tool results keep the existing planning-context omissions.

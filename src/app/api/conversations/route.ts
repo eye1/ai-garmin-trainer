@@ -1,3 +1,4 @@
+import { localFailureResponse } from "../local-failure";
 import { NextResponse } from "next/server";
 import { conversations } from "@/lib/chat/conversation-composition";
 import type { StoredConversation } from "@/lib/chat/contracts";
@@ -25,13 +26,7 @@ export async function GET(request: Request) {
         .map(conversationSummary),
     });
   } catch (error) {
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "conversation list failed",
-      },
-      { status: 500 },
-    );
+    return localFailureResponse("List conversations", error, 500);
   }
 }
 
@@ -51,12 +46,6 @@ export async function POST(request: Request) {
         "Memory catch-up was bounded to 8 seconds. This chat keeps only its available snapshot (or none); inspect Memory for pending/as-of/use and explicitly Refresh to adopt later work.",
     });
   } catch (error) {
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "conversation create failed",
-      },
-      { status: 400 },
-    );
+    return localFailureResponse("Create conversation", error, 400);
   }
 }

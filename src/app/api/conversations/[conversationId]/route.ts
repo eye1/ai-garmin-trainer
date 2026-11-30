@@ -1,3 +1,4 @@
+import { localFailureResponse } from "../../local-failure";
 import { NextResponse } from "next/server";
 import { conversations } from "@/lib/chat/conversation-composition";
 import { safeConversationId } from "@/lib/chat/conversation-policy";
@@ -72,13 +73,7 @@ export async function GET(request: Request, context: RouteContext) {
       llmDebugTracesEnabled: debugTraceEnabled,
     });
   } catch (error) {
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "conversation load failed",
-      },
-      { status: 500 },
-    );
+    return localFailureResponse("Read conversation", error, 500);
   }
 }
 
@@ -129,12 +124,6 @@ export async function DELETE(_request: Request, context: RouteContext) {
       conversations: result.conversations.map(conversationSummary),
     });
   } catch (error) {
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "conversation delete failed",
-      },
-      { status: 500 },
-    );
+    return localFailureResponse("Delete conversation", error, 500);
   }
 }

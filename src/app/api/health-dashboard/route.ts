@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { localFailureResponse } from "../local-failure";
 import { healthDashboard } from "@/lib/local-data/composition";
 export { HEALTH_DASHBOARD_DAY_LIMIT } from "@/lib/local-data/application";
 
@@ -10,5 +11,9 @@ export { HEALTH_DASHBOARD_DAY_LIMIT } from "@/lib/local-data/application";
  * and weekly/monthly rollup context, without unbounded dumps.
  */
 export async function GET() {
-  return NextResponse.json(healthDashboard());
+  try {
+    return NextResponse.json(healthDashboard());
+  } catch (error) {
+    return localFailureResponse("Read saved Health dashboard", error, 500);
+  }
 }

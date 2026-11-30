@@ -1,3 +1,4 @@
+import { localFailureResponse } from "../local-failure";
 import { validTimeZone } from "@/lib/weekly/calendar";
 import type { UIMessage } from "ai";
 import { after, NextResponse } from "next/server";
@@ -52,10 +53,7 @@ export async function GET(request: Request) {
       llmDebugTracesEnabled: debugTraceEnabled,
     });
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "chat history failed" },
-      { status: 500 },
-    );
+    return localFailureResponse("Read chat history", error, 500);
   }
 }
 
@@ -69,10 +67,7 @@ export async function DELETE(request: Request) {
       cleared: true,
     });
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "chat clear failed" },
-      { status: 500 },
-    );
+    return localFailureResponse("Clear chat history", error, 500);
   }
 }
 

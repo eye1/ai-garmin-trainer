@@ -9,11 +9,19 @@ import type {
   ModelSettingsSnapshot,
 } from "@/lib/model-settings/contracts";
 
+import { JsonResponseError, readJsonResponse } from "./transport";
+
+function settingsFailure(error: unknown): string {
+  if (error instanceof JsonResponseError) return error.message;
+  if (error instanceof TypeError)
+    return "The local model-settings connection was interrupted.";
+  return "The model-settings response did not match the expected catalog.";
+}
+
 async function readSettings(
   response: Response,
 ): Promise<ModelSettingsSnapshot> {
-  if (!response.ok) throw new Error("settings response failed");
-  const body: unknown = await response.json();
+  const body = await readJsonResponse<unknown>(response, true);
   if (!body || typeof body !== "object") throw new Error("invalid settings");
   const value = body as Partial<ModelSettingsSnapshot>;
   const modelId = isChatEntryId;
@@ -90,12 +98,12 @@ export function useModelSettings(open: boolean) {
       if (request !== generation.current) return;
       setSnapshot(body);
       setState("ready");
-    } catch {
+    } catch (error) {
       if (request !== generation.current) return;
       setSnapshot(null);
       setState("error");
       setMessage(
-        "Model settings could not be loaded. Use Retry model availability in chat.",
+        `Model settings could not be loaded. ${settingsFailure(error)} Use Retry model availability in chat.`,
       );
     }
   }
@@ -144,10 +152,10 @@ export function useModelSettings(open: boolean) {
       setMessage(
         "Saved. Subsequent trainer turns use this setting; running turns are unchanged.",
       );
-    } catch {
+    } catch (error) {
       setState("error");
       setMessage(
-        "Model setting could not be confirmed. Use Retry model availability in chat to refresh current availability and saved state.",
+        `Model setting could not be confirmed. ${settingsFailure(error)} Use Retry model availability in chat to refresh saved state.`,
       );
     } finally {
       saving.current = false;
