@@ -1,9 +1,13 @@
 """Check tracked Python, excluding tests only from dead-code usage/definitions."""
 
 import argparse
+import importlib.util
 from pathlib import Path
 import subprocess
 import sys
+
+TOOL_SETUP = 'docs/validation.md#local-tool-setup'
+TOOL_MODULES = {'ruff': 'Ruff', 'vulture': 'Vulture'}
 
 
 def main() -> int:
@@ -11,6 +15,14 @@ def main() -> int:
     parser.add_argument('check', choices=('format', 'lint', 'deadcode'))
     check = parser.parse_args().check
     root = Path(__file__).resolve().parent.parent
+    tool = 'vulture' if check == 'deadcode' else 'ruff'
+    if importlib.util.find_spec(tool) is None:
+        print(
+            f'{TOOL_MODULES[tool]} is not installed for {sys.executable}; '
+            f'set up the pinned tools per {TOOL_SETUP}',
+            file=sys.stderr,
+        )
+        return 2
     tracked = (
         subprocess.check_output(['git', 'ls-files', '-z', '--', '*.py'], cwd=root)
         .decode()
