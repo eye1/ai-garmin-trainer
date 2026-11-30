@@ -41,6 +41,8 @@ import {
   upsertFitActivityExtras,
 } from "../db/extra-data-repository";
 import { createGarminImports } from "./sync-import";
+import { GarminSafeFailure } from "./failure";
+import { localException, noteLocalFailure } from "../diagnostics/local-failure";
 import { createOfficialReader } from "./official-reader";
 import {
   GARMIN_KEY_MISSING,
@@ -65,8 +67,23 @@ const createReader = (
     apiKey: garminApiKey,
     fetch: garminTransport(),
     archive: upsertGarminRawPayload,
+    reportFailure: reportGarminFailure,
   });
+export function reportGarminFailure(operation: string, error: unknown): string {
+  if (error instanceof GarminSafeFailure) {
+    console.warn("Garmin operation failed", {
+      operation,
+      detail: error.message,
+    });
+    return `${operation}: ${error.message}`;
+  }
+  noteLocalFailure(operation, error);
+  const { code, errorClass } = localException(error);
+  return `${operation} failed (${code ?? errorClass}).`;
+}
+
 const imports = createGarminImports({
+  reportFailure: reportGarminFailure,
   historyStartDate: () => requireRuntimeEnv().GARMIN_HISTORY_START_DATE,
   clock: () => new Date(),
   wait: (milliseconds) =>
@@ -157,7 +174,10 @@ export const {
 export const isGarminSyncRunning = imports.isSyncRunning;
 export const cancelGarminSync = imports.requestCancel;
 /** Explicit user action only (one official request); never startup/summary. */
-export const verifyGarminConnection = createConnectionCheck(createReader);
+export const verifyGarminConnection = createConnectionCheck(
+  createReader,
+  reportGarminFailure,
+);
 /** Local presence preflight before Sync; no network and no key readback. */
 export const garminConnectionReady = () =>
   garminKeyConfigured()

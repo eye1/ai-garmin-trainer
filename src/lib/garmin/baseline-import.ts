@@ -13,9 +13,14 @@ import {
   hasUsableGarminBodyMetrics,
   normalizeGarminBodyMetrics,
 } from "./body-metrics-normalize";
-import { compactError } from "./import-policy";
+import { compactError, type GarminFailureReporter } from "./import-policy";
+import { GarminSafeFailure } from "./failure";
 
-export function createBaselineImports(store: BaselineStore, clock: () => Date) {
+export function createBaselineImports(
+  store: BaselineStore,
+  clock: () => Date,
+  report: GarminFailureReporter,
+) {
   const {
     getGarminAthleteBaseline,
     getGarminBodyMetrics,
@@ -39,12 +44,12 @@ export function createBaselineImports(store: BaselineStore, clock: () => Date) {
     try {
       if (refresh.profile) profilePayload = await client.profile();
     } catch (error) {
-      errors.push(`profile: ${compactError(error)}`);
+      errors.push(`profile: ${compactError(error, report)}`);
     }
     try {
       if (refresh.ftp) ftpPayload = await client.cyclingFtp();
     } catch (error) {
-      errors.push(`cycling FTP: ${compactError(error)}`);
+      errors.push(`cycling FTP: ${compactError(error, report)}`);
     }
     if (!profilePayload && !ftpPayload) {
       const preservedPrevious = Boolean(previous.fetchedAt);
@@ -121,21 +126,25 @@ export function createBaselineImports(store: BaselineStore, clock: () => Date) {
       try {
         profilePayload = await client.profile();
       } catch (error) {
-        errors.push(`profile: ${compactError(error)}`);
+        errors.push(`profile: ${compactError(error, report)}`);
       }
     }
     try {
       historyPayload = await client.bodyComposition(startDate, endDate);
     } catch (error) {
       historyFailed = true;
-      errors.push(`body composition history: ${compactError(error)}`);
+      errors.push(`body composition history: ${compactError(error, report)}`);
     }
     try {
       weighInPayload = await client.weighIns(startDate, endDate);
     } catch (error) {
       weighInFailed = true;
-      errors.push(`weigh-ins: ${compactError(error)}`);
+      errors.push(`weigh-ins: ${compactError(error, report)}`);
     }
+    const historyFailure = () =>
+      new GarminSafeFailure(
+        `Garmin body history read failed; range cursor preserved. ${errors.join("; ") || "Neither historical source provided usable evidence."}`,
+      );
     if (!profilePayload && !historyPayload && !weighInPayload) {
       const preservedPrevious = Boolean(previous.fetchedAt);
       recordGarminBodyMetricsFailure({
@@ -143,16 +152,10 @@ export function createBaselineImports(store: BaselineStore, clock: () => Date) {
         errorMessage: errors.join("; ") || "Garmin body metrics fetch failed",
         preservedPrevious,
       });
-      if (strict)
-        throw new Error(
-          "Garmin body history read failed; range cursor preserved.",
-        );
+      if (strict) throw historyFailure();
       return getGarminBodyMetrics();
     }
-    if (strict && (historyFailed || weighInFailed))
-      throw new Error(
-        "Garmin body history read failed; range cursor preserved.",
-      );
+    if (strict && (historyFailed || weighInFailed)) throw historyFailure();
     const snapshot = normalizeGarminBodyMetrics({
       profilePayload,
       historyPayload,

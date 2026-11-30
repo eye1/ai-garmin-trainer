@@ -20,7 +20,7 @@ Settings shows presence only: **Key saved**, **Not connected** or **Reconnect ne
 
 The key is stored in the native owner-private settings file under platform app data (`settings-v3.json`, `0600` in a private directory, pinned no-follow reads, revision-checked atomic writes). This is **plaintext, not encryption**: same-user and privileged processes and backups can read it. At launch native passes it to the owned backend through the private startup frame, never argv, environment, files or logs; the backend keeps it in a process-owned capability that trainer chat, the model, SQL tools, HTTP responses, debug traces and raw archives cannot read. Live provider/catalog updates never carry it. Never paste the key into chat, screenshots, issues or support artifacts.
 
-Recovery copy distinguishes a rejected key (create and save a new one), rate limiting and network/service failures (retry later; not a key problem) and local settings failures. No automatic retry. Sync recovery points to native Settings, never terminal commands or manual file edits. See [native lifecycle and recovery](desktop.md) and [Garmin access risk](garmin-risk.md).
+Recovery copy distinguishes a rejected key (create and save a new one), rate limiting and network/service failures (retry later; not a key problem) and local settings failures. Sync errors and local diagnostics may identify the affected endpoint category, HTTP status or response-read stage; they never contain raw Garmin responses, headers, keys or tokens. No automatic retry. Sync recovery points to native Settings, never terminal commands or manual file edits. See [native lifecycle and recovery](desktop.md) and [Garmin access risk](garmin-risk.md).
 
 ## Existing installations from the unofficial connector
 

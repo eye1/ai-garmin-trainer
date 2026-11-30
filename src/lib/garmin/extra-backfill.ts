@@ -1,4 +1,5 @@
 import type { GarminReader } from "./import-ports";
+import { describeGarminFailure } from "./import-policy";
 import type {
   ActivityListExtras,
   DailyExtras,
@@ -85,6 +86,7 @@ export type ExtraBackfillInput = {
 };
 
 export type ExtraBackfillResult = {
+  detail?: string;
   status: "completed" | "stopped" | "refused";
   reason: string | null;
   pass: number;
@@ -260,7 +262,12 @@ export function createExtraBackfill(deps: {
       state = candidate;
     };
     let consecutiveFailures = 0;
+    let failureDetail: string | undefined;
     const failure = (error: unknown) => {
+      failureDetail = describeGarminFailure(
+        `Backfill Garmin ${state.phase}`,
+        error,
+      );
       if (fatal(error)) throw error;
       consecutiveFailures += 1;
       if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES)
@@ -506,6 +513,16 @@ export function createExtraBackfill(deps: {
       return {
         status: error instanceof Refusal ? "refused" : "stopped",
         reason: error instanceof Refusal ? error.reason : stopReason(error),
+        ...(error instanceof SyncPause
+          ? {}
+          : {
+              detail:
+                failureDetail ??
+                describeGarminFailure(
+                  `Settle Garmin ${state.phase} backfill`,
+                  error,
+                ),
+            }),
         pass: state.pass,
         phase: state.phase,
         counts,

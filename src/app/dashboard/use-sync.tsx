@@ -272,7 +272,7 @@ export function useSyncFeature({
         recovery,
       });
       setStatus({ kind: finalKind, message: finalMessage });
-    } catch {
+    } catch (error) {
       // A lost response is unknown effect, never authority to replay POST.
       // Reconcile the live claim and durable cursor even on transport failure.
       await loadImportSummary("sync", false);
@@ -291,8 +291,16 @@ export function useSyncFeature({
         setStatus({ kind: "idle", message });
         return;
       }
-      const message =
-        "Sync response could not be read; effect is unknown. Refresh import summary and confirm no sync is active before explicitly resuming.";
+      const cause =
+        error instanceof SyntaxError
+          ? "The Sync stream contained invalid JSON."
+          : error instanceof TypeError
+            ? "The local Sync connection was interrupted."
+            : error instanceof Error &&
+                error.message === "Sync stream ended without a durable result."
+              ? error.message
+              : "The local Sync stream could not be read.";
+      const message = `${cause} Effect is unknown. Refresh import summary and confirm no sync is active before explicitly resuming.`;
       const nextLines = [
         ...logLines,
         { text: message, severity: "error" as const },
@@ -301,8 +309,7 @@ export function useSyncFeature({
         kind: "failed",
         lines: nextLines,
         finalMessage: message,
-        failureSummary:
-          "Sync response lost; effect is unknown. Refresh import summary before continuing.",
+        failureSummary: message,
         recovery: null,
       });
       setStatus({ kind: "error", message });
