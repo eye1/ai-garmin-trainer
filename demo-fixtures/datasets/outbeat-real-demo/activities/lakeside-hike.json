@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "lakeside-hike",
+  "name": "Lakeside hike",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -77,
+    "time": "09:54:55"
+  },
+  "durationSec": 14741.65625,
+  "distanceMeters": 8933.330078125,
+  "calories": 2174,
+  "avgHeartRate": 131,
+  "maxHeartRate": 165,
+  "steps": 7018,
+  "elevationGainMeters": 672.1000000014901,
+  "elevationLossMeters": 662.6800000071526,
+  "trainingEffect": 4,
+  "anaerobicTrainingEffect": 1.399999976158142,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 154.32040405273438,
+  "moderateIntensityMinutes": 94,
+  "vigorousIntensityMinutes": 128,
+  "totalIntensityMinutes": 222,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -77,
+        "time": "07:54:55"
+      },
+      "durationSec": 20420.242,
+      "distanceMeters": 8933.33,
+      "avgHeartRate": 131,
+      "elevationGainMeters": 672,
+      "elevationLossMeters": 662
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 1059,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 5980,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 5260,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 2426,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

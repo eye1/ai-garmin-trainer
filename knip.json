@@ -9,6 +9,7 @@
     "scripts/ci/seed.ts!",
     "scripts/db-status.ts!",
     "scripts/demo/build.ts!",
+    "scripts/demo/real_import.ts!",
     "scripts/demo/scene.ts!",
     "scripts/dependency-evidence.ts!",
     "scripts/desktop/assemble.mjs!",

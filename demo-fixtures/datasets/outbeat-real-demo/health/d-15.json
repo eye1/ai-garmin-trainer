@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "day": {
+    "dayOffset": -15
+  },
+  "availability": "complete",
+  "sleepMinutes": 414,
+  "sleepScore": 81,
+  "sleepDeepMinutes": 63,
+  "sleepLightMinutes": 257,
+  "sleepRemMinutes": 94,
+  "sleepAwakeMinutes": 18,
+  "sleepNapMinutes": 0,
+  "restingHeartRate": 52,
+  "hrvStatus": "BALANCED",
+  "hrvMs": 53,
+  "stressAvg": 35,
+  "steps": 10067,
+  "calories": 3164,
+  "activeCalories": 660,
+  "restingCalories": 2504,
+  "totalCalories": 3164,
+  "intensityMinutes": 62,
+  "bodyBatteryAvg": 11,
+  "bodyBatteryMorning": 22,
+  "bodyBatteryEvening": 11,
+  "sleepDetail": {
+    "overallScore": 81,
+    "overallQualifier": "GOOD",
+    "awakeCount": 1,
+    "components": [
+      {
+        "component": "awake_count",
+        "qualifier": "GOOD"
+      },
+      {
+        "component": "deep",
+        "value": 15,
+        "qualifier": "FAIR"
+      },
+      {
+        "component": "light",
+        "value": 62,
+        "qualifier": "GOOD"
+      },
+      {
+        "component": "overall",
+        "value": 81,
+        "qualifier": "GOOD"
+      },
+      {
+        "component": "rem",
+        "value": 23,
+        "qualifier": "EXCELLENT"
+      },
+      {
+        "component": "restlessness",
+        "qualifier": "GOOD"
+      },
+      {
+        "component": "stress",
+        "qualifier": "GOOD"
+      },
+      {
+        "component": "total_duration",
+        "qualifier": "FAIR"
+      }
+    ]
+  },
+  "hrvDetail": {
+    "weeklyAvgMs": 42,
+    "baselineBalancedLowMs": 40,
+    "baselineBalancedUpperMs": 62,
+    "feedbackCode": "HRV_BALANCED_7"
+  },
+  "stress": {
+    "totalSeconds": 85860,
+    "restSeconds": 30300,
+    "lowSeconds": 24900,
+    "mediumSeconds": 13320,
+    "highSeconds": 5400,
+    "activitySeconds": 10020,
+    "uncategorizedSeconds": 1920
+  },
+  "bodyBattery": {
+    "charged": 64,
+    "drained": 75,
+    "latestLevel": 11
+  },
+  "vo2Max": [
+    {
+      "branch": "generic",
+      "vo2Max": 37,
+      "sport": "WALKING",
+      "subSport": "GENERIC"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "summit-push",
+  "name": "Summit push",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -84,
+    "time": "10:28:35"
+  },
+  "durationSec": 5742.7978515625,
+  "distanceMeters": 4474.58984375,
+  "calories": 884,
+  "avgHeartRate": 125,
+  "maxHeartRate": 156,
+  "steps": 10156,
+  "elevationGainMeters": 326.83999997377396,
+  "elevationLossMeters": 322.91000002622604,
+  "trainingEffect": 3.4000000953674316,
+  "anaerobicTrainingEffect": 0.10000000149011612,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 95.23439025878906,
+  "moderateIntensityMinutes": 44,
+  "vigorousIntensityMinutes": 40,
+  "totalIntensityMinutes": 84,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -84,
+        "time": "08:28:35"
+      },
+      "durationSec": 9063.382,
+      "distanceMeters": 4474.59,
+      "avgHeartRate": 125,
+      "elevationGainMeters": 326,
+      "elevationLossMeters": 322
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 1512,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 1933,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 1700,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 572,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

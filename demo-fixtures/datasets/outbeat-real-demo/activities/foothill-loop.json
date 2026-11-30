@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "id": "foothill-loop",
+  "name": "Foothill loop",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": 0,
+    "time": "10:58:02"
+  },
+  "durationSec": 4592.126953125,
+  "distanceMeters": 3424.35009765625,
+  "calories": 652,
+  "avgHeartRate": 123,
+  "maxHeartRate": 168,
+  "steps": 7616,
+  "elevationGainMeters": 316.34999999403954,
+  "elevationLossMeters": 169.15000000596046,
+  "trainingEffect": 2.4000000953674316,
+  "anaerobicTrainingEffect": 0.4000000059604645,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 46.906982421875,
+  "moderateIntensityMinutes": 53,
+  "vigorousIntensityMinutes": 20,
+  "totalIntensityMinutes": 73,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": 0,
+        "time": "10:58:02"
+      },
+      "durationSec": 8751.091,
+      "distanceMeters": 3424.35,
+      "avgSpeedMps": 0.746,
+      "avgHeartRate": 123,
+      "maxHeartRate": 168,
+      "elevationGainMeters": 316,
+      "elevationLossMeters": 169
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 815,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 2678,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 999,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 71,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 29,
+      "lowerBpm": 167
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "brook-trail",
+  "name": "Brook trail",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -31,
+    "time": "09:30:07"
+  },
+  "durationSec": 10865.751953125,
+  "distanceMeters": 7909.4501953125,
+  "calories": 1525,
+  "avgHeartRate": 130,
+  "maxHeartRate": 167,
+  "steps": 7160,
+  "elevationGainMeters": 368.40000000596046,
+  "elevationLossMeters": 368.89999997615814,
+  "trainingEffect": 3.5999999046325684,
+  "anaerobicTrainingEffect": 2,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 131.902099609375,
+  "moderateIntensityMinutes": 43,
+  "vigorousIntensityMinutes": 69,
+  "totalIntensityMinutes": 112,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -31,
+        "time": "08:30:07"
+      },
+      "durationSec": 10865.752,
+      "distanceMeters": 7909.45,
+      "avgHeartRate": 130,
+      "elevationGainMeters": 368,
+      "elevationLossMeters": 368
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 713,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 4858,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 3789,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 1419,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 2,
+      "lowerBpm": 167
+    }
+  ]
+}

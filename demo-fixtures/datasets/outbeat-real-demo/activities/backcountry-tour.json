@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "backcountry-tour",
+  "name": "Backcountry tour",
+  "sport": "backcountry_snowboarding",
+  "startedAt": {
+    "dayOffset": -295,
+    "time": "12:44:35"
+  },
+  "durationSec": 6226.51220703125,
+  "distanceMeters": 2676.72998046875,
+  "calories": 1270,
+  "avgHeartRate": 157,
+  "maxHeartRate": 176,
+  "elevationGainMeters": 531.9399999976158,
+  "elevationLossMeters": 9.370000004768372,
+  "trainingEffect": 5,
+  "anaerobicTrainingEffect": 4,
+  "trainingEffectLabel": "VO2MAX",
+  "trainingLoad": 464.18621826171875,
+  "moderateIntensityMinutes": 11,
+  "vigorousIntensityMinutes": 89,
+  "totalIntensityMinutes": 100,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -295,
+        "time": "11:44:35"
+      },
+      "durationSec": 6226.512,
+      "distanceMeters": 2676.73,
+      "avgHeartRate": 157,
+      "elevationGainMeters": 531,
+      "elevationLossMeters": 9
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 31,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 364,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 792,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 3376,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 1651,
+      "lowerBpm": 167
+    }
+  ]
+}

@@ -30,6 +30,21 @@ npm run demo:record -- --upstream https://api.example.com/v1 --model <id> --out 
 
 **`demo:record`** is a loopback proxy. Point the app's Ollama base URL at the printed address and ask your questions; each model answer is written, in order, as a script turn (`match.equals` the question). Stop it with Ctrl-C to write the file. The upstream must be `https`. The key comes from the `--key-env` variable (default `DEMO_RECORD_API_KEY`) or one line on stdin, only at run time: it is never written to a script, settings or log. Redirects are refused and an existing `--out` is never overwritten. A recording against a paid or online provider needs the operator to name the provider and model and approve the spend at that moment; tests use an owned loopback fake upstream.
 
+## Real-data import
+
+`demo:import` (`scripts/demo/real_import.ts`) turns an operator-approved selection from the operator's own Outbeat database into fixture files. It is developer-only and never targets the operator's running app.
+
+```bash
+npm run demo:import -- candidates --source "$db" --home "$home" --scratch "$scratch" [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+npm run demo:import -- import     --source "$db" --home "$home" --scratch "$scratch" --selection "$selection"
+npm run demo:import -- check      --home "$home" --dataset <name>
+```
+
+- **Read-only source.** The original is opened read-only, copied by an online (WAL-consistent) backup into private scratch, and fingerprinted (files and row counts) before and after. Any difference fails the run. Only a database at the current schema version is accepted. The backup copy is removed afterwards.
+- **Home exclusion (hard rule).** `$home` is an owner-only (`0600`) JSON file `{ "lat", "lon", "radiusMeters" }` outside the repository, such as under the workspace's ignored `artifacts/`. A missing file blocks the run. An activity whose route starts or ends within the radius is never listed or imported. A route that only passes the radius is flagged `passesNearHome` for the approver. Output reports counts such as "home check passed: N excluded", never the coordinates. `check` re-runs the rule on the written fixtures.
+- **Selection.** `candidates` lists activities as an opaque `ref`, date, sport, size and a start area rounded to 0.1°. The approver picks refs and gives each a neutral name in a selection file `{ dataset, activities: [{ ref, name }], health?: { from, to } }`. `import` writes `activities/`, `streams/` and `health/` into `demo-fixtures/datasets/<dataset>/`, refusing to overwrite a file; the dataset's `dataset.json`, `profile.json` and chat remain authored.
+- **What is mapped.** Fixture ids are slugs of the neutral names and dates become offsets from the newest included day, so no real id, date, device, account, raw payload, free text or real split key is written. Source labels are kept only when they look like Garmin codes (`AEROBIC_BASE`). Streams are thinned to the cap. Zero heart rates are omitted.
+
 ## Fixture format
 
 Every file has `schemaVersion: 1`; unknown keys, duplicate keys, non-finite numbers, a `0` heart rate (use `null` or omit) and a missing or dangling reference refuse with the file and field. File names are stable slugs (the file name equals the item `id`), so diffs stay reviewable. `scripts/demo/schema.ts` is the format; read it for each field.

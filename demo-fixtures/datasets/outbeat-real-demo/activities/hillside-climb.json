@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "hillside-climb",
+  "name": "Hillside climb",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -87,
+    "time": "10:57:17"
+  },
+  "durationSec": 17456.37890625,
+  "distanceMeters": 9980.9599609375,
+  "calories": 2578,
+  "avgHeartRate": 144,
+  "maxHeartRate": 173,
+  "steps": 8562,
+  "elevationGainMeters": 801.9700000286102,
+  "elevationLossMeters": 802.9499999880791,
+  "trainingEffect": 5,
+  "anaerobicTrainingEffect": 3.200000047683716,
+  "trainingEffectLabel": "LACTATE_THRESHOLD",
+  "trainingLoad": 334.3719482421875,
+  "moderateIntensityMinutes": 45,
+  "vigorousIntensityMinutes": 125,
+  "totalIntensityMinutes": 170,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -87,
+        "time": "08:57:17"
+      },
+      "durationSec": 17456.378,
+      "distanceMeters": 9980.96,
+      "avgHeartRate": 144,
+      "elevationGainMeters": 801,
+      "elevationLossMeters": 802
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 247,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 3174,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 6828,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 6120,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 1088,
+      "lowerBpm": 167
+    }
+  ]
+}

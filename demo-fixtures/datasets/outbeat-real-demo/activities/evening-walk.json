@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "evening-walk",
+  "name": "Evening walk",
+  "sport": "walking",
+  "startedAt": {
+    "dayOffset": -71,
+    "time": "12:47:35"
+  },
+  "durationSec": 6028.509765625,
+  "distanceMeters": 4896.06005859375,
+  "calories": 630,
+  "avgHeartRate": 103,
+  "maxHeartRate": 135,
+  "steps": 6328,
+  "elevationGainMeters": 47.589999973773956,
+  "elevationLossMeters": 47.5,
+  "trainingEffect": 0.699999988079071,
+  "anaerobicTrainingEffect": 0,
+  "trainingEffectLabel": "RECOVERY",
+  "trainingLoad": 7.766021728515625,
+  "moderateIntensityMinutes": 77,
+  "vigorousIntensityMinutes": 0,
+  "totalIntensityMinutes": 77,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -71,
+        "time": "10:47:35"
+      },
+      "durationSec": 6028.51,
+      "distanceMeters": 4896.06,
+      "avgHeartRate": 103,
+      "elevationGainMeters": 47,
+      "elevationLossMeters": 47
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 4016,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 1007,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 126,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 0,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

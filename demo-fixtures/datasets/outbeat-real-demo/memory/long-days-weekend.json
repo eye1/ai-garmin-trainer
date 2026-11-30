@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "long-days-weekend",
+  "kind": "saved_preference",
+  "text": "Prefers long outings on Saturday or Sunday.",
+  "source": "chat",
+  "createdAt": {
+    "dayOffset": -20,
+    "time": "19:00"
+  },
+  "sourceConversation": "weekly-review"
+}

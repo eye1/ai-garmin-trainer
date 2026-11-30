@@ -16,6 +16,7 @@
     "smoke:native": "python3 scripts/desktop/native_smoke.py",
     "smoke:prepare": "python3 scripts/desktop/smoke_input.py",
     "demo:build": "tsx scripts/demo/build.ts",
+    "demo:import": "tsx scripts/demo/real_import.ts",
     "demo:record": "python3 scripts/demo/record.py",
     "demo:open": "python3 scripts/demo/open_demo.py",
     "demo:scene": "python3 scripts/demo/run_scene.py",

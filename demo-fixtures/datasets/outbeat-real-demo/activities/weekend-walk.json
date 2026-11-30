@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "weekend-walk",
+  "name": "Weekend walk",
+  "sport": "walking",
+  "startedAt": {
+    "dayOffset": -21,
+    "time": "12:53:01"
+  },
+  "durationSec": 3138.757080078125,
+  "distanceMeters": 3887.610107421875,
+  "calories": 392,
+  "avgHeartRate": 114,
+  "maxHeartRate": 145,
+  "steps": 4886,
+  "elevationGainMeters": 18.94999998807907,
+  "elevationLossMeters": 17.469999998807907,
+  "trainingEffect": 1.5,
+  "anaerobicTrainingEffect": 0,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 16.990341186523438,
+  "moderateIntensityMinutes": 47,
+  "vigorousIntensityMinutes": 2,
+  "totalIntensityMinutes": 49,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -21,
+        "time": "11:53:01"
+      },
+      "durationSec": 3138.757,
+      "distanceMeters": 3887.61,
+      "avgHeartRate": 114,
+      "elevationGainMeters": 18,
+      "elevationLossMeters": 17
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 1199,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 1846,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 94,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 0,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}
