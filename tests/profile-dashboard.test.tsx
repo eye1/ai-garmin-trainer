@@ -286,8 +286,8 @@ afterEach(() => {
 });
 
 describe("app metadata", () => {
-  it("uses the local AI Trainer for Garmin Connect tab title and favicon", () => {
-    expect(metadata.title).toBe("AI Trainer for Garmin Connect");
+  it("uses the Outbeat tab title with the Garmin descriptor and favicon", () => {
+    expect(metadata.title).toBe("Outbeat — AI trainer for Garmin Connect");
     expect(metadata.icons).toEqual({
       icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     });
@@ -1348,9 +1348,11 @@ describe("TrainerDashboard Profile hydration", () => {
         .getAttribute("aria-expanded"),
     ).toBe("false");
     const title = topbar.querySelector(".app-title");
-    expect(title?.textContent?.trim()).toBe("AI Trainer for Garmin Connect");
-    expect(title?.getAttribute("title")).toBe("AI Trainer for Garmin Connect");
-    expect(topbar.textContent).toContain("AI Trainer for Garmin Connect");
+    expect(title?.textContent?.trim()).toBe("Outbeat");
+    expect(title?.getAttribute("title")).toBe("Outbeat");
+    expect(title?.querySelector(".app-title-beat")?.textContent).toBe("beat");
+    expect(topbar.textContent).toContain("Outbeat");
+    expect(topbar.textContent).not.toContain("AI Trainer for Garmin Connect");
     expect(topbar.textContent).not.toContain("⌁");
     expect(topbar.textContent).not.toContain("Trainer chat");
 
@@ -1563,9 +1565,7 @@ describe("TrainerDashboard Profile hydration", () => {
     expect(
       workspace?.classList.contains("conversation-selector-collapsed"),
     ).toBe(false);
-    expect(
-      screen.getByRole("heading", { name: "AI Trainer for Garmin Connect" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Outbeat" })).toBeTruthy();
     expect(screen.queryByText("AI Garmin Connect Trainer")).toBeNull();
 
     openSettings();

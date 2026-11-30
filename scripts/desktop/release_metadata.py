@@ -9,9 +9,9 @@ from ordinary_identity import document
 import release_note_fragments as fragments
 
 REPOSITORY = 'eye1/ai-garmin-trainer'
-PRODUCT = 'AI Trainer for Garmin Connect'
-# Notes prepared under the former name keep their heading; they are never rewritten.
-FORMER_PRODUCT = 'Garmin Trainer'
+PRODUCT = 'Outbeat'
+# Notes prepared under former names keep their heading; they are never rewritten.
+FORMER_PRODUCTS = ('AI Trainer for Garmin Connect', 'Garmin Trainer')
 WARNINGS = (
     'Unsigned and not notarized; macOS may refuse to open this app.\n'
     'Existing databases require the matching source CLI, a stopped owner and verified backups; startup never upgrades them.\n'
@@ -72,7 +72,7 @@ def check(root, expected=None, *, prepared=False):
     notes = root / RELEASES / (version + '.md')
     text = notes.read_text()
     if notes.is_symlink() or not text.startswith(
-        (heading(PRODUCT, version), heading(FORMER_PRODUCT, version))
+        tuple(heading(name, version) for name in (PRODUCT, *FORMER_PRODUCTS))
     ):
         raise ValueError('Versioned notes missing or mismatched')
     status = text.splitlines()[2]

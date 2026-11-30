@@ -225,7 +225,7 @@ export function WeeklyKpiProgress({
                     type="linear"
                     dataKey="percentage"
                     name="Weekly KPI achievement"
-                    stroke="#49d6c8"
+                    stroke="#f2a66b"
                     connectNulls={false}
                     isAnimationActive={false}
                   />
@@ -285,7 +285,7 @@ export function WeeklyKpiProgress({
                             type="linear"
                             dataKey="target"
                             name="Target"
-                            stroke="#b6a3ff"
+                            stroke="#8a7fc0"
                             strokeDasharray="5 5"
                             connectNulls={false}
                             isAnimationActive={false}
@@ -294,7 +294,7 @@ export function WeeklyKpiProgress({
                             type="linear"
                             dataKey="actual"
                             name="Recorded actual"
-                            stroke="#49d6c8"
+                            stroke="#f2a66b"
                             connectNulls={false}
                             isAnimationActive={false}
                           />

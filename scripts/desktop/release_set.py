@@ -22,7 +22,7 @@ NAME = 'release-set.json'
 VERIFICATION = 'portable-digests; per-platform original-producer verification on each native host'
 LEGACY_RECORD = 'release.json'  # Published 0.1.x macOS records keep their name and schema.
 # Readers accept immutable former-name assets; producers emit only the current name.
-ASSET_PREFIX = r'(?:AI-Trainer-for-Garmin-Connect|Garmin-Trainer)-'
+ASSET_PREFIX = r'(?:Outbeat|AI-Trainer-for-Garmin-Connect|Garmin-Trainer)-'
 ARTIFACT = {
     platform_target.MACOS: re.compile('^' + ASSET_PREFIX + r'(?P<v>[^/\\\\]+)-macos-arm64\.dmg$'),
     platform_target.WINDOWS: re.compile(

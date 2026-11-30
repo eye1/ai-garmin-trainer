@@ -89,7 +89,7 @@ export function HealthRollupChart<T extends Period>({
   const hasValues = data.some((point) => point.value !== null);
   const hasBand = data.some((point) => point.band !== null);
   const active = data.find((point) => point.key === activeKey) ?? data.at(-1);
-  const color = kind === "line" ? "#b6a3ff" : "#49d6c8";
+  const color = kind === "line" ? "#8a7fc0" : "#f2a66b";
   const axisLabel = (value: number) =>
     formatValue
       ? formatValue(value).replace("/day", "").replaceAll(" ", "\u00a0")
@@ -134,12 +134,12 @@ export function HealthRollupChart<T extends Period>({
             >
               <CartesianGrid
                 vertical={false}
-                stroke="rgba(160,180,210,0.13)"
+                stroke="rgba(222,190,200,0.13)"
                 strokeDasharray="3 4"
               />
               <XAxis
                 dataKey="shortLabel"
-                tick={{ fill: "#a3b3c8", fontSize: 10 }}
+                tick={{ fill: "#bda9ad", fontSize: 10 }}
                 tickLine={false}
                 axisLine={false}
                 minTickGap={18}
@@ -149,7 +149,7 @@ export function HealthRollupChart<T extends Period>({
                 width={62}
                 domain={[0, (max: number) => Math.max(max, 1)]}
                 tickFormatter={axisLabel}
-                tick={{ fill: "#a3b3c8", fontSize: 10 }}
+                tick={{ fill: "#bda9ad", fontSize: 10 }}
                 tickLine={false}
                 axisLine={false}
                 tickCount={4}
@@ -158,9 +158,9 @@ export function HealthRollupChart<T extends Period>({
                 filterNull={false}
                 isAnimationActive={false}
                 cursor={{
-                  stroke: "#a3b3c8",
+                  stroke: "#bda9ad",
                   strokeDasharray: "3 4",
-                  fill: "rgba(160,180,210,0.06)",
+                  fill: "rgba(222,190,200,0.06)",
                 }}
                 content={({ active: visible, payload }) => {
                   const point = payload?.[0]?.payload as
@@ -178,7 +178,7 @@ export function HealthRollupChart<T extends Period>({
                   dataKey="band"
                   type="linear"
                   stroke="none"
-                  fill="#49d6c8"
+                  fill="#f2a66b"
                   fillOpacity={0.16}
                   connectNulls={false}
                   isAnimationActive={false}
@@ -191,7 +191,7 @@ export function HealthRollupChart<T extends Period>({
                   type="linear"
                   stroke={color}
                   strokeWidth={2.5}
-                  dot={{ r: 3, fill: color, stroke: "#171c2a", strokeWidth: 2 }}
+                  dot={{ r: 3, fill: color, stroke: "#2a2335", strokeWidth: 2 }}
                   activeDot={{ r: 5 }}
                   connectNulls={false}
                   isAnimationActive={false}
