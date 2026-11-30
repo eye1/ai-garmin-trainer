@@ -552,4 +552,9 @@ function insertSummary(db: Database.Database, loaded: LoadedDataset) {
   db.prepare(
     "update summary_state set revision=?, payload=?, checksum=?, published_at=? where id=1",
   ).run(revision, payload, checksum, loaded.summary.publishedAt);
+  const preference = db.prepare(
+    "insert into summary_preference (id, text) values (?, ?)",
+  );
+  for (const [index, text] of (loaded.summary.preferences ?? []).entries())
+    preference.run(`manual_demo_${index + 1}`, text);
 }

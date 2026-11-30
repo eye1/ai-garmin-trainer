@@ -62,6 +62,17 @@ export function demoSettings(
       MEMORY_EMBEDDING_PROVIDER: "deterministic",
       MEMORY_EMBEDDING_DIMS: "64",
       MEMORY_EXTRACTION_MODE: "off",
+      // The Memory sheet shows the saved summary only while the summary feature
+      // is configured; its model is the same scripted entry (never called here).
+      SUMMARY_ENABLED: "true",
+      SUMMARY_MODEL: JSON.stringify({
+        version: 1,
+        entryId: DEMO_ENTRY_ID,
+        provider: "ollama",
+        modelId,
+      }),
+      SUMMARY_CHAR_LIMIT: "6000",
+      SUMMARY_CONTRACT_VERSION: "2",
     },
     chatCatalog: catalog,
     selectionCompatibility: { database: null, catalog },

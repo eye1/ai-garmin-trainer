@@ -161,6 +161,29 @@ describe("demo dataset builder", () => {
     );
   });
 
+  it("configures Memory so the saved summary and preferences are shown", () => {
+    const settings = JSON.parse(readFileSync(result.settings, "utf8"));
+    expect(settings.fields).toMatchObject({
+      SUMMARY_ENABLED: "true",
+      SUMMARY_CONTRACT_VERSION: "2",
+    });
+    const selection = JSON.parse(settings.fields.SUMMARY_MODEL);
+    expect(selection.entryId).toBe(settings.chatCatalog.entries[0].id);
+    const db = new Database(result.database, { readonly: true });
+    try {
+      const preferences = db
+        .prepare("select count(*) as n from summary_preference")
+        .get() as { n: number };
+      expect(preferences.n).toBe(3);
+      const state = db
+        .prepare("select published_at from summary_state where id = 1")
+        .get() as { published_at: number | null };
+      expect(state.published_at).not.toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+
   it("resolves a relative dataset against its anchor, deterministically", () => {
     const again = build({
       repositoryRoot: repository,

@@ -506,7 +506,12 @@ export function createSchemas(mode: DateMode, anchorDay: string) {
     expiresAt: when.optional(),
   });
 
-  const summary = file({ text: text(6000), publishedAt: when });
+  const summary = file({
+    text: text(6000),
+    publishedAt: when,
+    // The user's own saved preferences, shown beside the generated summary.
+    preferences: z.array(text(300)).max(10).optional(),
+  });
 
   return {
     dataset,
