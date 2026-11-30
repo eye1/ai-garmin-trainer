@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs or updates AI Trainer for Garmin Connect on an Apple Silicon Mac.
+# Installs or updates Outbeat on an Apple Silicon Mac.
 #
 # See README.md → Installation for the download-and-run command.
 #
@@ -13,9 +13,11 @@ REPOSITORY='eye1/ai-garmin-trainer'
 LATEST_RELEASE="https://api.github.com/repos/$REPOSITORY/releases/latest"
 DOWNLOADS="https://github.com/$REPOSITORY/releases/download/"
 IMAGE_SUFFIX='-macos-arm64.dmg'
-# The executable kept this name when the app was renamed, so one check covers both.
+# The executable kept this name when the app was renamed, so one check covers all names.
 PROCESS='garmin-trainer-desktop'
-FORMER_APP='Garmin Trainer.app'
+CURRENT_APP='Outbeat.app'
+# Earlier bundle names of the same app; they share its data and identifier.
+FORMER_APPS=('AI Trainer for Garmin Connect.app' 'Garmin Trainer.app')
 
 work=''
 mounted=''
@@ -109,10 +111,23 @@ main() {
   staging=''
 
   printf 'Installed %s in %s\n' "$app" "$destination"
-  if [ "$app" != "$FORMER_APP" ] && [ -e "$destination/$FORMER_APP" ]; then
-    printf 'The earlier %s is still there and uses the same data. Retain a compatible prior copy; do not run both.\n' \
-      "$FORMER_APP"
-  fi
+  local former
+  for former in "${FORMER_APPS[@]}"; do
+    if [ "$app" = "$former" ] || [ ! -e "$destination/$former" ]; then
+      continue
+    fi
+    # Only the renamed app replaces its former bundles; they share data, so both must not stay.
+    if [ "$app" = "$CURRENT_APP" ] && rm -rf "${destination:?}/${former:?}"; then
+      printf 'Removed the earlier %s; your data and settings are unchanged. Remove its Dock pin or Login Item and add %s.\n' \
+        "$former" "$app"
+    elif [ "$app" = "$CURRENT_APP" ]; then
+      printf 'install: could not remove the earlier %s; move it to the Trash yourself and do not run both.\n' \
+        "$former" >&2
+    else
+      printf 'The earlier %s is still there and uses the same data. Retain a compatible prior copy; do not run both.\n' \
+        "$former"
+    fi
+  done
   printf 'Open it from %s, or run: open "%s"\n' "$destination" "$destination/$app"
 }
 

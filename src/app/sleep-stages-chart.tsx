@@ -26,9 +26,9 @@ const finite = (value: number | null) =>
 
 // Recharts stacks the first Bar at the bottom: REM, then Deep, then Light.
 const STAGES = [
-  { field: "rem", label: "REM", color: "#b6a3ff", className: "rem" },
-  { field: "deep", label: "Deep", color: "#5b8def", className: "deep" },
-  { field: "light", label: "Light", color: "#49d6c8", className: "light" },
+  { field: "rem", label: "REM", color: "#c98aa0", className: "rem" },
+  { field: "deep", label: "Deep", color: "#7a68b0", className: "deep" },
+  { field: "light", label: "Light", color: "#e8b07a", className: "light" },
 ] as const;
 
 function compactPeriod(key: string) {
@@ -166,12 +166,12 @@ export function SleepStagesChart({
             >
               <CartesianGrid
                 vertical={false}
-                stroke="rgba(160,180,210,0.13)"
+                stroke="rgba(222,190,200,0.13)"
                 strokeDasharray="3 4"
               />
               <XAxis
                 dataKey="shortLabel"
-                tick={{ fill: "#a3b3c8", fontSize: 10 }}
+                tick={{ fill: "#bda9ad", fontSize: 10 }}
                 tickLine={false}
                 axisLine={false}
                 minTickGap={18}
@@ -183,7 +183,7 @@ export function SleepStagesChart({
                 tickFormatter={(value: number) =>
                   `${Math.round(value / 6) / 10} h`
                 }
-                tick={{ fill: "#a3b3c8", fontSize: 10 }}
+                tick={{ fill: "#bda9ad", fontSize: 10 }}
                 tickLine={false}
                 axisLine={false}
                 tickCount={4}
@@ -191,7 +191,7 @@ export function SleepStagesChart({
               <Tooltip
                 filterNull={false}
                 isAnimationActive={false}
-                cursor={{ fill: "rgba(160,180,210,0.06)" }}
+                cursor={{ fill: "rgba(222,190,200,0.06)" }}
                 content={({ active, payload }) => {
                   const point = payload?.[0]?.payload as
                     (typeof data)[number] | undefined;

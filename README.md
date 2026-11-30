@@ -112,7 +112,7 @@ There is no default model and no automatic fallback. How well the trainer works 
 
 ### Upgrading
 
-There is no auto-update. Quit the app, then run the install command again; it replaces the app and leaves your data alone. Retain a compatible prior app and verified database/settings backups. Versions up to 0.1.4 were named _Garmin Trainer_; installing the renamed app does not replace that app automatically. Both names use the same data and settings; do not run them together. See [installing a release](docs/release.md#installing-a-published-release--only-after-an-actual-authorized-release).
+There is no auto-update. Quit the app, then run the install command again; it replaces the app and leaves your data alone. Retain a compatible prior app and verified database/settings backups. The app is named Outbeat; versions up to 0.1.6 were named _AI Trainer for Garmin Connect_ (up to 0.1.4, _Garmin Trainer_). The installer removes those earlier apps after installing Outbeat, which uses the same data and settings; remove the old Dock pin or Login Item once. A copy installed by hand is not replaced automatically: do not run both names together. See [installing a release](docs/release.md#installing-a-published-release--only-after-an-actual-authorized-release).
 
 **Check the selected release notes before replacing an existing app.** An unchanged database format needs no migration; a changed format needs a manual upgrade first. The app never upgrades your database on its own, and today the upgrade runs from a source checkout of that version. Back up your database, then follow [database upgrades](docs/release.md#existing-database-upgrades-and-recovery).
 
@@ -149,7 +149,7 @@ git clone https://github.com/eye1/ai-garmin-trainer.git
 cd ai-garmin-trainer
 npm ci
 npm run desktop:build
-open 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos/AI Trainer for Garmin Connect.app'
+open 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Outbeat.app'
 ```
 
 The app is configured only in its Settings; `.env.example` documents variables for maintenance scripts, not for the app. [Desktop](docs/desktop.md) covers the build, private storage and recovery, and how to [use an existing database](docs/desktop.md#explicit-private-state-adoption).

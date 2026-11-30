@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AI Trainer for Garmin Connect",
+  "productName": "Outbeat",
   "version": "0.1.6",
   "identifier": "com.codexa.garmin-trainer.desktop",
   "build": {
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "setup",
-        "title": "AI Trainer for Garmin Connect — Settings",
+        "title": "Outbeat — Settings",
         "width": 900,
         "height": 820
       }

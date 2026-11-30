@@ -117,12 +117,12 @@ export function DailyCaloriesChart({ days }: { days: CalorieDay[] }) {
             >
               <CartesianGrid
                 vertical={false}
-                stroke="rgba(160,180,210,0.13)"
+                stroke="rgba(222,190,200,0.13)"
                 strokeDasharray="3 4"
               />
               <XAxis
                 dataKey="shortLabel"
-                tick={{ fill: "#a3b3c8", fontSize: 10 }}
+                tick={{ fill: "#bda9ad", fontSize: 10 }}
                 tickLine={false}
                 axisLine={false}
                 minTickGap={18}
@@ -136,7 +136,7 @@ export function DailyCaloriesChart({ days }: { days: CalorieDay[] }) {
                     value,
                   )
                 }
-                tick={{ fill: "#a3b3c8", fontSize: 10 }}
+                tick={{ fill: "#bda9ad", fontSize: 10 }}
                 tickLine={false}
                 axisLine={false}
                 tickCount={4}
@@ -144,7 +144,7 @@ export function DailyCaloriesChart({ days }: { days: CalorieDay[] }) {
               <Tooltip
                 filterNull={false}
                 isAnimationActive={false}
-                cursor={{ fill: "rgba(160,180,210,0.06)" }}
+                cursor={{ fill: "rgba(222,190,200,0.06)" }}
                 content={({ active, payload }) => {
                   const day = payload?.[0]?.payload as
                     (typeof data)[number] | undefined;
@@ -159,7 +159,7 @@ export function DailyCaloriesChart({ days }: { days: CalorieDay[] }) {
                 dataKey="stackResting"
                 stackId="calories"
                 name="Resting"
-                fill="#49d6c8"
+                fill="#f2a66b"
                 maxBarSize={32}
                 isAnimationActive={false}
               />
@@ -167,7 +167,7 @@ export function DailyCaloriesChart({ days }: { days: CalorieDay[] }) {
                 dataKey="stackActive"
                 stackId="calories"
                 name="Active"
-                fill="#b6a3ff"
+                fill="#8a7fc0"
                 maxBarSize={32}
                 isAnimationActive={false}
               />

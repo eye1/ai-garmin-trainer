@@ -179,7 +179,7 @@ const shortDate = (key: string) =>
   });
 
 const axisProps = {
-  tick: { fill: "#a3b3c8", fontSize: 10 },
+  tick: { fill: "#bda9ad", fontSize: 10 },
   tickLine: false,
   axisLine: false,
 } as const;
@@ -210,7 +210,7 @@ function Plot({
       >
         <CartesianGrid
           vertical={false}
-          stroke="rgba(160,180,210,0.13)"
+          stroke="rgba(222,190,200,0.13)"
           strokeDasharray="3 4"
         />
         <XAxis dataKey="short" {...axisProps} minTickGap={18} tickMargin={10} />
@@ -224,7 +224,7 @@ function Plot({
         <Tooltip
           filterNull={false}
           isAnimationActive={false}
-          cursor={{ fill: "rgba(160,180,210,0.06)" }}
+          cursor={{ fill: "rgba(222,190,200,0.06)" }}
           content={({ active, payload }) => {
             const point = payload?.[0]?.payload as
               { label: string; text: string } | undefined;
@@ -243,10 +243,10 @@ function Plot({
 }
 
 const STRESS_BUCKETS = [
-  ["restSeconds", "Rest", "#49d6c8"],
-  ["lowSeconds", "Low", "#7fb2ff"],
-  ["mediumSeconds", "Medium", "#e3b866"],
-  ["highSeconds", "High", "#ff8a8a"],
+  ["restSeconds", "Rest", "#7fc0a6"],
+  ["lowSeconds", "Low", "#7f9bd0"],
+  ["mediumSeconds", "Medium", "#f2c07e"],
+  ["highSeconds", "High", "#d9607a"],
 ] as const;
 
 function Legend({ items }: { items: Array<[string, string]> }) {
@@ -376,8 +376,8 @@ export function BodyBatteryCard({
       legend={
         <Legend
           items={[
-            ["Charged", "#49d6c8"],
-            ["Drained", "#b6a3ff"],
+            ["Charged", "#7fc0a6"],
+            ["Drained", "#8a7fc0"],
           ]}
         />
       }
@@ -387,14 +387,14 @@ export function BodyBatteryCard({
             <Bar
               dataKey="charged"
               name="Charged"
-              fill="#49d6c8"
+              fill="#7fc0a6"
               maxBarSize={18}
               isAnimationActive={false}
             />
             <Bar
               dataKey="drained"
               name="Drained"
-              fill="#b6a3ff"
+              fill="#8a7fc0"
               maxBarSize={18}
               isAnimationActive={false}
             />
@@ -419,9 +419,9 @@ export function BodyBatteryCard({
 }
 
 const VO2_BRANCHES = [
-  ["generic", "General", "#b6a3ff"],
-  ["cycling", "Cycling", "#49d6c8"],
-  ["rowing", "Rowing", "#e3b866"],
+  ["generic", "General", "#8a7fc0"],
+  ["cycling", "Cycling", "#f2a66b"],
+  ["rowing", "Rowing", "#7fc0a6"],
 ] as const;
 
 const vo2Value = (point: Vo2Point) => point.vo2MaxPrecise ?? point.vo2Max;
@@ -485,7 +485,7 @@ export function Vo2Card({
                 dataKey={branch}
                 name={label}
                 stroke="none"
-                dot={{ r: 5, fill: color, stroke: "#171c2a", strokeWidth: 2 }}
+                dot={{ r: 5, fill: color, stroke: "#2a2335", strokeWidth: 2 }}
                 activeDot={{ r: 6 }}
                 connectNulls={false}
                 isAnimationActive={false}

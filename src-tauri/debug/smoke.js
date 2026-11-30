@@ -307,7 +307,7 @@
     style.textContent = `body * {visibility:hidden !important}
       [data-smoke-supplement] {position:fixed !important; top:24px !important; left:24px !important;
         width:${width}px !important; max-width:calc(100vw - 48px) !important; margin:0 !important;
-        z-index:2147483647 !important; background:#101c2c !important}
+        z-index:2147483647 !important; background:#1f1a28 !important}
       [data-smoke-supplement], [data-smoke-supplement] * {visibility:visible !important}`;
     document.head.append(style);
     await pause(600);
@@ -634,7 +634,7 @@
         .map((el) => el.textContent.trim())
         .filter((s) =>
           [
-            "AI Trainer for Garmin Connect",
+            "Outbeat",
             "Activities",
             "Daily health",
             "Health",
@@ -4541,7 +4541,7 @@
       for (const root of document.querySelectorAll(sourceRoot))
         revealGarminSourceLabels(root);
     const labels = new Set([
-      "AI Trainer for Garmin Connect",
+      "Outbeat",
       "Activities",
       "Health",
       "Training Plan",
@@ -4577,8 +4577,13 @@
     for (const el of document.querySelectorAll(
       ".app-brand .app-title, .app-mobile-menu .app-menu-toggle, nav button, .sync-view-header h1, .sync-view-header button, .sync-view-panel h2, [aria-labelledby='sync-action-heading'] button, [aria-labelledby='sync-action-heading'] summary, [aria-labelledby='sync-action-heading'] .pill, .sheet-header h2, .sheet-header button, .profile-settings-card .button-row button",
     )) {
-      if (visible(el) && labels.has(el.textContent.trim()))
+      if (visible(el) && labels.has(el.textContent.trim())) {
         el.setAttribute("data-smoke-reveal", "");
+        // The wordmark's accent span is part of the same reviewed static name.
+        for (const beat of el.querySelectorAll(".app-title-beat"))
+          if (beat.textContent === "beat")
+            beat.setAttribute("data-smoke-reveal", "");
+      }
     }
     if (command.view === "profile") {
       const goals = target("Goals", "textarea");
@@ -5197,7 +5202,7 @@
         restore();
         const style = document.createElement("style");
         style.id = "trainer-smoke-sanitizer";
-        style.textContent = `body * {visibility:hidden !important} .llm-debug-card {position:fixed !important; top:24px !important; left:24px !important; width:800px !important; z-index:2147483647 !important; background:#101c2c !important} .llm-debug-card, .llm-debug-card * {visibility:visible !important}`;
+        style.textContent = `body * {visibility:hidden !important} .llm-debug-card {position:fixed !important; top:24px !important; left:24px !important; width:800px !important; z-index:2147483647 !important; background:#1f1a28 !important} .llm-debug-card, .llm-debug-card * {visibility:visible !important}`;
         document.head.append(style);
         await new Promise((resolve) => setTimeout(resolve, 120));
         return {

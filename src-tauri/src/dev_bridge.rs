@@ -943,7 +943,7 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
                 && strings(
                     "headings",
                     &[
-                        "AI Trainer for Garmin Connect",
+                        "Outbeat",
                         "Activities",
                         "Daily health",
                         "Health",

@@ -30,7 +30,7 @@ beforeEach(() => {
   invoke.mockImplementation(async (command) =>
     command === "about_metadata"
       ? {
-          name: "AI Trainer for Garmin Connect",
+          name: "Outbeat",
           version: "9.8.7",
           build: "2802a3e modified",
         }
@@ -50,6 +50,16 @@ it("reads independent running metadata without starting or reading Settings/back
   ]);
   expect(document.activeElement?.id).toBe("close");
   expect(document.querySelector("form")).toBeNull();
+});
+it("names Outbeat with the Garmin descriptor in About", async () => {
+  mount();
+  await waitFor(() =>
+    expect(document.getElementById("app-name")?.textContent).toBe("Outbeat"),
+  );
+  expect(document.title).toBe("About Outbeat");
+  expect(document.getElementById("descriptor")?.textContent).toBe(
+    "AI trainer for Garmin Connect",
+  );
 });
 it("opens only the explicit fixed link action, preventing WebView navigation", async () => {
   mount();

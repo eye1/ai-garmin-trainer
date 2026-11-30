@@ -46,11 +46,7 @@ REQUIRED = [
     b'__trainerOrdinaryIsolated',
     b'Isolated ordinary-run admission refused',
 ]
-APP = (
-    REPO
-    / 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos'
-    / 'AI Trainer for Garmin Connect.app'
-)
+APP = REPO / 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos' / 'Outbeat.app'
 
 
 def audit(app, extra=None):

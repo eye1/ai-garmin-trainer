@@ -370,7 +370,7 @@ def producer(repo, platform_id):
     if platform_id == platform_target.WINDOWS:
         return repo / 'src-tauri/target/x86_64-pc-windows-msvc/release'
     bundles = repo / 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos'
-    return bundles / 'AI Trainer for Garmin Connect.app'
+    return bundles / 'Outbeat.app'
 
 
 @stage('windows-producer-inventory')

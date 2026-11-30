@@ -1,20 +1,21 @@
 /* Local Settings stays available without the backend or main app stylesheet. */
 :root {
-  --canvas: #05070b;
-  --panel-strong: #101723;
-  --overlay: rgba(7, 11, 18, 0.78);
-  --line: rgba(148, 163, 184, 0.18);
-  --line-strong: rgba(148, 163, 184, 0.34);
-  --text: #edf5ff;
-  --muted: #9aa8bb;
-  --accent: #49d6c8;
-  --accent-ink: #021618;
-  --focus: #f8d566;
+  --canvas: #16131c;
+  --panel-strong: #282233;
+  --overlay: rgba(22, 19, 28, 0.78);
+  --line: rgba(246, 220, 200, 0.11);
+  --line-strong: rgba(246, 220, 200, 0.4);
+  --text: #f6ece4;
+  --muted: #bda9ad;
+  --accent: #f2a66b;
+  --accent-ink: #22140d;
+  --focus: #f6c48a;
 }
 
 body {
   font:
-    17px/1.5 system-ui,
+    17px/1.5 "Avenir Next",
+    system-ui,
     sans-serif;
   color: var(--text);
   background: var(--canvas);
@@ -27,6 +28,11 @@ main {
 }
 h1 {
   margin-bottom: 0;
+}
+h1,
+h2,
+legend {
+  font-family: "Iowan Old Style", "New York", ui-serif, Georgia, serif;
 }
 h2 {
   font-size: 20px;

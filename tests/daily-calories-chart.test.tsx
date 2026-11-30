@@ -26,8 +26,8 @@ it("draws exactly two stacked series with resting below active, not recorded tot
   expect(series).toHaveLength(2);
   const resting = series[0].querySelector(".recharts-bar-rectangle path")!;
   const active = series[1].querySelector(".recharts-bar-rectangle path")!;
-  expect(resting.getAttribute("fill")).toBe("#49d6c8");
-  expect(active.getAttribute("fill")).toBe("#b6a3ff");
+  expect(resting.getAttribute("fill")).toBe("#f2a66b");
+  expect(active.getAttribute("fill")).toBe("#8a7fc0");
   expect(
     Number(active.getAttribute("y")) + Number(active.getAttribute("height")),
   ).toBeCloseTo(Number(resting.getAttribute("y")));
