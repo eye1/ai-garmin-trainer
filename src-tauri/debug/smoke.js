@@ -3900,6 +3900,16 @@
       ? select
       : null;
   }
+  function weeklyStorageErrorAlert() {
+    const alert = document.querySelector('.weekly-plan-panel [role="alert"]');
+    const message = alert?.querySelector(":scope > p");
+    return message &&
+      !message.children.length &&
+      message.textContent ===
+        "Read weekly document: Saved weekly document is not valid JSON. (weekly_stored_json_invalid)"
+      ? message
+      : null;
+  }
   function weeklyKpiObservation(action) {
     const region = weeklyKpiRegion();
     const text = region?.textContent ?? "";
@@ -3955,6 +3965,7 @@
       action,
       trustedInput: false,
       ready: !!region,
+      storageErrorVisible: !!weeklyStorageErrorAlert(),
       progress,
       rangeCorrect,
       aboveHundred: text.includes("112.5") || text.includes("140.63%"),
@@ -4506,7 +4517,8 @@
       profile: "Profile & data",
     }[command.view];
     if (command.view === "weeklyKpis") {
-      if (!weeklyKpiRegion()) throw Error("Unsafe weekly KPI capture");
+      if (!weeklyKpiRegion() && !weeklyStorageErrorAlert())
+        throw Error("Unsafe weekly KPI capture");
     } else if (command.view === "activityLabels") {
       if (!labelElements().ready) throw Error("Unsafe Activity capture");
     } else if (command.view === "snowRuns") {
@@ -4782,7 +4794,14 @@
       else revealSnowRuns();
     }
     if (command.view === "activityLabels") revealActivityLabels();
-    if (command.view === "weeklyKpis") revealWeeklyKpis();
+    if (command.view === "weeklyKpis") {
+      if (weeklyKpiRegion()) revealWeeklyKpis();
+      else {
+        const message = weeklyStorageErrorAlert();
+        if (!message) throw Error("Unsafe weekly storage error capture");
+        message.setAttribute("data-smoke-reveal", "");
+      }
+    }
     const style = document.createElement("style");
     style.id = "trainer-smoke-sanitizer";
     style.textContent =

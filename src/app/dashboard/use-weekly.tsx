@@ -26,6 +26,8 @@ export function useWeeklyFeature() {
   const [state, setState] = useState<"idle" | "loading" | "loaded" | "error">(
     "idle",
   );
+  const [loadError, setLoadError] = useState("");
+  const [measurementError, setMeasurementError] = useState("");
   const [measuring, setMeasuring] = useState<
     "idle" | "busy" | "error" | "no_plan"
   >("idle");
@@ -54,6 +56,7 @@ export function useWeeklyFeature() {
       return;
     }
     setState("loading");
+    setLoadError("");
     setRecord(null);
     try {
       const query = new URLSearchParams({ timeZone });
@@ -115,8 +118,14 @@ export function useWeeklyFeature() {
         setWeek(target);
       }
       setState("loaded");
-    } catch {
-      if (request === generation.current) setState("error");
+    } catch (error) {
+      if (request !== generation.current) return;
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "The weekly read threw a non-Error value.",
+      );
+      setState("error");
     }
   }
   function refresh() {
@@ -130,6 +139,7 @@ export function useWeeklyFeature() {
   /** Recompute this and last week, then reload the kept period. */
   async function refreshMeasurements() {
     setMeasuring("busy");
+    setMeasurementError("");
     try {
       const response = await fetch("/api/weekly", {
         method: "POST",
@@ -152,7 +162,12 @@ export function useWeeklyFeature() {
             ? "no_plan"
             : "idle",
       );
-    } catch {
+    } catch (error) {
+      setMeasurementError(
+        error instanceof Error
+          ? error.message
+          : "The measurement refresh threw a non-Error value.",
+      );
       setMeasuring("error");
     }
     if (mode === "progress") await load("progress");
@@ -186,6 +201,8 @@ export function useWeeklyFeature() {
     items,
     next,
     state,
+    loadError,
+    measurementError,
     load,
     refresh,
     kpis,

@@ -16,8 +16,15 @@ import type {
 import { parseRebuildSelection } from "@/lib/memory/summary-controls";
 import type { SummaryPin } from "@/lib/chat/summary-pin";
 import type { DensifyReview } from "@/lib/memory/summary-densify";
-import { readJsonResponse } from "./transport";
+import { JsonResponseError, readJsonResponse } from "./transport";
 import { safeFailureDiagnostic } from "@/lib/diagnostics/provider-failure";
+
+function memoryFailure(error: unknown): string {
+  if (error instanceof JsonResponseError) return error.message;
+  if (error instanceof TypeError)
+    return "The local connection or response was interrupted.";
+  return "The local operation did not return a usable result.";
+}
 
 export type SummaryInspection = Omit<SummaryStatus, "usedByChat"> & {
   usedByChat: boolean;
@@ -160,6 +167,7 @@ export function useMemoryFeature({
           await fetch(`/api/cross-chat-summary?${query}`, {
             cache: "no-store",
           }),
+          true,
         );
         // Optional diagnostics are projected independently of usable historical rows.
         result.providerFailure = safeFailureDiagnostic(result.providerFailure);
@@ -235,13 +243,13 @@ export function useMemoryFeature({
         setMemoryMessage("");
         if (showStatus)
           setStatus({ kind: "ok", message: "Memory inspected locally." });
-      } catch {
+      } catch (error) {
         if (request !== sequence.current) return;
         // Keep the last observed content/operation visibly marked as stale.
         // All mutations are refused until a successful read restores authority.
         setIsMemoryReadUnavailable(true);
         setMemoryMessage(
-          "Connection lost. Shown memory and progress are last known, not current. Reconnecting automatically; no update is repeated.",
+          `Connection lost or memory unavailable. ${memoryFailure(error)} Shown progress is last known; no update is repeated.`,
         );
         if (showStatus)
           setStatus({
@@ -302,6 +310,7 @@ export function useMemoryFeature({
             selection,
           }),
         }),
+        true,
       );
       if (request !== sequence.current) return;
       if (!validRebuildInspection(result.rebuild))
@@ -310,12 +319,12 @@ export function useMemoryFeature({
       currentInspection.current = reviewed;
       setMemory(reviewed);
       setMemoryMessage("");
-    } catch {
+    } catch (error) {
       if (request !== sequence.current) return;
       currentInspection.current = null;
       setMemory(null);
       setMemoryMessage(
-        "History review unavailable. Check saved memory and review again; nothing was started.",
+        `History review failed; nothing was started. ${memoryFailure(error)}`,
       );
     } finally {
       changing.current = false;
@@ -414,6 +423,7 @@ export function useMemoryFeature({
             ...action,
           }),
         }),
+        true,
       );
       setEditingMemoryId(null);
       setEditingMemoryText("");
@@ -456,10 +466,10 @@ export function useMemoryFeature({
           ? (feedback[action.action] ?? "Memory change checked.")
           : "Change committed, but saved state could not be inspected. Check again before another action.",
       );
-    } catch {
+    } catch (error) {
       currentInspection.current = null;
       setMemoryMessage(
-        "Memory change failed or outcome unknown. Reload and review before another action; nothing was automatically retried.",
+        `Memory change failed or outcome unknown. ${memoryFailure(error)} Reload and review; nothing was retried.`,
       );
       // Do not permit another mutation against an uncertain saved snapshot.
       setMemory(null);
@@ -528,6 +538,7 @@ export function useMemoryFeature({
               : {}),
           }),
         }),
+        true,
       );
       if (!mounted.current || request !== densifySequence.current) return;
       setDensifyReview(result.densify);
@@ -539,12 +550,12 @@ export function useMemoryFeature({
           "Shorter generated summary saved. Separate preferences and existing chat snapshots are unchanged.",
         );
       }
-    } catch {
+    } catch (error) {
       if (request !== densifySequence.current) return;
       setDensifyReview(null);
       setDensifyModel(undefined);
       setMemoryMessage(
-        "Densify failed or its outcome is unknown. Refresh to inspect; no request is automatically repeated and previous costs remain.",
+        `Densify failed or its outcome is unknown. ${memoryFailure(error)} Refresh to inspect; no request was repeated and previous costs remain.`,
       );
       setIsMemoryReadUnavailable(true);
     } finally {

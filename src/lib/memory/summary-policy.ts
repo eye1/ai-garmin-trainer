@@ -135,6 +135,7 @@ export type SummaryStatus = {
     | "fresh"
     | "stale";
   reason: string | null;
+  failureDetail?: string;
   /** Passive scheduling observation; never export the parked retry sentinel. */
   processing?: {
     state: "inactive" | "running" | "parked" | "delayed" | "eligible";

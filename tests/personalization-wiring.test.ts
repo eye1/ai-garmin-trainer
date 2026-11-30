@@ -91,9 +91,17 @@ it("keeps OpenAI request options, normalized vectors, invalid response rejection
   fetch.mockResolvedValueOnce(
     new Response(JSON.stringify({ data: [{ embedding: [0, 0] }] })),
   );
-  await expect(embedding("hikes")).rejects.toThrow("invalid vector");
-  fetch.mockResolvedValueOnce(new Response("", { status: 429 }));
-  await expect(embedding("hikes")).rejects.toThrow("memory embedding HTTP 429");
+  await expect(embedding("hikes")).rejects.toMatchObject({
+    code: "memory_embedding_invalid_vector",
+    rule: expect.stringContaining("nonzero"),
+  });
+  fetch.mockResolvedValueOnce(
+    new Response("fake private upstream text", { status: 429 }),
+  );
+  await expect(embedding("hikes")).rejects.toMatchObject({
+    code: "memory_embedding_http_failed",
+    rule: "memory embedding returned HTTP 429.",
+  });
   vi.useFakeTimers();
   fetch.mockImplementationOnce(() => new Promise(() => {}));
   const failed = expect(embedding("hikes")).rejects.toThrow(

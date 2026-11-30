@@ -173,9 +173,13 @@ describe("semantic memory API route", () => {
       new Request("http://localhost/api/memory?view=status"),
     );
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({
-      error: "Memory status unavailable; no readiness claim.",
+    const payload = await response.json();
+    expect(payload).toMatchObject({
+      detail: { operation: "Read memory readiness" },
     });
+    expect(JSON.stringify(payload)).not.toContain(
+      "private-invalid-provider-sentinel",
+    );
   });
   it("uses only fresh scoped cached health and clears it on runtime preference reset", async () => {
     process.env.MEMORY_ENABLED = "true";

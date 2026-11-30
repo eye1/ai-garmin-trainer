@@ -1,4 +1,5 @@
 import { buildDashboardDetail } from "../local-data/dashboard-policy";
+import { LocalFailure, noteLocalFailure } from "../diagnostics/local-failure";
 import { snowActivityEvidence } from "./snow-split-repository";
 import {
   interpretEffortCoverage,
@@ -690,10 +691,14 @@ function parseJsonObject(value: string | null): Record<string, unknown> | null {
   if (!value) return null;
   try {
     const parsed = JSON.parse(value) as unknown;
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      throw new LocalFailure(
+        "stored_json_shape_invalid",
+        "Expected a stored JSON object.",
+      );
+    return parsed as Record<string, unknown>;
+  } catch (error) {
+    noteLocalFailure("Decode Garmin baseline metadata", error);
     return null;
   }
 }
@@ -704,7 +709,11 @@ function parseHeartRateZoneBoundaries(
   if (!value) return [];
   try {
     const parsed = JSON.parse(value) as unknown;
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed))
+      throw new LocalFailure(
+        "stored_json_shape_invalid",
+        "Expected a stored heart-rate zone array.",
+      );
     return parsed.filter(
       (
         item,
@@ -728,7 +737,8 @@ function parseHeartRateZoneBoundaries(
         );
       },
     );
-  } catch {
+  } catch (error) {
+    noteLocalFailure("Decode saved heart-rate zones", error);
     return [];
   }
 }
@@ -780,10 +790,14 @@ function parseJsonArray(value: string | null): string[] {
   if (!value) return [];
   try {
     const parsed = JSON.parse(value) as unknown;
-    return Array.isArray(parsed)
-      ? parsed.filter((item): item is string => typeof item === "string")
-      : [];
-  } catch {
+    if (!Array.isArray(parsed))
+      throw new LocalFailure(
+        "stored_json_shape_invalid",
+        "Expected a stored JSON array.",
+      );
+    return parsed.filter((item): item is string => typeof item === "string");
+  } catch (error) {
+    noteLocalFailure("Decode Garmin baseline failure reasons", error);
     return [];
   }
 }
@@ -1811,7 +1825,8 @@ function summaryCheckpoint<T>(raw: string | null): T | null {
   if (!raw) return null;
   try {
     return JSON.parse(raw) as T;
-  } catch {
+  } catch (error) {
+    noteLocalFailure("Decode saved import checkpoint for the summary", error);
     return null;
   }
 }

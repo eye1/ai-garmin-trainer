@@ -73,6 +73,7 @@ export type MemoryPorts = {
   settings: MemorySettings;
   storage: MemoryPersistence;
   embedding(text: string): Promise<number[]>;
+  readinessFailure?(operation: "storage" | "embedding", error: unknown): string;
   extractionMode(): "llm" | "deterministic" | "off";
   extract(input: CompletedTurn): Promise<MemoryCandidate[] | null>;
   stableId(prefix: string, parts: string[]): string;

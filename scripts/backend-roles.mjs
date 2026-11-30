@@ -151,7 +151,7 @@ const groups = [
     "diagnostics",
     "domain",
     "lib/diagnostics",
-    ["redaction", "provider-failure"],
+    ["redaction", "provider-failure", "local-failure"],
   ],
   ["diagnostics", "adapter", "lib/diagnostics", ["doctor"]],
   [
@@ -329,6 +329,7 @@ const groups = [
       "delete/route",
       "health-dashboard/route",
       "memory/route",
+      "local-failure",
       "cross-chat-summary/route",
       "model-settings/route",
       "profile/route",

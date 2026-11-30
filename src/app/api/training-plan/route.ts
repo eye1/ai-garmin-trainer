@@ -3,6 +3,8 @@ import {
   TRAINING_PLAN_TITLE_MAX_LENGTH,
 } from "@/lib/training-plan-limits";
 import { NextResponse } from "next/server";
+import { LocalFailure } from "@/lib/diagnostics/local-failure";
+import { localFailureResponse } from "../local-failure";
 import {
   replaceTrainingPlan,
   trainingPlanStatus,
@@ -25,12 +27,30 @@ function parsePlanBody(
 }
 
 export async function GET() {
-  return NextResponse.json(trainingPlanStatus());
+  try {
+    return NextResponse.json(trainingPlanStatus());
+  } catch (error) {
+    return localFailureResponse("Read General Plan", error, 503);
+  }
 }
 
 export async function PUT(request: Request) {
+  let body: unknown;
   try {
-    const parsed = parsePlanBody(await request.json());
+    body = await request.json();
+  } catch (error) {
+    return localFailureResponse(
+      "Read General Plan request",
+      new LocalFailure(
+        "invalid_plan_body",
+        "Request body must be valid JSON.",
+        error,
+      ),
+      500,
+    );
+  }
+  try {
+    const parsed = parsePlanBody(body);
     if (!parsed)
       return boundedError("Training Plan contentMarkdown is required.");
     const content = parsed.contentMarkdown.trim();
@@ -48,8 +68,13 @@ export async function PUT(request: Request) {
     return NextResponse.json({
       plan: replaceTrainingPlan({ title, contentMarkdown: content }),
     });
-  } catch {
-    return boundedError("Training Plan could not be saved.", 500);
+  } catch (error) {
+    return localFailureResponse(
+      "Save General Plan",
+      error,
+      500,
+      "Reload the saved plan before retrying.",
+    );
   }
 }
 

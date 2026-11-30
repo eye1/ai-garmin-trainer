@@ -2809,6 +2809,52 @@ it("reveals only the finite authored automatic points and restores all masks", a
   delete smoke.__trainerOrdinaryIsolated;
 });
 
+it("reveals only the exact safe Weekly storage failure during ordinary capture", async () => {
+  smoke.__trainerOrdinaryIsolated = { runId: "run" };
+  vi.stubGlobal("innerWidth", 1280);
+  vi.stubGlobal("innerHeight", 850);
+  const message =
+    "Read weekly document: Saved weekly document is not valid JSON. (weekly_stored_json_invalid)";
+  const { rerender } = render(
+    <section className="weekly-plan-panel">
+      <div role="alert">
+        <p>{message}</p>
+        <p>Private nearby content</p>
+      </div>
+    </section>,
+  );
+  expect(
+    (await command({ type: "weeklyKpis", action: "observe" })).result
+      .storageErrorVisible,
+  ).toBe(true);
+  expect(
+    (await command({ type: "captureView", view: "weeklyKpis", preset: "wide" }))
+      .result.ok,
+  ).toBe(true);
+  expect(screen.getByText(message).hasAttribute("data-smoke-reveal")).toBe(
+    true,
+  );
+  expect(
+    screen
+      .getByText("Private nearby content")
+      .hasAttribute("data-smoke-reveal"),
+  ).toBe(false);
+  smoke.__trainerSmokeRestore();
+  rerender(
+    <section className="weekly-plan-panel">
+      <div role="alert">
+        <p>{message} private suffix</p>
+      </div>
+    </section>,
+  );
+  expect(
+    (await command({ type: "captureView", view: "weeklyKpis", preset: "wide" }))
+      .result.ok,
+  ).toBe(false);
+  expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
+  delete smoke.__trainerOrdinaryIsolated;
+});
+
 it("admits only finite ordinary KPI actions and masks every noncanonical/private value", async () => {
   smoke.__trainerOrdinaryIsolated = { runId: "run" };
   vi.stubGlobal("innerWidth", 1280);

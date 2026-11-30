@@ -44,6 +44,8 @@ export function memoryStatus(memory: SummaryInspection) {
     summary_rebuild_review_required: "The history update needs a new review.",
     summary_rebuild_unavailable: "History update status needs checking.",
   };
+  if (memory.failureDetail && ["stale", "unavailable"].includes(memory.state))
+    return memory.failureDetail;
   if (memory.reason)
     return (
       reasons[memory.reason] ??

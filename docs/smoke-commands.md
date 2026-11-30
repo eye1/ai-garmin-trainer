@@ -128,7 +128,7 @@ Three fictional strength/gravel/hiking summaries with exact selection and wide/n
 
 `npm run smoke:weekly-kpis -- --scratch "$scratch" --bundle "$bundle"`
 
-Actual two-week Refresh/persistence plus fixed score/gap/layout proof. `--automatic-points` adds declared-rule evidence; `--refresh-only` is a smaller release-risk scope, not full presentation. [KPI contract](smoke/features.md#finite-authored-weekly-kpis).
+Actual two-week Refresh/persistence plus fixed score/gap/layout proof. `--automatic-points` adds declared-rule evidence; `--refresh-only` is a smaller release-risk scope, not full presentation. `--storage-error` instead verifies a malformed Weekly document in an owned synthetic database: the safe error is visible, malformed bytes are unchanged, and the masked image reveals only the exact authored error. [KPI contract](smoke/features.md#finite-authored-weekly-kpis).
 
 ## weekly-kpi-chat — Ordinary authored KPI tool/chat wiring
 

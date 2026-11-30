@@ -562,7 +562,10 @@ export function MemoryContent({
                             ? "Candidate discarded. Saved summary unchanged."
                             : densifyReview.state === "cancelled"
                               ? "Densify cancelled. Sent requests may still incur cost; saved summary unchanged."
-                              : "Densify unavailable or expired. Saved summary unchanged; refresh before a new deliberate request."}
+                              : densifyReview.state === "failed" &&
+                                  densifyReview.failureDetail
+                                ? `${densifyReview.failureDetail} Saved summary unchanged.`
+                                : "Densify unavailable or expired. Saved summary unchanged; refresh before a new deliberate request."}
                         </p>
                       )}
                     {memory.enabled && memory.state !== "unavailable" ? (
