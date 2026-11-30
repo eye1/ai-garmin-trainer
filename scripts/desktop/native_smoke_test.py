@@ -430,6 +430,17 @@ class OwnershipTests(unittest.TestCase):
                 canonical(Path('relative'))
             self.assertEqual(canonical(root), root)
 
+    def test_alias_refusal_names_physical_path_and_npm_start(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            alias = root / 'alias'
+            alias.symlink_to(root, target_is_directory=True)
+            with self.assertRaises(ValueError) as refused:
+                canonical(alias)
+            message = str(refused.exception)
+            self.assertIn('pwd -P', message)
+            self.assertIn('npm run smoke:', message)
+
     def test_occupied_endpoint_never_launches_or_kills(self):
         import socket
 
