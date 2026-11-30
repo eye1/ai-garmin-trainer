@@ -328,6 +328,7 @@ it("loads production mixed-auth DTOs and persists explicit route/account through
       deepseek: false,
       ollama: false,
       openrouter: false,
+      anthropic: false,
     },
     availableSubscriptionEntries: ["entry_plan"],
     subscriptionLabels: {

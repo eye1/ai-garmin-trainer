@@ -219,6 +219,7 @@ function composerFixture(eligibility?: "mixed" | "empty") {
         configured: {
           openai: false,
           deepseek: false,
+          anthropic: false,
           openrouter: false,
           ollama: true,
         },

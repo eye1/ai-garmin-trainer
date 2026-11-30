@@ -11,7 +11,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-pub const SLOTS: [&str; 3] = ["OPENAI_API_KEY", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY"];
+pub const SLOTS: [&str; 4] = [
+    "OPENAI_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "OPENROUTER_API_KEY",
+    "ANTHROPIC_API_KEY",
+];
 /// Retired unofficial-connector fields. Saved values stay readable inert
 /// compatibility metadata in preserved files; nothing validates, activates or
 /// falls back to them. Their presence without an official key means reconnect.
@@ -1321,6 +1326,31 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
     #[test]
+    fn saved_files_without_the_anthropic_slot_load_and_accept_it_later() {
+        let root = root();
+        let path = root.join("settings-v3.json");
+        let old = Settings {
+            version: 3,
+            fields: BTreeMap::new(),
+            keys: BTreeMap::from([("OPENAI_API_KEY".into(), "synthetic-openai".into())]),
+            chat_catalog: Some(Catalog::default()),
+            selection_compatibility: None,
+            garmin_api_key: None,
+        };
+        private_store::publish(&path, &encode(&old).unwrap(), None).unwrap();
+        let loaded = load(&path).unwrap();
+        assert_eq!(loaded.keys.len(), 1);
+        let snapshot = snapshot(&path, false).unwrap();
+        assert_eq!(snapshot.keys["ANTHROPIC_API_KEY"], "not configured");
+        let mut next = loaded;
+        next.keys
+            .insert("ANTHROPIC_API_KEY".into(), "synthetic-anthropic".into());
+        assert!(encode(&next).is_ok());
+        fs::remove_dir_all(root).unwrap();
+    }
+    /// Version 1 files predate the Anthropic slot and only ever held these three.
+    const LEGACY_SLOTS: [&str; 3] = ["OPENAI_API_KEY", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY"];
+    #[test]
     fn adoption_is_explicit_complete_preserves_original_and_never_repeats_reads() {
         let root = root();
         let path = root.join("settings-v1.json");
@@ -1329,7 +1359,7 @@ mod tests {
             fields: BTreeMap::from([("AI_MODEL".into(), "custom-model".into())]),
             chat_catalog: None,
             selection_compatibility: None,
-            keys: SLOTS
+            keys: LEGACY_SLOTS
                 .iter()
                 .map(|s| (s.to_string(), format!("{s}/{}", uuid::Uuid::new_v4())))
                 .collect(),
@@ -1397,7 +1427,7 @@ mod tests {
             fields: BTreeMap::new(),
             chat_catalog: None,
             selection_compatibility: None,
-            keys: SLOTS
+            keys: LEGACY_SLOTS
                 .iter()
                 .map(|s| (s.to_string(), format!("{s}/{}", uuid::Uuid::new_v4())))
                 .collect(),
@@ -1462,7 +1492,7 @@ mod tests {
             fields: fields.clone(),
             chat_catalog: None,
             selection_compatibility: None,
-            keys: SLOTS
+            keys: LEGACY_SLOTS
                 .iter()
                 .map(|s| (s.to_string(), format!("{s}/{}", uuid::Uuid::new_v4())))
                 .collect(),

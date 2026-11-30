@@ -1,3 +1,4 @@
+import { createAnthropic } from "@ai-sdk/anthropic";
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import { createOpenAI } from "@ai-sdk/openai";
 import { chatgptModel } from "./chatgpt-transport";
@@ -17,7 +18,7 @@ import {
 } from "../env";
 
 type AiProviderName =
-  "deepseek" | "openai" | "ollama" | "openrouter" | "chatgpt";
+  "deepseek" | "openai" | "ollama" | "openrouter" | "anthropic" | "chatgpt";
 type AiProviderSelectionMode = "default" | "fallback" | "explicit";
 
 export type AiProviderStatus = {
@@ -28,6 +29,7 @@ export type AiProviderStatus = {
   deepseekKeyConfigured: boolean;
   openaiKeyConfigured: boolean;
   openrouterKeyConfigured: boolean;
+  anthropicKeyConfigured: boolean;
   ollamaBaseUrlLoopback: boolean | null;
   failureClass: string | null;
   remediation?: string;
@@ -64,7 +66,10 @@ export function isLoopbackAiBaseUrl(rawUrl: string): boolean {
 
 function cloudProviderStatus(
   env: AppEnv,
-): Omit<AiProviderStatus, "openrouterKeyConfigured"> {
+): Omit<
+  AiProviderStatus,
+  "openrouterKeyConfigured" | "anthropicKeyConfigured"
+> {
   const deepseekKeyConfigured = hasConfiguredSecret(env.DEEPSEEK_API_KEY);
   const openaiKeyConfigured = hasConfiguredSecret(env.OPENAI_API_KEY);
 
@@ -164,6 +169,7 @@ export function aiProviderStatus(
   env: AppEnv = getOptionalEnv(),
 ): AiProviderStatus {
   const openrouterKeyConfigured = hasConfiguredSecret(env.OPENROUTER_API_KEY);
+  const anthropicKeyConfigured = hasConfiguredSecret(env.ANTHROPIC_API_KEY);
   if (env.AI_PROVIDER === "chatgpt") {
     const connection = chatgptConnection(
       env.CHATGPT_CONNECTIONS,
@@ -178,6 +184,7 @@ export function aiProviderStatus(
       deepseekKeyConfigured: hasConfiguredSecret(env.DEEPSEEK_API_KEY),
       openaiKeyConfigured: hasConfiguredSecret(env.OPENAI_API_KEY),
       openrouterKeyConfigured,
+      anthropicKeyConfigured,
       ollamaBaseUrlLoopback: null,
       failureClass: connection ? null : "provider.chatgpt_unavailable",
       ...(!connection
@@ -197,6 +204,7 @@ export function aiProviderStatus(
       deepseekKeyConfigured: hasConfiguredSecret(env.DEEPSEEK_API_KEY),
       openaiKeyConfigured: hasConfiguredSecret(env.OPENAI_API_KEY),
       openrouterKeyConfigured,
+      anthropicKeyConfigured,
       ollamaBaseUrlLoopback: null,
       failureClass: openrouterKeyConfigured
         ? null
@@ -205,6 +213,28 @@ export function aiProviderStatus(
         ? {
             remediation:
               "Set a valid OPENROUTER_API_KEY for explicit OpenRouter chat; placeholder keys are ignored. No other provider will be substituted.",
+          }
+        : {}),
+    };
+  }
+  if (env.AI_PROVIDER === "anthropic") {
+    return {
+      requested: "anthropic",
+      selected: anthropicKeyConfigured ? "anthropic" : null,
+      selectionMode: anthropicKeyConfigured ? "explicit" : null,
+      modelName: anthropicKeyConfigured ? (env.ANTHROPIC_MODEL ?? null) : null,
+      deepseekKeyConfigured: hasConfiguredSecret(env.DEEPSEEK_API_KEY),
+      openaiKeyConfigured: hasConfiguredSecret(env.OPENAI_API_KEY),
+      openrouterKeyConfigured,
+      anthropicKeyConfigured,
+      ollamaBaseUrlLoopback: null,
+      failureClass: anthropicKeyConfigured
+        ? null
+        : "provider.missing_anthropic_key",
+      ...(!anthropicKeyConfigured
+        ? {
+            remediation:
+              "Set a valid ANTHROPIC_API_KEY (Claude Console key) for explicit Anthropic chat; placeholder keys are ignored. No other provider will be substituted.",
           }
         : {}),
     };
@@ -220,6 +250,7 @@ export function aiProviderStatus(
           selectionMode: "explicit",
           modelName: env.OLLAMA_MODEL,
           openrouterKeyConfigured,
+          anthropicKeyConfigured,
           deepseekKeyConfigured,
           openaiKeyConfigured,
           ollamaBaseUrlLoopback,
@@ -234,13 +265,18 @@ export function aiProviderStatus(
           openaiKeyConfigured,
           ollamaBaseUrlLoopback,
           openrouterKeyConfigured,
+          anthropicKeyConfigured,
           failureClass: "provider.ollama_non_loopback",
           remediation:
             "Set OLLAMA_BASE_URL to a loopback OpenAI-compatible endpoint such as http://127.0.0.1:11434/v1; LAN and public Ollama endpoints are unsupported.",
         };
   }
 
-  return { ...cloudProviderStatus(env), openrouterKeyConfigured };
+  return {
+    ...cloudProviderStatus(env),
+    openrouterKeyConfigured,
+    anthropicKeyConfigured,
+  };
 }
 
 function selectedCloudModel(
@@ -368,6 +404,24 @@ export function selectedModel(
     };
   }
 
+  if (status.selected === "anthropic") {
+    const apiKey = configuredSecret(env.ANTHROPIC_API_KEY);
+    const modelName = env.ANTHROPIC_MODEL;
+    if (!apiKey || !modelName)
+      throw new Error("Anthropic provider key or model is missing.");
+    // Fixed default Messages endpoint; no user-configurable base URL.
+    const anthropic = createAnthropic({
+      apiKey,
+      ...(transport ? { fetch: transport } : {}),
+    });
+    return {
+      provider: "anthropic",
+      selectionMode: status.selectionMode,
+      modelName,
+      model: anthropic(modelName),
+    };
+  }
+
   if (status.selected === "ollama") {
     const ollama = createOpenAI({
       apiKey: "ollama",
@@ -391,8 +445,7 @@ export function memoryExtractionSelection(env: AppEnv = getOptionalEnv()) {
   // merely to disclose the active extraction boundary.
   const active = extractionConfiguration(env);
   const extractionEnv: AppEnv =
-    active &&
-    (active.AI_PROVIDER === "ollama" || active.AI_PROVIDER === "openrouter")
+    active && ["ollama", "openrouter", "anthropic"].includes(active.AI_PROVIDER)
       ? { ...active, AI_PROVIDER: "auto" }
       : (active ?? {
           ...env,
@@ -405,10 +458,11 @@ export function memoryExtractionSelection(env: AppEnv = getOptionalEnv()) {
 export function selectedMemoryExtractionModel(): SelectedAiModel | null {
   const env = extractionConfiguration(getOptionalEnv());
   if (!env) return null;
-  const extractionEnv: AppEnv =
-    env.AI_PROVIDER === "ollama" || env.AI_PROVIDER === "openrouter"
-      ? { ...env, AI_PROVIDER: "auto" }
-      : env;
+  const extractionEnv: AppEnv = ["ollama", "openrouter", "anthropic"].includes(
+    env.AI_PROVIDER,
+  )
+    ? { ...env, AI_PROVIDER: "auto" }
+    : env;
   const status = memoryExtractionSelection(env);
   if (!status.selected) return null;
   return selectedCloudModel(extractionEnv, status);

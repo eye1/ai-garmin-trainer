@@ -13,6 +13,7 @@ export const SECRET_SLOTS = [
   "OPENAI_API_KEY",
   "DEEPSEEK_API_KEY",
   "OPENROUTER_API_KEY",
+  "ANTHROPIC_API_KEY",
 ] as const;
 
 /** Closed failure metadata only; never forward exception text, paths or values. */

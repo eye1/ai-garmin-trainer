@@ -152,6 +152,7 @@ describe("trusted local desktop settings UI", () => {
       OPENAI_API_KEY: { intent: "unchanged" },
       DEEPSEEK_API_KEY: { intent: "unchanged" },
       OPENROUTER_API_KEY: { intent: "unchanged" },
+      ANTHROPIC_API_KEY: { intent: "unchanged" },
     });
   });
   it.each([0, 2, 8])(
@@ -703,8 +704,9 @@ describe("trusted local desktop settings UI", () => {
       "DeepSeek",
       "Ollama",
       "OpenRouter",
+      "Anthropic API",
     ]);
-    for (const provider of ["openai", "deepseek", "openrouter"]) {
+    for (const provider of ["openai", "deepseek", "openrouter", "anthropic"]) {
       const slot = `${provider.toUpperCase()}_API_KEY`;
       expect(document.querySelectorAll(`#${slot}`)).toHaveLength(1);
       expect(input(slot).closest(`#catalog-${provider}`)).not.toBeNull();

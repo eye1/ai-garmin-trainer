@@ -5,6 +5,7 @@ const providers: readonly string[] = [
   "deepseek",
   "ollama",
   "openrouter",
+  "anthropic",
   "chatgpt",
 ];
 const ownKeys = (value: object, allowed: string[]) =>

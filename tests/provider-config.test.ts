@@ -177,7 +177,68 @@ describe("AI provider selection", () => {
     ).toBe("openai");
   });
 
-  it.each(["auto", "openai", "deepseek", "ollama", "openrouter"])(
+  it("selects Anthropic only explicitly with the catalog-projected model", () => {
+    const status = aiProviderStatus(
+      env({
+        AI_PROVIDER: "anthropic",
+        ANTHROPIC_API_KEY: "sk-ant-sentinel",
+        ANTHROPIC_MODEL: "claude-literal",
+      }),
+    );
+    expect(status).toMatchObject({
+      selected: "anthropic",
+      selectionMode: "explicit",
+      modelName: "claude-literal",
+      anthropicKeyConfigured: true,
+    });
+    expect(JSON.stringify(status)).not.toContain("sk-ant-sentinel");
+    for (const key of [undefined, "", "   ", "replace-with-anthropic-key"]) {
+      expect(
+        aiProviderStatus(
+          env({
+            AI_PROVIDER: "anthropic",
+            ANTHROPIC_API_KEY: key,
+            ANTHROPIC_MODEL: "claude-literal",
+            DEEPSEEK_API_KEY: "ds-configured",
+          }),
+        ),
+      ).toMatchObject({
+        selected: null,
+        failureClass: "provider.missing_anthropic_key",
+        anthropicKeyConfigured: false,
+      });
+    }
+    expect(
+      aiProviderStatus(
+        env({
+          ANTHROPIC_API_KEY: "sk-ant-sentinel",
+          ANTHROPIC_MODEL: "claude-literal",
+        }),
+      ).selected,
+    ).toBeNull();
+    expect(
+      aiProviderStatus(
+        env({
+          ANTHROPIC_API_KEY: "sk-ant-sentinel",
+          OPENAI_API_KEY: "sk-configured",
+        }),
+      ).selected,
+    ).toBe("openai");
+    expect(() => env({ ANTHROPIC_MODEL: "   " })).toThrow();
+  });
+  it("keeps Anthropic out of extraction with and without cloud keys", () => {
+    vi.stubEnv("AI_PROVIDER", "anthropic");
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-sentinel");
+    vi.stubEnv("ANTHROPIC_MODEL", "claude-literal");
+    vi.stubEnv("OPENAI_API_KEY", "");
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+    expect(selectedMemoryExtractionModel()).toBeNull();
+    expect(memoryExtractionSelection().selected).toBeNull();
+    vi.stubEnv("OPENAI_API_KEY", "sk-extractor");
+    expect(selectedMemoryExtractionModel()?.provider).toBe("openai");
+  });
+
+  it.each(["auto", "openai", "deepseek", "ollama", "openrouter", "anthropic"])(
     "shares metadata extraction selection with actual construction for %s",
     (provider) => {
       vi.stubEnv("AI_PROVIDER", provider);

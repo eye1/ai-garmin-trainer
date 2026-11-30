@@ -374,6 +374,17 @@ export function runDoctor(
     );
   }
 
+  if (provider.selected === "anthropic") {
+    check(
+      checks,
+      "warn",
+      "provider.anthropic_remote",
+      "provider.anthropic_not_probed",
+      "Anthropic configuration is present; remote model availability, authentication, tool support and API credit balance have not been probed.",
+      "Run a bounded chat/tool smoke with the configured model. Plan credits and balance are visible only in the Claude Console; no automatic model substitution is used.",
+    );
+  }
+
   if (provider.selected === "ollama") {
     const probe = probeOllamaChat(
       env.OLLAMA_BASE_URL,
@@ -502,6 +513,7 @@ export function runDoctor(
       deepseekKeyPresent: provider.deepseekKeyConfigured,
       openaiKeyPresent: provider.openaiKeyConfigured,
       openrouterKeyPresent: provider.openrouterKeyConfigured,
+      anthropicKeyPresent: provider.anthropicKeyConfigured,
       ollamaBaseUrlLoopback: provider.ollamaBaseUrlLoopback,
     },
     memory: {

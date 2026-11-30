@@ -155,6 +155,38 @@ describe("exact independent shared summary/title choice", () => {
       summaryConfiguration({ ...env, SUMMARY_MODEL: "unselected" }),
     ).toBeNull();
   });
+  it("captures an Anthropic memory/title entry with its model and key", () => {
+    const claude: ChatEntry = {
+      id: "entry_claude",
+      provider: "anthropic",
+      modelId: "claude-Literal:Id",
+    };
+    const env = getOptionalEnv({
+      SUMMARY_MODEL: encodeSummarySelection(claude),
+      CHAT_MODEL_CATALOG: JSON.stringify({
+        version: 1,
+        entries: [claude],
+        defaultEntryId: null,
+      }),
+      ANTHROPIC_API_KEY: "synthetic-anthropic",
+      AI_PROVIDER: "openai",
+    });
+    expect(summaryConfiguration(env)!.env).toMatchObject({
+      AI_PROVIDER: "anthropic",
+      ANTHROPIC_MODEL: "claude-Literal:Id",
+    });
+    expect(densifyModels(env).options).toEqual([
+      {
+        value: encodeSummarySelection(claude),
+        label: "anthropic / claude-Literal:Id",
+      },
+    ]);
+    const keyless = { ...env, ANTHROPIC_API_KEY: undefined };
+    expect(densifyModels(keyless).options).toEqual([]);
+    expect(() => summaryConfiguration(keyless)).toThrow(
+      "summary_provider_configuration_unavailable",
+    );
+  });
   it("round-trips the existing closed native activation without new fields and keeps archived legacy fields", () => {
     const fields = {
       DATABASE_PATH: "/unused/authored.sqlite",

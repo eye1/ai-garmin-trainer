@@ -1,7 +1,12 @@
 const invoke = (command, args) => window.__TAURI__.core.invoke(command, args);
 const byId = (id) => document.getElementById(id);
 const status = byId("status");
-const slots = ["OPENAI_API_KEY", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY"];
+const slots = [
+  "OPENAI_API_KEY",
+  "DEEPSEEK_API_KEY",
+  "OPENROUTER_API_KEY",
+  "ANTHROPIC_API_KEY",
+];
 let fields = [];
 // Status-only Garmin metadata from native; never key material.
 let garminStatus = "not configured";
@@ -176,6 +181,7 @@ const providers = {
   deepseek: "DeepSeek",
   ollama: "Ollama",
   openrouter: "OpenRouter",
+  anthropic: "Anthropic",
   chatgpt: "ChatGPT plan",
 };
 let chatgptConnections = [];
