@@ -94,7 +94,7 @@ it("keeps the inline model selector compact with no card, disclosure or nested s
     /\.chat-model-control select\s*\{[^}]*height:\s*var\(--composer-control-height\);/,
   );
   expect(css).toMatch(
-    /\.chat-model-control\s*\{[^}]*grid-template-columns: auto minmax\(0, 1fr\);[^}]*gap: var\(--composer-control-gap\);/,
+    /\.chat-model-control\s*\{[^}]*grid-template-columns: auto minmax\(0, 320px\);[^}]*gap: var\(--composer-control-gap\);/,
   );
   expect(css).toMatch(
     /\.chat-model-save-state\s*\{[^}]*position: absolute;[^}]*top: calc\(100% \+ 2px\);/,

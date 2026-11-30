@@ -2240,7 +2240,7 @@ p {
 .chat-model-control {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 320px);
   align-items: center;
   gap: var(--composer-control-gap);
   min-width: 0;
@@ -2256,8 +2256,8 @@ p {
 }
 
 .chat-model-control select {
-  width: auto;
-  max-width: min(320px, 100%);
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
   height: var(--composer-control-height);
   padding: 4px 8px;
