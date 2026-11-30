@@ -21,6 +21,15 @@ RESCORED = 'Authored previous-week rescoring saved after one corrected attempt; 
 # model must read this exact path back from the tool result before correcting.
 REJECTION_PATH = 'commitment.items[0].tracks[0].target'
 REJECTION_CODE = 'invalid_kpi_points_rule'
+# T0407 incident shape: a replacement-concept adaptation of the unreviewed
+# previous week is assessed, then redefined back onto its original identity with
+# the new meaning and measured by a previous-week recipe. Replies state totals.
+REPLACEMENT_CONCEPT = 'authored-sessions-ungated'
+REDEFINED_MEANING = 'Selected session count, no qualification gate'
+ASSESSED = 'Authored replacement KPI and its assessment saved; saved facts remain distinct from fresh Garmin evidence.'
+REDEFINED = "Authored redefinition saved on the original KPI. Last week's total is partial: T0319 authored sessions · count is not measured yet."
+MEASURED = "Authored previous-week recipe saved. Last week's total is 50 / 80 points (provisional)."
+RECIPE_SQL = "select count(*) as count, sum(duration_sec) / 60.0 as duration from activity where sport in ('hiking','walking') and started_at >= :week_start_ms and started_at < :week_end_ms"
 
 
 def commitment(origin='planned'):
@@ -78,7 +87,7 @@ def rejection_evidence(messages):
 
 
 def previous_week_adaptation(messages, week, defective):
-    """Rescore the preloaded, unreviewed, unassessed previous week with proportional points."""
+    """Rescore the preloaded, unreviewed previous week (still unassessed here) with proportional points."""
     read = preloaded_kpis(messages, previous_week(week))
     selected = next(
         (value for value in read.get('sets', []) if value['id'] == read['latestPlanSetId']), None
@@ -92,6 +101,118 @@ def previous_week_adaptation(messages, week, defective):
     if defective:
         result['items'][0]['tracks'][0]['target']['comparator'] = 'at-most'
     return result
+
+
+def saved_evidence(messages, *needles):
+    """A successful save's own server result, never user/assistant prose."""
+    for message in reversed(messages):
+        raw = message.get('content', '')
+        if message.get('role') not in ('tool', 'system') or not isinstance(raw, str):
+            continue
+        if message.get('role') == 'tool':
+            try:
+                raw = json.loads(raw).get('evidence', '')
+            except (ValueError, AttributeError):
+                continue
+        if all(needle in raw for needle in needles):
+            return True
+    return False
+
+
+def previous_week_latest(messages, week, assessed=None):
+    read = preloaded_kpis(messages, previous_week(week))
+    selected = next(
+        (value for value in read.get('sets', []) if value['id'] == read['latestPlanSetId']), None
+    )
+    if not selected or (assessed is not None and bool(read.get('assessments')) != assessed):
+        raise ValueError(
+            'Complete previous-week preload with the expected assessment state required'
+        )
+    return selected
+
+
+def redefinition(index, body, week):
+    """Calls 20-25: assess, redefine on the same identity, then measure last week."""
+    messages = body['messages']
+    tools = [tool.get('function', {}).get('name') for tool in body.get('tools', [])]
+    previous = previous_week(week)
+    if index == 21:
+        if not saved_evidence(messages, 'weekTotals', '"status":"available"'):
+            raise ValueError('Assessment total evidence required before the answer')
+        return {'role': 'assistant', 'content': ASSESSED}
+    if index == 23:
+        if not saved_evidence(
+            messages, '"status":"partial"', 'weekTotalNotice', 'T0319 authored sessions'
+        ):
+            raise ValueError('Partial total evidence must reach the model before the answer')
+        return {'role': 'assistant', 'content': REDEFINED}
+    if index == 25:
+        if not saved_evidence(messages, '"status":"available"', '"total":50'):
+            raise ValueError('Measured total evidence must reach the model before the answer')
+        return {'role': 'assistant', 'content': MEASURED}
+    if index == 20:
+        # The incident: a definition edit minted a replacement concept, which
+        # was then assessed in the same save.
+        selected = previous_week_latest(messages, week, assessed=False)
+        items = deepcopy(selected['items'])
+        if [item['conceptId'] for item in items] != ['authored-sessions']:
+            raise ValueError('Original previous-week identity required')
+        items[0]['conceptId'] = REPLACEMENT_CONCEPT
+        items[0]['tracks'][0]['meaning'] = REDEFINED_MEANING
+        name, args = (
+            'saveWeeklyKpis',
+            {
+                'weekStart': previous,
+                'commitment': {'origin': 'adaptation', 'items': items},
+                'assessments': [assessment('new')],
+            },
+        )
+    elif index == 22:
+        # Same kind and unit: put the new rule back on the original identity.
+        selected = previous_week_latest(messages, week, assessed=True)
+        items = deepcopy(selected['items'])
+        if [item['conceptId'] for item in items] != [REPLACEMENT_CONCEPT]:
+            raise ValueError('Assessed replacement-concept preload required')
+        items[0]['conceptId'] = 'authored-sessions'
+        name, args = (
+            'saveWeeklyKpis',
+            {'weekStart': previous, 'commitment': {'origin': 'adaptation', 'items': items}},
+        )
+    elif index == 24:
+        selected = previous_week_latest(messages, week)
+        if (
+            selected['items'][0]['conceptId'] != 'authored-sessions'
+            or selected['items'][0]['tracks'][0]['meaning'] != REDEFINED_MEANING
+        ):
+            raise ValueError('Redefined previous-week preload required')
+        name, args = (
+            'saveKpiRecipes',
+            {
+                'weekStart': previous,
+                'recipes': [
+                    {
+                        'conceptId': 'authored-sessions',
+                        'sql': RECIPE_SQL,
+                        'tracks': ['count', 'duration'],
+                    }
+                ],
+            },
+        )
+    else:
+        raise ValueError('Unexpected authored redefinition call')
+    if name not in tools:
+        raise ValueError('Actual ' + name + ' tool schema missing')
+    return {
+        'role': 'assistant',
+        'content': None,
+        'tool_calls': [
+            {
+                'id': 'redefine-' + str(index),
+                'type': 'function',
+                'function': {'name': name, 'arguments': json.dumps(args)},
+            }
+        ],
+    }
 
 
 def planning_preload(messages):
@@ -273,6 +394,8 @@ def response(index, body, week):
                 }
             ],
         }
+    if 20 <= index <= 25:
+        return redefinition(index, body, week)
     if index in (17, 18, 19):
         if index == 19:
             if not rejection_evidence(body['messages']):

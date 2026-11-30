@@ -256,6 +256,10 @@ export function seedWeeklyKpis(db: Database.Database, automatic = false) {
   earlier.assessments[0].items[0].actuals[1].awardedPoints = 0;
   earlier.assessments[0].items[0].actuals[0].value = 1;
   earlier.assessments[0].extras = structuredClone(state.assessments[0].extras);
+  // T0407: an earlier, differently qualified meaning of the same concept, key,
+  // kind and unit stays on the same Progress series with its own target/actual.
+  earlier.sets[0].items[0].tracks[0].meaning =
+    "Selected session count, gated by authored qualification";
   db.prepare("insert into weekly_kpi values (?,?)").run(
     addDays(week, -21),
     JSON.stringify(earlier),

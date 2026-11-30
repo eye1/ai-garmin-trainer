@@ -1,4 +1,5 @@
 import type { KpiLookupRecovery } from "../weekly/kpi-contracts";
+import { kpiWeekTotal, type KpiWeekTotal } from "../weekly/kpis";
 import type { TrainerToolExecutionInput } from "./tool-execution-input";
 import type { TrainerToolPorts } from "./tool-ports";
 import type { TrainerToolStep } from "./tool-types";
@@ -150,6 +151,48 @@ function weeklyFailureStep(
       ? `Weekly operation did not return confirmed success (${describeDetail(detail)}). It may or may not have been saved. Re-read current state before a future attempt; no repeated weekly save in this turn.`
       : `Weekly read did not complete (${describeDetail(detail)}). Nothing was changed.`,
   };
+}
+
+function describeWeekTotal(total: KpiWeekTotal | null, weekStart: string) {
+  if (!total) return `${weekStart}: pending (could not be read)`;
+  const missing = total.missing
+    .map((m) => `${m.kpi}${m.trackKey ? ` · ${m.trackKey}` : ""}`)
+    .join(", ");
+  return total.status === "available"
+    ? `${weekStart}: ${total.total} / ${total.available} points${total.provisional ? " (provisional)" : ""}`
+    : `${weekStart}: ${total.status}${missing ? ` — missing ${missing}` : total.reason ? ` — ${total.reason}` : ""}`;
+}
+
+/**
+ * Add each affected week's resulting total to a successful save, read from the
+ * shared projection after the save (and any best-effort refresh) settled. It
+ * never changes the save outcome; a read failure reports the total as pending.
+ */
+export function attachWeekTotals(
+  step: TrainerToolStep,
+  weeks: string[],
+  weekly: Pick<NonNullable<TrainerToolPorts["weekly"]>, "readKpis">,
+) {
+  const totals = [...new Set(weeks)].map((weekStart) => {
+    try {
+      return { weekStart, total: kpiWeekTotal(weekly.readKpis(weekStart)) };
+    } catch {
+      return { weekStart, total: null };
+    }
+  });
+  if (!totals.length) return;
+  const incomplete = totals.some(({ total }) => total?.status !== "available");
+  const notice =
+    "Say in the reply that this week's total is missing or partial and name what is missing; do not call the change done.";
+  // Saved-step evidence renders the result, so the notice travels with it.
+  step.result = {
+    ...(step.result as object),
+    weekTotals: totals.map(
+      ({ weekStart, total }) => total ?? { weekStart, status: "pending" },
+    ),
+    ...(incomplete ? { weekTotalNotice: notice } : {}),
+  };
+  step.summary += ` Resulting week total — ${totals.map(({ weekStart, total }) => describeWeekTotal(total, weekStart)).join("; ")}.${incomplete ? ` ${notice}` : ""}`;
 }
 
 /** Measurement-only effects: recipes and stored actuals, never points. */

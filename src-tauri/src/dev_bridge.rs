@@ -1174,6 +1174,7 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
                 "allCharts",
                 "chartsSized",
                 "rangeCorrect",
+                "continuity",
                 "notesCorrect",
                 "bottomVisible",
             ];
@@ -2373,7 +2374,7 @@ mod tests {
             };
             assert!(command.valid());
             assert!(!config().permits(&command));
-            let result = json!({"ok":true,"action":action,"trustedInput":false,"ready":true,"storageErrorVisible":false,"progress":false,"aboveHundred":true,"unknown":true,"gaps":false,"contained":true,"allCharts":true,"chartsSized":true,"rangeCorrect":true,"notesCorrect":true,"bottomVisible":false,"viewportHeight":600,"paneHeight":400,"paneScrollHeight":2000,"paneScrollTop":0,"lastChartBottom":2000,"paneBottom":600});
+            let result = json!({"ok":true,"action":action,"trustedInput":false,"ready":true,"storageErrorVisible":false,"progress":false,"aboveHundred":true,"unknown":true,"gaps":false,"contained":true,"allCharts":true,"chartsSized":true,"rangeCorrect":true,"continuity":true,"notesCorrect":true,"bottomVisible":false,"viewportHeight":600,"paneHeight":400,"paneScrollHeight":2000,"paneScrollTop":0,"lastChartBottom":2000,"paneBottom":600});
             assert!(super::safe_result(&command, &result, true));
             let mut invalid_storage_error = result.clone();
             invalid_storage_error["storageErrorVisible"] = json!("private failure content");
@@ -2382,6 +2383,7 @@ mod tests {
             for (key, value) in [
                 ("private", json!("secret")),
                 ("ready", json!("secret")),
+                ("continuity", json!("private chart text")),
                 ("action", json!("settings")),
                 ("trustedInput", json!(true)),
             ] {

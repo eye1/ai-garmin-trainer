@@ -24,6 +24,11 @@ from weekly_kpi_provider import (
     RESCORED,
     REJECTION_CODE,
     REJECTION_PATH,
+    ASSESSED,
+    REDEFINED,
+    REDEFINED_MEANING,
+    MEASURED,
+    REPLACEMENT_CONCEPT,
     previous_week,
 )
 from native_smoke import REPO, Observer, canonical, private_json, readonly, source_identity
@@ -152,11 +157,28 @@ def seed_previous_week(run, week):
         'sets': sets,
         'assessments': [],
     }
+    start = int(
+        datetime.datetime.fromisoformat(previous).replace(tzinfo=datetime.timezone.utc).timestamp()
+        * 1000
+    )
     with contextlib.closing(sqlite3.connect(run.database)) as db:
         db.execute(
             'insert into weekly_kpi(week_start,state_json) values (?,?)',
             (previous, json.dumps(value)),
         )
+        # T0407: previous-week outings, 2 sessions / 100 minutes once measured.
+        for index, (sport, seconds) in enumerate([('hiking', 4500), ('walking', 1500)]):
+            db.execute(
+                'insert into activity(id,garmin_id,name,sport,started_at,duration_sec) values (?,?,?,?,?,?)',
+                (
+                    'T0407-' + str(index),
+                    'T0407-' + str(index),
+                    'Authored previous-week outing',
+                    sport,
+                    start + (index + 1) * 60000,
+                    seconds,
+                ),
+            )
         db.commit()
         if (
             db.execute('pragma integrity_check').fetchone()[0] != 'ok'
@@ -558,6 +580,152 @@ def exercise_previous_week(run, provider, receipt):
     )
 
 
+def measurement(run, week):
+    with contextlib.closing(readonly(run.database)) as db:
+        row = db.execute(
+            'select state_json from weekly_kpi_measurement where week_start=?', (week,)
+        ).fetchone()
+    success = (json.loads(row[0]) if row else {}).get('concepts', {}).get('authored-sessions', {})
+    return success.get('success') or {}
+
+
+def redefinition_turn(run, provider, message, tool, answer):
+    conversation = 'T0407-redefinition-' + str(uuid.uuid4())
+    started = time.monotonic()
+    result = json.loads(
+        api(
+            run,
+            'POST',
+            '/api/chat',
+            {'conversationId': conversation, 'message': message, 'timeZone': 'UTC'},
+        )
+    )
+    record_chat_measurement(run, provider, conversation, started)
+    steps = [(s['tool'], s['status'], s.get('reason')) for s in result.get('toolSteps', [])]
+    if steps != [(tool, 'succeeded', None)] or result['assistant']['content'] != answer:
+        raise ValueError('Redefinition turn failed: ' + repr(steps))
+    return conversation, result['toolSteps'][0]['summary']
+
+
+def exercise_redefinition(run, provider, receipt):
+    """T0407: assessed replacement concept, same-identity redefinition, previous-week recipe."""
+    previous = previous_week(provider.week)
+    before = state(run, previous)
+    with contextlib.closing(readonly(run.database)) as db:
+        signature = db.execute(
+            "select signature from weekly_kpi_track where concept_id='authored-sessions' and track_key='count'"
+        ).fetchone()
+    conversations = []
+    # 1. The incident: a replacement concept, assessed in the same save.
+    conversation, summary = redefinition_turn(
+        run,
+        provider,
+        'Drop the session gate for last week as a new KPI and assess it.',
+        'saveWeeklyKpis',
+        ASSESSED,
+    )
+    conversations.append(conversation)
+    assessed = state(run, previous)
+    latest = next(s for s in assessed['sets'] if s['id'] == assessed['latestId'])
+    if (
+        latest['items'][0]['conceptId'] != REPLACEMENT_CONCEPT
+        or [a['setId'] for a in assessed['assessments']] != [latest['id']]
+        or 'Resulting week total' not in summary
+    ):
+        raise ValueError('Assessed replacement-concept adaptation was not stored')
+    # 2. Same kind and unit: the assessed, unreviewed week takes the new rule
+    #    back on its original identity, and the reply states the partial total.
+    conversation, summary = redefinition_turn(
+        run,
+        provider,
+        'Keep it on the original KPI instead.',
+        'saveWeeklyKpis',
+        REDEFINED,
+    )
+    conversations.append(conversation)
+    redefined = state(run, previous)
+    latest = next(s for s in redefined['sets'] if s['id'] == redefined['latestId'])
+    points = json.loads(api(run, 'GET', '/api/weekly?weekStart=' + previous + '&timeZone=UTC'))[
+        'kpis'
+    ]['points']
+    with contextlib.closing(readonly(run.database)) as db:
+        unchanged = db.execute(
+            "select signature from weekly_kpi_track where concept_id='authored-sessions' and track_key='count'"
+        ).fetchone()
+    if (
+        latest['items'][0]['conceptId'] != 'authored-sessions'
+        or latest['items'][0]['tracks'][0]['meaning'] != REDEFINED_MEANING
+        or redefined['originalId'] != before['originalId']
+        or len(redefined['sets']) != len(before['sets']) + 2
+        or unchanged != signature
+        or points['total'] is not None
+        or 'partial' not in summary
+    ):
+        raise ValueError('Same-identity redefinition or its partial total failed')
+    # 3. A previous-week recipe measures the redefined week; v1 stays in use
+    #    for the current week, whose meanings it still matches.
+    conversation, summary = redefinition_turn(
+        run,
+        provider,
+        'Measure last week with the new rule.',
+        'saveKpiRecipes',
+        MEASURED,
+    )
+    conversations.append(conversation)
+    refreshed = json.loads(
+        api(run, 'POST', '/api/weekly', {'action': 'refresh-current-week', 'timeZone': 'UTC'})
+    )
+    measured = {week: measurement(run, week) for week in [previous, provider.week]}
+    points = json.loads(api(run, 'GET', '/api/weekly?weekStart=' + previous + '&timeZone=UTC'))[
+        'kpis'
+    ]['points']
+    progress = json.loads(
+        api(
+            run,
+            'GET',
+            '/api/weekly?view=progress&from='
+            + previous
+            + '&through='
+            + provider.week
+            + '&timeZone=UTC',
+        )
+    )
+    concepts = [
+        next(s for s in w['kpis']['sets'] if s['id'] == w['kpis']['latestPlanSetId'])['items'][0][
+            'conceptId'
+        ]
+        for w in progress['weeks']
+    ]
+    if (
+        refreshed.get('status') != 'refreshed'
+        or refreshed.get('previous', {}).get('status') != 'refreshed'
+        or measured[previous].get('recipeVersion') != 2
+        or measured[previous].get('values') != {'count': 2, 'duration': 100}
+        or measured[provider.week].get('recipeVersion') != 1
+        or points['total'] != 50
+        or concepts != ['authored-sessions', 'authored-sessions']
+        or '50 / 80 points' not in summary
+    ):
+        raise ValueError('Previous-week recipe, per-week versions or total failed')
+    receipt['redefinition'] = {
+        'conversations': conversations,
+        'assessedReplacementConcept': True,
+        'redefinedOnOriginalIdentity': True,
+        'trackSignatureUnrewritten': True,
+        'reportedPartialTotal': True,
+        'previousWeekRecipeVersion': 2,
+        'currentWeekRecipeVersion': 1,
+        'measuredTotal': 50,
+        'providerCalls': 6,
+    }
+    return conversations, hashlib.sha256(
+        json.dumps(
+            [redefined, measured[previous]],
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+
+
 @resources.invocation
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -628,7 +796,10 @@ def main():
             run.start(run.binary)
             conversation, outcomes, expected = exercise(run, provider, receipt)
             exercise_preload_conflict(run, provider, receipt)
-            past_conversation, past_hash = exercise_previous_week(run, provider, receipt)
+            past_conversation, _past_hash = exercise_previous_week(run, provider, receipt)
+            redefinition_conversations, redefinition_hash = exercise_redefinition(
+                run, provider, receipt
+            )
             old_boot = run.boot
             run.stop()
             run.start(run.binary)
@@ -651,13 +822,16 @@ def main():
                 or history[-1][1] != EXACT_MISSING
             ):
                 raise ValueError('Recovery history restart persistence failed')
+            previous = previous_week(provider.week)
             if (
                 hashlib.sha256(
-                    json.dumps(state(run, previous_week(provider.week)), sort_keys=True).encode()
+                    json.dumps(
+                        [state(run, previous), measurement(run, previous)], sort_keys=True
+                    ).encode()
                 ).hexdigest()
-                != past_hash
+                != redefinition_hash
             ):
-                raise ValueError('Previous-week rescoring did not survive restart')
+                raise ValueError('Previous-week redefinition did not survive restart')
             with contextlib.closing(readonly(run.database)) as db:
                 past_history = db.execute(
                     'select role from message where conversation_id=? order by created_at',
@@ -665,7 +839,14 @@ def main():
                 ).fetchall()
             if past_history != [('user',), ('assistant',)]:
                 raise ValueError('Previous-week history restart persistence failed')
-            if len(provider.calls) != 20:
+            with contextlib.closing(readonly(run.database)) as db:
+                for redefinition_conversation in redefinition_conversations:
+                    if db.execute(
+                        'select role from message where conversation_id=? order by created_at',
+                        (redefinition_conversation,),
+                    ).fetchall() != [('user',), ('assistant',)]:
+                        raise ValueError('Redefinition history restart persistence failed')
+            if len(provider.calls) != 26:
                 raise ValueError('Restart replayed a provider call')
             if (
                 json.loads(api(run, 'GET', '/api/training-plan'))['plan']['contentMarkdown']

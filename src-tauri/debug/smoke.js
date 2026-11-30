@@ -4057,6 +4057,22 @@
           values.at(-1).textContent.startsWith(civil(monday) + ":")
         );
       });
+    // T0407: the authored week three back keeps its own differently qualified
+    // meaning, yet joins the same sessions series with its own target/actual.
+    const earlier = new Date(monday);
+    earlier.setDate(earlier.getDate() - 21);
+    const continuity =
+      progress &&
+      charts.some(
+        (chart) =>
+          chart.querySelector("figcaption")?.textContent ===
+            "T0319 authored sessions · sessions" &&
+          [...chart.querySelectorAll("ul.visually-hidden > li")].some((item) =>
+            item.textContent.startsWith(
+              `${civil(earlier)}: target ≥ 3 sessions; actual 1 sessions;`,
+            ),
+          ),
+      );
     return {
       ok: true,
       action,
@@ -4065,6 +4081,7 @@
       storageErrorVisible: !!weeklyStorageErrorAlert(),
       progress,
       rangeCorrect,
+      continuity,
       aboveHundred: text.includes("112.5") || text.includes("140.63%"),
       unknown: text.includes("Unknown"),
       gaps: text.includes("Gaps are not zero") && text.includes("Not assessed"),

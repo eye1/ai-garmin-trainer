@@ -206,6 +206,7 @@ beforeEach(() => {
     history: () => [],
     latestPlanWeek: () => createWeeklyStore(() => db).latestPlanWeek(),
     currentRecipes: () => createWeeklyStore(() => db).currentRecipes(),
+    recipeVersions: () => createWeeklyStore(() => db).recipeVersions(),
     saveRecipe: (recipe) => createWeeklyStore(() => db).saveRecipe(recipe),
     readMeasurements: (key) =>
       createWeeklyStore(() => db).readMeasurements(key),
