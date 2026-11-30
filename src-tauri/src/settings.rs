@@ -377,26 +377,49 @@ fn encode(settings: &Settings) -> Result<Vec<u8>, &'static str> {
     decode(&bytes)?;
     Ok(bytes)
 }
+pub const DURABILITY_UNCERTAIN: &str = " Verification/directory durability uncertain; reconcile saved state before any retry. Legacy originals retained.";
 fn message(durable: bool, fresh: bool) -> String {
     let state = if fresh {
         "First-run settings committed."
     } else {
         "Settings committed."
     };
-    format!(
-        "{state}{}",
-        if durable {
-            ""
-        } else {
-            " Verification/directory durability uncertain; reconcile saved state before any retry. Legacy originals retained."
-        }
-    )
+    format!("{state}{}", if durable { "" } else { DURABILITY_UNCERTAIN })
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveResult {
     pub message: String,
     pub restart_required: bool,
+    /// Fixed native warning suffixes the user must read before Settings closes.
+    /// Always also present in `message`; never derived from renderer prose.
+    pub warning: Option<String>,
+}
+/// Builds the renderer result from the commit message and ordered fixed
+/// source-owned suffixes. Suffixes flagged `true` (and durability uncertainty)
+/// also form `warning`; `message` stays the complete status text.
+pub fn save_result(
+    committed: String,
+    durable: bool,
+    restart_required: bool,
+    suffixes: &[(&'static str, bool)],
+) -> SaveResult {
+    let mut message = committed;
+    let mut warnings = Vec::new();
+    if !durable {
+        warnings.push(DURABILITY_UNCERTAIN.trim());
+    }
+    for (suffix, warn) in suffixes {
+        message.push_str(suffix);
+        if *warn && !suffix.trim().is_empty() {
+            warnings.push(suffix.trim());
+        }
+    }
+    SaveResult {
+        message,
+        restart_required,
+        warning: (!warnings.is_empty()).then(|| warnings.join(" ")),
+    }
 }
 // Internal commit facts, never serialized to the renderer. Durability uncertainty
 // is not authority for a successful-restart notice.
@@ -1180,15 +1203,48 @@ mod tests {
         let result = serde_json::to_value(SaveResult {
             message: committed.message,
             restart_required: true,
+            warning: None,
         })
         .unwrap();
-        assert_eq!(result.as_object().unwrap().len(), 2);
+        assert_eq!(result.as_object().unwrap().len(), 3);
         assert_eq!(result["restartRequired"], true);
+        assert!(result["warning"].is_null());
         assert!(!result.to_string().contains("2048"));
         assert!(!result.to_string().contains("synthetic-provider-secret"));
         assert!(save_confirmed(&path, stale).is_err());
         assert_eq!(load(&path).unwrap().fields, after);
         fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn save_result_separates_fixed_warnings_without_changing_message() {
+        let applied = " Live fields applied for subsequent operations; captured work is unchanged.";
+        let pending = " Other saved settings are pending explicit quit/reopen.";
+        let clean = save_result(
+            "Settings committed.".into(),
+            true,
+            false,
+            &[(applied, false), ("", true), ("", true)],
+        );
+        assert_eq!(clean.message, format!("Settings committed.{applied}"));
+        assert_eq!(clean.warning, None);
+        let warned = save_result(
+            message(false, false),
+            false,
+            true,
+            &[(applied, false), (pending, true)],
+        );
+        assert_eq!(
+            warned.message,
+            format!("Settings committed.{DURABILITY_UNCERTAIN}{applied}{pending}")
+        );
+        assert_eq!(
+            warned.warning.as_deref(),
+            Some(format!("{} {}", DURABILITY_UNCERTAIN.trim(), pending.trim()).as_str())
+        );
+        let value = serde_json::to_value(&warned).unwrap();
+        assert_eq!(value.as_object().unwrap().len(), 3);
+        assert_eq!(value["warning"], warned.warning.clone().unwrap());
+        assert_eq!(value["restartRequired"], true);
     }
     #[test]
     fn first_save_is_exclusive_and_does_not_return_next_launch_instructions() {

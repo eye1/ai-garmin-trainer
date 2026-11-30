@@ -23,6 +23,8 @@ Add/remove literal Model IDs grouped by ChatGPT subscription, OpenAI API, DeepSe
 
 Save commits privately, then live-applies **only catalog/shared provider keys**. Inspect Applied/saved-not-applied/unknown. Reload reconciles without replay; Trainer choice is preserved. DB/Garmin/Auto-sync/endpoints/memory need explicit quit/reopen. Restart-required notice appears for this confirmed Save's effective startup changes, not unchanged/repeated/live-only edits with old pending state or restoration to active values. Dismissal does not restart; Save never starts backend/live DB/account switch. [Activation](desktop.md#save-and-live-activation) owns uncertainty.
 
+In regular (not first-run) Settings, a completed **Save settings** or **Cancel edits** then closes the window; reopen it from the app/File menu. A Save with a restart notice or a warning (live fields unapplied or unknown, ChatGPT unconfirmed, other settings pending reopen, uncertain durability) shows that notice first, and the window closes when it is dismissed. Refused, failed or uncertain Saves, a failed reload, a refused close and first-run setup stay open.
+
 ## Garmin access in Settings
 
 Create key privately in Garmin Connect, enter via native Connect Garmin, Save/Finish and reopen. Never put key in chat/screenshots/issues. Key saved is configuration, not validity; Sync → Garmin maintenance → Verify connection is explicit check. [Connection](garmin-auth.md) owns replacement/recovery; legacy Reconnect needed leaves history/token files untouched. No startup Verify probe or offline gating. [Hourly auto-sync](sync-and-health.md#hourly-auto-sync) owns eligible latest refreshes.

@@ -22,9 +22,49 @@ let savedChatgptEntries = [];
 let loadedRevision = null;
 let settingsEpoch = 0;
 let restartFocus = null;
+// Epoch whose user dismissal of the post-Save notice closes Settings; null
+// when the notice was closed by reload/close cleanup instead.
+let noticeCloseEpoch = null;
+// An ordinary Save awaiting its native result; its own completion decides close.
+let savePending = false;
+// One post-Save notice: restart copy, the native warning, or both.
 const restartDialog = byId("restart-required");
 function closeRestart() {
+  noticeCloseEpoch = null;
   if (restartDialog.open) restartDialog.close();
+}
+async function closeSettings() {
+  // Hide-only native close; refused without Trainer, never quits the app.
+  try {
+    await invoke("settings_close");
+  } catch {
+    // Keep the Save/Cancel result visible; the window stays open as before.
+    status.textContent +=
+      " Settings could not close. Use the window close button.";
+  }
+}
+function dismissNotice() {
+  const close = noticeCloseEpoch !== null && noticeCloseEpoch === settingsEpoch;
+  closeRestart();
+  if (close) closeSettings();
+}
+function showNotice(restart, warning, focus) {
+  byId("restart-heading").textContent = restart
+    ? "Restart required"
+    : "Saved with a warning";
+  byId("restart-description").hidden = !restart;
+  byId("save-warning").textContent = warning ?? "";
+  byId("save-warning").hidden = !warning;
+  restartDialog.setAttribute(
+    "aria-describedby",
+    [restart && "restart-description", warning && "save-warning"]
+      .filter(Boolean)
+      .join(" "),
+  );
+  restartFocus = focus;
+  noticeCloseEpoch = settingsEpoch;
+  restartDialog.showModal();
+  byId("restart-dismiss").focus();
 }
 restartDialog.addEventListener("close", () => {
   const target = restartFocus;
@@ -32,11 +72,11 @@ restartDialog.addEventListener("close", () => {
   if (target?.isConnected && !target.disabled && !target.closest("[hidden]"))
     target.focus();
 });
-byId("restart-dismiss").addEventListener("click", closeRestart);
+byId("restart-dismiss").addEventListener("click", dismissNotice);
 restartDialog.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     event.preventDefault();
-    closeRestart();
+    dismissNotice();
   } else if (event.key === "Tab") {
     event.preventDefault();
     byId("restart-dismiss").focus();
@@ -1370,6 +1410,9 @@ byId("settings").addEventListener("submit", async (event) => {
   const ordinarySave = !firstRun;
   const priorFocus = document.activeElement;
   let showRestart = false;
+  let warning = null;
+  let completed = false;
+  savePending = ordinarySave;
   setBusy(true);
   status.textContent = firstRun
     ? "Preparing setup and checking local configuration… Cancel retains already committed outputs."
@@ -1408,6 +1451,11 @@ byId("settings").addEventListener("submit", async (event) => {
     if (refreshed) {
       status.textContent = message;
       showRestart = ordinarySave && result.restartRequired === true;
+      warning =
+        ordinarySave && typeof result.warning === "string" && result.warning
+          ? result.warning
+          : null;
+      completed = ordinarySave;
     } else {
       unknownOutcome = true;
       status.textContent = `${message} Saved metadata reload failed; quit/reopen to reconcile before another write.`;
@@ -1449,15 +1497,20 @@ byId("settings").addEventListener("submit", async (event) => {
     garminOpen = false;
     renderConnection();
     setBusy(unknownOutcome);
+    savePending = false;
   }
-  if (showRestart && epoch === settingsEpoch && !restartDialog.open) {
-    restartFocus =
+  // Only a completed ordinary Save in the same Settings session closes it;
+  // failures, unknown outcomes, Settings closes and first run stay as they are.
+  if (!completed || epoch !== settingsEpoch || restartDialog.open) return;
+  if (showRestart || warning) {
+    showNotice(
+      showRestart,
+      warning,
       priorFocus instanceof HTMLElement && priorFocus !== document.body
         ? priorFocus
-        : byId("save");
-    restartDialog.showModal();
-    byId("restart-dismiss").focus();
-  }
+        : byId("save"),
+    );
+  } else await closeSettings();
 });
 byId("back").addEventListener("click", () => {
   if (!busy && step > 0) {
@@ -1518,6 +1571,8 @@ byId("cancel").addEventListener("click", async () => {
   renderStep();
   status.textContent =
     "Edits cancelled. Saved settings and current backend unchanged; any independently committed database is retained.";
+  // A Cancel during an in-flight Save leaves closing to that Save's result.
+  if (!firstRun && !savePending) await closeSettings();
 });
 byId("connect").addEventListener("click", () => {
   if (busy) return;

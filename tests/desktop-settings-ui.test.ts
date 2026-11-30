@@ -1628,4 +1628,274 @@ describe("trusted local desktop settings UI", () => {
       "retained",
     );
   });
+  describe("closes Settings after a completed ordinary Save or Cancel", () => {
+    const dialog = () =>
+      document.getElementById("restart-required") as HTMLDialogElement;
+    const closes = () =>
+      invoke.mock.calls.filter(([name]) => name === "settings_close").length;
+    function saveReturns(result: unknown) {
+      const original = invoke.getMockImplementation()!;
+      invoke.mockImplementation(async (command, args) =>
+        command === "save_settings"
+          ? typeof result === "function"
+            ? (result as () => unknown)()
+            : result
+          : original(command, args),
+      );
+    }
+    async function saved() {
+      fireEvent.submit(document.getElementById("settings")!);
+      await waitFor(() =>
+        expect(
+          invoke.mock.calls.some(([name]) => name === "save_settings"),
+        ).toBe(true),
+      );
+      await waitFor(() => expect(input("save").disabled).toBe(false));
+    }
+    it("closes on a clean Save without a modal", async () => {
+      saveReturns({
+        message: "Settings committed. Live fields applied.",
+        restartRequired: false,
+        warning: null,
+      });
+      await saved();
+      await waitFor(() => expect(closes()).toBe(1));
+      expect(dialog().open).toBe(false);
+      expect(document.getElementById("status")?.textContent).toBe(
+        "Settings committed. Live fields applied.",
+      );
+    });
+    it.each(["OK", "Escape"])(
+      "shows the restart notice and closes when dismissed with %s",
+      async (how) => {
+        saveReturns({
+          message: "Settings committed.",
+          restartRequired: true,
+          warning: null,
+        });
+        input("save").focus();
+        await saved();
+        await waitFor(() => expect(dialog().open).toBe(true));
+        expect(closes()).toBe(0);
+        expect(document.getElementById("restart-heading")?.textContent).toBe(
+          "Restart required",
+        );
+        expect(visible("restart-description")).toBe(true);
+        expect(visible("save-warning")).toBe(false);
+        expect(dialog().getAttribute("aria-describedby")).toBe(
+          "restart-description",
+        );
+        expect(document.activeElement).toBe(input("restart-dismiss"));
+        if (how === "OK") fireEvent.click(input("restart-dismiss"));
+        else fireEvent.keyDown(input("restart-dismiss"), { key: "Escape" });
+        expect(dialog().open).toBe(false);
+        await waitFor(() => expect(closes()).toBe(1));
+        expect(document.activeElement).toBe(input("save"));
+      },
+    );
+    it("shows a native warning alone in the same modal contract, then closes", async () => {
+      const warning =
+        "Saved; live fields not applied. Reload to reconcile, or explicitly quit/reopen; no automatic retry.";
+      saveReturns({
+        message: `Settings committed. ${warning}`,
+        restartRequired: false,
+        warning,
+      });
+      input("save").focus();
+      await saved();
+      await waitFor(() => expect(dialog().open).toBe(true));
+      expect(document.getElementById("restart-heading")?.textContent).toBe(
+        "Saved with a warning",
+      );
+      expect(visible("restart-description")).toBe(false);
+      expect(document.getElementById("save-warning")?.textContent).toBe(
+        warning,
+      );
+      expect(dialog().getAttribute("aria-describedby")).toBe("save-warning");
+      expect(dialog().querySelectorAll("button")).toHaveLength(1);
+      expect(document.activeElement).toBe(input("restart-dismiss"));
+      for (const shiftKey of [false, true]) {
+        fireEvent.keyDown(input("restart-dismiss"), { key: "Tab", shiftKey });
+        expect(document.activeElement).toBe(input("restart-dismiss"));
+      }
+      expect(closes()).toBe(0);
+      fireEvent.keyDown(input("restart-dismiss"), { key: "Escape" });
+      await waitFor(() => expect(closes()).toBe(1));
+      expect(document.activeElement).toBe(input("save"));
+    });
+    it("combines restart and warning in one modal and resets copy for the next notice", async () => {
+      const warning = "ChatGPT availability was not confirmed.";
+      saveReturns({
+        message: `Settings committed. ${warning}`,
+        restartRequired: true,
+        warning,
+      });
+      await saved();
+      await waitFor(() => expect(dialog().open).toBe(true));
+      expect(document.getElementById("restart-heading")?.textContent).toBe(
+        "Restart required",
+      );
+      expect(visible("restart-description")).toBe(true);
+      expect(visible("save-warning")).toBe(true);
+      expect(document.getElementById("save-warning")?.textContent).toBe(
+        warning,
+      );
+      expect(dialog().getAttribute("aria-describedby")).toBe(
+        "restart-description save-warning",
+      );
+      fireEvent.click(input("restart-dismiss"));
+      await waitFor(() => expect(closes()).toBe(1));
+      saveReturns({
+        message: "Settings committed.",
+        restartRequired: true,
+        warning: null,
+      });
+      await saved();
+      await waitFor(() => expect(dialog().open).toBe(true));
+      expect(visible("save-warning")).toBe(false);
+      expect(document.getElementById("save-warning")?.textContent).toBe("");
+    });
+    it("closes after a successful Cancel without a modal", async () => {
+      fireEvent.input(input("MEMORY_EMBEDDING_DIMS"), {
+        target: { value: "2048" },
+      });
+      fireEvent.click(input("cancel"));
+      await waitFor(() => expect(closes()).toBe(1));
+      expect(input("MEMORY_EMBEDDING_DIMS").value).toBe("1536");
+      expect(dialog().open).toBe(false);
+      expect(document.getElementById("status")?.textContent).toContain(
+        "Edits cancelled.",
+      );
+    });
+    it("keeps Settings open with a short status when the close is refused", async () => {
+      const original = invoke.getMockImplementation()!;
+      invoke.mockImplementation(async (command, args) => {
+        if (command === "settings_close")
+          throw "Settings stays open without Trainer; use the window close button.";
+        return original(command, args);
+      });
+      fireEvent.click(input("cancel"));
+      await waitFor(() =>
+        expect(document.getElementById("status")?.textContent).toBe(
+          "Edits cancelled. Saved settings and current backend unchanged; any independently committed database is retained. Settings could not close. Use the window close button.",
+        ),
+      );
+      expect(input("save").disabled).toBe(false);
+      await saved();
+      await waitFor(() =>
+        expect(document.getElementById("status")?.textContent).toMatch(
+          /Settings could not close\. Use the window close button\.$/,
+        ),
+      );
+      expect(closes()).toBe(2);
+    });
+    it("never closes on Save refusal, unknown outcome, failed reload or failed Cancel reconcile", async () => {
+      saveReturns(() => {
+        throw "Validation/revision/private-store refusal";
+      });
+      await saved();
+      expect(document.getElementById("status")?.textContent).toContain(
+        "refusal",
+      );
+      saveReturns(() => {
+        throw new Error("transport lost");
+      });
+      fireEvent.submit(document.getElementById("settings")!);
+      await waitFor(() =>
+        expect(document.getElementById("status")?.textContent).toContain(
+          "Save outcome unknown",
+        ),
+      );
+      const original = invoke.getMockImplementation()!;
+      let failRead = false;
+      invoke.mockImplementation(async (command, args) => {
+        if (command === "save_settings")
+          return { message: "Settings committed.", restartRequired: false };
+        if (command === "read_settings" && failRead)
+          throw "metadata unavailable";
+        return original(command, args);
+      });
+      failRead = true;
+      fireEvent.click(input("cancel"));
+      await waitFor(() =>
+        expect(document.getElementById("status")?.textContent).toContain(
+          "Saved settings are invalid or inaccessible.",
+        ),
+      );
+      failRead = false;
+      fireEvent.click(input("cancel"));
+      await waitFor(() => expect(closes()).toBe(1));
+      failRead = true;
+      fireEvent.submit(document.getElementById("settings")!);
+      await waitFor(() =>
+        expect(document.getElementById("status")?.textContent).toContain(
+          "reload failed",
+        ),
+      );
+      expect(closes()).toBe(1);
+      expect(dialog().open).toBe(false);
+    });
+    it("never closes when Settings closed during Save or after the notice was cleared by close", async () => {
+      let release: (value: unknown) => void = () => {};
+      saveReturns(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      );
+      fireEvent.submit(document.getElementById("settings")!);
+      listeners["desktop-settings-closed"]({ payload: "" });
+      release({ message: "Committed", restartRequired: false, warning: null });
+      await waitFor(() => expect(input("save").disabled).toBe(false));
+      expect(closes()).toBe(0);
+      fireEvent.submit(document.getElementById("settings")!);
+      release({ message: "Committed", restartRequired: true, warning: null });
+      await waitFor(() => expect(dialog().open).toBe(true));
+      listeners["desktop-settings-closed"]({ payload: "" });
+      expect(dialog().open).toBe(false);
+      fireEvent.click(input("restart-dismiss"));
+      fireEvent.keyDown(input("restart-dismiss"), { key: "Escape" });
+      await Promise.resolve();
+      expect(closes()).toBe(0);
+    });
+    it("lets an in-flight Save decide closing when Cancel is pressed meanwhile", async () => {
+      let release: (value: unknown) => void = () => {};
+      saveReturns(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
+      );
+      fireEvent.submit(document.getElementById("settings")!);
+      fireEvent.click(input("cancel"));
+      await waitFor(() =>
+        expect(document.getElementById("status")?.textContent).toContain(
+          "Edits cancelled.",
+        ),
+      );
+      expect(closes()).toBe(0);
+      release({ message: "Settings committed.", restartRequired: false });
+      await waitFor(() => expect(closes()).toBe(1));
+    });
+    it("never closes in first-run setup, on Cancel or Finish", async () => {
+      await firstRun();
+      fireEvent.click(input("cancel"));
+      await waitFor(() =>
+        expect(document.getElementById("status")?.textContent).toContain(
+          "Edits cancelled.",
+        ),
+      );
+      for (let i = 0; i < 3; i++) fireEvent.click(input("next"));
+      fireEvent.submit(document.getElementById("settings")!);
+      await waitFor(() =>
+        expect(invoke).toHaveBeenCalledWith(
+          "finish_onboarding",
+          expect.anything(),
+        ),
+      );
+      await waitFor(() => expect(input("save").disabled).toBe(false));
+      expect(closes()).toBe(0);
+      expect(dialog().open).toBe(false);
+    });
+  });
 });
