@@ -14,6 +14,7 @@ import { join, resolve } from "node:path";
 import Database from "better-sqlite3";
 import { beforeAll, describe, expect, it } from "vitest";
 import { build } from "../scripts/demo/build";
+import { decodeChoice } from "../src/lib/model-settings/policy";
 import {
   FixtureError,
   loadChatScript,
@@ -116,6 +117,26 @@ describe("demo dataset builder", () => {
         ).id,
       ).toMatch(/^demo-/);
       expect(result.coverage).toMatchObject({ activities: 10, snowRuns: 7 });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("saves the explicit model choice the app would otherwise leave unselected", () => {
+    const db = new Database(result.database, { readonly: true });
+    try {
+      const row = db
+        .prepare(
+          "select value from app_metadata where key = 'ai.chat_model.choice'",
+        )
+        .get() as { value: string };
+      const choice = decodeChoice(row.value);
+      const settings = JSON.parse(readFileSync(result.settings, "utf8"));
+      expect(choice).toEqual({
+        version: 1,
+        status: "selected",
+        entryId: settings.chatCatalog.entries[0].id,
+      });
     } finally {
       db.close();
     }

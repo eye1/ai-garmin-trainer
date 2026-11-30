@@ -5,6 +5,9 @@ import type Database from "better-sqlite3";
 import { FixtureError, type LoadedDataset } from "./load";
 import type { ActivityFixture, StreamFixture } from "./schema";
 
+/** The one chat catalog entry the demo settings define; also the saved explicit choice. */
+export const DEMO_ENTRY_ID = "entry_demo_scripted";
+
 /** Fixture IDs become synthetic Garmin IDs; no real identifier is ever derived. */
 const garminIdFor = (fixtureId: string) => `demo-${fixtureId}`;
 
@@ -253,6 +256,19 @@ export function insertDataset(
       JSON.stringify(loaded.profile.preferences),
       JSON.stringify(loaded.profile.constraints),
       loaded.profile.updatedAt,
+    );
+
+    // The app never selects a model implicitly, so a ready demo saves the choice
+    // exactly as the Trainer selector does (version 1, selected, entry id).
+    db.prepare(
+      "insert into app_metadata (key, value, updated_at) values ('ai.chat_model.choice', ?, ?)",
+    ).run(
+      JSON.stringify({
+        version: 1,
+        status: "selected",
+        entryId: DEMO_ENTRY_ID,
+      }),
+      time,
     );
 
     const ids = new Set<string>();

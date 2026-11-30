@@ -17,11 +17,10 @@ import {
   loadDataset,
   type LoadedDataset,
 } from "./load";
-import { insertDataset } from "./insert";
+import { DEMO_ENTRY_ID, insertDataset } from "./insert";
 import { verifyDemo, type DemoCoverage } from "./verify";
 
 export const REPLAY_PLACEHOLDER = "http://127.0.0.1:0/v1";
-export const DEMO_ENTRY_ID = "entry_demo_scripted";
 
 export type BuildResult = {
   directory: string;

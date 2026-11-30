@@ -114,8 +114,9 @@ def stop_event():
 
 
 @resources.invocation
-def open_demo(scratch, bundle, dataset, anchor=None, done=None, emit=print):
+def open_demo(scratch, bundle, dataset, anchor=None, done=None, emit=None):
     done = done or stop_event()
+    emit = emit or (lambda line: print(line, flush=True))
     scratch = private_directory(resources.configure(canonical(scratch)))
     bundle = canonical(bundle)
     built = build_dataset(dataset, scratch, anchor)
