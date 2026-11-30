@@ -186,19 +186,36 @@ describe("trainer tool registry schemas", async () => {
         toolName: "runReadOnlySql",
         input: { sql: "x" },
       }),
-    ).toEqual({ ok: false, reason: "malformed_input" });
+    ).toEqual({
+      ok: false,
+      reason: "malformed_input",
+      issues: [
+        {
+          path: "sql",
+          rule: "Too small: expected string to have >=8 characters",
+        },
+      ],
+    });
     expect(
       validateTrainerToolCall({
         toolName: "runMathAnalysis",
         input: { inputResult: "x", operation: "score", formula: "process.env" },
       }),
-    ).toEqual({ ok: false, reason: "malformed_input" });
+    ).toMatchObject({
+      ok: false,
+      reason: "malformed_input",
+      issues: [{ path: "formula" }],
+    });
     expect(
       validateTrainerToolCall({
         toolName: "verifyActivityReference",
         input: {},
       }),
-    ).toEqual({ ok: false, reason: "malformed_input" });
+    ).toMatchObject({
+      ok: false,
+      reason: "malformed_input",
+      issues: [{ rule: "At least one activity reference field is required." }],
+    });
   });
 });
 

@@ -1,3 +1,5 @@
+import { WeeklyValidationError } from "./validation-error";
+
 export function validTimeZone(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 100 || /^[+-]/.test(value))
     return false;
@@ -9,7 +11,12 @@ export function validTimeZone(value: unknown): value is string {
   }
 }
 function civilDate(now: Date, timeZone: string): string {
-  if (!validTimeZone(timeZone)) throw new Error("invalid_time_zone");
+  if (!validTimeZone(timeZone))
+    throw new WeeklyValidationError(
+      "invalid_time_zone",
+      "timeZone",
+      `"${String(timeZone)}" is not a valid IANA time zone`,
+    );
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -57,11 +64,19 @@ function midnight(date: string, timeZone: string): string {
     if (!delta) return new Date(instant).toISOString();
     instant += delta;
   }
-  throw new Error("unsupported_calendar_midnight");
+  throw new WeeklyValidationError(
+    "unsupported_calendar_midnight",
+    "timeZone",
+    `the calendar of ${timeZone} has no resolvable local midnight for ${date}`,
+  );
 }
 export function weekInterval(weekStart: string, timeZone: string) {
   if (!validWeek(weekStart) || !validTimeZone(timeZone))
-    throw new Error("invalid_week_calendar");
+    throw new WeeklyValidationError(
+      "invalid_week_calendar",
+      "weekStart",
+      "needs a Monday in YYYY-MM-DD form and a valid time zone",
+    );
   return {
     from: midnight(weekStart, timeZone),
     until: midnight(addDays(weekStart, 7), timeZone),
@@ -105,7 +120,12 @@ export function progressPeriodRange(
   period: ProgressPeriod,
   currentWeekStart: string,
 ): { from: string; through: string } {
-  if (!validWeek(currentWeekStart)) throw new Error("invalid_week");
+  if (!validWeek(currentWeekStart))
+    throw new WeeklyValidationError(
+      "invalid_week",
+      "weekStart",
+      "must be a Monday in YYYY-MM-DD form",
+    );
   const amount = Number(period.slice(0, -1));
   const date = monthsBefore(currentWeekStart, amount);
   const day = new Date(`${date}T12:00:00Z`).getUTCDay();

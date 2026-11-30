@@ -85,7 +85,12 @@ export type LlmDebugTrace = {
     index: number;
     tool: string;
     status: "succeeded" | "rejected" | "failed";
+    /** Full admitted input of a rejected/failed mutation, bounded only by the mutation caps. */
     validatedInput?: unknown;
+    /** Provider input that failed schema validation. */
+    rawInput?: unknown;
+    /** Structured path/rule, schema issues or exception class of a rejected/failed step. */
+    detail?: unknown;
     result?: unknown;
     summary?: string;
     privacy?: string;

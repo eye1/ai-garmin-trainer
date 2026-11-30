@@ -1,4 +1,5 @@
-import { validWeek, weekInterval, weeklyCalendar } from "./calendar";
+import { addDays, validWeek, weekInterval, weeklyCalendar } from "./calendar";
+import { WeeklyValidationError } from "./validation-error";
 import type { WeeklyRecord, WeeklyTurn } from "./contracts";
 import type {
   KpiAssessmentInput,
@@ -14,16 +15,23 @@ import type {
 
 function requireValid(
   condition: unknown,
-  reason = "invalid_kpi_content",
+  path: string,
+  rule: string,
+  code = "invalid_kpi_content",
 ): asserts condition {
-  if (!condition) throw new Error(reason);
+  if (!condition) throw new WeeklyValidationError(code, path, rule);
 }
+const ID_RULE =
+  'must be 1-80 characters of letters, digits, "_" or "-", starting with a letter or digit';
 function text(value: unknown, max = 800, empty = false): value is string {
   return (
     typeof value === "string" &&
     (empty || value.trim().length > 0) &&
     value.length <= max
   );
+}
+function textRule(max: number, empty = false) {
+  return `must be ${empty ? "" : "non-blank "}text of at most ${max} characters`;
 }
 function optionalText(value: unknown, empty = false): boolean {
   return value === undefined || text(value, 800, empty);
@@ -39,10 +47,31 @@ function points(value: unknown): boolean {
     (typeof value === "number" && Number.isFinite(value) && value >= 0)
   );
 }
-function unique(values: string[]): boolean {
-  return new Set(values).size === values.length;
+const POINTS_RULE = "must be null or a finite number of at least 0";
+function repeatedIndex(values: string[]): number {
+  const seen = new Set<string>();
+  for (const [index, value] of values.entries()) {
+    if (seen.has(value)) return index;
+    seen.add(value);
+  }
+  return -1;
 }
-function evidence(value: KpiEvidence) {
+/** Identify the first repeated value by its own path, never as a bare failure. */
+function requireUnique(
+  values: string[],
+  path: (index: number) => string,
+  what: string,
+  code = "invalid_kpi_content",
+) {
+  const index = repeatedIndex(values);
+  requireValid(
+    index < 0,
+    path(Math.max(index, 0)),
+    `${what} must be unique; "${values[Math.max(index, 0)]}" repeats`,
+    code,
+  );
+}
+function evidence(value: KpiEvidence, path: string) {
   requireValid(
     value &&
       [
@@ -51,155 +80,276 @@ function evidence(value: KpiEvidence) {
         "model-interpretation",
         "recorded-source",
       ].includes(value.origin),
+    `${path}.origin`,
+    'must be "garmin", "user-report", "model-interpretation" or "recorded-source"',
   );
   requireValid(
-    Array.isArray(value.references) &&
-      value.references.length <= 8 &&
-      value.references.every((v) => text(v, 160)),
+    Array.isArray(value.references) && value.references.length <= 8,
+    `${path}.references`,
+    "must be a list of at most 8 references",
+  );
+  for (const [index, reference] of value.references.entries())
+    requireValid(
+      text(reference, 160),
+      `${path}.references[${index}]`,
+      textRule(160),
+    );
+  requireValid(
+    optionalText(value.qualification),
+    `${path}.qualification`,
+    `when present ${textRule(800)}`,
   );
   requireValid(
-    optionalText(value.qualification) && optionalText(value.limitations, true),
+    optionalText(value.limitations, true),
+    `${path}.limitations`,
+    `when present ${textRule(800, true)}`,
   );
 }
 export function validateKpiSet(set: KpiSetInput) {
+  validateSet(set, "commitment");
+}
+function validateSet(set: KpiSetInput, path: string) {
   requireValid(
-    set &&
-      ["planned", "adaptation", "review-defined"].includes(set.origin) &&
-      optionalText(set.provenance),
+    set && ["planned", "adaptation", "review-defined"].includes(set.origin),
+    `${path}.origin`,
+    'must be "planned", "adaptation" or "review-defined"',
+  );
+  requireValid(
+    optionalText(set.provenance),
+    `${path}.provenance`,
+    `when present ${textRule(800)}`,
   );
   requireValid(
     Array.isArray(set.items) && set.items.length > 0 && set.items.length <= 12,
+    `${path}.items`,
+    `must contain 1 to 12 items (got ${Array.isArray(set.items) ? set.items.length : "none"})`,
   );
-  requireValid(
-    unique(set.items.map((i) => i.id)) &&
-      unique(set.items.map((i) => i.conceptId)),
+  requireUnique(
+    set.items.map((i) => i.id),
+    (index) => `${path}.items[${index}].id`,
+    "item ids",
   );
-  for (const item of set.items) {
+  requireUnique(
+    set.items.map((i) => i.conceptId),
+    (index) => `${path}.items[${index}].conceptId`,
+    "item concept ids",
+  );
+  for (const [itemIndex, item] of set.items.entries()) {
+    const at = `${path}.items[${itemIndex}]`;
+    requireValid(id(item.id), `${at}.id`, ID_RULE);
+    requireValid(id(item.conceptId), `${at}.conceptId`, ID_RULE);
+    requireValid(text(item.label, 160), `${at}.label`, textRule(160));
+    for (const field of [
+      "definition",
+      "selection",
+      "evidenceRequired",
+    ] as const)
+      requireValid(
+        optionalText(item[field]),
+        `${at}.${field}`,
+        `when present ${textRule(800)}`,
+      );
+    // Scoring prose is optional even on scored tracks. Empty optional text
+    // carries no rubric, just like omission; the tool schema permits it.
     requireValid(
-      id(item.id) &&
-        id(item.conceptId) &&
-        text(item.label, 160) &&
-        optionalText(item.definition) &&
-        optionalText(item.selection) &&
-        optionalText(item.evidenceRequired) &&
-        // Scoring prose is optional even on scored tracks. Empty optional
-        // text carries no rubric, just like omission; the tool schema permits it.
-        optionalText(item.scoring, true),
+      optionalText(item.scoring, true),
+      `${at}.scoring`,
+      `when present ${textRule(800, true)}`,
     );
     requireValid(
       !("availablePoints" in item) || item.availablePoints == null,
+      `${at}.availablePoints`,
+      "item-level point pools are not supported; give each numeric track its own availablePoints",
       "kpi_item_pool_unsupported",
     );
     requireValid(
       Array.isArray(item.tracks) &&
         item.tracks.length > 0 &&
-        item.tracks.length <= 3 &&
-        unique(item.tracks.map((t) => t.key)),
+        item.tracks.length <= 3,
+      `${at}.tracks`,
+      `must contain 1 to 3 tracks (got ${Array.isArray(item.tracks) ? item.tracks.length : "none"})`,
     );
-    for (const track of item.tracks) {
+    requireUnique(
+      item.tracks.map((t) => t.key),
+      (index) => `${at}.tracks[${index}].key`,
+      "track keys within an item",
+    );
+    for (const [trackIndex, track] of item.tracks.entries()) {
+      const tp = `${at}.tracks[${trackIndex}]`;
+      requireValid(id(track.key), `${tp}.key`, ID_RULE);
       requireValid(
-        id(track.key) &&
-          ["numeric", "qualifying"].includes(track.kind) &&
-          text(track.unit, 80) &&
-          text(track.meaning, 240) &&
-          (track.availablePoints === undefined ||
-            points(track.availablePoints)),
+        ["numeric", "qualifying"].includes(track.kind),
+        `${tp}.kind`,
+        'must be "numeric" or "qualifying"',
+      );
+      requireValid(text(track.unit, 80), `${tp}.unit`, textRule(80));
+      requireValid(text(track.meaning, 240), `${tp}.meaning`, textRule(240));
+      requireValid(
+        track.availablePoints === undefined || points(track.availablePoints),
+        `${tp}.availablePoints`,
+        POINTS_RULE,
       );
       requireValid(
         track.availablePoints == null || track.kind === "numeric",
+        `${tp}.availablePoints`,
+        "only numeric tracks carry points; a qualifying track is a condition and cannot be scored",
         "kpi_qualifying_points_unsupported",
       );
-      validatePointsRule(track, item.tracks);
-      if (track.target !== null) {
-        const target = track.target;
-        requireValid(
-          target &&
-            ["at-least", "at-most", "equal", "range"].includes(
-              target.comparator,
-            ),
-        );
-        if (track.kind === "qualifying")
-          requireValid(
-            target.comparator === "equal" &&
-              typeof target.value === "boolean" &&
-              target.upper === undefined,
-          );
-        else {
-          requireValid(
-            typeof target.value === "number" && Number.isFinite(target.value),
-          );
-          requireValid(
-            target.comparator === "range"
-              ? typeof target.upper === "number" &&
-                  Number.isFinite(target.upper) &&
-                  target.upper >= target.value
-              : target.upper === undefined,
-          );
-        }
-      }
+      validatePointsRule(track, item.tracks, tp);
+      if (track.target !== null) validateTarget(track, `${tp}.target`);
     }
   }
-  requireValid(JSON.stringify(set).length <= 24000, "kpi_set_too_large");
+  requireValid(
+    JSON.stringify(set).length <= 24000,
+    path,
+    "the serialized set must be at most 24000 characters; shorten the items",
+    "kpi_set_too_large",
+  );
+}
+function validateTarget(track: KpiTrack, path: string) {
+  const target = track.target;
+  requireValid(
+    target &&
+      ["at-least", "at-most", "equal", "range"].includes(target.comparator),
+    `${path}.comparator`,
+    'must be "at-least", "at-most", "equal" or "range", or the target must be null',
+  );
+  if (track.kind === "qualifying") {
+    requireValid(
+      target.comparator === "equal",
+      `${path}.comparator`,
+      'a qualifying target must use comparator "equal"',
+    );
+    requireValid(
+      typeof target.value === "boolean",
+      `${path}.value`,
+      "a qualifying target value must be true or false",
+    );
+    requireValid(
+      target.upper === undefined,
+      `${path}.upper`,
+      "a qualifying target must omit upper",
+    );
+    return;
+  }
+  requireValid(
+    typeof target.value === "number" && Number.isFinite(target.value),
+    `${path}.value`,
+    "a numeric target value must be a finite number",
+  );
+  if (target.comparator === "range")
+    requireValid(
+      typeof target.upper === "number" &&
+        Number.isFinite(target.upper) &&
+        target.upper >= target.value,
+      `${path}.upper`,
+      `a range target needs a finite upper of at least value (${target.value})`,
+    );
+  else
+    requireValid(
+      target.upper === undefined,
+      `${path}.upper`,
+      `comparator "${target.comparator}" must omit upper; only "range" uses it`,
+    );
 }
 /** Closed declared arithmetic; targets/allocations remain the saved agreement. */
-function validatePointsRule(track: KpiTrack, tracks: KpiTrack[]) {
+function validatePointsRule(track: KpiTrack, tracks: KpiTrack[], path: string) {
   const rule = track.pointsRule;
-  requireValid(
-    track.requiresCondition === undefined ||
-      (rule &&
-        id(track.requiresCondition) &&
+  if (track.requiresCondition !== undefined) {
+    requireValid(
+      rule,
+      `${path}.requiresCondition`,
+      "requiresCondition is only valid together with a pointsRule on the same track",
+      "invalid_kpi_condition",
+    );
+    requireValid(
+      id(track.requiresCondition) &&
         tracks.some(
           (condition) =>
             condition.key === track.requiresCondition &&
             condition.kind === "qualifying",
-        )),
-    "invalid_kpi_condition",
-  );
+        ),
+      `${path}.requiresCondition`,
+      `must name a qualifying track key in the same item (got "${String(track.requiresCondition)}")`,
+      "invalid_kpi_condition",
+    );
+  }
   if (rule === undefined) return;
   requireValid(
-    rule &&
-      typeof rule === "object" &&
-      track.kind === "numeric" &&
-      typeof track.availablePoints === "number" &&
-      Number.isFinite(track.availablePoints) &&
-      track.availablePoints >= 0,
+    rule && typeof rule === "object",
+    `${path}.pointsRule`,
+    "must be an object with kind proportional, threshold or perUnit",
     "invalid_kpi_points_rule",
   );
-  const keys = Object.keys(rule);
   requireValid(
-    ["proportional", "threshold", "perUnit"].includes(rule.kind) &&
-      keys.every((key) =>
-        (rule.kind === "perUnit"
-          ? ["kind", "points", "cap"]
-          : ["kind"]
-        ).includes(key),
-      ),
+    track.kind === "numeric",
+    `${path}.pointsRule`,
+    "a pointsRule applies only to a numeric track",
+    "invalid_kpi_points_rule",
+  );
+  requireValid(
+    typeof track.availablePoints === "number" &&
+      Number.isFinite(track.availablePoints) &&
+      track.availablePoints >= 0,
+    `${path}.availablePoints`,
+    "a track with a pointsRule needs its own availablePoints of at least 0",
+    "invalid_kpi_points_rule",
+  );
+  requireValid(
+    ["proportional", "threshold", "perUnit"].includes(rule.kind),
+    `${path}.pointsRule.kind`,
+    'must be "proportional", "threshold" or "perUnit"',
+    "invalid_kpi_points_rule",
+  );
+  const allowed =
+    rule.kind === "perUnit" ? ["kind", "points", "cap"] : ["kind"];
+  const extra = Object.keys(rule).find((key) => !allowed.includes(key));
+  requireValid(
+    extra === undefined,
+    `${path}.pointsRule.${extra}`,
+    `a "${rule.kind}" rule does not take "${extra}"`,
     "invalid_kpi_points_rule",
   );
   if (rule.kind === "perUnit") {
     requireValid(
       typeof rule.points === "number" &&
         Number.isFinite(rule.points) &&
-        rule.points >= 0 &&
-        typeof rule.cap === "number" &&
+        rule.points >= 0,
+      `${path}.pointsRule.points`,
+      "must be a finite number of at least 0",
+      "invalid_kpi_points_rule",
+    );
+    requireValid(
+      typeof rule.cap === "number" &&
         Number.isFinite(rule.cap) &&
         rule.cap >= 0 &&
         rule.cap <= track.availablePoints!,
+      `${path}.pointsRule.cap`,
+      `must be a finite number between 0 and the track allocation (${track.availablePoints})`,
       "invalid_kpi_points_rule",
     );
-  } else {
-    requireValid(
-      track.target &&
-        typeof track.target.value === "number" &&
-        track.target.value >= 0,
-      "invalid_kpi_points_rule",
-    );
-    if (rule.kind === "proportional")
-      requireValid(
-        track.target.comparator === "at-least" && track.target.value > 0,
-        "invalid_kpi_points_rule",
-      );
+    return;
   }
+  requireValid(
+    track.target &&
+      typeof track.target.value === "number" &&
+      track.target.value >= 0,
+    `${path}.target`,
+    `a "${rule.kind}" rule needs a numeric target of at least 0`,
+    "invalid_kpi_points_rule",
+  );
+  if (rule.kind === "proportional")
+    requireValid(
+      track.target.comparator === "at-least" && track.target.value > 0,
+      `${path}.target`,
+      'a "proportional" rule needs an "at-least" target greater than 0',
+      "invalid_kpi_points_rule",
+    );
+}
+
+const SHORT_LIST = 6;
+function listed(values: string[]) {
+  return `${values.slice(0, SHORT_LIST).join(", ")}${values.length > SHORT_LIST ? ", …" : ""}`;
 }
 
 export function validateKpiAssessment(
@@ -208,54 +358,114 @@ export function validateKpiAssessment(
   weekStart: string,
   timeZone: string,
   now: Date,
+  path = "assessments[0]",
 ) {
   const cutoff = Date.parse(assessment.asOf);
+  const from = Date.parse(weekInterval(weekStart, timeZone).from);
   requireValid(
-    Number.isFinite(cutoff) &&
-      cutoff <= now.getTime() &&
-      cutoff >= Date.parse(weekInterval(weekStart, timeZone).from),
+    Number.isFinite(cutoff),
+    `${path}.asOf`,
+    "must be an ISO UTC date-time",
     "invalid_assessment_cutoff",
   );
   requireValid(
-    ["supported", "provisional", "unavailable"].includes(assessment.status) &&
-      points(assessment.totalPoints) &&
-      optionalText(assessment.explanation),
+    cutoff <= now.getTime(),
+    `${path}.asOf`,
+    `must not be in the future (now ${now.toISOString()})`,
+    "invalid_assessment_cutoff",
+  );
+  requireValid(
+    cutoff >= from,
+    `${path}.asOf`,
+    `must not be before the start of the week (${new Date(from).toISOString()})`,
+    "invalid_assessment_cutoff",
+  );
+  const statuses = ["supported", "provisional", "unavailable"];
+  const statusRule = 'must be "supported", "provisional" or "unavailable"';
+  requireValid(
+    statuses.includes(assessment.status),
+    `${path}.status`,
+    statusRule,
+  );
+  requireValid(
+    points(assessment.totalPoints),
+    `${path}.totalPoints`,
+    POINTS_RULE,
+  );
+  requireValid(
+    optionalText(assessment.explanation),
+    `${path}.explanation`,
+    `when present ${textRule(800)}`,
   );
   requireValid(
     Array.isArray(assessment.items) &&
-      assessment.items.length === set.items.length &&
-      unique(assessment.items.map((i) => i.itemId)),
+      assessment.items.length === set.items.length,
+    `${path}.items`,
+    `assessment must include all ${set.items.length} set items (got ${Array.isArray(assessment.items) ? assessment.items.length : 0}${missingItems(assessment, set)})`,
   );
-  for (const result of assessment.items) {
+  requireUnique(
+    assessment.items.map((i) => i.itemId),
+    (index) => `${path}.items[${index}].itemId`,
+    "assessed item ids",
+  );
+  for (const [itemIndex, result] of assessment.items.entries()) {
+    const at = `${path}.items[${itemIndex}]`;
     const item = set.items.find((i) => i.id === result.itemId);
-    requireValid(item, "unknown_kpi_item");
+    requireValid(
+      item,
+      `${at}.itemId`,
+      `"${result.itemId}" is not an item of this set; use one of: ${listed(set.items.map((i) => i.id))}`,
+      "unknown_kpi_item",
+    );
     const scored = kpiScoredUnits(item);
     requireValid(
       scored.every((unit) => unit.trackKey !== null),
+      at,
+      "this legacy item pool cannot be assessed until its points are mapped to a track",
       "kpi_legacy_pool_requires_mapping",
     );
     requireValid(
       !("awardedPoints" in result) || result.awardedPoints == null,
+      `${at}.awardedPoints`,
+      "item-level awards are not supported; award points on each scored actual",
       "kpi_item_award_unsupported",
     );
     requireValid(
-      optionalText(result.explanation) &&
-        ["supported", "provisional", "unavailable"].includes(result.status),
+      optionalText(result.explanation),
+      `${at}.explanation`,
+      `when present ${textRule(800)}`,
     );
+    requireValid(statuses.includes(result.status), `${at}.status`, statusRule);
     requireValid(
       Array.isArray(result.actuals) &&
-        result.actuals.length === item.tracks.length &&
-        unique(result.actuals.map((a) => a.trackKey)),
+        result.actuals.length === item.tracks.length,
+      `${at}.actuals`,
+      `must include one actual per track (${item.tracks.length}: ${listed(item.tracks.map((t) => t.key))}; got ${Array.isArray(result.actuals) ? result.actuals.length : 0})`,
     );
-    for (const actual of result.actuals) {
+    requireUnique(
+      result.actuals.map((a) => a.trackKey),
+      (index) => `${at}.actuals[${index}].trackKey`,
+      "actual track keys",
+    );
+    for (const [actualIndex, actual] of result.actuals.entries()) {
+      const ap = `${at}.actuals[${actualIndex}]`;
       const track = item.tracks.find((t) => t.key === actual.trackKey);
-      requireValid(track, "unknown_kpi_track");
+      requireValid(
+        track,
+        `${ap}.trackKey`,
+        `"${actual.trackKey}" is not a track of item "${item.id}"; use one of: ${listed(item.tracks.map((t) => t.key))}`,
+        "unknown_kpi_track",
+      );
       requireValid(
         actual.value === null ||
           (track.kind === "qualifying"
             ? typeof actual.value === "boolean"
             : typeof actual.value === "number" &&
               Number.isFinite(actual.value)),
+        `${ap}.value`,
+        track.kind === "qualifying"
+          ? "a qualifying track needs true, false or null"
+          : "a numeric track needs a finite number or null",
         "incompatible_kpi_actual",
       );
       const isScored = scored.some((unit) => unit.trackKey === track.key);
@@ -263,27 +473,46 @@ export function validateKpiAssessment(
         isScored
           ? actual.awardedPoints !== undefined && points(actual.awardedPoints)
           : actual.awardedPoints === undefined,
+        `${ap}.awardedPoints`,
+        isScored
+          ? `a scored track needs awardedPoints (${POINTS_RULE})`
+          : "an unscored track must omit awardedPoints",
         "invalid_kpi_track_award",
       );
     }
-    evidence(result.evidence);
+    evidence(result.evidence, `${at}.evidence`);
   }
   requireValid(
     Array.isArray(assessment.extras) && assessment.extras.length <= 8,
+    `${path}.extras`,
+    "must be a list of at most 8 extras",
   );
-  for (const extra of assessment.extras) {
+  for (const [index, extra] of assessment.extras.entries()) {
+    const at = `${path}.extras[${index}]`;
+    requireValid(text(extra.label, 160), `${at}.label`, textRule(160));
     requireValid(
-      text(extra.label, 160) &&
-        typeof extra.points === "number" &&
-        points(extra.points) &&
-        text(extra.explanation),
+      typeof extra.points === "number" && points(extra.points),
+      `${at}.points`,
+      "must be a finite number of at least 0",
     );
-    evidence(extra.evidence);
+    requireValid(text(extra.explanation), `${at}.explanation`, textRule(800));
+    evidence(extra.evidence, `${at}.evidence`);
   }
   requireValid(
     JSON.stringify(assessment).length <= 24000,
+    path,
+    "the serialized assessment must be at most 24000 characters; shorten it",
     "kpi_assessment_too_large",
   );
+}
+function missingItems(assessment: KpiAssessmentInput, set: KpiSetInput) {
+  const assessed = new Set(
+    Array.isArray(assessment.items)
+      ? assessment.items.map((i) => i.itemId)
+      : [],
+  );
+  const missing = set.items.filter((i) => !assessed.has(i.id)).map((i) => i.id);
+  return missing.length ? `; missing: ${listed(missing)}` : "";
 }
 
 // Bounded complete objects, never an editable preview. Archive identities remain
@@ -298,7 +527,11 @@ export function projectKpis(
     ? [setId]
     : [state?.originalId, state?.latestId, state?.reviewDefinedId];
   if (setId && !state?.sets.some((s) => s.id === setId))
-    throw new Error("kpi_set_unavailable");
+    throw new WeeklyValidationError(
+      "kpi_set_unavailable",
+      "setId",
+      `no saved KPI set "${setId}" exists for week ${weekStart}`,
+    );
   const result: KpiRead = {
     weekStart,
     revision: state?.revision ?? null,
@@ -337,6 +570,55 @@ export function projectKpis(
     };
   return result;
 }
+/**
+ * Adaptation is open for the current and upcoming weeks, and for the previous
+ * week only while it has no saved review and no saved assessment. Everything
+ * else is read-only; each refusal says exactly why.
+ */
+function requireCommitmentWindow(
+  commitment: KpiSetInput,
+  weekStart: string,
+  current: WeeklyKpis | null,
+  record: WeeklyRecord | null,
+  now: Date,
+  timeZone: string,
+  at: (field: string) => string,
+) {
+  const calendar = weeklyCalendar(now, timeZone);
+  if ([calendar.weekStart, calendar.upcoming].includes(weekStart)) return;
+  const previous = addDays(calendar.weekStart, -7);
+  requireValid(
+    weekStart === previous,
+    at("weekStart"),
+    `plans can change only for the current week (${calendar.weekStart}), the upcoming week (${calendar.upcoming}) or the unreviewed, unassessed previous week (${previous}); ${weekStart} is read-only`,
+    "historical_or_distant_plan_read_only",
+  );
+  requireValid(
+    commitment.origin === "adaptation",
+    at("commitment.origin"),
+    `the previous week (${previous}) can only be rescored as an "adaptation" of its existing original, not as "${commitment.origin}"`,
+    "historical_or_distant_plan_read_only",
+  );
+  requireValid(
+    current?.originalId,
+    at("commitment.origin"),
+    `the previous week (${previous}) has no saved original set to adapt`,
+    "historical_or_distant_plan_read_only",
+  );
+  requireValid(
+    !current.assessments.length,
+    at("weekStart"),
+    `week ${previous} already has a saved KPI assessment, so its targets are closed to adaptation`,
+    "previous_week_assessed",
+  );
+  requireValid(
+    !record?.review,
+    at("weekStart"),
+    `week ${previous} already has a saved review, so its targets are closed to adaptation`,
+    "previous_week_reviewed",
+  );
+}
+
 export function applyKpiChange(
   change: KpiChange,
   current: WeeklyKpis | null,
@@ -346,8 +628,15 @@ export function applyKpiChange(
   now: Date,
   newId: () => string,
   registerTrack: (concept: string, key: string, signature: string) => void,
+  path = "",
 ): WeeklyKpis {
-  requireValid(validWeek(change.weekStart), "invalid_week");
+  const at = (field: string) => `${path}${field}`;
+  requireValid(
+    validWeek(change.weekStart),
+    at("weekStart"),
+    "must be a Monday in YYYY-MM-DD form",
+    "invalid_week",
+  );
   const latest = reads.filter((s) => s.weekStart === change.weekStart).at(-1);
   const snapshots = reads.filter(
     (s) =>
@@ -359,14 +648,20 @@ export function applyKpiChange(
     latest?.complete &&
       snapshots.length &&
       latest.revision === (current?.revision ?? null),
+    at("weekStart"),
+    `a complete KPI read of ${change.weekStart} in an earlier step of this turn, still matching the saved revision, is required before saving`,
     "prior_complete_kpi_read_required",
   );
   requireValid(
     !current || current.timeZone === turn.timeZone,
+    at("weekStart"),
+    `the saved KPI calendar (${current?.timeZone}) differs from this turn's (${turn.timeZone})`,
     "kpi_calendar_changed",
   );
   requireValid(
     !record || record.timeZone === turn.timeZone,
+    at("weekStart"),
+    `the saved weekly calendar (${record?.timeZone}) differs from this turn's (${turn.timeZone})`,
     "kpi_calendar_changed",
   );
   const state: WeeklyKpis = current
@@ -385,39 +680,67 @@ export function applyKpiChange(
   let newSetId: string | null = null;
   requireValid(
     Boolean(change.commitment) || Boolean(change.assessments?.length),
+    path || "(input)",
+    "a change needs a commitment or at least one assessment",
     "empty_kpi_change",
   );
   if (change.commitment) {
     const commitment = change.commitment;
-    validateKpiSet(commitment);
+    validateSet(commitment, at("commitment"));
     requireValid(
       hasRead(state.latestId) && hasRead(state.originalId),
+      at("weekStart"),
+      "the original and latest sets must both appear in a complete earlier read of this week",
       "prior_complete_kpi_baseline_required",
     );
     if (commitment.origin === "review-defined")
       requireValid(
         record?.original && !state.originalId,
+        at("commitment.origin"),
+        'a "review-defined" set is only for a week with a recorded legacy plan and no structured original',
         "review_defined_requires_legacy_plan",
       );
     else {
-      const calendar = weeklyCalendar(now, turn.timeZone);
-      requireValid(
-        [calendar.weekStart, calendar.upcoming].includes(change.weekStart),
-        "historical_or_distant_plan_read_only",
+      requireCommitmentWindow(
+        commitment,
+        change.weekStart,
+        current,
+        record,
+        now,
+        turn.timeZone,
+        at,
       );
       requireValid(
         commitment.origin === (state.originalId ? "adaptation" : "planned"),
+        at("commitment.origin"),
+        `must be "${state.originalId ? "adaptation" : "planned"}" for this week`,
         "invalid_kpi_origin",
       );
     }
-    requireValid(state.sets.length < 128, "kpi_revision_limit");
-    for (const item of commitment.items)
-      for (const track of item.tracks)
-        registerTrack(
-          item.conceptId,
-          track.key,
-          JSON.stringify([track.kind, track.unit, track.meaning]),
-        );
+    requireValid(
+      state.sets.length < 128,
+      at("commitment"),
+      "this week already holds the maximum of 128 saved sets",
+      "kpi_revision_limit",
+    );
+    for (const [itemIndex, item] of commitment.items.entries())
+      for (const [trackIndex, track] of item.tracks.entries())
+        try {
+          registerTrack(
+            item.conceptId,
+            track.key,
+            JSON.stringify([track.kind, track.unit, track.meaning]),
+          );
+        } catch (error) {
+          // The store raises its own typed conflict; place it on this track.
+          if (error instanceof WeeklyValidationError)
+            throw new WeeklyValidationError(
+              error.code,
+              at(`commitment.items[${itemIndex}].tracks[${trackIndex}]`),
+              error.rule,
+            );
+          throw error;
+        }
     newSetId = newId();
     state.sets.push({
       ...commitment,
@@ -433,20 +756,43 @@ export function applyKpiChange(
     }
   }
   requireValid(
-    !change.assessments ||
-      (change.assessments.length <= 3 &&
-        unique(change.assessments.map((a) => a.setId))),
+    !change.assessments || change.assessments.length <= 3,
+    at("assessments"),
+    "must contain at most 3 assessments",
     "invalid_assessment_bundle",
   );
-  for (const input of change.assessments ?? []) {
+  if (change.assessments)
+    requireUnique(
+      change.assessments.map((a) => a.setId),
+      (index) => at(`assessments[${index}].setId`),
+      "assessed set ids",
+      "invalid_assessment_bundle",
+    );
+  for (const [index, input] of (change.assessments ?? []).entries()) {
     const setId = input.setId === "new" ? newSetId : input.setId;
     const set = state.sets.find((s) => s.id === setId);
-    requireValid(set, "unknown_kpi_set");
+    requireValid(
+      set,
+      at(`assessments[${index}].setId`),
+      input.setId === "new"
+        ? '"new" needs a commitment in the same change'
+        : `"${input.setId}" is not a saved set of week ${change.weekStart}`,
+      "unknown_kpi_set",
+    );
     requireValid(
       setId === newSetId || hasRead(set.id),
+      at(`assessments[${index}].setId`),
+      `set "${set.id}" must appear in a complete earlier read of this week`,
       "prior_complete_kpi_baseline_required",
     );
-    validateKpiAssessment(input, set, change.weekStart, state.timeZone, now);
+    validateKpiAssessment(
+      input,
+      set,
+      change.weekStart,
+      state.timeZone,
+      now,
+      at(`assessments[${index}]`),
+    );
     state.assessments = state.assessments.filter((a) => a.setId !== set.id);
     state.assessments.push({
       ...input,
@@ -689,7 +1035,7 @@ function automaticPoints(
   // Persisted metadata is untrusted too: fail closed if an old/external writer
   // supplied an invalid combination, without throwing from a read.
   try {
-    validatePointsRule(track, item.tracks);
+    validatePointsRule(track, item.tracks, "track");
   } catch {
     return null;
   }

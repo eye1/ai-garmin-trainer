@@ -106,7 +106,13 @@ describe("dependency-light contracts and evidence", () => {
       expect(validateTrainerToolCall({ toolName, input }).ok).toBe(true);
       expect(
         validateTrainerToolCall({ toolName, input: { ...input, extra: true } }),
-      ).toEqual({ ok: false, reason: "malformed_input" });
+      ).toEqual({
+        ok: false,
+        reason: "malformed_input",
+        issues: [
+          { path: "extra", rule: "is not an accepted field; remove it" },
+        ],
+      });
     }
     expect(
       validateTrainerToolCall({

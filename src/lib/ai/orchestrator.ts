@@ -31,7 +31,12 @@ import {
   renderToolSteps,
 } from "./tool-evidence";
 import { selectSafeToolCalls } from "./tool-selection";
-import { failedStep } from "./tool-step-diagnostics";
+import {
+  failedStep,
+  isCorrectableWeeklyRejection,
+  retainsFailedInput,
+} from "./tool-step-diagnostics";
+import { describeDetail } from "./tool-error-detail";
 import type { TrainerToolCall, TrainerToolStep } from "./tool-types";
 import {
   buildLlmDebugTrace,
@@ -221,6 +226,8 @@ function synthesisEvidenceForSteps(steps: TrainerToolStep[]): string {
         )
       )
         return `Evidence step ${step.index}: ${step.tool} succeeded. ${JSON.stringify(step.result)}`;
+      if (WEEKLY_SAVE_GROUP.includes(step.tool) && step.status !== "succeeded")
+        return `Evidence step ${step.index}: ${step.tool} ${step.status} (${step.reason ?? "unknown"}${step.detail ? ` — ${describeDetail(step.detail)}` : ""}). ${step.status === "rejected" ? "Nothing was saved." : "It may or may not have been saved."} ${step.summary}`;
       if (
         step.tool === "getWeeklyKpis" &&
         step.status === "rejected" &&
@@ -390,8 +397,49 @@ function genericToolLimitationText(steps: TrainerToolStep[]): string | null {
     };
     return `This Training Plan save was rejected. ${reasons[failed.reason ?? ""] ?? "The proposed save did not meet the supported plan-edit requirements. Read the current plan and check the requested changes before retrying."} The rejected save did not change the plan.`;
   }
+  if (WEEKLY_SAVE_GROUP.includes(failed.tool))
+    return weeklySaveLimitationText(failed, steps);
   const reason = failed.reason ? ` Reason: ${failed.reason}.` : "";
-  return `I couldn't complete the local ${failed.tool} request within the safety guardrails.${reason} ${failed.summary}`;
+  const detail = failed.detail ? ` (${describeDetail(failed.detail)})` : "";
+  return `I couldn't complete the local ${failed.tool} request.${reason}${detail} ${failed.summary}`;
+}
+
+/**
+ * The last weekly/KPI/recipe save of the turn when it ended refused and no save
+ * of that group succeeded. A model's prose cannot then claim the save happened:
+ * the reply is the deterministic code, path and rule.
+ */
+function unrecoveredWeeklySave(steps: TrainerToolStep[]) {
+  const saves = steps.filter((step) => WEEKLY_SAVE_GROUP.includes(step.tool));
+  const last = saves.at(-1);
+  return last &&
+    last.status !== "succeeded" &&
+    !saves.some((step) => step.status === "succeeded")
+    ? last
+    : null;
+}
+
+/** Plain-words outcome of a weekly/KPI/recipe save: code, field, rule and whether anything was saved. */
+function weeklySaveLimitationText(
+  failed: TrainerToolStep,
+  steps: TrainerToolStep[],
+): string {
+  const what =
+    failed.tool === "saveKpiRecipes"
+      ? "KPI measurement recipes"
+      : "weekly KPI/plan changes";
+  const code = failed.reason ?? "unknown";
+  const where = failed.detail ? describeDetail(failed.detail) : null;
+  if (failed.status === "rejected") {
+    const retried = steps.some(
+      (step) =>
+        step.index < failed.index &&
+        step.tool === failed.tool &&
+        isCorrectableWeeklyRejection(step),
+    );
+    return `I could not save the ${what}: ${failed.tool} was rejected with ${code}${where ? ` — ${where}` : ""}. Nothing was saved.${retried ? " A corrected second attempt was rejected too, so I stopped." : ""} Tell me how to adjust it, or I can try again in a new message.`;
+  }
+  return `I could not confirm that the ${what} were saved: ${failed.tool} failed (${code})${where ? ` — ${where}` : ""}. It may or may not have been saved, so I did not retry. Check the saved weekly state before asking me to try again.`;
 }
 
 function duplicateSideEffectPriorResultText(
@@ -428,7 +476,7 @@ function toolFailureLimitationText(steps: TrainerToolStep[]): string {
     duplicateSideEffectPriorResultText(steps) ??
     sqlLimitationText(steps) ??
     genericToolLimitationText(steps) ??
-    "I couldn't complete that local Garmin tool request within the safety guardrails. Please try a narrower request.";
+    "I couldn't complete that local Garmin tool request. Please try a narrower request.";
   return limitation;
 }
 
@@ -556,6 +604,29 @@ export async function orchestrateTrainerChat(
   } finally {
     context.dispose();
   }
+}
+
+const WEEKLY_SAVE_GROUP: readonly string[] = [
+  "saveWeeklyDocuments",
+  "saveWeeklyKpis",
+  "saveKpiRecipes",
+];
+
+/**
+ * One attempt per target, with a single exception: a weekly or KPI save refused
+ * before any write may be followed by exactly one corrected weekly save. A save
+ * after success, failure or uncertainty, or a second rejection, stays refused.
+ */
+function priorSaveBlocks(steps: TrainerToolStep[], tool: string): boolean {
+  if (tool === "saveTrainingPlan")
+    return steps.some((step) => step.tool === "saveTrainingPlan");
+  const prior = steps.filter((step) => WEEKLY_SAVE_GROUP.includes(step.tool));
+  if (!prior.length) return false;
+  const weeklyRetry =
+    (tool === "saveWeeklyKpis" || tool === "saveWeeklyDocuments") &&
+    prior.length === 1 &&
+    isCorrectableWeeklyRejection(prior[0]);
+  return !weeklyRetry;
 }
 
 async function orchestrateTurn(
@@ -801,6 +872,19 @@ async function orchestrateTurn(
         "deterministic_fallback",
       );
     }
+    const unrecovered =
+      toolCalls.length === 0 ? unrecoveredWeeklySave(steps) : null;
+    if (unrecovered) {
+      return finish(
+        {
+          text: weeklySaveLimitationText(unrecovered, steps),
+          grounding: groundingForSteps(steps),
+          toolSteps: steps,
+          providerCalls,
+        },
+        "deterministic_fallback",
+      );
+    }
     if (toolCalls.length === 0) {
       if (text) progress("Formatting the completed answer…");
       return finish(
@@ -915,15 +999,7 @@ async function orchestrateTurn(
           "saveWeeklyKpis",
           "saveKpiRecipes",
         ].includes(accepted.toolName) &&
-        steps.some((step) =>
-          accepted.toolName === "saveTrainingPlan"
-            ? step.tool === "saveTrainingPlan"
-            : [
-                "saveWeeklyDocuments",
-                "saveWeeklyKpis",
-                "saveKpiRecipes",
-              ].includes(step.tool),
-        )
+        priorSaveBlocks(steps, accepted.toolName)
       ) {
         const allSteps = [
           ...steps,
@@ -987,6 +1063,13 @@ async function orchestrateTurn(
           output: JSON.stringify({
             status: step.status,
             stepIndex: step.index,
+            // The model must see exactly what failed to correct or report it.
+            ...(step.status !== "succeeded" && step.reason
+              ? { reason: step.reason }
+              : {}),
+            ...(step.status !== "succeeded" && step.detail
+              ? { detail: step.detail }
+              : {}),
             evidence: input.conversation
               ? synthesisEvidenceForSteps([step])
               : "Numerical result is in current server grounding; images follow for this call only.",
@@ -994,6 +1077,9 @@ async function orchestrateTurn(
           images: context.activityImages.get(stepIndex),
         });
       if (selected.metadata) step.selection = selected.metadata;
+      // Local debug evidence only: the exact admitted input of a failed mutation.
+      if (step.status !== "succeeded" && retainsFailedInput(step.tool))
+        step.validatedInput = accepted.input;
       steps.push(step);
       if (step.status === "succeeded") toolsSucceeded += 1;
       else toolsUnsuccessful += 1;
@@ -1006,6 +1092,17 @@ async function orchestrateTurn(
       )
         failedMathCorrections.clear();
       if (step.status !== "succeeded") {
+        if (
+          isCorrectableWeeklyRejection(step) &&
+          steps.filter((value) => WEEKLY_SAVE_GROUP.includes(value.tool))
+            .length === 1
+        ) {
+          // Nothing was written and the exact path and rule are in the step.
+          // Show them to the model in a fresh pass for one corrected save and
+          // discard any dependent batch tail, as with an unavailable KPI read.
+          skippedForTurnBudget = 0;
+          break;
+        }
         if (
           step.tool === "getWeeklyKpis" &&
           step.reason === "kpi_set_unavailable" &&

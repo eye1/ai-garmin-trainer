@@ -16,6 +16,11 @@ RECOVERY_MARKER = 'Independent canonical week recovery: '
 CONFLICT_ORIGINAL = 'Authored conflict original.'
 CONFLICT_EXTERNAL = 'Authored concurrent edit.'
 CONFLICT_PROPOSED = 'Authored stale proposal.'
+RESCORED = 'Authored previous-week rescoring saved after one corrected attempt; saved facts remain distinct from fresh Garmin evidence.'
+# The one authored defect: a proportional rule needs an at-least target. The
+# model must read this exact path back from the tool result before correcting.
+REJECTION_PATH = 'commitment.items[0].tracks[0].target'
+REJECTION_CODE = 'invalid_kpi_points_rule'
 
 
 def commitment(origin='planned'):
@@ -52,6 +57,41 @@ def commitment(origin='planned'):
             }
         ],
     }
+
+
+def previous_week(week):
+    return (datetime.date.fromisoformat(week) - datetime.timedelta(days=7)).isoformat()
+
+
+def rejection_evidence(messages):
+    """The exact refusal must come back to the model as server evidence, not prose."""
+    for message in reversed(messages):
+        raw = message.get('content', '')
+        if (
+            message.get('role') in ('tool', 'system')
+            and isinstance(raw, str)
+            and REJECTION_PATH in raw
+            and REJECTION_CODE in raw
+        ):
+            return True
+    return False
+
+
+def previous_week_adaptation(messages, week, defective):
+    """Rescore the preloaded, unreviewed, unassessed previous week with proportional points."""
+    read = preloaded_kpis(messages, previous_week(week))
+    selected = next(
+        (value for value in read.get('sets', []) if value['id'] == read['latestPlanSetId']), None
+    )
+    if not selected or read.get('assessments'):
+        raise ValueError('Complete unassessed previous-week preload required')
+    result = commitment('adaptation')
+    result['items'] = deepcopy(selected['items'])
+    for track in result['items'][0]['tracks']:
+        track['pointsRule'] = {'kind': 'proportional'}
+    if defective:
+        result['items'][0]['tracks'][0]['target']['comparator'] = 'at-most'
+    return result
 
 
 def planning_preload(messages):
@@ -233,6 +273,24 @@ def response(index, body, week):
                 }
             ],
         }
+    if index in (17, 18, 19):
+        if index == 19:
+            if not rejection_evidence(body['messages']):
+                raise ValueError('Rejection path and code must reach the model before the answer')
+            return {'role': 'assistant', 'content': RESCORED}
+        if index == 18 and not rejection_evidence(body['messages']):
+            raise ValueError('Rejection path and code must reach the model before the retry')
+        tool = {'id': 'rescore-' + str(index), 'type': 'function'}
+        arguments = {
+            'weekStart': previous_week(week),
+            'commitment': previous_week_adaptation(body['messages'], week, index == 17),
+        }
+        if 'saveWeeklyKpis' not in [
+            t.get('function', {}).get('name') for t in body.get('tools', [])
+        ]:
+            raise ValueError('Actual structured weekly tool schema missing')
+        tool['function'] = {'name': 'saveWeeklyKpis', 'arguments': json.dumps(arguments)}
+        return {'role': 'assistant', 'content': None, 'tool_calls': [tool]}
     original_indices = (1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18)
     if not 0 <= index < len(original_indices):
         raise ValueError('Unexpected authored KPI provider call')

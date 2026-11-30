@@ -21,6 +21,10 @@ from weekly_kpi_provider import (
     EXACT_MISSING,
     CONFLICT_ORIGINAL,
     CONFLICT_EXTERNAL,
+    RESCORED,
+    REJECTION_CODE,
+    REJECTION_PATH,
+    previous_week,
 )
 from native_smoke import REPO, Observer, canonical, private_json, readonly, source_identity
 from ordinary_identity import inventory_hash
@@ -95,6 +99,70 @@ def seed_auto_measurements(run, week):
             or db.execute('pragma foreign_key_check').fetchone()
         ):
             raise ValueError('Authored automatic-point copy integrity failed')
+
+
+def seed_previous_week(run, week):
+    """Authored unreviewed, unassessed previous week with a planned original and an adaptation."""
+    if run.child is not None or run.database.parent != run.root or run.database.is_symlink():
+        raise ValueError('Stopped exclusive run copy required')
+    previous = previous_week(week)
+    sets = []
+    for set_id, origin, points, target in [
+        ('T0401-original', 'planned', (60, 40), 3),
+        ('T0401-adapted', 'adaptation', (50, 30), 5),
+    ]:
+        tracks = [
+            {
+                'key': key,
+                'kind': 'numeric',
+                'unit': unit,
+                'meaning': meaning,
+                'target': {'comparator': 'at-least', 'value': value},
+                'availablePoints': allocation,
+            }
+            for (key, unit, meaning, value), allocation in zip(
+                [
+                    ('count', 'sessions', 'Selected session count', target),
+                    ('duration', 'minutes', 'Selected session duration', 90),
+                ],
+                points,
+            )
+        ]
+        sets.append(
+            {
+                'id': set_id,
+                'origin': origin,
+                'savedAt': previous + 'T08:00:00.000Z',
+                'items': [
+                    {
+                        'id': 'sessions',
+                        'conceptId': 'authored-sessions',
+                        'label': 'T0319 authored sessions',
+                        'tracks': tracks,
+                    }
+                ],
+            }
+        )
+    value = {
+        'revision': 'T0401-previous-week',
+        'timeZone': 'UTC',
+        'originalId': 'T0401-original',
+        'latestId': 'T0401-adapted',
+        'reviewDefinedId': None,
+        'sets': sets,
+        'assessments': [],
+    }
+    with contextlib.closing(sqlite3.connect(run.database)) as db:
+        db.execute(
+            'insert into weekly_kpi(week_start,state_json) values (?,?)',
+            (previous, json.dumps(value)),
+        )
+        db.commit()
+        if (
+            db.execute('pragma integrity_check').fetchone()[0] != 'ok'
+            or db.execute('pragma foreign_key_check').fetchone()
+        ):
+            raise ValueError('Authored previous-week copy integrity failed')
 
 
 def exercise(run, provider, receipt):
@@ -407,6 +475,89 @@ def exercise_preload_conflict(run, provider, receipt):
     }
 
 
+def exercise_previous_week(run, provider, receipt):
+    """Past-week rescoring with one visible refusal and one corrected retry."""
+    previous = previous_week(provider.week)
+    before = state(run, previous)
+    other = weekly_snapshot(run)['weekly_artifact']
+    conversation = 'T0401-previous-week-' + str(uuid.uuid4())
+    started = time.monotonic()
+    result = json.loads(
+        api(
+            run,
+            'POST',
+            '/api/chat',
+            {
+                'conversationId': conversation,
+                'message': 'Rescore last week with proportional points.',
+                'timeZone': 'UTC',
+            },
+        )
+    )
+    record_chat_measurement(run, provider, conversation, started)
+    steps = [(s['tool'], s['status'], s.get('reason')) for s in result.get('toolSteps', [])]
+    if steps != [
+        ('saveWeeklyKpis', 'rejected', REJECTION_CODE),
+        ('saveWeeklyKpis', 'succeeded', None),
+    ]:
+        raise ValueError('Previous-week rejection then corrected retry failed: ' + repr(steps))
+    if REJECTION_PATH not in result['toolSteps'][0]['summary']:
+        raise ValueError('Rejection summary did not name the exact path')
+    if result['assistant']['content'] != RESCORED:
+        raise ValueError('Previous-week answer failed')
+    saved = state(run, previous)
+    latest = next(item for item in saved['sets'] if item['id'] == saved['latestId'])
+    if (
+        len(saved['sets']) != len(before['sets']) + 1
+        or saved['originalId'] != before['originalId']
+        or saved['assessments']
+        or latest['origin'] != 'adaptation'
+        or any(
+            track.get('pointsRule') != {'kind': 'proportional'}
+            for track in latest['items'][0]['tracks']
+        )
+        or weekly_snapshot(run)['weekly_artifact'] != other
+    ):
+        raise ValueError('Previous-week adaptation was not stored exactly once')
+    with contextlib.closing(readonly(run.database)) as db:
+        grounding = json.loads(
+            db.execute(
+                "select grounding_json from message where conversation_id=? and role='assistant' order by created_at desc limit 1",
+                (conversation,),
+            ).fetchone()[0]
+        )
+        counts = dict(
+            db.execute(
+                'select role,count(*) from message where conversation_id=? group by role',
+                (conversation,),
+            ).fetchall()
+        )
+    traced = [
+        step
+        for step in grounding['debugTrace']['toolSteps']
+        if step['tool'] == 'saveWeeklyKpis' and step['status'] == 'rejected'
+    ]
+    if (
+        len(traced) != 1
+        or traced[0]['detail']['path'] != REJECTION_PATH
+        or traced[0]['validatedInput']['weekStart'] != previous
+        or counts != {'user': 1, 'assistant': 1}
+    ):
+        raise ValueError('Rejected save was not kept with its path and full input')
+    receipt['previousWeekRescoring'] = {
+        'conversation': conversation,
+        'rejectedBeforeWrite': REJECTION_CODE,
+        'rejectedPath': REJECTION_PATH,
+        'correctedRetrySaved': True,
+        'debugTraceKeptRejectedInput': True,
+        'providerCalls': 3,
+    }
+    return (
+        conversation,
+        hashlib.sha256(json.dumps(saved, sort_keys=True).encode()).hexdigest(),
+    )
+
+
 @resources.invocation
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -471,11 +622,13 @@ def main():
             provider.week = (today - datetime.timedelta(days=today.weekday())).isoformat()
             seed_run(run, provider)
             seed_auto_measurements(run, provider.week)
+            seed_previous_week(run, provider.week)
             observer = Observer(scratch, preparation_locked=True)
             run.observer = observer
             run.start(run.binary)
             conversation, outcomes, expected = exercise(run, provider, receipt)
             exercise_preload_conflict(run, provider, receipt)
+            past_conversation, past_hash = exercise_previous_week(run, provider, receipt)
             old_boot = run.boot
             run.stop()
             run.start(run.binary)
@@ -498,7 +651,21 @@ def main():
                 or history[-1][1] != EXACT_MISSING
             ):
                 raise ValueError('Recovery history restart persistence failed')
-            if len(provider.calls) != 17:
+            if (
+                hashlib.sha256(
+                    json.dumps(state(run, previous_week(provider.week)), sort_keys=True).encode()
+                ).hexdigest()
+                != past_hash
+            ):
+                raise ValueError('Previous-week rescoring did not survive restart')
+            with contextlib.closing(readonly(run.database)) as db:
+                past_history = db.execute(
+                    'select role from message where conversation_id=? order by created_at',
+                    (past_conversation,),
+                ).fetchall()
+            if past_history != [('user',), ('assistant',)]:
+                raise ValueError('Previous-week history restart persistence failed')
+            if len(provider.calls) != 20:
                 raise ValueError('Restart replayed a provider call')
             if (
                 json.loads(api(run, 'GET', '/api/training-plan'))['plan']['contentMarkdown']

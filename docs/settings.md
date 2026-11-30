@@ -43,4 +43,4 @@ Defaults: Remember across chats **Off**, independent memory/title model **Unsele
 
 [Memory](memory.md) owns controls, [summary](cross-chat-summary.md) protocol/privacy/usage. Ordinary memory needs no embeddings/vectors; legacy records/settings stay preserved, not automatically exported. Ollama chat remains independent.
 
-Debug traces are always enabled regardless of LLM_DEBUG_TRACES and may contain private Garmin/chat/tool context. Keep local; never include in screenshots/support artifacts.
+Debug traces are always enabled regardless of LLM_DEBUG_TRACES and may contain private Garmin/chat/tool context. Keep local; never include in screenshots/support artifacts. A rejected or failed weekly, KPI, recipe or General Plan save is always kept in the trace, whatever its position in the turn, with its structured code/path/rule (or exception class and safe message); weekly, KPI and recipe saves also keep their full input so the refusal can be reproduced. Other tool results keep the existing planning-context omissions.

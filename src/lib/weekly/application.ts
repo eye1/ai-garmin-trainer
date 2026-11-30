@@ -6,6 +6,7 @@ import {
   weekInterval,
 } from "./calendar";
 import { applyKpiChange, projectKpis, kpiPointsProjection } from "./kpis";
+import { WeeklyValidationError as Rejection } from "./validation-error";
 import type { KpiChange, KpiRead, KpiProgress } from "./kpi-contracts";
 import type {
   WeeklyChange,
@@ -30,7 +31,12 @@ export function createWeekly(
   newId: () => string,
 ) {
   function read(weekStart: string): WeeklyRead {
-    if (!validWeek(weekStart)) throw new Error("invalid_week");
+    if (!validWeek(weekStart))
+      throw new Rejection(
+        "invalid_week",
+        "weekStart",
+        "must be a Monday in YYYY-MM-DD form",
+      );
     const record = store.read(weekStart);
     return { weekStart, record };
   }
@@ -41,7 +47,11 @@ export function createWeekly(
       limit < 1 ||
       limit > 12
     )
-      throw new Error("invalid_history_page");
+      throw new Rejection(
+        "invalid_history_page",
+        "before",
+        "needs a valid Monday and a limit between 1 and 12",
+      );
     const items = store.history(before, limit + 1);
     return {
       items: items.slice(0, limit),
@@ -60,29 +70,63 @@ export function createWeekly(
       changes.length > 2 ||
       new Set(changes.map((c) => c.kind)).size !== changes.length
     )
-      throw new Error("invalid_weekly_bundle");
-    for (const change of changes) {
-      if (!validWeek(change.weekStart)) throw new Error("invalid_week");
+      throw new Rejection(
+        "invalid_weekly_bundle",
+        "changes",
+        "a bundle holds at most one plan and one review (at least one change unless kpiChanges are supplied)",
+      );
+    for (const [index, change] of changes.entries()) {
+      const at = `changes[${index}]`;
+      if (!validWeek(change.weekStart))
+        throw new Rejection(
+          "invalid_week",
+          `${at}.weekStart`,
+          "must be a Monday in YYYY-MM-DD form",
+        );
       if (
         !change.title.trim() ||
-        change.title.length > TRAINING_PLAN_TITLE_MAX_LENGTH ||
+        change.title.length > TRAINING_PLAN_TITLE_MAX_LENGTH
+      )
+        throw new Rejection(
+          "invalid_document",
+          `${at}.title`,
+          `must be non-blank text of at most ${TRAINING_PLAN_TITLE_MAX_LENGTH} characters`,
+        );
+      if (
         !change.contentMarkdown.trim() ||
         change.contentMarkdown.length > TRAINING_PLAN_CONTENT_MAX_LENGTH
       )
-        throw new Error("invalid_document");
+        throw new Rejection(
+          "invalid_document",
+          `${at}.contentMarkdown`,
+          `must be non-blank text of at most ${TRAINING_PLAN_CONTENT_MAX_LENGTH} characters`,
+        );
       if (
         change.kind === "plan" &&
         ![calendar.weekStart, calendar.upcoming].includes(change.weekStart)
       )
-        throw new Error("historical_or_distant_plan_read_only");
+        throw new Rejection(
+          "historical_or_distant_plan_read_only",
+          `${at}.weekStart`,
+          `a narrative plan can change only for the current week (${calendar.weekStart}) or the upcoming week (${calendar.upcoming}); ${change.weekStart} is read-only`,
+        );
       if (change.kind === "review") {
         const asOf = change.asOf ? Date.parse(change.asOf) : NaN;
-        if (
-          !Number.isFinite(asOf) ||
-          asOf > now.getTime() ||
-          asOf < Date.parse(weekInterval(change.weekStart, turn.timeZone).from)
-        )
-          throw new Error("invalid_review_cutoff");
+        const from = Date.parse(
+          weekInterval(change.weekStart, turn.timeZone).from,
+        );
+        if (!Number.isFinite(asOf))
+          throw new Rejection(
+            "invalid_review_cutoff",
+            `${at}.asOf`,
+            "a review needs an ISO UTC asOf date-time",
+          );
+        if (asOf > now.getTime() || asOf < from)
+          throw new Rejection(
+            "invalid_review_cutoff",
+            `${at}.asOf`,
+            `must lie between the start of the week (${new Date(from).toISOString()}) and now (${now.toISOString()})`,
+          );
       }
     }
   }
@@ -91,7 +135,12 @@ export function createWeekly(
     turn: WeeklyTurn,
     snapshots: WeeklyRead[],
   ): WeeklyProposal {
-    if (!changes.length) throw new Error("invalid_weekly_bundle");
+    if (!changes.length)
+      throw new Rejection(
+        "invalid_weekly_bundle",
+        "changes",
+        "a proposal needs at least one change",
+      );
     validateChanges(changes, turn);
     return store.transaction(() => {
       const expected: WeeklyProposal["expected"] = {};
@@ -99,10 +148,19 @@ export function createWeekly(
         const snapshot = snapshots.find(
           (s) => s.weekStart === change.weekStart,
         );
-        if (!snapshot) throw new Error("prior_complete_week_read_required");
+        if (!snapshot)
+          throw new Rejection(
+            "prior_complete_week_read_required",
+            "changes.weekStart",
+            `read ${change.weekStart} before proposing`,
+          );
         const current = read(change.weekStart).record;
         if (JSON.stringify(current) !== JSON.stringify(snapshot.record))
-          throw new Error("week_changed_read_again");
+          throw new Rejection(
+            "week_changed_read_again",
+            "changes.weekStart",
+            `week ${change.weekStart} changed after it was read; read it again`,
+          );
         expected[change.weekStart] = current?.revision ?? null;
       }
       store.invalidate(turn.conversationId);
@@ -195,7 +253,12 @@ export function createWeekly(
     };
   }
   function readKpis(weekStart: string, setId?: string): KpiRead {
-    if (!validWeek(weekStart)) throw new Error("invalid_week");
+    if (!validWeek(weekStart))
+      throw new Rejection(
+        "invalid_week",
+        "weekStart",
+        "must be a Monday in YYYY-MM-DD form",
+      );
     const read: KpiRead = {
       ...projectKpis(
         weekStart,
@@ -243,7 +306,11 @@ export function createWeekly(
       maxWeeks > PROGRESS_MAX_WEEKS ||
       through > addDays(from, 7 * (maxWeeks - 1))
     )
-      throw new Error("invalid_progress_range");
+      throw new Rejection(
+        "invalid_progress_range",
+        "from",
+        `from and through must be Mondays, from <= through, spanning at most ${maxWeeks} weeks`,
+      );
     const weeks: KpiProgress["weeks"] = [];
     for (let week = from; week <= through; week = addDays(week, 7))
       weeks.push({ weekStart: week, kpis: latestRead(week) });
@@ -263,7 +330,7 @@ export function createWeekly(
     };
   }
   function saveKpis(change: KpiChange, turn: WeeklyTurn, snapshots: KpiRead[]) {
-    return save([], turn, [], [change], snapshots);
+    return save([], turn, [], [change], snapshots, false);
   }
   function save(
     changes: WeeklyChange[],
@@ -271,6 +338,7 @@ export function createWeekly(
     snapshots: WeeklyRead[],
     kpiChanges: KpiChange[] = [],
     kpiSnapshots: KpiRead[] = [],
+    bundle = true,
   ) {
     if (
       (!changes.length && !kpiChanges.length) ||
@@ -278,24 +346,42 @@ export function createWeekly(
       new Set(kpiChanges.map((c) => c.weekStart)).size !== kpiChanges.length ||
       new Set([...changes, ...kpiChanges].map((c) => c.weekStart)).size > 2
     )
-      throw new Error("invalid_weekly_bundle");
+      throw new Rejection(
+        "invalid_weekly_bundle",
+        "kpiChanges",
+        "a bundle needs at least one change, at most two KPI changes for distinct weeks, and at most two distinct weeks overall",
+      );
     validateChanges(changes, turn, kpiChanges.length > 0);
     return store.transaction(() => {
-      if (!store.isCurrentTurn(turn)) throw new Error("weekly_turn_superseded");
-      for (const change of changes) {
+      if (!store.isCurrentTurn(turn))
+        throw new Rejection(
+          "weekly_turn_superseded",
+          "turn",
+          "a newer message replaced this turn, so nothing was saved",
+        );
+      for (const [index, change] of changes.entries()) {
         const snapshot = snapshots.find(
           (s) => s.weekStart === change.weekStart,
         );
-        if (!snapshot) throw new Error("prior_complete_week_read_required");
+        if (!snapshot)
+          throw new Rejection(
+            "prior_complete_week_read_required",
+            `changes[${index}].weekStart`,
+            `read ${change.weekStart} with getWeeklyPlan in an earlier step of this turn before saving`,
+          );
         if (
           JSON.stringify(read(change.weekStart).record) !==
           JSON.stringify(snapshot.record)
         )
-          throw new Error("week_changed_read_again");
+          throw new Rejection(
+            "week_changed_read_again",
+            `changes[${index}].weekStart`,
+            `week ${change.weekStart} changed after it was read; read it again`,
+          );
       }
       // Validate and stage structured writes inside the same synchronous
       // transaction as narrative. A later rejection rolls back signatures too.
-      const structured = kpiChanges.map((change) => ({
+      const structured = kpiChanges.map((change, index) => ({
         weekStart: change.weekStart,
         state: applyKpiChange(
           change,
@@ -306,6 +392,7 @@ export function createWeekly(
           clock(),
           newId,
           store.registerTrack,
+          bundle ? `kpiChanges[${index}].` : "",
         ),
       }));
       const result = saveChanges(changes, turn.timeZone);
@@ -340,13 +427,25 @@ export function createWeekly(
     return store.transaction(() => {
       const proposal = pending(turn);
       if (!proposal || proposal.id !== id)
-        throw new Error("proposal_unavailable_or_already_applied");
+        throw new Rejection(
+          "proposal_unavailable_or_already_applied",
+          "proposal",
+          "no matching pending proposal exists for this turn",
+        );
       if (proposal.timeZone !== turn.timeZone)
-        throw new Error("calendar_changed_reconfirm");
+        throw new Rejection(
+          "calendar_changed_reconfirm",
+          "proposal",
+          "the calendar changed since the proposal; reconfirm",
+        );
       validateChanges(proposal.changes, turn);
       for (const [week, revision] of Object.entries(proposal.expected)) {
         if ((store.read(week)?.revision ?? null) !== revision)
-          throw new Error("week_changed_reconfirm");
+          throw new Rejection(
+            "week_changed_reconfirm",
+            "proposal",
+            `week ${week} changed since the proposal; reconfirm`,
+          );
       }
       const result = saveChanges(proposal.changes, proposal.timeZone);
       store.saveProposal({ ...proposal, applied: true });

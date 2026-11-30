@@ -781,10 +781,19 @@ it("does not admit a same-batch weekly read as a prior planner snapshot", async 
       executeTool: async (input) => executeWeeklyTool(input, app),
     },
   );
-  expect(result.toolSteps.at(-1)?.reason).toBe(
-    "prior_complete_week_read_required",
+  // The same-batch read is no prior-pass evidence: the first save is refused
+  // with that exact reason and nothing is written. The corrected attempt only
+  // succeeds after a genuinely earlier read in a later planner pass.
+  const saves = result.toolSteps.filter(
+    (step) => step.tool === "saveWeeklyDocuments",
   );
-  expect(app.read("2026-09-21").record).toBeNull();
+  expect(saves[0]).toMatchObject({
+    status: "rejected",
+    reason: "prior_complete_week_read_required",
+    detail: { path: "changes[0].weekStart" },
+  });
+  expect(result.toolSteps[0].tool).toBe("getWeeklyPlan");
+  expect(result.toolSteps.indexOf(saves[0])).toBe(1);
 });
 it("paginates metadata without document content", () => {
   const record = {

@@ -19,6 +19,7 @@ import { weeklyCalendar } from "../src/lib/weekly/calendar";
 import { TrainerToolExecutionContext } from "../src/lib/ai/tool-execution-context";
 import type { TrainerToolCall } from "../src/lib/ai/tool-types";
 import type { WeeklyTurn } from "../src/lib/weekly/contracts";
+import { WeeklyValidationError } from "../src/lib/weekly/validation-error";
 
 let db: Database.Database;
 let app: ReturnType<typeof createWeekly>;
@@ -381,11 +382,15 @@ it("does not turn rejection/discovery metadata alone into write authority", asyn
       },
     },
   );
-  expect(result.toolSteps).toHaveLength(2);
-  expect(result.toolSteps[1]).toMatchObject({
-    tool: "saveWeeklyKpis",
-    status: "rejected",
-  });
+  // Both the save and its one allowed correction are refused for the missing
+  // complete prior read; nothing is ever written from discovery metadata.
+  expect(
+    result.toolSteps.map((step) => [step.tool, step.status, step.reason]),
+  ).toEqual([
+    ["getWeeklyKpis", "rejected", "kpi_set_unavailable"],
+    ["saveWeeklyKpis", "rejected", "prior_complete_kpi_read_required"],
+    ["saveWeeklyKpis", "rejected", "prior_complete_kpi_read_required"],
+  ]);
   expect(app.readKpis(weekStart).revision).toBeNull();
 });
 
@@ -527,7 +532,11 @@ it("keeps invalid weeks and uncertain recovery reads distinct from absence", asy
   const readKpis = vi
     .fn()
     .mockImplementationOnce(() => {
-      throw Error("kpi_set_unavailable");
+      throw new WeeklyValidationError(
+        "kpi_set_unavailable",
+        "setId",
+        "no such set",
+      );
     })
     .mockImplementationOnce(() => {
       throw Error("disk failure");
