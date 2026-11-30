@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pasture-loop",
+  "name": "Pasture loop",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -30,
+    "time": "11:08:44"
+  },
+  "durationSec": 12183.12890625,
+  "distanceMeters": 5949.83984375,
+  "calories": 1999,
+  "avgHeartRate": 141,
+  "maxHeartRate": 173,
+  "steps": 5576,
+  "elevationGainMeters": 678.9499999880791,
+  "elevationLossMeters": 672.6899999976158,
+  "trainingEffect": 5,
+  "anaerobicTrainingEffect": 2,
+  "trainingEffectLabel": "LACTATE_THRESHOLD",
+  "trainingLoad": 273.93951416015625,
+  "moderateIntensityMinutes": 40,
+  "vigorousIntensityMinutes": 98,
+  "totalIntensityMinutes": 138,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -30,
+        "time": "10:08:44"
+      },
+      "durationSec": 14165.72,
+      "distanceMeters": 5949.84,
+      "avgHeartRate": 141,
+      "elevationGainMeters": 678,
+      "elevationLossMeters": 672
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 301,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 4291,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 2479,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 4752,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 361,
+      "lowerBpm": 167
+    }
+  ]
+}

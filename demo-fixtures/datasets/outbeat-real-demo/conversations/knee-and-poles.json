@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "knee-and-poles",
+  "title": "Knee comfort on long descents",
+  "createdAt": {
+    "dayOffset": -6,
+    "time": "19:10"
+  },
+  "messages": [
+    {
+      "id": "u1",
+      "role": "user",
+      "content": "My knee gets sore on steep descents. Any way to keep the long hikes?",
+      "at": {
+        "dayOffset": -6,
+        "time": "19:10"
+      }
+    },
+    {
+      "id": "a1",
+      "role": "assistant",
+      "content": "Use poles on descents, shorten your stride and add two short strength sessions a week focused on glutes and quads. If the soreness lasts beyond a day, take it as a signal to shorten the next outing.",
+      "at": {
+        "dayOffset": -6,
+        "time": "19:11"
+      }
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "pine-ridge",
+  "name": "Pine ridge",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -13,
+    "time": "12:41:07"
+  },
+  "durationSec": 6460.9970703125,
+  "distanceMeters": 4465.22021484375,
+  "calories": 1005,
+  "avgHeartRate": 130,
+  "maxHeartRate": 166,
+  "steps": 4818,
+  "elevationGainMeters": 432.2199999988079,
+  "elevationLossMeters": 432.4099999964237,
+  "trainingEffect": 4.199999809265137,
+  "anaerobicTrainingEffect": 0.30000001192092896,
+  "trainingEffectLabel": "TEMPO",
+  "trainingLoad": 173.8877716064453,
+  "moderateIntensityMinutes": 25,
+  "vigorousIntensityMinutes": 58,
+  "totalIntensityMinutes": 83,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -13,
+        "time": "11:41:07"
+      },
+      "durationSec": 7897.76,
+      "distanceMeters": 4465.22,
+      "avgHeartRate": 130,
+      "elevationGainMeters": 432,
+      "elevationLossMeters": 432
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 1433,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 2220,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 724,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 2085,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

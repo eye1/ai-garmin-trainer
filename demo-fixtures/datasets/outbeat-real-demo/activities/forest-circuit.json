@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "forest-circuit",
+  "name": "Forest circuit",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -98,
+    "time": "12:19:31"
+  },
+  "durationSec": 12688.568359375,
+  "distanceMeters": 7822.31005859375,
+  "calories": 1677,
+  "avgHeartRate": 130,
+  "maxHeartRate": 173,
+  "steps": 14856,
+  "elevationGainMeters": 588.1899999976158,
+  "elevationLossMeters": 556.070000000298,
+  "trainingEffect": 3.5,
+  "anaerobicTrainingEffect": 1.5,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 136.92417907714844,
+  "moderateIntensityMinutes": 60,
+  "vigorousIntensityMinutes": 70,
+  "totalIntensityMinutes": 130,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -98,
+        "time": "10:19:31"
+      },
+      "durationSec": 14040.441,
+      "distanceMeters": 7822.31,
+      "avgHeartRate": 130,
+      "elevationGainMeters": 588,
+      "elevationLossMeters": 556
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 1107,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 5315,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 4843,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 1392,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 32,
+      "lowerBpm": 167
+    }
+  ]
+}

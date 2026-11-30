@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "riverside-walk",
+  "name": "Riverside walk",
+  "sport": "walking",
+  "startedAt": {
+    "dayOffset": -68,
+    "time": "12:39:01"
+  },
+  "durationSec": 5327.6201171875,
+  "distanceMeters": 4969.8798828125,
+  "calories": 613,
+  "avgHeartRate": 107,
+  "maxHeartRate": 154,
+  "steps": 7012,
+  "elevationGainMeters": 95.76999998092651,
+  "elevationLossMeters": 92.12999999523163,
+  "trainingEffect": 2.200000047683716,
+  "anaerobicTrainingEffect": 0,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 30.07763671875,
+  "moderateIntensityMinutes": 56,
+  "vigorousIntensityMinutes": 9,
+  "totalIntensityMinutes": 65,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -68,
+        "time": "10:39:01"
+      },
+      "durationSec": 5327.62,
+      "distanceMeters": 4969.88,
+      "avgHeartRate": 107,
+      "elevationGainMeters": 95,
+      "elevationLossMeters": 92
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 2619,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 1097,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 513,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 89,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

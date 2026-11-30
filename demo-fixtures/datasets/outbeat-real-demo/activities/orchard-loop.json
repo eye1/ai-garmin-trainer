@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "orchard-loop",
+  "name": "Orchard loop",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -42,
+    "time": "12:06:39"
+  },
+  "durationSec": 4816.17578125,
+  "distanceMeters": 4202.52001953125,
+  "calories": 874,
+  "avgHeartRate": 132,
+  "maxHeartRate": 171,
+  "steps": 5452,
+  "elevationGainMeters": 331.83999997377396,
+  "elevationLossMeters": 11.319999992847443,
+  "trainingEffect": 3.4000000953674316,
+  "anaerobicTrainingEffect": 1.2999999523162842,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 103.50836181640625,
+  "moderateIntensityMinutes": 25,
+  "vigorousIntensityMinutes": 48,
+  "totalIntensityMinutes": 73,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -42,
+        "time": "10:06:39"
+      },
+      "durationSec": 4816.176,
+      "distanceMeters": 4202.52,
+      "avgHeartRate": 132,
+      "elevationGainMeters": 331,
+      "elevationLossMeters": 11
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 498,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 2221,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 1066,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 872,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 159,
+      "lowerBpm": 167
+    }
+  ]
+}

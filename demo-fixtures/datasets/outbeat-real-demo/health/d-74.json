@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "day": {
+    "dayOffset": -74
+  },
+  "availability": "complete",
+  "sleepMinutes": 403,
+  "sleepScore": 72,
+  "sleepDeepMinutes": 53,
+  "sleepLightMinutes": 292,
+  "sleepRemMinutes": 58,
+  "sleepAwakeMinutes": 13,
+  "sleepNapMinutes": 0,
+  "restingHeartRate": 54,
+  "hrvMs": 56,
+  "stressAvg": 36,
+  "steps": 7882,
+  "calories": 2931,
+  "activeCalories": 427,
+  "restingCalories": 2504,
+  "totalCalories": 2931,
+  "intensityMinutes": 0,
+  "bodyBatteryAvg": 23,
+  "sleepDetail": {
+    "overallScore": 72,
+    "overallQualifier": "FAIR",
+    "awakeCount": 1,
+    "components": [
+      {
+        "component": "awake_count",
+        "qualifier": "GOOD"
+      },
+      {
+        "component": "deep",
+        "value": 13,
+        "qualifier": "FAIR"
+      },
+      {
+        "component": "light",
+        "value": 72,
+        "qualifier": "FAIR"
+      },
+      {
+        "component": "overall",
+        "value": 72,
+        "qualifier": "FAIR"
+      },
+      {
+        "component": "rem",
+        "value": 14,
+        "qualifier": "FAIR"
+      },
+      {
+        "component": "restlessness",
+        "qualifier": "FAIR"
+      },
+      {
+        "component": "stress",
+        "qualifier": "FAIR"
+      },
+      {
+        "component": "total_duration",
+        "qualifier": "FAIR"
+      }
+    ]
+  },
+  "hrvDetail": {
+    "weeklyAvgMs": 48,
+    "baselineBalancedLowMs": 42,
+    "baselineBalancedUpperMs": 56,
+    "feedbackCode": "HRV_BALANCED_8"
+  },
+  "stress": {
+    "totalSeconds": 84180,
+    "restSeconds": 35700,
+    "lowSeconds": 15600,
+    "mediumSeconds": 18000,
+    "highSeconds": 5640,
+    "activitySeconds": 8700,
+    "uncategorizedSeconds": 540
+  },
+  "bodyBattery": {
+    "charged": 82,
+    "drained": 67,
+    "latestLevel": 23
+  }
+}

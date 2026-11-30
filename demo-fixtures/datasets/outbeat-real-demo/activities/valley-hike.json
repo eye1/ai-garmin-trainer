@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "valley-hike",
+  "name": "Valley hike",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -97,
+    "time": "12:29:16"
+  },
+  "durationSec": 4230.02392578125,
+  "distanceMeters": 2994.840087890625,
+  "calories": 564,
+  "avgHeartRate": 121,
+  "maxHeartRate": 159,
+  "steps": 4494,
+  "elevationGainMeters": 155.86000001430511,
+  "elevationLossMeters": 148.56999999284744,
+  "trainingEffect": 2.5,
+  "anaerobicTrainingEffect": 0.4000000059604645,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 54.6973876953125,
+  "moderateIntensityMinutes": 34,
+  "vigorousIntensityMinutes": 18,
+  "totalIntensityMinutes": 52,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -97,
+        "time": "10:29:16"
+      },
+      "durationSec": 4463.864,
+      "distanceMeters": 2994.84,
+      "avgHeartRate": 121,
+      "elevationGainMeters": 155,
+      "elevationLossMeters": 148
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 1231,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 1797,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 988,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 215,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

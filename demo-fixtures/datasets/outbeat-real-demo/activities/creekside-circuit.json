@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "creekside-circuit",
+  "name": "Creekside circuit",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -14,
+    "time": "18:19:17"
+  },
+  "durationSec": 4140.9658203125,
+  "distanceMeters": 4310.2001953125,
+  "calories": 691,
+  "avgHeartRate": 128,
+  "maxHeartRate": 168,
+  "steps": 6834,
+  "elevationGainMeters": 313.28999999165535,
+  "elevationLossMeters": 311.25999999046326,
+  "trainingEffect": 3.4000000953674316,
+  "anaerobicTrainingEffect": 1.399999976158142,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 118.1263427734375,
+  "moderateIntensityMinutes": 18,
+  "vigorousIntensityMinutes": 47,
+  "totalIntensityMinutes": 65,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -14,
+        "time": "17:19:17"
+      },
+      "durationSec": 6746.284,
+      "distanceMeters": 4310.2,
+      "avgHeartRate": 128,
+      "elevationGainMeters": 313,
+      "elevationLossMeters": 311
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 1582,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 488,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 879,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 1178,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 14,
+      "lowerBpm": 167
+    }
+  ]
+}

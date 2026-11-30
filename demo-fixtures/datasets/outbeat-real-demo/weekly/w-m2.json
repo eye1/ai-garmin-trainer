@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "week": {
+    "weekOffset": -2
+  },
+  "original": {
+    "title": "Two weeks ago: recovery week",
+    "contentMarkdown": "## Plan\n- Reduce volume by a third\n- Keep one tempo session\n- Sleep first",
+    "revision": "plan-w-2",
+    "savedAt": {
+      "dayOffset": -15,
+      "time": "19:30"
+    }
+  },
+  "latest": {
+    "title": "Two weeks ago: recovery week",
+    "contentMarkdown": "## Plan\n- Reduce volume by a third\n- Keep one tempo session\n- Sleep first",
+    "revision": "plan-w-2",
+    "savedAt": {
+      "dayOffset": -15,
+      "time": "19:30"
+    }
+  }
+}

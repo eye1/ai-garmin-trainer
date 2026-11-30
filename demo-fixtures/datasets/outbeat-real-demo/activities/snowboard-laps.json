@@ -1,0 +1,1225 @@
+{
+  "schemaVersion": 1,
+  "id": "snowboard-laps",
+  "name": "Snowboard laps",
+  "sport": "resort_snowboarding",
+  "startedAt": {
+    "dayOffset": -276,
+    "time": "09:36:24"
+  },
+  "durationSec": 14716.2626953125,
+  "distanceMeters": 35696.5390625,
+  "calories": 1259,
+  "avgHeartRate": 105,
+  "maxHeartRate": 152,
+  "elevationGainMeters": 3881.439999997616,
+  "elevationLossMeters": 3810.610000014305,
+  "trainingEffect": 1.5,
+  "anaerobicTrainingEffect": 0.6000000238418579,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 30.056533813476562,
+  "moderateIntensityMinutes": 90,
+  "vigorousIntensityMinutes": 11,
+  "totalIntensityMinutes": 101,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "08:36:24"
+      },
+      "durationSec": 987.419,
+      "distanceMeters": 1971.92,
+      "avgHeartRate": 105,
+      "elevationGainMeters": 243,
+      "elevationLossMeters": 125
+    },
+    {
+      "lapNumber": 2,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "08:52:52"
+      },
+      "durationSec": 501,
+      "distanceMeters": 1272,
+      "avgHeartRate": 102,
+      "elevationGainMeters": 123,
+      "elevationLossMeters": 122
+    },
+    {
+      "lapNumber": 3,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "09:01:13"
+      },
+      "durationSec": 806.001,
+      "distanceMeters": 1674.89,
+      "avgHeartRate": 109,
+      "elevationGainMeters": 119,
+      "elevationLossMeters": 168
+    },
+    {
+      "lapNumber": 4,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "09:14:39"
+      },
+      "durationSec": 600.999,
+      "distanceMeters": 1520.65,
+      "avgHeartRate": 104,
+      "elevationGainMeters": 177,
+      "elevationLossMeters": 156
+    },
+    {
+      "lapNumber": 5,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "09:24:40"
+      },
+      "durationSec": 396.002,
+      "distanceMeters": 1135.02,
+      "avgHeartRate": 106,
+      "elevationGainMeters": 150,
+      "elevationLossMeters": 121
+    },
+    {
+      "lapNumber": 6,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "09:31:16"
+      },
+      "durationSec": 446.999,
+      "distanceMeters": 1313.72,
+      "avgHeartRate": 98,
+      "elevationGainMeters": 121,
+      "elevationLossMeters": 120
+    },
+    {
+      "lapNumber": 7,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "09:38:43"
+      },
+      "durationSec": 454.999,
+      "distanceMeters": 1252.02,
+      "avgHeartRate": 100,
+      "elevationGainMeters": 120,
+      "elevationLossMeters": 121
+    },
+    {
+      "lapNumber": 8,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "09:46:18"
+      },
+      "durationSec": 705,
+      "distanceMeters": 2163.82,
+      "avgHeartRate": 110,
+      "elevationGainMeters": 121,
+      "elevationLossMeters": 291
+    },
+    {
+      "lapNumber": 9,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "09:58:03"
+      },
+      "durationSec": 1762.001,
+      "distanceMeters": 2337.35,
+      "avgHeartRate": 95,
+      "elevationGainMeters": 294,
+      "elevationLossMeters": 171
+    },
+    {
+      "lapNumber": 10,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "10:27:25"
+      },
+      "durationSec": 440.999,
+      "distanceMeters": 1327.39,
+      "avgHeartRate": 104,
+      "elevationGainMeters": 176,
+      "elevationLossMeters": 172
+    },
+    {
+      "lapNumber": 11,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "10:34:46"
+      },
+      "durationSec": 465,
+      "distanceMeters": 1344.36,
+      "avgHeartRate": 105,
+      "elevationGainMeters": 171,
+      "elevationLossMeters": 172
+    },
+    {
+      "lapNumber": 12,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "10:42:31"
+      },
+      "durationSec": 437,
+      "distanceMeters": 1191.51,
+      "avgHeartRate": 105,
+      "elevationGainMeters": 172,
+      "elevationLossMeters": 174
+    },
+    {
+      "lapNumber": 13,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "10:49:48"
+      },
+      "durationSec": 517,
+      "distanceMeters": 1225.39,
+      "avgHeartRate": 103,
+      "elevationGainMeters": 171,
+      "elevationLossMeters": 153
+    },
+    {
+      "lapNumber": 14,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "10:58:25"
+      },
+      "durationSec": 651,
+      "distanceMeters": 2278.37,
+      "avgHeartRate": 121,
+      "elevationGainMeters": 150,
+      "elevationLossMeters": 295
+    },
+    {
+      "lapNumber": 15,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "11:09:16"
+      },
+      "durationSec": 804,
+      "distanceMeters": 1836.27,
+      "avgHeartRate": 103,
+      "elevationGainMeters": 296,
+      "elevationLossMeters": 123
+    },
+    {
+      "lapNumber": 16,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "11:22:40"
+      },
+      "durationSec": 486,
+      "distanceMeters": 1313.58,
+      "avgHeartRate": 110,
+      "elevationGainMeters": 121,
+      "elevationLossMeters": 121
+    },
+    {
+      "lapNumber": 17,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "11:30:46"
+      },
+      "durationSec": 532,
+      "distanceMeters": 1407.81,
+      "avgHeartRate": 112,
+      "elevationGainMeters": 122,
+      "elevationLossMeters": 167
+    },
+    {
+      "lapNumber": 18,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "11:39:38"
+      },
+      "durationSec": 469.002,
+      "distanceMeters": 1322.13,
+      "avgHeartRate": 104,
+      "elevationGainMeters": 169,
+      "elevationLossMeters": 172
+    },
+    {
+      "lapNumber": 19,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "11:47:27"
+      },
+      "durationSec": 609.998,
+      "distanceMeters": 1410.48,
+      "avgHeartRate": 108,
+      "elevationGainMeters": 175,
+      "elevationLossMeters": 156
+    },
+    {
+      "lapNumber": 20,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "11:57:37"
+      },
+      "durationSec": 447.001,
+      "distanceMeters": 1175.99,
+      "avgHeartRate": 107,
+      "elevationGainMeters": 149,
+      "elevationLossMeters": 120
+    },
+    {
+      "lapNumber": 21,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "12:05:04"
+      },
+      "durationSec": 668.999,
+      "distanceMeters": 1785.51,
+      "avgHeartRate": 112,
+      "elevationGainMeters": 122,
+      "elevationLossMeters": 293
+    },
+    {
+      "lapNumber": 22,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "12:16:13"
+      },
+      "durationSec": 843.001,
+      "distanceMeters": 1831.57,
+      "avgHeartRate": 97,
+      "elevationGainMeters": 295,
+      "elevationLossMeters": 123
+    },
+    {
+      "lapNumber": 23,
+      "startTime": {
+        "dayOffset": -276,
+        "time": "12:30:16"
+      },
+      "durationSec": 684.843,
+      "distanceMeters": 1604.78,
+      "avgHeartRate": 102,
+      "elevationGainMeters": 113,
+      "elevationLossMeters": 162
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 4025,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 3741,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 1681,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 6,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ],
+  "snow": {
+    "summaries": [
+      {
+        "splitType": "SKI_LIFT_SPLIT",
+        "splitCount": 23,
+        "durationSec": 8339.205078125,
+        "distanceMeters": 14770.58984375,
+        "maxSpeedMps": 6,
+        "maxDistanceMeters": 1150
+      },
+      {
+        "splitType": "SKI_RUN_SPLIT",
+        "splitCount": 23,
+        "durationSec": 6376.89697265625,
+        "distanceMeters": 21028.58984375,
+        "maxSpeedMps": 16.339000701904297,
+        "maxDistanceMeters": 1819
+      }
+    ],
+    "splits": [
+      {
+        "key": "lift-01",
+        "messageIndex": 0,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "09:36:24"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "09:46:52"
+        },
+        "timerSeconds": 628.417,
+        "distanceMeters": 1029.35,
+        "descentMeters": 1,
+        "ascentMeters": 232,
+        "maxSpeedMps": 3.872,
+        "avgSpeedMps": 1.638
+      },
+      {
+        "key": "run-01",
+        "messageIndex": 1,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "09:46:53"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "09:52:51"
+        },
+        "timerSeconds": 359.045,
+        "distanceMeters": 924.36,
+        "descentMeters": 124,
+        "ascentMeters": 10,
+        "maxSpeedMps": 16.339,
+        "avgSpeedMps": 2.574
+      },
+      {
+        "key": "lift-02",
+        "messageIndex": 2,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "09:52:52"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "09:58:58"
+        },
+        "timerSeconds": 366.948,
+        "distanceMeters": 567.65,
+        "descentMeters": 0,
+        "ascentMeters": 116,
+        "maxSpeedMps": 3.844,
+        "avgSpeedMps": 1.547
+      },
+      {
+        "key": "run-02",
+        "messageIndex": 3,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "09:58:59"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "10:01:12"
+        },
+        "timerSeconds": 134.036,
+        "distanceMeters": 680.35,
+        "descentMeters": 122,
+        "ascentMeters": 7,
+        "maxSpeedMps": 15.331,
+        "avgSpeedMps": 5.076
+      },
+      {
+        "key": "lift-03",
+        "messageIndex": 4,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "10:01:13"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "10:05:47"
+        },
+        "timerSeconds": 274.959,
+        "distanceMeters": 541.58,
+        "descentMeters": 0,
+        "ascentMeters": 112,
+        "maxSpeedMps": 4.498,
+        "avgSpeedMps": 1.97
+      },
+      {
+        "key": "run-03",
+        "messageIndex": 5,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "10:05:48"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "10:14:38"
+        },
+        "timerSeconds": 531.035,
+        "distanceMeters": 1108.36,
+        "descentMeters": 168,
+        "ascentMeters": 6,
+        "maxSpeedMps": 9.641,
+        "avgSpeedMps": 2.087
+      },
+      {
+        "key": "lift-04",
+        "messageIndex": 6,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "10:14:39"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "10:20:18"
+        },
+        "timerSeconds": 339.959,
+        "distanceMeters": 533.5,
+        "descentMeters": 0,
+        "ascentMeters": 169,
+        "maxSpeedMps": 2.692,
+        "avgSpeedMps": 1.569
+      },
+      {
+        "key": "run-04",
+        "messageIndex": 7,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "10:20:19"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "10:24:39"
+        },
+        "timerSeconds": 261.024,
+        "distanceMeters": 950.1,
+        "descentMeters": 156,
+        "ascentMeters": 7,
+        "maxSpeedMps": 11.18,
+        "avgSpeedMps": 3.64
+      },
+      {
+        "key": "lift-05",
+        "messageIndex": 8,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "10:24:40"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "10:28:38"
+        },
+        "timerSeconds": 238.968,
+        "distanceMeters": 423.65,
+        "descentMeters": 0,
+        "ascentMeters": 143,
+        "maxSpeedMps": 3.337,
+        "avgSpeedMps": 1.773
+      },
+      {
+        "key": "run-05",
+        "messageIndex": 9,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "10:28:39"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "10:31:15"
+        },
+        "timerSeconds": 157.049,
+        "distanceMeters": 678.34,
+        "descentMeters": 121,
+        "ascentMeters": 6,
+        "maxSpeedMps": 14.627,
+        "avgSpeedMps": 4.319
+      },
+      {
+        "key": "lift-06",
+        "messageIndex": 10,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "10:31:16"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "10:35:43"
+        },
+        "timerSeconds": 267.945,
+        "distanceMeters": 536.73,
+        "descentMeters": 0,
+        "ascentMeters": 111,
+        "maxSpeedMps": 3.296,
+        "avgSpeedMps": 2.003
+      },
+      {
+        "key": "run-06",
+        "messageIndex": 11,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "10:35:44"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "10:38:42"
+        },
+        "timerSeconds": 179.047,
+        "distanceMeters": 754.57,
+        "descentMeters": 120,
+        "ascentMeters": 9,
+        "maxSpeedMps": 14.442,
+        "avgSpeedMps": 4.214
+      },
+      {
+        "key": "lift-07",
+        "messageIndex": 12,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "10:38:43"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "10:44:15"
+        },
+        "timerSeconds": 332.946,
+        "distanceMeters": 576.04,
+        "descentMeters": 0,
+        "ascentMeters": 112,
+        "maxSpeedMps": 3.667,
+        "avgSpeedMps": 1.73
+      },
+      {
+        "key": "run-07",
+        "messageIndex": 13,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "10:44:16"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "10:46:17"
+        },
+        "timerSeconds": 122.04,
+        "distanceMeters": 652.41,
+        "descentMeters": 121,
+        "ascentMeters": 7,
+        "maxSpeedMps": 15.031,
+        "avgSpeedMps": 5.346
+      },
+      {
+        "key": "lift-08",
+        "messageIndex": 14,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "10:46:18"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "10:51:32"
+        },
+        "timerSeconds": 314.953,
+        "distanceMeters": 584.89,
+        "descentMeters": 0,
+        "ascentMeters": 113,
+        "maxSpeedMps": 6,
+        "avgSpeedMps": 1.857
+      },
+      {
+        "key": "run-08",
+        "messageIndex": 15,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "10:51:33"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "10:58:02"
+        },
+        "timerSeconds": 390.026,
+        "distanceMeters": 1539.1,
+        "descentMeters": 291,
+        "ascentMeters": 7,
+        "maxSpeedMps": 14.255,
+        "avgSpeedMps": 3.946
+      },
+      {
+        "key": "lift-09",
+        "messageIndex": 16,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "10:58:03"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "11:08:22"
+        },
+        "timerSeconds": 619.968,
+        "distanceMeters": 1111.55,
+        "descentMeters": 1,
+        "ascentMeters": 286,
+        "maxSpeedMps": 4.46,
+        "avgSpeedMps": 1.793
+      },
+      {
+        "key": "run-09",
+        "messageIndex": 17,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "11:08:23"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "11:27:24"
+        },
+        "timerSeconds": 1142.044,
+        "distanceMeters": 1178.97,
+        "descentMeters": 169,
+        "ascentMeters": 8,
+        "maxSpeedMps": 10.852,
+        "avgSpeedMps": 1.032
+      },
+      {
+        "key": "lift-10",
+        "messageIndex": 18,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "11:27:25"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "11:32:18"
+        },
+        "timerSeconds": 293.95,
+        "distanceMeters": 506.04,
+        "descentMeters": 0,
+        "ascentMeters": 170,
+        "maxSpeedMps": 3.788,
+        "avgSpeedMps": 1.722
+      },
+      {
+        "key": "run-10",
+        "messageIndex": 19,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "11:32:19"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "11:34:45"
+        },
+        "timerSeconds": 147.058,
+        "distanceMeters": 774.51,
+        "descentMeters": 172,
+        "ascentMeters": 5,
+        "maxSpeedMps": 11.399,
+        "avgSpeedMps": 5.267
+      },
+      {
+        "key": "lift-11",
+        "messageIndex": 20,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "11:34:46"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "11:39:48"
+        },
+        "timerSeconds": 302.938,
+        "distanceMeters": 502.66,
+        "descentMeters": 1,
+        "ascentMeters": 165,
+        "maxSpeedMps": 2.567,
+        "avgSpeedMps": 1.659
+      },
+      {
+        "key": "run-11",
+        "messageIndex": 21,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "11:39:49"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "11:42:30"
+        },
+        "timerSeconds": 162.036,
+        "distanceMeters": 797.06,
+        "descentMeters": 171,
+        "ascentMeters": 5,
+        "maxSpeedMps": 11.717,
+        "avgSpeedMps": 4.919
+      },
+      {
+        "key": "lift-12",
+        "messageIndex": 22,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "11:42:31"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "11:47:44"
+        },
+        "timerSeconds": 313.958,
+        "distanceMeters": 514.03,
+        "descentMeters": 0,
+        "ascentMeters": 167,
+        "maxSpeedMps": 3.07,
+        "avgSpeedMps": 1.637
+      },
+      {
+        "key": "run-12",
+        "messageIndex": 23,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "11:47:45"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "11:49:47"
+        },
+        "timerSeconds": 123.09,
+        "distanceMeters": 625.65,
+        "descentMeters": 174,
+        "ascentMeters": 5,
+        "maxSpeedMps": 12.803,
+        "avgSpeedMps": 5.083
+      },
+      {
+        "key": "lift-13",
+        "messageIndex": 24,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "11:49:48"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "11:55:28"
+        },
+        "timerSeconds": 340.902,
+        "distanceMeters": 505.31,
+        "descentMeters": 0,
+        "ascentMeters": 166,
+        "maxSpeedMps": 3.966,
+        "avgSpeedMps": 1.482
+      },
+      {
+        "key": "run-13",
+        "messageIndex": 25,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "11:55:29"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "11:58:24"
+        },
+        "timerSeconds": 176.047,
+        "distanceMeters": 676.14,
+        "descentMeters": 153,
+        "ascentMeters": 5,
+        "maxSpeedMps": 12.227,
+        "avgSpeedMps": 3.841
+      },
+      {
+        "key": "lift-14",
+        "messageIndex": 26,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "11:58:25"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "12:02:15"
+        },
+        "timerSeconds": 230.946,
+        "distanceMeters": 415.23,
+        "descentMeters": 0,
+        "ascentMeters": 142,
+        "maxSpeedMps": 4.46,
+        "avgSpeedMps": 1.798
+      },
+      {
+        "key": "run-14",
+        "messageIndex": 27,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "12:02:16"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "12:09:15"
+        },
+        "timerSeconds": 420.047,
+        "distanceMeters": 1819.09,
+        "descentMeters": 295,
+        "ascentMeters": 8,
+        "maxSpeedMps": 15.7,
+        "avgSpeedMps": 4.331
+      },
+      {
+        "key": "lift-15",
+        "messageIndex": 28,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "12:09:16"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "12:19:53"
+        },
+        "timerSeconds": 637.941,
+        "distanceMeters": 1150.58,
+        "descentMeters": 2,
+        "ascentMeters": 289,
+        "maxSpeedMps": 3.39,
+        "avgSpeedMps": 1.804
+      },
+      {
+        "key": "run-15",
+        "messageIndex": 29,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "12:19:54"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "12:22:39"
+        },
+        "timerSeconds": 166.057,
+        "distanceMeters": 664.95,
+        "descentMeters": 120,
+        "ascentMeters": 7,
+        "maxSpeedMps": 14.961,
+        "avgSpeedMps": 4.004
+      },
+      {
+        "key": "lift-16",
+        "messageIndex": 30,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "12:22:40"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "12:28:03"
+        },
+        "timerSeconds": 323.937,
+        "distanceMeters": 568.72,
+        "descentMeters": 0,
+        "ascentMeters": 114,
+        "maxSpeedMps": 3.069,
+        "avgSpeedMps": 1.756
+      },
+      {
+        "key": "run-16",
+        "messageIndex": 31,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "12:28:04"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "12:30:45"
+        },
+        "timerSeconds": 162.033,
+        "distanceMeters": 722.18,
+        "descentMeters": 121,
+        "ascentMeters": 7,
+        "maxSpeedMps": 13.701,
+        "avgSpeedMps": 4.457
+      },
+      {
+        "key": "lift-17",
+        "messageIndex": 32,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "12:30:46"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "12:35:37"
+        },
+        "timerSeconds": 291.96,
+        "distanceMeters": 550.35,
+        "descentMeters": 0,
+        "ascentMeters": 113,
+        "maxSpeedMps": 4.012,
+        "avgSpeedMps": 1.885
+      },
+      {
+        "key": "run-17",
+        "messageIndex": 33,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "12:35:38"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "12:39:37"
+        },
+        "timerSeconds": 240.046,
+        "distanceMeters": 827.24,
+        "descentMeters": 167,
+        "ascentMeters": 8,
+        "maxSpeedMps": 8.761,
+        "avgSpeedMps": 3.446
+      },
+      {
+        "key": "lift-18",
+        "messageIndex": 34,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "12:39:38"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "12:44:17"
+        },
+        "timerSeconds": 279.946,
+        "distanceMeters": 480.35,
+        "descentMeters": 1,
+        "ascentMeters": 165,
+        "maxSpeedMps": 2.057,
+        "avgSpeedMps": 1.716
+      },
+      {
+        "key": "run-18",
+        "messageIndex": 35,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "12:44:18"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "12:47:26"
+        },
+        "timerSeconds": 189.076,
+        "distanceMeters": 796.61,
+        "descentMeters": 171,
+        "ascentMeters": 4,
+        "maxSpeedMps": 10.945,
+        "avgSpeedMps": 4.213
+      },
+      {
+        "key": "lift-19",
+        "messageIndex": 36,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "12:47:27"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "12:53:41"
+        },
+        "timerSeconds": 374.918,
+        "distanceMeters": 510.5,
+        "descentMeters": 1,
+        "ascentMeters": 169,
+        "maxSpeedMps": 3.07,
+        "avgSpeedMps": 1.362
+      },
+      {
+        "key": "run-19",
+        "messageIndex": 37,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "12:53:42"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "12:57:36"
+        },
+        "timerSeconds": 235.029,
+        "distanceMeters": 860.39,
+        "descentMeters": 155,
+        "ascentMeters": 5,
+        "maxSpeedMps": 10.519,
+        "avgSpeedMps": 3.661
+      },
+      {
+        "key": "lift-20",
+        "messageIndex": 38,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "12:57:37"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "13:02:11"
+        },
+        "timerSeconds": 274.963,
+        "distanceMeters": 410.29,
+        "descentMeters": 0,
+        "ascentMeters": 142,
+        "maxSpeedMps": 2.708,
+        "avgSpeedMps": 1.492
+      },
+      {
+        "key": "run-20",
+        "messageIndex": 39,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "13:02:12"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "13:05:03"
+        },
+        "timerSeconds": 172.082,
+        "distanceMeters": 734.3,
+        "descentMeters": 120,
+        "ascentMeters": 6,
+        "maxSpeedMps": 13.825,
+        "avgSpeedMps": 4.267
+      },
+      {
+        "key": "lift-21",
+        "messageIndex": 40,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "13:05:04"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "13:09:55"
+        },
+        "timerSeconds": 291.912,
+        "distanceMeters": 558.07,
+        "descentMeters": 0,
+        "ascentMeters": 115,
+        "maxSpeedMps": 5.207,
+        "avgSpeedMps": 1.912
+      },
+      {
+        "key": "run-21",
+        "messageIndex": 41,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "13:09:56"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "13:16:12"
+        },
+        "timerSeconds": 377.067,
+        "distanceMeters": 1178.29,
+        "descentMeters": 293,
+        "ascentMeters": 6,
+        "maxSpeedMps": 12.843,
+        "avgSpeedMps": 3.125
+      },
+      {
+        "key": "lift-22",
+        "messageIndex": 42,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "13:16:13"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "13:27:49"
+        },
+        "timerSeconds": 696.921,
+        "distanceMeters": 1148.86,
+        "descentMeters": 2,
+        "ascentMeters": 288,
+        "maxSpeedMps": 3.91,
+        "avgSpeedMps": 1.648
+      },
+      {
+        "key": "run-22",
+        "messageIndex": 43,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "13:27:50"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "13:30:15"
+        },
+        "timerSeconds": 146.042,
+        "distanceMeters": 661.97,
+        "descentMeters": 121,
+        "ascentMeters": 6,
+        "maxSpeedMps": 13.006,
+        "avgSpeedMps": 4.533
+      },
+      {
+        "key": "lift-23",
+        "messageIndex": 44,
+        "type": "lift",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "13:30:16"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "13:35:14"
+        },
+        "timerSeconds": 298.95,
+        "distanceMeters": 544,
+        "descentMeters": 0,
+        "ascentMeters": 113,
+        "maxSpeedMps": 2.902,
+        "avgSpeedMps": 1.82
+      },
+      {
+        "key": "run-23",
+        "messageIndex": 45,
+        "type": "run",
+        "startTime": {
+          "dayOffset": -276,
+          "time": "13:35:15"
+        },
+        "endTime": {
+          "dayOffset": -276,
+          "time": "13:41:41"
+        },
+        "timerSeconds": 385.841,
+        "distanceMeters": 1036.85,
+        "descentMeters": 162,
+        "ascentMeters": 0,
+        "maxSpeedMps": 10.606,
+        "avgSpeedMps": 2.687
+      }
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "quick-walk",
+  "name": "Quick walk",
+  "sport": "walking",
+  "startedAt": {
+    "dayOffset": -32,
+    "time": "12:11:30"
+  },
+  "durationSec": 6896.7021484375,
+  "distanceMeters": 6514.6298828125,
+  "calories": 680,
+  "avgHeartRate": 100,
+  "maxHeartRate": 130,
+  "steps": 9312,
+  "elevationGainMeters": 138.77999997138977,
+  "elevationLossMeters": 135.62999999523163,
+  "trainingEffect": 0.699999988079071,
+  "anaerobicTrainingEffect": 0,
+  "trainingEffectLabel": "RECOVERY",
+  "trainingLoad": 7.6781158447265625,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -32,
+        "time": "11:11:30"
+      },
+      "durationSec": 6896.702,
+      "distanceMeters": 6514.63,
+      "avgHeartRate": 100,
+      "elevationGainMeters": 138,
+      "elevationLossMeters": 135
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 4331,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 860,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 9,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 0,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

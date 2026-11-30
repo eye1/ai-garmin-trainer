@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "easy-stroll",
+  "name": "Easy stroll",
+  "sport": "walking",
+  "startedAt": {
+    "dayOffset": -69,
+    "time": "12:31:11"
+  },
+  "durationSec": 12004.6357421875,
+  "distanceMeters": 8204.1796875,
+  "calories": 1253,
+  "avgHeartRate": 109,
+  "maxHeartRate": 158,
+  "steps": 10902,
+  "elevationGainMeters": 111.62000000476837,
+  "elevationLossMeters": 110.02999999932945,
+  "trainingEffect": 2.5,
+  "anaerobicTrainingEffect": 0.30000001192092896,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 46.2818603515625,
+  "moderateIntensityMinutes": 127,
+  "vigorousIntensityMinutes": 12,
+  "totalIntensityMinutes": 139,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -69,
+        "time": "10:31:11"
+      },
+      "durationSec": 12004.636,
+      "distanceMeters": 8204.18,
+      "avgHeartRate": 109,
+      "elevationGainMeters": 111,
+      "elevationLossMeters": 110
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 9004,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 1977,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 473,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 336,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

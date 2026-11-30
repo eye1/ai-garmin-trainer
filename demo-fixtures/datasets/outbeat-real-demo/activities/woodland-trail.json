@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "woodland-trail",
+  "name": "Woodland trail",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -64,
+    "time": "10:28:01"
+  },
+  "durationSec": 8618.669921875,
+  "distanceMeters": 6954.7900390625,
+  "calories": 1420,
+  "avgHeartRate": 131,
+  "maxHeartRate": 170,
+  "steps": 6762,
+  "elevationGainMeters": 434.27000001072884,
+  "elevationLossMeters": 433.05000000074506,
+  "trainingEffect": 3.5999999046325684,
+  "anaerobicTrainingEffect": 1.399999976158142,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 125.49111938476562,
+  "moderateIntensityMinutes": 50,
+  "vigorousIntensityMinutes": 67,
+  "totalIntensityMinutes": 117,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -64,
+        "time": "08:28:01"
+      },
+      "durationSec": 10210.082,
+      "distanceMeters": 6954.79,
+      "avgHeartRate": 131,
+      "elevationGainMeters": 434,
+      "elevationLossMeters": 433
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 378,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 4666,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 2033,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 1348,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 193,
+      "lowerBpm": 167
+    }
+  ]
+}

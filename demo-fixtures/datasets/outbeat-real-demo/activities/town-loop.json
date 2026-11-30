@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "town-loop",
+  "name": "Town loop",
+  "sport": "walking",
+  "startedAt": {
+    "dayOffset": -21,
+    "time": "11:12:30"
+  },
+  "durationSec": 1737.177978515625,
+  "distanceMeters": 1969.1700439453125,
+  "calories": 225,
+  "avgHeartRate": 116,
+  "maxHeartRate": 129,
+  "steps": 2586,
+  "elevationGainMeters": 14.370000004768372,
+  "elevationLossMeters": 9.709999978542328,
+  "trainingEffect": 0.8999999761581421,
+  "anaerobicTrainingEffect": 0,
+  "trainingEffectLabel": "RECOVERY",
+  "trainingLoad": 10.101699829101562,
+  "moderateIntensityMinutes": 26,
+  "vigorousIntensityMinutes": 0,
+  "totalIntensityMinutes": 26,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -21,
+        "time": "10:12:30"
+      },
+      "durationSec": 1737.178,
+      "distanceMeters": 1969.17,
+      "avgHeartRate": 116,
+      "elevationGainMeters": 14,
+      "elevationLossMeters": 9
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 330,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 1406,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 0,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 0,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

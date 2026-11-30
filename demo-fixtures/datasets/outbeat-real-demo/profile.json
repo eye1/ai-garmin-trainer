@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "goals": [
+    "Hike a 2,500 m summit in early summer",
+    "Keep weekly ascent above 1,000 m through autumn",
+    "Stay injury-free through the winter snowboard season"
+  ],
+  "sports": ["hiking", "trail running", "cycling", "snowboarding"],
+  "constraints": [
+    "Two long outings per week at most",
+    "Meetings block weekday mornings; train before 08:00 or after 17:30",
+    "Mild knee niggle on steep descents: keep poles on long days"
+  ],
+  "preferences": {
+    "units": "metric",
+    "coachingStyle": "concise and practical",
+    "longDays": "Saturday or Sunday"
+  },
+  "updatedAt": {
+    "dayOffset": -20,
+    "time": "19:00"
+  }
+}

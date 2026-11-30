@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "id": "strength-session",
+  "name": "Strength session",
+  "sport": "strength_training",
+  "startedAt": {
+    "dayOffset": -11,
+    "time": "08:06:05"
+  },
+  "durationSec": 3919.824951171875,
+  "distanceMeters": 0,
+  "calories": 557,
+  "avgHeartRate": 125,
+  "maxHeartRate": 164,
+  "steps": 12,
+  "trainingEffect": 3,
+  "anaerobicTrainingEffect": 0.4000000059604645,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 75.5379638671875,
+  "moderateIntensityMinutes": 18,
+  "vigorousIntensityMinutes": 25,
+  "totalIntensityMinutes": 43,
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 1139,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 1077,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 1143,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 516,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

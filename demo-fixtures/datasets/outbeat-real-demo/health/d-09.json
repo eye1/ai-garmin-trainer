@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "day": {
+    "dayOffset": -9
+  },
+  "availability": "complete",
+  "sleepMinutes": 365,
+  "sleepScore": 53,
+  "sleepDeepMinutes": 62,
+  "sleepLightMinutes": 249,
+  "sleepRemMinutes": 54,
+  "sleepAwakeMinutes": 69,
+  "sleepNapMinutes": 0,
+  "restingHeartRate": 58,
+  "hrvStatus": "BALANCED",
+  "hrvMs": 40,
+  "stressAvg": 33,
+  "steps": 12078,
+  "calories": 3183,
+  "activeCalories": 679,
+  "restingCalories": 2504,
+  "totalCalories": 3183,
+  "intensityMinutes": 82,
+  "bodyBatteryAvg": 17,
+  "bodyBatteryMorning": 5,
+  "bodyBatteryEvening": 8,
+  "sleepDetail": {
+    "overallScore": 53,
+    "overallQualifier": "POOR",
+    "awakeCount": 6,
+    "components": [
+      {
+        "component": "awake_count",
+        "qualifier": "POOR"
+      },
+      {
+        "component": "deep",
+        "value": 17,
+        "qualifier": "GOOD"
+      },
+      {
+        "component": "light",
+        "value": 68,
+        "qualifier": "FAIR"
+      },
+      {
+        "component": "overall",
+        "value": 53,
+        "qualifier": "POOR"
+      },
+      {
+        "component": "rem",
+        "value": 15,
+        "qualifier": "FAIR"
+      },
+      {
+        "component": "restlessness",
+        "qualifier": "POOR"
+      },
+      {
+        "component": "stress",
+        "qualifier": "FAIR"
+      },
+      {
+        "component": "total_duration",
+        "qualifier": "FAIR"
+      }
+    ]
+  },
+  "hrvDetail": {
+    "weeklyAvgMs": 42,
+    "baselineBalancedLowMs": 39,
+    "baselineBalancedUpperMs": 62,
+    "feedbackCode": "HRV_BALANCED_2"
+  },
+  "stress": {
+    "totalSeconds": 85980,
+    "restSeconds": 32700,
+    "lowSeconds": 29580,
+    "mediumSeconds": 9780,
+    "highSeconds": 1380,
+    "activitySeconds": 9660,
+    "uncategorizedSeconds": 2880
+  },
+  "bodyBattery": {
+    "charged": 47,
+    "drained": 35,
+    "latestLevel": 17
+  },
+  "vo2Max": [
+    {
+      "branch": "generic",
+      "vo2Max": 36,
+      "sport": "WALKING",
+      "subSport": "GENERIC"
+    }
+  ]
+}

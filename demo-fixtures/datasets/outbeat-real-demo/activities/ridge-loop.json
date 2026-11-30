@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "ridge-loop",
+  "name": "Ridge loop",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -104,
+    "time": "09:09:02"
+  },
+  "durationSec": 13353.740234375,
+  "distanceMeters": 12217.400390625,
+  "calories": 1481,
+  "avgHeartRate": 114,
+  "maxHeartRate": 154,
+  "steps": 20102,
+  "elevationGainMeters": 486.85000002384186,
+  "elevationLossMeters": 486.5199999809265,
+  "trainingEffect": 2.0999999046325684,
+  "anaerobicTrainingEffect": 0.10000000149011612,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 34.79408264160156,
+  "moderateIntensityMinutes": 79,
+  "vigorousIntensityMinutes": 43,
+  "totalIntensityMinutes": 122,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -104,
+        "time": "07:09:02"
+      },
+      "durationSec": 14322.457,
+      "distanceMeters": 12217.4,
+      "avgHeartRate": 114,
+      "elevationGainMeters": 486,
+      "elevationLossMeters": 486
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 6398,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 4417,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 2355,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 77,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}

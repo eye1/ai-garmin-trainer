@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "id": "saddle-hike",
+  "name": "Saddle hike",
+  "sport": "hiking",
+  "startedAt": {
+    "dayOffset": -34,
+    "time": "11:29:46"
+  },
+  "durationSec": 9832.0107421875,
+  "distanceMeters": 6539.27978515625,
+  "calories": 1326,
+  "avgHeartRate": 119,
+  "maxHeartRate": 155,
+  "steps": 6960,
+  "elevationGainMeters": 458.3700000047684,
+  "elevationLossMeters": 456.4699999988079,
+  "trainingEffect": 3,
+  "anaerobicTrainingEffect": 0.20000000298023224,
+  "trainingEffectLabel": "AEROBIC_BASE",
+  "trainingLoad": 67.65815734863281,
+  "moderateIntensityMinutes": 80,
+  "vigorousIntensityMinutes": 49,
+  "totalIntensityMinutes": 129,
+  "laps": [
+    {
+      "lapNumber": 1,
+      "startTime": {
+        "dayOffset": -34,
+        "time": "10:29:46"
+      },
+      "durationSec": 13879.997,
+      "distanceMeters": 6539.28,
+      "avgHeartRate": 119,
+      "elevationGainMeters": 458,
+      "elevationLossMeters": 456
+    }
+  ],
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 3441,
+      "lowerBpm": 93
+    },
+    {
+      "zone": 2,
+      "seconds": 3324,
+      "lowerBpm": 112
+    },
+    {
+      "zone": 3,
+      "seconds": 2461,
+      "lowerBpm": 130
+    },
+    {
+      "zone": 4,
+      "seconds": 326,
+      "lowerBpm": 149
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 167
+    }
+  ]
+}
