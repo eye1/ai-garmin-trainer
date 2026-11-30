@@ -18,7 +18,7 @@ Fictional or sanitized JSON builds a verified database and keyless settings. `de
 
 ## snow-runs — Ordinary authored individual snow run table and coverage
 
-`npm run env -- python3 scripts/desktop/snow_runs_smoke.py --scratch "$scratch" --bundle "$bundle"`
+`npm run smoke:snow-runs -- --scratch "$scratch" --bundle "$bundle"`
 
 Full two-instance behavior plus independently selected Snow images prove populated/preserved tables, unsupported/unknown coverage and honest clock/zone/window limits through real SQLite/HTTP/UI. [Snow scenario and exact masks](smoke/features.md#finite-authored-snow-runs).
 
@@ -27,6 +27,18 @@ Full two-instance behavior plus independently selected Snow images prove populat
 `npm run smoke:ordinary -- --scratch "$scratch" --bundle "$bundle"`
 
 Two isolated nonactivating copies exercise navigation, Goals save/restart, security and responsive geometry. Success PNGs default to none; `--plan-only` lists finite image opportunities, and `--capture KEY=REASON --image-basis '<scope>'` selects changed-state proof independently of behavior. [Image contract](smoke/ownership.md#full-baseline-and-captures). Shared/native/mask or uncertain changes require full plus affected features. `--prepare-only` launches nothing and is not a pass. [Coverage and ownership](smoke/ownership.md#ordinary-artifact-isolated-scenario).
+
+## about — Ordinary full baseline plus public About window
+
+`npm run smoke:about -- --scratch "$scratch" --bundle "$bundle"`
+
+Full ordinary regression plus the About window: concise menu entries, open/Escape/reopen/Close, fixed link destinations and rendered metadata checked against the bundle's recorded Git provenance. Quiet smoke never activates links; presented-browser proof is separate. Inspect any About PNG you rely on. [Protocol](smoke/protocol.md).
+
+## geometry — Ordinary Trainer native geometry and restore
+
+`npm run smoke:geometry -- --scratch "$scratch" --bundle "$bundle" --full`
+
+Finite Trainer outer-frame proof: initial usable-desktop fill, native move/resize with settled quit/fresh-boot restoration, and a fixed narrow viewport isolated on another boot. `--full` keeps the shared native full baseline. Select `window-geometry` captures with `--capture` only for visual geometry work. [Protocol](smoke/protocol.md).
 
 ## synthetic-sync — Ordinary authored Sync/import/cancel/discovery/finality
 

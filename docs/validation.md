@@ -1,19 +1,29 @@
 # Local validation and smoke checklist
 
-After [tool setup](#local-tool-setup), run `npm ci && CI=true npm run validate`. PR/main Ubuntu `validate:ci` checks formatting, lint/dead code, architecture, both Knip modes, fresh types and Vitest/Python tests; full validate adds Next build. Required hosted checks must **succeed on exact PR head** before merge; pending/skipped/neutral is not success. [Guardrails](project-guardrails.md) owns individual rules.
+After [tool setup](#local-tool-setup), run validation in the subshell shown there. PR/main Ubuntu `validate:ci` checks formatting, lint/dead code, architecture, both Knip modes, fresh types and Vitest/Python tests; full validate adds Next build. Required hosted checks must **succeed on exact PR head** before merge; pending/skipped/neutral is not success. [Guardrails](project-guardrails.md) owns individual rules.
 
 ## Local tool setup
 
-Pin Node 22.23.4, Python 3.12, Rust 1.98.0 and requirements-file Ruff/Vulture. Put Python environment outside checkout (managed disposable scratch), activate before npm:
+Pin Node 22.23.4, Python 3.12, Rust 1.98.0 and requirements-file Ruff/Vulture. Put Python environment outside checkout (managed disposable scratch). Create it once, then activate it only inside the validation subshell:
 
 ```bash
 python3.12 -m venv '/absolute/outside-checkout/python-quality'
-. '/absolute/outside-checkout/python-quality/bin/activate'
-python3 -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --no-deps -r scripts/python-quality-requirements.txt
+(
+  . '/absolute/outside-checkout/python-quality/bin/activate'
+  python3 -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --no-deps -r scripts/python-quality-requirements.txt
+)
 rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
-export RUSTUP_TOOLCHAIN=1.98.0
-export PATH="$(dirname "$(rustup which cargo --toolchain 1.98.0)"):$PATH"
+
+# Validation only: the venv and pinned Rust PATH never reach the build or smoke shell
+(
+  . '/absolute/outside-checkout/python-quality/bin/activate'
+  export RUSTUP_TOOLCHAIN=1.98.0
+  export PATH="$(dirname "$(rustup which cargo --toolchain 1.98.0)"):$PATH"
+  npm ci && CI=true npm run validate
+)
 ```
+
+Build identity includes the environment: run `npm run desktop:build` and ordinary smoke from a fresh shell without this venv on `PATH` ([ownership](smoke/ownership.md#ordinary-build-identity-and-current-driver-reuse)).
 
 Checks never install/rewrite; missing tools fail. Keep actual Cargo/rustc/environment unchanged through build/smoke, not unrelated Homebrew tools. Rustfmt includes Windows; hosted Clippy is post-merge macOS only. Python/JS analysis is not typechecking.
 
@@ -53,7 +63,7 @@ Assembler-only follows same-input successful build. Resources-ready verifies fin
 
 ### Deterministic checks and diagnostics
 
-Use focused affected tests early; load-sensitive failures need affected file then normal-concurrency Vitest, not dropped assertions or enlarged timeouts. Trainer changes include real locked-SDK serialized wire checks for batching/prefix/counter presence, prior-visible preload/save/freshness regressions and long-turn trace storage/reload pressure. Native authored round/time comparisons remain distinct from separately authorized live subscription latency/cache/answer-quality proof. Real CLI refusal/DOM/byte-preservation tests remain meaningful boundaries.
+Use focused affected tests early; load-sensitive failures need affected file then normal-concurrency Vitest, not dropped assertions or enlarged timeouts. Trainer changes include real locked-SDK serialized wire checks for batching/prefix/counter presence, prior-visible preload/save/freshness regressions and long-turn trace storage/reload pressure. Native authored round/time comparisons remain distinct from separately authorized live subscription latency/cache/answer-quality proof. Real CLI refusal/DOM/byte-preservation tests remain meaningful boundaries. `npm run smoke:test` runs unittest quietly (`-b -q`): a passing suite prints only its label and summary, and a failing test prints its captured output; rerun one suite without `-b -q` to see all output.
 
 ```bash
 npm run doctor -- --json
