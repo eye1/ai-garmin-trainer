@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""Render a reviewed demo scene through the owned ordinary Outbeat app."""
+
+import argparse
+import contextlib
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+from open_demo import open_demo
+from native_smoke import REPO, canonical
+from ordinary_smoke import private_directory
+import smoke_resources as resources
+
+VIEWS = {
+    'trainer': 'Trainer',
+    'activities': 'Activities',
+    'health': 'Health',
+    'sleep': 'Health',
+    'training-plan': 'Training Plan',
+    'progress': 'Training Plan',
+}
+
+
+def load_scene(path, only):
+    result = subprocess.run(
+        [str(REPO / 'node_modules/.bin/tsx'), str(REPO / 'scripts/demo/scene.ts'), str(path)]
+        + ([only] if only is not None else []),
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    if result.returncode:
+        raise ValueError(result.stderr.strip()[-1800:] or f'{path}: scene validation failed')
+    return json.loads(result.stdout)
+
+
+def actions(scene, only):
+    for index, step in enumerate(scene['steps']):
+        if step['type'] != 'capture' or only is None or step['name'] == only:
+            yield index, step
+        if step['type'] == 'capture' and only is not None and step['name'] == only:
+            return
+
+
+def frame_count(step):
+    # Positive half-up, matching Math.round (not Python's ties-to-even).
+    return (step['durationMs'] * step['fps'] + 500) // 1000
+
+
+def filenames(step):
+    name = step['name']
+    if step['kind'] == 'still':
+        return [name + '.png']
+    count = frame_count(step)
+    width = 4 if count > 999 else 3
+    return [f'{name}-{index:0{width}d}.jpg' for index in range(count)]
+
+
+@contextlib.contextmanager
+def exclusive_output(path, names):
+    """Check every planned name before launch, then pin the actual output directory."""
+    if path is None:
+        yield None
+        return
+    if path == '':
+        raise ValueError('--out requires an existing local directory')
+    folder = Path(os.path.abspath(path))
+    fd = os.open(canonical(folder), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for name in names:
+            try:
+                os.stat(name, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            raise ValueError(f'--out conflict: {folder / name}')
+        yield folder, fd
+    finally:
+        os.close(fd)
+
+
+def create_output(output, name):
+    folder, fd = output
+    if fd is None:
+        return (folder / name).open('xb')
+    if not os.path.samestat(folder.lstat(), os.fstat(fd)):
+        raise ValueError('--out directory changed during render')
+    # Never overwrite, even if another writer races the preflight.
+    return open(
+        name,
+        'xb',
+        opener=lambda path, flags: os.open(
+            path,
+            flags | os.O_NOFOLLOW,
+            0o600,
+            dir_fd=fd,
+        ),
+    )
+
+
+def png_size(path):
+    with path.open('rb') as source:
+        header = source.read(24)
+    if not header.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR'):
+        raise ValueError('Expected native snapshot PNG')
+    return struct.unpack('>II', header[16:24])
+
+
+class SceneRenderer:
+    def __init__(self, run, replay, done):
+        self.run = run
+        self.replay = replay
+        self.done = done
+
+    def check_running(self):
+        if self.done.is_set() or self.run.child.poll() is not None:
+            raise RuntimeError('Scene stopped; retained run evidence')
+
+    def send(self, action, **data):
+        self.check_running()
+        return self.run.command({'type': 'demo', 'step': {'action': action, **data}})
+
+    def navigate(self, view):
+        current = self.run.command({'type': 'observe'})['view']
+        if current != VIEWS[view]:
+            if current != 'Trainer':
+                self.run.command({'type': 'click', 'target': 'Back to chat'})
+                self.run.wait(lambda state: state['view'] == 'Trainer', 'Trainer')
+            if view != 'trainer':
+                self.run.command({'type': 'click', 'target': VIEWS[view]})
+                self.run.wait(lambda state: state['view'] == VIEWS[view], VIEWS[view])
+        if view == 'sleep':
+            self.wait_for('panel-state', view=view)
+            self.send('panel', view=view)
+        elif view == 'progress':
+            self.send('panel', view=view)
+            self.wait_for('panel-state', view=view)
+
+    def wait_for(self, action, **data):
+        deadline = time.monotonic() + (60 if action == 'chat-state' else 8)
+        while time.monotonic() < deadline:
+            if action == 'chat-state':
+                with self.replay.replay.lock:
+                    latest = list(self.replay.replay.log[-20:])
+                if any(entry['outcome'] == 'no-match' for entry in latest):
+                    raise ValueError(
+                        'demo_script_no_match: No scripted answer matches this question'
+                    )
+            if self.send(action, **data)['ready']:
+                return
+            self.done.wait(0.1)
+        raise TimeoutError(f'Demo {action} did not settle')
+
+    def apply(self, step):
+        self.check_running()
+        action = step['type']
+        args = {key: value for key, value in step.items() if key != 'type'}
+        if action == 'settle':
+            self.done.wait(step['durationMs'] / 1000)
+        elif action == 'navigate':
+            self.navigate(step['view'])
+        elif action == 'activity':
+            self.send('activity-find', **args)
+            self.wait_for('activity-listed')
+            self.send('activity-select')
+            self.wait_for('activity-state', **args)
+        else:
+            self.send(action, **args)
+            if action == 'chat-submit':
+                self.wait_for('chat-state')
+
+    def snapshot(self):
+        response = self.send('snapshot')
+        path = canonical(response['capture'])
+        if path.parent != self.run.root / 'screenshots':
+            raise ValueError('Snapshot does not belong to this run')
+        return path
+
+    def capture(self, step, destination):
+        filename, *rest = filenames(step)
+        if step['kind'] == 'still':
+            source = self.snapshot()
+            size = png_size(source)
+            with source.open('rb') as raw, create_output(destination, filename) as output:
+                shutil.copyfileobj(raw, output)
+            source.unlink()  # Consume only this command's run-owned intermediate PNG.
+            return {'name': step['name'], 'kind': 'still', 'files': [filename], 'size': size}
+        files = [filename, *rest]
+        width = step['width']
+        size = None
+        for index, name in enumerate(files):
+            pace = step.get('pace')
+            fraction = index / max(1, len(files) - 1) if len(files) > 1 else 1
+            if pace and pace['kind'] == 'typing':
+                text = pace['text']
+                self.send('chat-text', text=text[: int(len(text) * fraction)])
+            elif pace:
+                position = pace['from'] + (pace['to'] - pace['from']) * fraction
+                self.send('scroll', region=pace['region'], position=position)
+            source = self.snapshot()
+            src_width, src_height = png_size(source)
+            height = max(2, 2 * round(src_height * width / (2 * src_width)))
+            if size is not None and size != (width, height):
+                raise ValueError('Snapshot aspect ratio changed within a frame sequence')
+            size = (width, height)
+            with create_output(destination, name) as output:
+                subprocess.run(
+                    [
+                        'ffmpeg',
+                        '-nostdin',
+                        '-v',
+                        'error',
+                        '-i',
+                        str(source),
+                        '-vf',
+                        f'scale={width}:{height}',
+                        '-frames:v',
+                        '1',
+                        '-q:v',
+                        '2',
+                        '-c:v',
+                        'mjpeg',
+                        '-f',
+                        'image2pipe',
+                        'pipe:1',
+                    ],
+                    stdout=output,
+                    timeout=20,
+                    check=True,
+                )
+            source.unlink()
+        return {
+            'name': step['name'],
+            'kind': 'frames',
+            'files': files,
+            'size': size,
+            'frameCount': len(files),
+            'fps': step['fps'],
+            'encoder': 'ffmpeg',
+        }
+
+
+def render(scene_file, bundle, scratch, out=None, only=None):
+    scene_file = Path(os.path.abspath(scene_file))
+    scene = load_scene(scene_file, only)
+    planned = list(actions(scene, only))
+    captures = [item for _, item in planned if item['type'] == 'capture']
+    names = [name for step in captures for name in filenames(step)] + ['manifest.json']
+    if len(set(names)) != len(names):
+        raise ValueError(f'{scene_file} → steps: capture output filenames collide')
+    if any(step['kind'] == 'frames' for step in captures) and not shutil.which('ffmpeg'):
+        raise ValueError('ffmpeg required for frame sequences')
+    scratch = canonical(scratch)
+    with exclusive_output(out, names) as output:
+        destination = output
+        results = []
+        commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip()
+
+        def execute(run, replay, done):
+            nonlocal destination
+            if destination is None:
+                screenshots = resources.configure(scratch) / 'screenshots'
+                screenshots.mkdir(mode=0o700, exist_ok=True)
+                folder = private_directory(screenshots) / ('demo-scene-' + str(uuid.uuid4()))
+                folder.mkdir(mode=0o700)
+                destination = folder, None
+            renderer = SceneRenderer(run, replay, done)
+            viewport = scene['viewport']
+            if isinstance(viewport, str):
+                run.command({'type': 'setViewport', 'preset': viewport})
+            else:
+                renderer.send('viewport', **viewport)
+            for index, step in planned:
+                try:
+                    if step['type'] == 'capture':
+                        results.append(renderer.capture(step, destination))
+                    else:
+                        renderer.apply(step)
+                except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+                    raise ValueError(f'{scene_file} → steps[{index}]: {error}') from error
+            renderer.check_running()
+
+        open_demo(
+            scratch,
+            bundle,
+            scene['dataset'],
+            scene.get('anchor'),
+            emit=lambda _: None,
+            scene=execute,
+        )
+        manifest = {
+            'schemaVersion': 1,
+            'scene': scene_file.name,
+            'dataset': scene['dataset'],
+            'anchor': scene.get('anchor'),
+            'viewport': scene['viewport'],
+            'sourceCommit': commit,
+            'captures': results,
+        }
+        with create_output(destination, 'manifest.json') as file:
+            file.write(json.dumps(manifest, indent=2).encode() + b'\n')
+        return destination[0] / 'manifest.json'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--scene', required=True)
+    parser.add_argument('--bundle', required=True)
+    parser.add_argument('--scratch', required=True)
+    parser.add_argument('--out', help='Existing local output directory; never overwrite')
+    parser.add_argument('--only', help='Render only this capture, applying its preceding actions')
+    args = parser.parse_args()
+    os.umask(0o077)
+    try:
+        manifest = render(args.scene, args.bundle, args.scratch, args.out, args.only)
+        print(json.dumps({'manifest': str(manifest)}))
+    except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
+        print(f'demo:scene refused: {error}', file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

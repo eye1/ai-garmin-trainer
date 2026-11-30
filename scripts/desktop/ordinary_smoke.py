@@ -60,6 +60,7 @@ class OrdinaryRun(Run):
         verified=None,
         enroll=None,
         macos_metadata=False,
+        demo_replay_port=None,
     ):
         # Account for partial preparation before any allocation; no partial object
         # can launch. Existing direct callers need not supply an enrollment owner.
@@ -80,12 +81,27 @@ class OrdinaryRun(Run):
             if verified['current']['source'] != source:
                 raise ValueError('Current driver binding mismatch')
             self.prepare_ordinary(
-                scratch, database, bundle, inventory, verified, history_setup, macos_metadata
+                scratch,
+                database,
+                bundle,
+                inventory,
+                verified,
+                history_setup,
+                macos_metadata,
+                demo_replay_port,
             )
             self.prepared = True
 
     def prepare_ordinary(
-        self, scratch, database, bundle, inventory, verified, history_setup, macos_metadata=False
+        self,
+        scratch,
+        database,
+        bundle,
+        inventory,
+        verified,
+        history_setup,
+        macos_metadata=False,
+        demo_replay_port=None,
     ):
         original = verified['provenance']
         self.build_source = original['buildSourceFingerprint']
@@ -124,6 +140,8 @@ class OrdinaryRun(Run):
         }
         if history_setup:
             self.descriptor['historySetup'] = history_setup
+        if demo_replay_port is not None:
+            self.descriptor['demoReplayPort'] = demo_replay_port
         private_json(self.root / 'launch.json', self.descriptor)
         root_info = self.root.stat()
         launch_info = (self.root / 'launch.json').stat()
@@ -981,6 +999,10 @@ def security(run, other):
         run.request({'type': 'captureView', 'view': 'setup', 'preset': 'wide'}, str(uuid.uuid4())),
         run.request({'type': 'debugKey', 'key': 'Enter'}, str(uuid.uuid4())),
         run.request({'type': 'captureDebug'}, str(uuid.uuid4())),
+        run.request({'type': 'demo', 'step': {'action': 'snapshot'}}, str(uuid.uuid4())),
+        run.request(
+            {'type': 'demo', 'step': {'action': 'chat-text', 'text': 'fake'}}, str(uuid.uuid4())
+        ),
         run.request({'type': 'health', 'action': 'daily'}, str(uuid.uuid4())),
         run.request({'type': 'health', 'action': 'capture-wide'}, str(uuid.uuid4())),
         run.request({'type': 'settings', 'action': 'open'}, str(uuid.uuid4())),

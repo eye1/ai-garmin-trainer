@@ -19,6 +19,7 @@
     "demo:import": "tsx scripts/demo/real_import.ts",
     "demo:record": "python3 scripts/demo/record.py",
     "demo:open": "python3 scripts/demo/open_demo.py",
+    "demo:scene": "python3 scripts/demo/run_scene.py",
     "smoke:settings": "python3 scripts/desktop/settings_smoke.py",
     "smoke:release": "python3 scripts/desktop/release_smoke.py",
     "smoke:ordinary": "python3 scripts/desktop/ordinary_smoke.py",

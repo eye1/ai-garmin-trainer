@@ -465,8 +465,16 @@ describe("committed demo dataset", () => {
           STREAM_POINT_CAP,
         );
     expect(
-      loadChatScript(repository, loaded.dataset.chatScript).turns.length,
-    ).toBe(4);
+      loadChatScript(repository, loaded.dataset.chatScript).turns.map(
+        (turn) => turn.id,
+      ),
+    ).toEqual([
+      "hike-pacing-grid",
+      "ridge-hike-summary",
+      "snow-day-runs",
+      "weekly-targets",
+      "sleep-trend",
+    ]);
   });
 });
 

@@ -17,7 +17,7 @@ Discovery reads the [catalog](smoke-commands.md), never prepares/builds/launches
 - **Features:** search `chat`, `terrain`, `tables`, `activity-labels`, `weekly-kpis`, `summary`, `composer` or `conversations`. Weekly lookup/recovery uses [authored KPI chat](smoke/features.md#authored-kpi-chat); KPI rendering/Refresh uses the separate presentation scenario.
 - **Settings:** `summary-settings` ordinary; `settings`/`live-settings`/`health` debug—different evidence.
 - **Real service:** `real-provider`/`real-garmin` restricted; current authority before access/spend.
-- **Demo data, screenshots, video:** `demo`: the app opened on editable fixtures with scripted chat, kept open until stopped. [Demo fixtures](demo-fixtures.md).
+- **Demo data, screenshots, video:** `demo`: [open demo fixtures](demo-fixtures.md) with scripted chat or [render a scene](demo-scenes.md) into app-view stills and stepped frames.
 - **Build/admission/extension:** relevant [reference](#detailed-reference), no bypass/retry loop.
 
 ## Prepare and build

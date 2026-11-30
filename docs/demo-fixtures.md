@@ -1,6 +1,6 @@
 # Demo fixtures and scripted chat
 
-Developer-only tooling that opens the real Outbeat app on deterministic, presentable data, for screenshots, demos and promo video. It changes no product behavior. The fixtures are text files in this public repository, so they hold only invented or sanitized data. Nothing here ships: [release exclusion](#release-exclusion) is tested.
+Developer-only tooling that opens the real Outbeat app on deterministic, presentable data, for screenshots, demos and promo video. To render a shot list, use [demo scenes](demo-scenes.md). It changes no product behavior. The fixtures are text files in this public repository, so they hold only invented or sanitized data. Nothing here ships: [release exclusion](#release-exclusion) is tested.
 
 ## What it is
 

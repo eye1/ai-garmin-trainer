@@ -21,7 +21,7 @@ from smoke_build import build_inputs, preparation_lock
 
 VERSION = 2
 MODE = 'ordinary-release/v2'
-# Proven external to Next/assembly/native includes. Unknown and untracked paths stay in.
+# Proven external to Next/assembly/native includes. Unknown paths stay in.
 EXTERNAL = frozenset(
     [
         'scripts/desktop/ordinary_smoke.py',
@@ -29,7 +29,12 @@ EXTERNAL = frozenset(
         'docs/dev-bridge.md',
     ]
 )
-CLASSIFIER = {'version': 1, 'externalTrackedPaths': sorted(EXTERNAL)}
+EXTERNAL_PREFIXES = ('demo-fixtures/', 'scripts/demo/')
+CLASSIFIER = {
+    'version': 2,
+    'externalTrackedPaths': sorted(EXTERNAL),
+    'externalPrefixes': list(EXTERNAL_PREFIXES),
+}
 STAMP = 'ordinary-build-v2.json'
 
 
@@ -105,7 +110,8 @@ def source_snapshot(repo):
                         + ','.join(changed)
                     )
         full.update(name + b'\0' + data)
-        external = name in tracked and os.fsdecode(name) in EXTERNAL
+        label = os.fsdecode(name)
+        external = (name in tracked and label in EXTERNAL) or label.startswith(EXTERNAL_PREFIXES)
         # Preserve the unrestricted legacy byte hash above, but domain-separate
         # real files from deletion markers and bind executable/config mode changes.
         record = b'deleted\0' if mode is None else b'file\0' + str(mode).encode() + b'\0' + data

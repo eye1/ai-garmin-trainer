@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-demo",
+  "viewport": "wide",
+  "steps": [
+    { "type": "navigate", "view": "trainer" },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "compose",
+      "durationMs": 500,
+      "pace": {
+        "kind": "typing",
+        "text": "How should I pace my next long hike?"
+      }
+    },
+    { "type": "chat-text", "text": "How should I pace my next long hike?" },
+    { "type": "chat-submit" },
+    { "type": "table", "table": "chat-answer", "axis": "column", "index": 2 },
+    { "type": "capture", "kind": "still", "name": "answer-grid" },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "answer-hold",
+      "durationMs": 250
+    }
+  ]
+}

@@ -53,6 +53,9 @@ pub struct Descriptor {
     pub history_setup: Option<HistorySetup>,
     #[serde(default)]
     pub provider_smoke: Option<crate::provider_smoke::Mode>,
+    /// A demo run is pinned to its own keyless loopback replay, not an env flag.
+    #[serde(default)]
+    pub demo_replay_port: Option<u16>,
     /// History runs only: the runner's owned loopback stand-in for the fixed
     /// official Personal API origin. Never read from saved settings.
     #[serde(default)]
@@ -104,6 +107,13 @@ pub fn intent(args: &[std::ffi::OsString]) -> Result<Option<PathBuf>, &'static s
 impl Descriptor {
     fn validate(&self, path: &Path) -> Result<(), &'static str> {
         if (self.provider_smoke.is_some() && self.history_setup.is_some())
+            || self.demo_replay_port.is_some_and(|port| {
+                port < 1024
+                    || port == self.control_port
+                    || self.history_setup.is_some()
+                    || self.provider_smoke.is_some()
+                    || self.garmin_fixture.is_some()
+            })
             || self
                 .garmin_fixture
                 .as_ref()
@@ -705,6 +715,18 @@ impl Admission {
             return Ok(());
         }
         let saved = settings::load(&self.settings())?;
+        if self.descriptor.demo_replay_port.is_some_and(|port| {
+            saved.version != 3
+                || !saved.keys.is_empty()
+                || saved.chat_catalog.as_ref().is_none_or(|catalog| {
+                    catalog.entries.len() != 1 || catalog.entries[0].provider != "ollama"
+                })
+                || saved.fields.get("AI_PROVIDER").map(String::as_str) != Some("ollama")
+                || saved.fields.get("OLLAMA_BASE_URL")
+                    != Some(&format!("http://127.0.0.1:{port}/v1"))
+        }) {
+            return Err(DENIED);
+        }
         if ![2, 3].contains(&saved.version)
             || (self.descriptor.history_setup.is_some() && !saved.keys.is_empty())
             // An isolated run may hold an authored Garmin key only with its owned
@@ -963,6 +985,51 @@ pin.close()
             assert!(descriptor.validate(&path).is_err());
         }
     }
+    #[test]
+    fn demo_commands_require_native_admission_and_matching_keyless_replay() {
+        let (root, path) = fixture();
+        let settings = root.join("config/settings-v3.json");
+        let mut launch: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let command =
+            |step| serde_json::from_value(serde_json::json!({"type":"demo", "step":step})).unwrap();
+        let commands = [
+            command(serde_json::json!({"action":"snapshot"})),
+            command(serde_json::json!({"action":"chat-text","text":"invented prompt"})),
+        ];
+        let permits = |run: Option<Admission>| {
+            let config = crate::dev_bridge::Config {
+                run_id: "fixture".into(),
+                token: "fixture".into(),
+                root: root.clone(),
+                source: "fixture".into(),
+                port: 23567,
+                ordinary: run.map(std::sync::Arc::new),
+            };
+            commands.iter().all(|command| config.permits(command))
+        };
+        assert!(!permits(None));
+        assert!(!permits(Some(Admission::admit(&path, |_| Ok(())).unwrap())));
+        launch["demoReplayPort"] = serde_json::json!(44555);
+        fs::write(&path, serde_json::to_vec(&launch).unwrap()).unwrap();
+        assert!(Admission::admit(&path, |_| Ok(())).is_err()); // Default keyless settings lack replay.
+        let catalog = serde_json::json!({"version":1,"defaultEntryId":"entry_demo_scripted",
+            "entries":[{"id":"entry_demo_scripted","provider":"ollama","modelId":"demo"}]});
+        fs::remove_file(root.join("config/settings-v2.json")).unwrap();
+        fs::write(&settings, serde_json::to_vec(&serde_json::json!({"version":3,"keys":{},
+            "fields":{"DATABASE_PATH":root.join("trainer.sqlite"),"AI_PROVIDER":"ollama","OLLAMA_BASE_URL":"http://127.0.0.1:44555/v1"},
+            "chatCatalog":catalog,"selectionCompatibility":{"database":null,"catalog":catalog}})).unwrap()).unwrap();
+        make_private(&settings);
+        assert_eq!(
+            permits(Some(Admission::admit(&path, |_| Ok(())).unwrap())),
+            cfg!(target_os = "macos")
+        );
+        launch["historySetup"] = serde_json::json!("use-existing");
+        fs::write(&path, serde_json::to_vec(&launch).unwrap()).unwrap();
+        assert!(Admission::admit(&path, |_| Ok(())).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn garmin_fixture_is_history_only_closed_and_required_for_any_saved_key() {
         let (root, path) = fixture();

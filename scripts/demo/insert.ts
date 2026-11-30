@@ -25,7 +25,7 @@ const STREAM_COLUMN_SQL: Record<string, string> = {
   temperatureC: "temperature_c",
 };
 
-const storedTime = (ms: number) =>
+export const storedTime = (ms: number) =>
   new Date(ms).toISOString().replace("T", " ").replace(".000Z", "");
 
 function insertActivity(

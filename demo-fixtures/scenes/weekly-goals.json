@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-demo",
+  "viewport": "wide",
+  "steps": [
+    { "type": "navigate", "view": "training-plan" },
+    { "type": "settle", "durationMs": 800 },
+    { "type": "table", "table": "weekly-points", "axis": "row", "index": 1 },
+    { "type": "scroll", "region": "plan", "position": 0 },
+    { "type": "capture", "kind": "still", "name": "weekly-goals" },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "weekly-goals-hold",
+      "durationMs": 250
+    }
+  ]
+}

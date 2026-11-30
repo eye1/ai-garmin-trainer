@@ -170,7 +170,7 @@ function deniedPath(
   return null;
 }
 
-function parseFile<T extends z.ZodType>(
+export function parseFile<T extends z.ZodType>(
   schema: T,
   path: string,
   shown: string,

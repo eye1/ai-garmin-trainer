@@ -4940,6 +4940,242 @@
   // Native invokes this after every capture. Fixture lifetime is independent:
   // resetting it here would revoke canonical authority between wide/narrow images.
   globalThis.__trainerSmokeRestore = restore;
+  // This flag is copied from the native-admitted descriptor at initialization.
+  // Native admission also gates every request, independently of renderer state.
+  const demoAdmitted = globalThis.__trainerOrdinaryIsolated?.demo === true;
+  const demoPaint = () =>
+    new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+  let demoActivityQuery;
+  let demoChatBefore;
+  let demoHighlights = [];
+  const demoRegions = {
+    chat: ".transcript",
+    activity: ".selected-activity-detail",
+    plan: ".training-plan-content",
+    health: ".health-dashboard-content",
+  };
+  function demoUnique(selector, root = document) {
+    const nodes = [...root.querySelectorAll(selector)].filter(visible);
+    if (nodes.length !== 1) throw Error("Missing or ambiguous demo target");
+    return nodes[0];
+  }
+  function demoClick(el) {
+    if (
+      !visible(el) ||
+      el.matches(":disabled") ||
+      el.closest('[aria-disabled="true"]')
+    )
+      throw Error("Demo target is unavailable");
+    el.click();
+  }
+  function demoInput(el, prototype, value) {
+    if (el.disabled || el.readOnly) throw Error("Demo input is unavailable");
+    Object.getOwnPropertyDescriptor(prototype, "value").set.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  function demoAlign(el, pane) {
+    if (!pane.contains(el)) throw Error("Demo target is outside its region");
+    pane.scrollTop +=
+      el.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12;
+  }
+  function demoActivityRow() {
+    if (!demoActivityQuery) return null;
+    const input = document.querySelector(
+      '.activity-search-field input[type="search"]',
+    );
+    const rows = [...document.querySelectorAll(".activity-list-item")].filter(
+      visible,
+    );
+    return input?.value === demoActivityQuery.value &&
+      rows.length === 1 &&
+      !demoActivityQuery.previous.includes(rows[0])
+      ? rows[0]
+      : null;
+  }
+  function demoHighlight(step) {
+    // The last assistant turn, not an earlier matching fixture table.
+    const assistant = [
+      ...document.querySelectorAll(
+        ".transcript .chat-message.assistant:not(.pending)",
+      ),
+    ].at(-1);
+    if (step.table === "chat-answer" && !assistant)
+      throw Error("No demo chat answer");
+    const table =
+      step.table === "weekly-points"
+        ? demoUnique(".weekly-kpi-table")
+        : demoUnique(".assistant-table", assistant);
+    const slots =
+      step.axis === "column"
+        ? [...table.rows]
+            .map((row) => row.cells[step.index - 1])
+            .filter(Boolean)
+        : [...(table.tBodies[0]?.rows[step.index - 1]?.cells ?? [])];
+    if (!slots.length) throw Error("No matching demo table row or column");
+    if (!document.getElementById("trainer-demo-highlights")) {
+      const style = document.createElement("style");
+      style.id = "trainer-demo-highlights";
+      style.textContent =
+        "[data-trainer-demo-highlight] { background: rgba(235, 169, 102, .23) !important; box-shadow: inset 0 -2px #eba966; }";
+      document.head.append(style);
+    }
+    for (const cell of demoHighlights)
+      cell.removeAttribute("data-trainer-demo-highlight");
+    for (const cell of slots)
+      cell.setAttribute("data-trainer-demo-highlight", "");
+    demoHighlights = slots;
+    demoAlign(
+      step.axis === "row" ? slots[0].parentElement : table,
+      demoUnique(
+        step.table === "weekly-points" ? demoRegions.plan : demoRegions.chat,
+      ),
+    );
+  }
+  function demoChartPresentation() {
+    if (document.getElementById("trainer-demo-chart-presentation")) return;
+    // These shots have no hover step. A physical pointer left over the owned
+    // window can otherwise cover the plotted series while scrolling into it.
+    const style = document.createElement("style");
+    style.id = "trainer-demo-chart-presentation";
+    style.textContent = `
+      :is(.health-sleep-chart, .weekly-kpi-progress)
+        :is(.recharts-tooltip-wrapper, .recharts-tooltip-cursor) {
+        visibility: hidden !important;
+      }`;
+    document.head.append(style);
+  }
+  async function demoAction(step) {
+    if (!demoAdmitted) throw Error("Native demo admission required");
+    switch (step.action) {
+      case "snapshot":
+        if (document.getElementById("trainer-smoke-sanitizer"))
+          throw Error("Mask-free demo renderer required");
+        break;
+      case "viewport":
+        for (let frame = 0; frame < 60; frame++) {
+          if (innerWidth === step.width && innerHeight === step.height)
+            return { ok: true };
+          await demoPaint();
+        }
+        throw Error("Demo viewport did not settle");
+      case "panel":
+        demoChartPresentation();
+        if (step.view === "sleep") {
+          demoAlign(
+            demoUnique(".health-daily-comparison .health-sleep-chart"),
+            demoUnique(demoRegions.health),
+          );
+        } else {
+          demoClick(target("Progress", ".weekly-tabs button"));
+        }
+        break;
+      case "panel-state": {
+        const selector =
+          step.view === "sleep"
+            ? ".health-daily-comparison .health-sleep-chart:not(.empty-state) svg"
+            : ".weekly-kpi-progress .weekly-progress-chart svg";
+        return {
+          ok: true,
+          ready: [...document.querySelectorAll(selector)].some(
+            (svg) => svg.getClientRects().length > 0,
+          ),
+        };
+      }
+      case "activity-find": {
+        const input = demoUnique('.activity-search-field input[type="search"]');
+        const value = `demo-${step.id}`;
+        demoActivityQuery = {
+          value,
+          previous:
+            input.value === value
+              ? []
+              : [...document.querySelectorAll(".activity-list-item")],
+        };
+        demoInput(input, HTMLInputElement.prototype, value);
+        break;
+      }
+      case "activity-listed":
+        return { ok: true, ready: !!demoActivityRow() };
+      case "activity-select":
+        demoClick(demoActivityRow());
+        break;
+      case "activity-state":
+        return {
+          ok: true,
+          ready: (
+            document.querySelector(".selected-activity-heading p")
+              ?.textContent ?? ""
+          )
+            .trim()
+            .endsWith(` ID demo-${step.id}`),
+        };
+      case "terrain": {
+        const button = target(
+          `Select section ${step.section}`,
+          ".terrain-section-select",
+        );
+        if (button.getAttribute("aria-pressed") !== "true") demoClick(button);
+        await demoPaint();
+        if (button.getAttribute("aria-pressed") !== "true")
+          throw Error("Terrain selection did not settle");
+        const chart = demoUnique('[aria-label="Elevation profile chart"]');
+        if (!chart.querySelector('.terrain-selection[width]:not([width="0"])'))
+          throw Error("Terrain selection has no elevation highlight");
+        demoAlign(chart, demoUnique(demoRegions.activity));
+        break;
+      }
+      case "table":
+        demoHighlight(step);
+        break;
+      case "scroll": {
+        const pane = demoUnique(demoRegions[step.region]);
+        pane.scrollTop = Math.round(
+          (pane.scrollHeight - pane.clientHeight) * step.position,
+        );
+        break;
+      }
+      case "chat-text":
+        demoInput(
+          target("Message", ".composer-dock textarea"),
+          HTMLTextAreaElement.prototype,
+          step.text,
+        );
+        break;
+      case "chat-submit":
+        demoChatBefore = new Set(
+          document.querySelectorAll(".transcript .chat-message.assistant"),
+        );
+        demoClick(
+          target(
+            "Send",
+            ".composer-dock .composer-submit-group button.primary-action",
+          ),
+        );
+        break;
+      case "chat-state": {
+        const input = demoUnique(".composer-dock textarea");
+        const last = [
+          ...document.querySelectorAll(
+            ".transcript .chat-message.assistant:not(.pending)",
+          ),
+        ].at(-1);
+        return {
+          ok: true,
+          ready:
+            !input.disabled &&
+            !!last &&
+            !!demoChatBefore &&
+            !demoChatBefore.has(last),
+        };
+      }
+      default:
+        throw Error("Unsupported demo action");
+    }
+    await demoPaint();
+    return { ok: true };
+  }
   async function execute(command) {
     if (!command || typeof command !== "object") throw Error("Invalid command");
     if (
@@ -5026,6 +5262,8 @@
           progressStarted: panel.querySelectorAll(".sync-log-entry").length > 0,
         };
       }
+      case "demo":
+        return demoAction(command.step);
       case "composer":
         return composerAction(command);
       case "conversation":

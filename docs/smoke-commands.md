@@ -10,11 +10,11 @@ Read the [playbook](dev-bridge.md) once for setup, impact selection, image inspe
 
 After `npm ci`, exclusively prepares synthetic SQLite/provenance. Use the stdout record containing `prepared`, then `<prepared>/selection.json`; disposition is separate. Pass the task root, not a category child. Outputs survive immediate exit, not scheduled expiry. No runtime proof. [Inputs](smoke-inputs.md).
 
-## demo — Editable demo fixtures: build, open and record scripted chat
+## demo — Editable demo fixtures, scripted chat and scene capture
 
-`npm run demo:build -- --dataset outbeat-demo --scratch "$scratch"`; `npm run demo:open -- --dataset outbeat-demo --bundle "$bundle" --scratch "$scratch"`; `npm run demo:record -- --upstream <https base URL> --model <id> --out <file>`
+`npm run demo:build -- --dataset outbeat-demo --scratch "$scratch"`; `npm run demo:open -- --dataset outbeat-demo --bundle "$bundle" --scratch "$scratch"`; `npm run demo:scene -- --scene <file> --bundle "$bundle" --scratch "$scratch"`; `npm run demo:record -- --upstream <https base URL> --model <id> --out <file>`
 
-Fictional or sanitized JSON builds a verified database and keyless settings; `demo:open` launches an owned, presented copy of the ordinary build on it, with chat answered by a loopback script replay (no live model), and stays open until Ctrl-C/SIGTERM. A question with no scripted answer returns an explicit error. `demo:record` is a loopback proxy and needs the operator's provider, model and spend approval; the key is read at run time only. Developer-only: fixtures never ship. Not a regression run and no private or service authority. [Owner](demo-fixtures.md).
+Fictional or sanitized JSON builds a verified database and keyless settings. `demo:open` presents an owned copy of the ordinary build on that data with keyless scripted chat and stays open until stopped. `demo:scene` uses the same admission to render local app-view PNGs and stepped JPEG frames for video; frame encoding needs `ffmpeg`. `demo:record` records scripted replies through a loopback proxy and needs exact provider, model and spend approval. Not a regression run; no private or service authority. [Fixture owner](demo-fixtures.md) · [Scene owner](demo-scenes.md).
 
 ## snow-runs — Ordinary authored individual snow run table and coverage
 

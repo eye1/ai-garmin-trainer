@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "dataset": "outbeat-demo",
+  "viewport": "wide",
+  "steps": [
+    { "type": "navigate", "view": "sleep" },
+    { "type": "settle", "durationMs": 500 },
+    { "type": "capture", "kind": "still", "name": "sleep-stages" },
+    {
+      "type": "capture",
+      "kind": "frames",
+      "name": "sleep-hold",
+      "durationMs": 250
+    }
+  ]
+}

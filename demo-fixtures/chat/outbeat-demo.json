@@ -3,6 +3,18 @@
   "name": "outbeat-demo",
   "turns": [
     {
+      "id": "hike-pacing-grid",
+      "match": {
+        "equals": "How should I pace my next long hike?"
+      },
+      "steps": [
+        {
+          "text": "Keep the first half easy enough to talk. Use effort rather than speed to pace the climbs.\n\n| Part of the hike | Target effort | Cue |\n| --- | --- | --- |\n| First 30 min | Easy | Full sentences |\n| Long climb | Steady | Short sentences |\n| Descent | Easy | Light steps |\n| Final hour | Easy to steady | Keep some energy in reserve |",
+          "delayMs": 800
+        }
+      ]
+    },
+    {
       "id": "ridge-hike-summary",
       "match": {
         "contains": "ridge hike"

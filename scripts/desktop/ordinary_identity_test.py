@@ -237,6 +237,31 @@ class OrdinaryIdentityTests(unittest.TestCase):
                 self.verify()
         self.assertTrue(path.exists())
 
+    def test_demo_prefixes_bind_driver_not_bundle_for_tracked_and_new_files(self):
+        names = [
+            'demo-fixtures/datasets/one/item.json',
+            'demo-fixtures/scenes/new.json',
+            'scripts/demo/runner.py',
+        ]
+        for name in names:
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('reviewed demo input')
+        subprocess.run(['git', 'add', '--', names[0], names[2]], cwd=self.repo, check=True)
+        self.build()
+        original = self.verify()['current']
+        for name in names:
+            (self.repo / name).write_text('new content')
+            edited = self.verify()['current']
+            self.assertNotEqual(edited['driver'], original['driver'])
+            self.assertEqual(edited['buildSource'], original['buildSource'])
+            (self.repo / name).unlink()
+            self.assertEqual(self.verify()['current']['buildSource'], original['buildSource'])
+        sibling = self.repo / 'scripts/demo-producer.py'
+        sibling.write_text('not in an exempt directory')
+        with self.assertRaisesRegex(ValueError, 'inputs/context'):
+            self.verify()
+
     def test_deletion_marker_bytes_and_file_mode_cannot_alias_build_inputs(self):
         path = self.repo / 'next.config.ts'
         path.write_bytes(b'<deleted>')
