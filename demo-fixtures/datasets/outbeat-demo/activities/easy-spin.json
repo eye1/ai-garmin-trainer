@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "easy-spin",
+  "name": "Easy recovery spin",
+  "sport": "cycling",
+  "startedAt": {
+    "dayOffset": -5,
+    "time": "07:30"
+  },
+  "durationSec": 2400,
+  "distanceMeters": 13200,
+  "calories": 330,
+  "avgHeartRate": 112,
+  "maxHeartRate": 133,
+  "elevationGainMeters": 60,
+  "elevationLossMeters": 58,
+  "trainingEffect": 1.6,
+  "trainingLoad": 36,
+  "totalIntensityMinutes": 14
+}

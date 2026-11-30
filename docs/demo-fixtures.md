@@ -1,0 +1,69 @@
+# Demo fixtures and scripted chat
+
+Developer-only tooling that opens the real Outbeat app on deterministic, presentable data, for screenshots, demos and promo video. It changes no product behavior. The fixtures are text files in this public repository, so they hold only invented or sanitized data. Nothing here ships: [release exclusion](#release-exclusion) is tested.
+
+## What it is
+
+| Part                | Where                                      | Job                                                                                                   |
+| ------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| Dataset             | `demo-fixtures/datasets/<name>/`           | One JSON file per profile, activity, stream, health day, plan week, chat, memory item and the summary |
+| Chat script         | `demo-fixtures/chat/<name>.json`           | Model answers the app replays: tool calls and text                                                    |
+| Schema and builder  | `scripts/demo/schema.ts`, `build.ts`       | Validates the files and builds a verified database plus keyless settings                              |
+| Replay and recorder | `scripts/demo/chat_replay.py`, `record.py` | A loopback model stand-in, and a proxy that records a real run to a script                            |
+| Open command        | `scripts/demo/open_demo.py`                | Launches the ordinary build on a demo dataset and keeps it open                                       |
+
+The committed fictional dataset is `outbeat-demo`. The authored smoke recipe (`smoke_recipe.ts`) is separate and keeps its own data, version and contracts; both share the build and publish helpers in `scripts/desktop/smoke_database.ts`.
+
+## Commands
+
+```bash
+npm run demo:build -- --dataset outbeat-demo --scratch "$scratch" [--anchor 2026-11-30]
+npm run demo:open  -- --dataset outbeat-demo --bundle "$bundle" --scratch "$scratch" [--anchor 2026-11-30]
+npm run demo:record -- --upstream https://api.example.com/v1 --model <id> --out demo-fixtures/chat/<name>.json
+```
+
+`$scratch` is the canonical allocator-returned task root (owner-only `0700`); `$bundle` is a current physical `npm run desktop:build` ordinary app. Run plain npm from the physical task checkout.
+
+**`demo:build`** validates every file, migrates in memory, inserts with prepared statements, checks schema, integrity, foreign keys, finite numbers and the dataset's declared coverage, then exclusively publishes `<scratch>/demo-<uuid>/{app.sqlite, settings-v3.json, provenance.json}` (`0600`, directory `0700`). An existing destination refuses. The settings are keyless: they select the Ollama route, a replay URL and one `Scripted demo` model entry.
+
+**`demo:open`** builds, starts the replay server, and launches an owned copy of the ordinary bundle through the existing ordinary admission: owned HOME-neutral state root, owned online database copy, no operator singleton, settings, keys or Garmin access. It presents the window (`presentNaming`), verifies the hydrated renderer, prints a handle file (`demo-handle.json`, `0600`, holding the run identity and bridge capability for a driver such as scene capture), then stays open until Ctrl-C or SIGTERM. It disposes only the run copy, the replay server and what it created; the operator's normal app is never targeted. An invalid fixture refuses before any launch.
+
+**`demo:record`** is a loopback proxy. Point the app's Ollama base URL at the printed address and ask your questions; each model answer is written, in order, as a script turn (`match.equals` the question). Stop it with Ctrl-C to write the file. The upstream must be `https`. The key comes from the `--key-env` variable (default `DEMO_RECORD_API_KEY`) or one line on stdin, only at run time: it is never written to a script, settings or log. Redirects are refused and an existing `--out` is never overwritten. A recording against a paid or online provider needs the operator to name the provider and model and approve the spend at that moment; tests use an owned loopback fake upstream.
+
+## Fixture format
+
+Every file has `schemaVersion: 1`; unknown keys, duplicate keys, non-finite numbers, a `0` heart rate (use `null` or omit) and a missing or dangling reference refuse with the file and field. File names are stable slugs (the file name equals the item `id`), so diffs stay reviewable. `scripts/demo/schema.ts` is the format; read it for each field.
+
+- `dataset.json`: `name` (= folder), `dates` (`absolute` ISO dates, or `relative` offsets such as `{ "dayOffset": -3, "time": "07:30" }` and `{ "weekOffset": -1 }` from an `anchor` that defaults to the build day, so "this week" always looks current), `timeZone`, `model.modelId`, `chatScript`, and `requires`: the screens the dataset must cover. A build fails if a required screen has no data.
+- `profile.json`, `general-plan.json`, `summary.json`.
+- `activities/<id>.json`, with optional `laps`, `heartRateZones` and a `snow` block of lift/run splits; `streams/<id>.json` with `columns` and `rows` (route, heart rate, speed, altitude, grade). Each stream is capped at **1,500 points** (`STREAM_POINT_CAP`), thinned by the author so charts and maps look unchanged.
+- `health/<n>.json` (one civil day, with optional sleep, HRV, stress, Body Battery and VO₂ max detail), `weekly/<n>.json` (plan, review and KPI sets with assessments), `conversations/<id>.json`, `memory/<id>.json`.
+
+Fixture ids become synthetic Garmin ids of the form `demo-<id>`. Chat scripts reference activities by that id.
+
+## Chat scripts
+
+A script is an ordered list of turns. A turn has a `match` on the latest user text (exactly one of `equals`, `contains`, `regex`, all case-insensitive) and ordered `steps`: `toolCalls` (real tool names and JSON arguments; the app executes them against the demo database) or `text`, each with optional `delayMs`. The first matching turn wins. End each turn with a `text` step. Chat titles are answered locally without consuming a script.
+
+A question that no turn matches gets an explicit HTTP 422 `demo_script_no_match`, which the app shows as a provider error. There is never a live-model fallback and the replay server makes no network call. Requests with `stream: true` are refused, as the app does not stream. Both replay and recorder bind loopback only.
+
+## Standing authority
+
+Any task may add, edit or update demo fixtures and chat scripts when its work needs them, as reviewable text through its normal PR. A task that breaks a fixture (a schema change, say) fixes it. **New real-data fixtures need operator approval of the sanitized list first.**
+
+## Sanitization checklist
+
+Committed fixtures are public. Before any real-derived data is committed, confirm every item:
+
+- No device or account identifier, serial, MAC, email, user or owner id, or real Garmin id: ids are synthetic `demo-` values. The builder refuses fields named like these (`deviceId`, `serialNumber`, `garminId`, `email`, `token`, `apiKey`, `password`, `payload`, `raw`, `fit` and similar).
+- No raw API payload, FIT file or path to one, and no token or key of any kind.
+- Routes are not a real home, workplace or other identifying place: shift, rotate or replace them, and drop the start and end of a route near them.
+- Names, notes, chat text and memory contain no real person, address, phone or employer.
+- Dates are shifted or relative; nothing is copyable back to an account.
+- A person (the operator) has reviewed the sanitized list and the diff.
+
+The denylist is a safety net for accidents, not proof of sanitization.
+
+## Release exclusion
+
+`.gitattributes` marks `/demo-fixtures`, `/scripts/demo` and the demo tests `export-ignore`, so `git archive` omits them. `tests/demo-release-exclusion.test.ts` proves that on a tree that contains them, that the assembly script and `src/` never name a fixture path, and that an assembled `src-tauri/resources` holds none. Nothing under `src/` imports a fixture.

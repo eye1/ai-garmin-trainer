@@ -1,0 +1,187 @@
+// `npm run demo:build`: builds a ready Outbeat database plus keyless settings
+// from a reviewable fixture dataset. Developer-only; nothing here is packaged.
+import { randomUUID } from "node:crypto";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import Database from "better-sqlite3";
+import {
+  createPrivateDirectory,
+  migrateAtTime,
+  publishPrivateFile,
+  requirePrivateScratch,
+  verifySchemaState,
+} from "../desktop/smoke_database";
+import {
+  FixtureError,
+  loadChatScript,
+  loadDataset,
+  type LoadedDataset,
+} from "./load";
+import { insertDataset } from "./insert";
+import { verifyDemo, type DemoCoverage } from "./verify";
+
+export const REPLAY_PLACEHOLDER = "http://127.0.0.1:0/v1";
+export const DEMO_ENTRY_ID = "entry_demo_scripted";
+
+export type BuildResult = {
+  directory: string;
+  database: string;
+  settings: string;
+  provenance: string;
+  coverage: DemoCoverage;
+};
+
+/** Keyless settings that point Ollama at the replay endpoint and select the demo entry. */
+export function demoSettings(
+  database: string,
+  modelId: string,
+  replayBaseUrl: string,
+) {
+  const catalog = {
+    version: 1,
+    defaultEntryId: DEMO_ENTRY_ID,
+    entries: [
+      {
+        id: DEMO_ENTRY_ID,
+        provider: "ollama",
+        modelId,
+        displayName: `Scripted demo — ${modelId}`,
+      },
+    ],
+  };
+  return {
+    version: 3,
+    keys: {},
+    fields: {
+      DATABASE_PATH: database,
+      AI_PROVIDER: "ollama",
+      OLLAMA_MODEL: modelId,
+      OLLAMA_BASE_URL: replayBaseUrl,
+      MEMORY_ENABLED: "false",
+    },
+    chatCatalog: catalog,
+    selectionCompatibility: { database: null, catalog },
+  };
+}
+
+/** Builds the in-memory database from a loaded dataset and verifies it. */
+export function buildDatabase(loaded: LoadedDataset) {
+  const anchorMs = loaded.dataset.anchor
+    ? Date.parse(`${loaded.dataset.anchor}T12:00:00Z`)
+    : Math.max(
+        ...loaded.activities.map((activity) => activity.startedAt),
+        loaded.profile.updatedAt,
+      );
+  const db = new Database(":memory:");
+  try {
+    migrateAtTime(db, anchorMs);
+    insertDataset(db, loaded, anchorMs);
+    verifySchemaState(db, "Demo schema/integrity/FK/inventory refused.");
+    const coverage = verifyDemo(db, loaded);
+    return { bytes: db.serialize(), coverage };
+  } catch (error) {
+    db.close();
+    throw error;
+  } finally {
+    if (db.open) db.close();
+  }
+}
+
+export function build(options: {
+  repositoryRoot: string;
+  dataset: string;
+  scratch: string;
+  /** Relative datasets only: the day offset 0 refers to (default: the dataset's own). */
+  anchor?: string;
+}): BuildResult {
+  requirePrivateScratch(
+    options.scratch,
+    "Canonical owner-private scratch (absolute, real path, mode 0700) required.",
+  );
+  const loaded = loadDataset(
+    options.repositoryRoot,
+    options.dataset,
+    options.anchor,
+  );
+  // The chat script must parse too, so a broken script never ships in a "ready" build.
+  const script = loadChatScript(
+    options.repositoryRoot,
+    loaded.dataset.chatScript,
+  );
+  const { bytes, coverage } = buildDatabase(loaded);
+  const directory = createPrivateDirectory(
+    options.scratch,
+    `demo-${randomUUID()}`,
+  );
+  const database = join(directory, "app.sqlite");
+  const settings = join(directory, "settings-v3.json");
+  const provenance = join(directory, "provenance.json");
+  publishPrivateFile(database, bytes);
+  publishPrivateFile(
+    settings,
+    JSON.stringify(
+      demoSettings(database, loaded.dataset.model.modelId, REPLAY_PLACEHOLDER),
+      null,
+      2,
+    ),
+  );
+  publishPrivateFile(
+    provenance,
+    JSON.stringify(
+      {
+        kind: "demo-dataset",
+        dataset: loaded.dataset.name,
+        chatScript: script.name,
+        fixtureFiles: loaded.files,
+        coverage,
+        keyless: true,
+        realServices: "none",
+      },
+      null,
+      2,
+    ),
+  );
+  return { directory, database, settings, provenance, coverage };
+}
+
+function option(args: string[], name: string): string {
+  const index = args.indexOf(name);
+  const value = index >= 0 ? args[index + 1] : undefined;
+  if (!value || value.startsWith("--"))
+    throw new Error(`Missing ${name} <value>.`);
+  return value;
+}
+
+export function main(argv: string[]) {
+  const usage =
+    "Usage: npm run demo:build -- --dataset <name> --scratch <canonical 0700 directory> [--anchor YYYY-MM-DD]";
+  const known = new Set(["--dataset", "--scratch", "--anchor"]);
+  if (
+    argv.length % 2 ||
+    argv.filter((_, index) => index % 2 === 0).some((flag) => !known.has(flag))
+  )
+    throw new Error(usage);
+  const result = build({
+    repositoryRoot: resolve(import.meta.dirname, "../.."),
+    dataset: option(argv, "--dataset"),
+    scratch: option(argv, "--scratch"),
+    anchor: argv.includes("--anchor") ? option(argv, "--anchor") : undefined,
+  });
+  console.log(JSON.stringify(result));
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(
+      error instanceof FixtureError || error instanceof Error
+        ? error.message
+        : "demo:build refused.",
+    );
+    process.exitCode = 1;
+  }
+}

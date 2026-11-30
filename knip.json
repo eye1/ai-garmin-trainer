@@ -8,6 +8,7 @@
     "scripts/backfill-weekly-kpis.ts!",
     "scripts/ci/seed.ts!",
     "scripts/db-status.ts!",
+    "scripts/demo/build.ts!",
     "scripts/dependency-evidence.ts!",
     "scripts/desktop/assemble.mjs!",
     "scripts/desktop/chatgpt-oauth.mjs!",

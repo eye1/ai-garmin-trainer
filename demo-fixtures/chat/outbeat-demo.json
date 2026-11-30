@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "name": "outbeat-demo",
+  "turns": [
+    {
+      "id": "ridge-hike-summary",
+      "match": { "contains": "ridge hike" },
+      "steps": [
+        {
+          "toolCalls": [
+            {
+              "name": "verifyActivityReference",
+              "arguments": { "garminId": "demo-alpine-ridge-hike" }
+            }
+          ],
+          "delayMs": 900
+        },
+        {
+          "toolCalls": [
+            {
+              "name": "getActivityDashboard",
+              "arguments": { "garminId": "demo-alpine-ridge-hike" }
+            },
+            {
+              "name": "analyzeActivityTerrain",
+              "arguments": { "garminId": "demo-alpine-ridge-hike" }
+            }
+          ],
+          "delayMs": 1200
+        },
+        {
+          "text": "Your alpine ridge hike was a steady aerobic day. Most of the time sat in zones 2 and 3, and the climbs are the hardest parts of the elevation profile. Heart rate rose with each climb and settled on the descents, so the effort was well paced. For a big day like this, keep the next outing easy.",
+          "delayMs": 600
+        }
+      ]
+    },
+    {
+      "id": "snow-day-runs",
+      "match": { "regex": "snow(board)?|resort" },
+      "steps": [
+        {
+          "toolCalls": [
+            {
+              "name": "getActivityDashboard",
+              "arguments": { "garminId": "demo-resort-snowboard-day" }
+            }
+          ],
+          "delayMs": 1000
+        },
+        {
+          "text": "On your resort day you rode seven runs and took seven lifts. The runs were short and fast, with a top speed near 19 m/s, and your heart rate dropped on every lift. That is a good pattern: hard on the run, real recovery on the way up.",
+          "delayMs": 500
+        }
+      ]
+    },
+    {
+      "id": "weekly-targets",
+      "match": { "contains": "last week" },
+      "steps": [
+        {
+          "toolCalls": [
+            {
+              "name": "getKpiProgress",
+              "arguments": {}
+            }
+          ],
+          "delayMs": 1000
+        },
+        {
+          "text": "Last week you scored 96.1 out of 100. Your long outing and session count hit target; weekly ascent landed at 812 m against 900 m. I would add one hill session on Wednesday to close the gap, and keep the weekend ride as it is.",
+          "delayMs": 500
+        }
+      ]
+    },
+    {
+      "id": "sleep-trend",
+      "match": { "contains": "sleep" },
+      "steps": [
+        {
+          "toolCalls": [
+            {
+              "name": "describeGarminDatabase",
+              "arguments": {}
+            }
+          ],
+          "delayMs": 700
+        },
+        {
+          "text": "Your sleep has been steady: about seven hours a night, with a deep-sleep share that stays comfortably above 15%. The best nights follow easy evenings, so keep the Thursday strength session early.",
+          "delayMs": 500
+        }
+      ]
+    }
+  ]
+}

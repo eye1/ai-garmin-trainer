@@ -1,24 +1,19 @@
 // Finite authored smoke input, not an application dataset or a migration path.
-import {
-  closeSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { sql } from "drizzle-orm";
+import { LATEST_SCHEMA_VERSION } from "../../src/lib/db/migrations";
 import {
-  currentSchemaVersion,
-  LATEST_SCHEMA_VERSION,
-  migrateDatabase,
-  runIntegrityCheck,
-} from "../../src/lib/db/migrations";
+  DAY,
+  createPrivateDirectory,
+  migrateAtTime,
+  publishPrivateFile,
+  requirePrivateScratch,
+  verifySchemaState,
+} from "./smoke_database";
 import {
   activity,
   conversation,
@@ -29,7 +24,6 @@ import {
 
 // Additive authored evidence keeps the version: other smoke owners pin it (Weekly KPI).
 export const RECIPE_VERSION = 1;
-const DAY = 86_400_000;
 
 export function anchorTime(anchor: string): number {
   const value = Date.parse(anchor + "T12:00:00Z");
@@ -44,11 +38,7 @@ export function anchorTime(anchor: string): number {
 
 export function populate(db: Database.Database, anchor: string) {
   const time = anchorTime(anchor);
-  migrateDatabase(db);
-  // Migration metadata otherwise carries wall-clock time, breaking logical reproducibility.
-  db.prepare(
-    "update app_metadata set updated_at=? where key='schema_version'",
-  ).run(time);
+  migrateAtTime(db, time);
   const store = drizzle(db);
   store
     .insert(trainerProfile)
@@ -543,29 +533,9 @@ function populateSupplements(db: Database.Database, time: number) {
   coverActivity("synthetic-snow", "snow_run_lift_splits", "populated");
 }
 
-function inventory(db: Database.Database) {
-  return db
-    .prepare(
-      "select type,name,tbl_name,sql from sqlite_master where name not like 'sqlite_%' order by type,name",
-    )
-    .all();
-}
-
 // Verify existing inputs read-only; never migrate a selected database.
 export function verify(db: Database.Database, route: "synthetic" | "private") {
-  const reference = new Database(":memory:");
-  try {
-    migrateDatabase(reference);
-    if (
-      currentSchemaVersion(db) !== LATEST_SCHEMA_VERSION ||
-      runIntegrityCheck(db) !== "ok" ||
-      (db.pragma("foreign_key_check") as unknown[]).length ||
-      JSON.stringify(inventory(db)) !== JSON.stringify(inventory(reference))
-    )
-      throw new Error("Smoke schema/integrity/FK/inventory refused.");
-  } finally {
-    reference.close();
-  }
+  verifySchemaState(db, "Smoke schema/integrity/FK/inventory refused.");
   const allowed = new Set([
     "activity",
     "daily_health",
@@ -853,20 +823,11 @@ export function recipe(
   if (emptyChat && snowNavigation)
     throw new Error("Synthetic variants are exclusive.");
   anchorTime(anchor);
-  const info = lstatSync(scratch);
-  if (
-    !isAbsolute(scratch) ||
-    realpathSync(scratch) !== scratch ||
-    !info.isDirectory() ||
-    info.uid !== process.getuid?.() ||
-    (info.mode & 0o777) !== 0o700 ||
-    !/^smoke-input-[0-9a-f-]{36}$/.test(name)
-  )
-    throw new Error(
-      "Canonical private scratch and exclusive input name required.",
-    );
-  const root = join(scratch, name);
-  mkdirSync(root, { mode: 0o700 });
+  const refusal =
+    "Canonical private scratch and exclusive input name required.";
+  requirePrivateScratch(scratch, refusal);
+  if (!/^smoke-input-[0-9a-f-]{36}$/.test(name)) throw new Error(refusal);
+  const root = createPrivateDirectory(scratch, name);
   const db = new Database(":memory:");
   try {
     populate(db, anchor);
@@ -899,12 +860,7 @@ export function recipe(
       verify(db, "private"); // Existing empty-chat data-shape checks, not private authority.
     }
     const path = join(root, "synthetic.sqlite");
-    const fd = openSync(path, "wx", 0o600);
-    try {
-      writeFileSync(fd, db.serialize());
-    } finally {
-      closeSync(fd);
-    }
+    publishPrivateFile(path, db.serialize());
     return {
       path,
       recipeVersion: RECIPE_VERSION,

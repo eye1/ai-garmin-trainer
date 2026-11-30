@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "lake-loop-walk",
+  "name": "Lake loop walk",
+  "sport": "walking",
+  "startedAt": {
+    "dayOffset": -4,
+    "time": "17:45"
+  },
+  "durationSec": 3885,
+  "distanceMeters": 6118,
+  "calories": 310,
+  "avgHeartRate": 104,
+  "maxHeartRate": 126,
+  "steps": 7600,
+  "elevationGainMeters": 58,
+  "elevationLossMeters": 58,
+  "trainingEffect": 1.4,
+  "trainingLoad": 32,
+  "totalIntensityMinutes": 18,
+  "heartRateZones": [
+    {
+      "zone": 1,
+      "seconds": 1359,
+      "lowerBpm": 100
+    },
+    {
+      "zone": 2,
+      "seconds": 1942,
+      "lowerBpm": 120
+    },
+    {
+      "zone": 3,
+      "seconds": 584,
+      "lowerBpm": 140
+    },
+    {
+      "zone": 4,
+      "seconds": 0,
+      "lowerBpm": 160
+    },
+    {
+      "zone": 5,
+      "seconds": 0,
+      "lowerBpm": 180
+    }
+  ]
+}

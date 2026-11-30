@@ -1,0 +1,6 @@
+# Developer-only demo tooling and fixtures never ship in a source archive
+# (docs/demo-fixtures.md). Naming the directory excludes it and its entry; a
+# `dir/**` pattern would leave an empty directory behind.
+/demo-fixtures export-ignore
+/scripts/demo export-ignore
+/tests/demo-*.test.ts export-ignore

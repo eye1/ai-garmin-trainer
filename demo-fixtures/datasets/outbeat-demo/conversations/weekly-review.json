@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "id": "weekly-review",
+  "title": "Weekly review and next week",
+  "createdAt": {
+    "dayOffset": -1,
+    "time": "20:05"
+  },
+  "messages": [
+    {
+      "id": "u1",
+      "role": "user",
+      "content": "Review last week against our targets and draft next week.",
+      "at": {
+        "dayOffset": -1,
+        "time": "20:05"
+      }
+    },
+    {
+      "id": "a1",
+      "role": "assistant",
+      "content": "Last week you scored **96.1 / 100**.\n\n| Target | Result | Points |\n| --- | --- | --- |\n| Weekly ascent ≥ 900 m | 812 m | 36.1 / 40 |\n| Long outing ≥ 120 min | 186 min | 30 / 30 |\n| Sessions ≥ 4 | 4 | 30 / 30 |\n\nClimbing was the only shortfall. I would add one hill session on Wednesday and keep the weekend ride.",
+      "at": {
+        "dayOffset": -1,
+        "time": "20:06"
+      }
+    },
+    {
+      "id": "u2",
+      "role": "user",
+      "content": "Sounds good. Keep Sunday easy.",
+      "at": {
+        "dayOffset": -1,
+        "time": "20:08"
+      }
+    },
+    {
+      "id": "a2",
+      "role": "assistant",
+      "content": "Done: Sunday stays an easy spin, with Wednesday as the hill session. I have drafted the week; confirm it and I will save it.",
+      "at": {
+        "dayOffset": -1,
+        "time": "20:08"
+      }
+    }
+  ]
+}
