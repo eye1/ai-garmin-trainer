@@ -364,6 +364,30 @@ describe("fixture refusals name the file and the field", () => {
       expect(error.message).toMatch(message);
     });
 
+  it("refuses two messages at the same time, which the app would reorder", () => {
+    const root = fixtureCopy();
+    edit(root, `${base}conversations/weekly-review.json`, (f) => {
+      const messages = f.messages as { at: unknown }[];
+      messages[3]!.at = messages[2]!.at;
+    });
+    const error = refusal(() =>
+      build({
+        repositoryRoot: root,
+        dataset: DATASET,
+        scratch: privateScratch(),
+        anchor: "2026-11-30",
+      }),
+    );
+    expect(error.file).toBe(
+      `demo-fixtures/${base}conversations/weekly-review.json`.replace(
+        "demo-fixtures/demo-fixtures/",
+        "demo-fixtures/",
+      ),
+    );
+    expect(error.field).toBe("messages[3].at");
+    expect(error.message).toContain("strictly increasing");
+  });
+
   it("refuses a requirement the dataset cannot satisfy", () => {
     const root = fixtureCopy();
     for (const name of readdirSync(

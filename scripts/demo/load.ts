@@ -69,6 +69,8 @@ export class FixtureError extends Error {
 
 export type LoadedDataset = {
   root: string;
+  /** Repository-relative dataset folder, the prefix of every refusal's file. */
+  folder: string;
   dataset: Dataset;
   profile: Profile;
   activities: (ActivityFixture & { stream: StreamFixture | null })[];
@@ -438,6 +440,7 @@ export function loadDataset(
   };
   return {
     root,
+    folder: relative(repositoryRoot, root),
     dataset,
     profile,
     activities,

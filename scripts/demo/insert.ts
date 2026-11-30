@@ -67,6 +67,7 @@ function insertActivity(
 }
 
 function insertStream(
+  folder: string,
   db: Database.Database,
   garminId: string,
   activity: ActivityFixture,
@@ -88,7 +89,7 @@ function insertStream(
       elapsed <= previous
     )
       throw new FixtureError(
-        `streams/${activity.id}.json`,
+        `${folder}/streams/${activity.id}.json`,
         `rows[${index}]`,
         "elapsedSec must be a whole number that strictly increases",
       );
@@ -129,6 +130,7 @@ function insertStream(
 }
 
 function insertLaps(
+  folder: string,
   db: Database.Database,
   garminId: string,
   a: ActivityFixture,
@@ -143,7 +145,7 @@ function insertLaps(
   for (const [index, row] of (a.laps ?? []).entries()) {
     if (numbers.has(row.lapNumber))
       throw new FixtureError(
-        `activities/${a.id}.json`,
+        `${folder}/activities/${a.id}.json`,
         `laps[${index}].lapNumber`,
         "duplicate lap number",
       );
@@ -173,7 +175,7 @@ function insertLaps(
   for (const [index, row] of zones.entries()) {
     if (seen.has(row.zone))
       throw new FixtureError(
-        `activities/${a.id}.json`,
+        `${folder}/activities/${a.id}.json`,
         `heartRateZones[${index}].zone`,
         "duplicate zone",
       );
@@ -275,15 +277,15 @@ export function insertDataset(
     for (const activity of loaded.activities) {
       if (ids.has(activity.id))
         throw new FixtureError(
-          `activities/${activity.id}.json`,
+          `${loaded.folder}/activities/${activity.id}.json`,
           "id",
           "duplicate activity id",
         );
       ids.add(activity.id);
       const garminId = insertActivity(db, activity, time);
       if (activity.stream)
-        insertStream(db, garminId, activity, activity.stream);
-      insertLaps(db, garminId, activity, time);
+        insertStream(loaded.folder, db, garminId, activity, activity.stream);
+      insertLaps(loaded.folder, db, garminId, activity, time);
       insertSnow(db, garminId, activity, time);
     }
 
@@ -474,16 +476,17 @@ function insertConversations(db: Database.Database, loaded: LoadedDataset) {
     for (const [index, turn] of chat.messages.entries()) {
       if (ids.has(turn.id))
         throw new FixtureError(
-          `conversations/${chat.id}.json`,
+          `${loaded.folder}/conversations/${chat.id}.json`,
           `messages[${index}].id`,
           "duplicate message id",
         );
       ids.add(turn.id);
-      if (turn.at < last)
+      // The app orders by time, then id: equal times would reorder a reply.
+      if (index > 0 && turn.at <= last)
         throw new FixtureError(
-          `conversations/${chat.id}.json`,
+          `${loaded.folder}/conversations/${chat.id}.json`,
           `messages[${index}].at`,
-          "messages must be in time order",
+          "messages must be in strictly increasing time order",
         );
       last = turn.at;
     }
