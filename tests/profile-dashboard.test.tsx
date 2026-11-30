@@ -1250,7 +1250,7 @@ describe("TrainerDashboard Profile hydration", () => {
     expect(actionsBlock).toContain("margin-top: 10px;");
     expect(actionsBlock).toContain("padding: 0 8px 18px;");
     expect(css).toMatch(
-      /\.composer-actions > button,\s*\.composer-submit-group > button\s*\{[^}]*height: var\(--composer-control-height\);[^}]*padding: 0 18px;/,
+      /\.composer-actions > button,\s*\.composer-submit-group > button\s*\{[^}]*--navigation-button-padding: 0 18px;[^}]*height: var\(--composer-control-height\);/,
     );
     const submitGroup =
       css.match(/\.composer-submit-group\s*\{([\s\S]*?)\}/)?.[1] ?? "";

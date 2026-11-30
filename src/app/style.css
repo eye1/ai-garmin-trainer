@@ -2627,8 +2627,8 @@ input::placeholder {
 
 .composer-actions > button,
 .composer-submit-group > button {
+  --navigation-button-padding: 0 18px;
   height: var(--composer-control-height);
-  padding: 0 18px;
   white-space: nowrap;
   flex-shrink: 0;
 }
