@@ -38,6 +38,27 @@ def wait_settings(run, predicate, label):
     raise TimeoutError('Settings observation deadline: ' + label)
 
 
+def reopen(run, label):
+    """A completed ordinary Save/Cancel hides Settings (T0404).
+
+    Observe the closed window first (a refused or failed action must not have
+    closed it), then reopen it exactly like File → Settings…; state is retained.
+    """
+    wait_settings(run, lambda value: value.get('windowVisible') is False, label + ': closed')
+    run.command({'type': 'settings', 'action': 'open'})
+    return wait_settings(
+        run, lambda value: value.get('windowVisible') is True, label + ': reopened'
+    )
+
+
+def stays_open(run, label):
+    """Failure/refusal paths keep Settings open: no close, no reopen needed."""
+    observed = run.command({'type': 'settings', 'action': 'observe'})
+    if observed.get('windowVisible') is not True:
+        raise ValueError('Settings closed on a failed or refused action: ' + label)
+    return observed
+
+
 def model_settings(run, model_id=None, write=False):
     if not run.origin or not run.origin.startswith('http://127.0.0.1:'):
         raise ValueError('Exact owned backend origin required')
@@ -87,13 +108,37 @@ def dismiss_restart(run, captures, label, escape=False):
         lambda value: not value['restartVisible'] and value['saveFocused'],
         label + ': dismissed and focus returned',
     )
+    # Dismissing the notice closes Settings; reopen like File → Settings….
+    reopen(run, label + ' dismissal')
 
 
-def no_restart(run, label, predicate=lambda value: value['liveApplied']):
+def no_restart(run, label, predicate=lambda value: value['liveApplied'], closes=True):
+    """No restart notice after a Save/Cancel. A clean completed one closes Settings
+    (reopened here); a refused Save (closes=False) must leave it open; closes=None
+    is a plain observation after a fresh open, with no Save/Cancel involved."""
     observed = wait_settings(run, predicate, label)
-    if observed['restartVisible']:
+    if observed['restartVisible'] or observed.get('restartCopyVisible'):
         raise ValueError('Unexpected restart modal: ' + label)
+    if closes:
+        reopen(run, label)
+    elif closes is False:
+        stays_open(run, label)
     return observed
+
+
+def warning_only(run, captures, label):
+    """Committed Save whose only notice is a native warning (no restart copy).
+
+    The warning modal is dismissed like the restart notice and closes Settings.
+    """
+    observed = wait_settings(
+        run,
+        lambda value: value['restartVisible'] and value['restartFocused'],
+        label + ': warning modal',
+    )
+    if observed['restartCopyVisible'] or not observed['warningVisible'] or not observed['saved']:
+        raise ValueError('Expected a warning-only modal: ' + label)
+    dismiss_restart(run, captures, label)
 
 
 def restart_scenario(run, captures):
@@ -108,11 +153,13 @@ def restart_scenario(run, captures):
     run.command({'type': 'settings', 'action': 'restartChange'})
     run.command({'type': 'settings', 'action': 'restartRestore'})
     run.command({'type': 'settings', 'action': 'save'})
-    no_restart(run, 'edit and revert')
+    no_restart(run, 'edit and revert')  # Clean Save closes Settings; reopened.
     run.command({'type': 'settings', 'action': 'restartChange'})
     os.utime(path, None)
     run.command({'type': 'settings', 'action': 'save'})
-    no_restart(run, 'stale startup Save', lambda value: value['keysRejected'])
+    no_restart(
+        run, 'stale startup Save', lambda value: value['keysRejected'], closes=False
+    )  # Refusal keeps Settings open.
     run.command({'type': 'settings', 'action': 'cancel'})
     no_restart(run, 'cancel stale startup draft', lambda value: value['editsCancelled'])
     run.command({'type': 'settings', 'action': 'restartChange'})
@@ -125,7 +172,8 @@ def restart_scenario(run, captures):
         }
     )
     run.command({'type': 'settings', 'action': 'save'})
-    no_restart(run, 'repeated Save with pending startup field')
+    # Already-pending startup fields are a warning (no new restart notice).
+    warning_only(run, captures, 'repeated-save-pending-startup')
     run.command({'type': 'settings', 'action': 'restartRestore'})
     run.command({'type': 'settings', 'action': 'save'})
     no_restart(run, 'restore active effective startup')
@@ -201,9 +249,16 @@ def live_scenario(run, captures, fixture=None):
         if action == 'liveRotate':
             dismiss_restart(run, captures, 'mixed-live-startup')
             run.command({'type': 'settings', 'action': 'save'})
-            no_restart(run, 'repeated mixed Save')
-        elif observed['restartVisible']:
+            warning_only(run, captures, 'repeated-mixed-pending')
+        elif observed.get('restartCopyVisible'):
             raise ValueError('Live-only Save prompted for old unrelated pending startup state')
+        elif observed['restartVisible']:
+            # Old startup-only change remains pending: a warning, never restart copy.
+            if action == 'liveCatalog' or not observed['pendingRestart']:
+                raise ValueError('Warning modal without an old pending startup state')
+            warning_only(run, captures, action + '-pending-startup')
+        else:
+            reopen(run, action + ' clean Save')
         active = model_settings(run)
         verify_id_labels(active)
         saved = json.loads((run.root / 'config/settings-v3.json').read_text())
@@ -293,11 +348,13 @@ def live_scenario(run, captures, fixture=None):
             }
     run.command({'type': 'settings', 'action': 'stopBackend'})
     run.command({'type': 'settings', 'action': 'save'})
-    no_restart(
+    # Live fields cannot apply without a backend: a warning, never a hidden start.
+    wait_settings(
         run,
-        'backend absent unchanged: no hidden start or modal',
-        lambda value: value['savedUnapplied'],
+        lambda value: value['savedUnapplied'] and value['warningVisible'],
+        'backend absent unchanged: warning modal, no hidden start',
     )
+    warning_only(run, captures, 'backend-absent-unapplied')
     run.command({'type': 'settings', 'action': 'restartRestore'})
     run.command({'type': 'settings', 'action': 'save'})
     dismiss_restart(run, captures, 'absent-backend-changed-startup')
@@ -395,6 +452,7 @@ def verify_empty_restart(run, captures, binary, live_settings):
         )
         run.command({'type': 'settings', 'action': 'save'})
         wait_settings(run, lambda o: o['liveApplied'], 'empty catalog saved and acknowledged')
+        reopen(run, 'empty catalog Save')
         for viewport in ['wide', 'narrow']:
             run.command({'type': 'settings', 'action': 'catalog' + viewport.title()})
             captures.append(
@@ -431,9 +489,11 @@ def dependency_settings(run, captures, binary):
     run.command({'type': 'settings', 'action': 'later'})
     run.command({'type': 'settings', 'action': 'cancel'})
     wait_settings(run, lambda o: o['ready'] and not o['formVisible'], 'cancel/reload')
+    reopen(run, 'dependency Cancel')
     origin = run.http('/identity')['origin']
     run.command({'type': 'settings', 'action': 'save'})
     wait_settings(run, lambda o: o['liveApplied'], 'ordinary unchanged Save acknowledgment')
+    reopen(run, 'dependency clean Save')
     if run.http('/identity')['origin'] != origin:
         raise ValueError('Save restarted backend')
     run.command({'type': 'settings', 'action': 'close'})
@@ -678,6 +738,7 @@ def main():
             lambda o: o['editsCancelled'] and not o['formVisible'],
             'Cancel reconciles saved state',
         )
+        reopen(run, 'Cancel')
         if not args.live_settings:
             exercised = run.command({'type': 'settings', 'action': 'catalogExercise'})
             if (
@@ -701,6 +762,7 @@ def main():
                 lambda o: o['editsCancelled'] and o['keysReady'],
                 'cancel restores presence without writing',
             )
+            reopen(run, 'provider-field Cancel')
             if (run.root / 'config/settings-v2.json').read_bytes() != original_settings:
                 raise ValueError('Cancel wrote provider state')
             run.command({'type': 'settings', 'action': 'catalogExercise'})
@@ -713,6 +775,7 @@ def main():
                 lambda o: o['keysRejected'] and o['keysReady'],
                 'stale Save refuses and clears replacement',
             )
+            stays_open(run, 'stale provider-field Save')
             if (run.root / 'config/settings-v2.json').read_bytes() != original_settings or (
                 run.root / 'config/settings-v3.json'
             ).read_bytes() != original_named:
@@ -722,6 +785,7 @@ def main():
         wait_settings(
             run, lambda o: o['liveApplied'], 'native Save committed and live fields acknowledged'
         )
+        reopen(run, 'ordinary Save')
         after = run.http('/identity')
         if any(before[key] != after[key] for key in ['pid', 'origin', 'database']):
             raise ValueError('Ordinary Save switched active backend or DB')
@@ -774,6 +838,7 @@ def main():
                 and o['manualControlsAbsent']
                 and not o['formVisible']
             ),
+            closes=None,
         )
         if json.loads((run.root / 'config/settings-v3.json').read_text()) != saved:
             raise ValueError('Saved catalog/fields/keys changed across restart')

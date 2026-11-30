@@ -108,6 +108,7 @@ class LiveRunnerTests(unittest.TestCase):
             captures = []
             with (
                 patch.object(settings_smoke, 'dismiss_restart'),
+                patch.object(settings_smoke, 'warning_only'),
                 patch.object(settings_smoke, 'model_settings', side_effect=run.metadata),
                 patch.object(
                     settings_smoke,
@@ -270,16 +271,21 @@ class SettingsCaptureTests(unittest.TestCase):
             run.command.return_value = {'ok': True}
             labels = []
 
-            def settled(_run, label, predicate=None):
+            def settled(_run, label, predicate=None, closes=True):
                 labels.append(label)
                 if label.startswith('cancel '):
                     self.assertFalse(predicate({'saved': False, 'editsCancelled': False}))
                     self.assertTrue(predicate({'saved': False, 'editsCancelled': True}))
+                if label == 'stale startup Save':
+                    self.assertFalse(closes)  # A refused Save must stay open.
+                else:
+                    self.assertTrue(closes)
                 return {'liveApplied': True, 'restartVisible': False}
 
             with (
                 patch.object(settings_smoke, 'no_restart', side_effect=settled),
                 patch.object(settings_smoke, 'dismiss_restart'),
+                patch.object(settings_smoke, 'warning_only'),
             ):
                 self.assertTrue(settings_smoke.restart_scenario(run, [])['staleRefused'])
             self.assertIn('cancel startup draft', labels)
@@ -293,6 +299,7 @@ class SettingsCaptureTests(unittest.TestCase):
                 {'capture': 'wide.png'},
                 {'capture': 'narrow.png'},
                 {'restartVisible': False, 'saveFocused': True},
+                {'ok': True},
             ]
             captures = []
             with patch.object(settings_smoke, 'wait_settings', return_value={'saved': True}):
@@ -304,9 +311,69 @@ class SettingsCaptureTests(unittest.TestCase):
                     'captureRestartWide',
                     'captureRestartNarrow',
                     'restartEscape' if escape else 'restartDismiss',
+                    # Dismissing the notice closes Settings; reopen like the menu.
+                    'open',
                 ],
             )
             self.assertEqual(len(captures), 2)
+
+    def test_reopen_requires_observed_closed_window_before_reopening(self):
+        run = Mock()
+        order = []
+        run.command.side_effect = lambda command: order.append(command['action']) or {'ok': True}
+        windows = iter([{'windowVisible': False}, {'windowVisible': True}])
+
+        def wait(_run, predicate, label):
+            value = next(windows)
+            order.append(label)
+            self.assertTrue(predicate(value))
+            return value
+
+        with patch.object(settings_smoke, 'wait_settings', side_effect=wait):
+            settings_smoke.reopen(run, 'Save')
+        self.assertEqual(order, ['Save: closed', 'open', 'Save: reopened'])
+
+    def test_failed_or_refused_actions_must_leave_settings_open(self):
+        run = Mock()
+        run.command.return_value = {'windowVisible': True}
+        self.assertTrue(settings_smoke.stays_open(run, 'refused')['windowVisible'])
+        run.command.return_value = {'windowVisible': False}
+        with self.assertRaises(ValueError):
+            settings_smoke.stays_open(run, 'closed on refusal')
+        with (
+            patch.object(
+                settings_smoke,
+                'wait_settings',
+                return_value={'restartVisible': False, 'restartCopyVisible': False},
+            ),
+            patch.object(settings_smoke, 'stays_open', side_effect=ValueError('closed')),
+            self.assertRaises(ValueError),
+        ):
+            settings_smoke.no_restart(run, 'refused Save', closes=False)
+
+    def test_warning_only_refuses_restart_copy_and_missing_warning(self):
+        for observed in [
+            {'restartCopyVisible': True, 'warningVisible': True, 'saved': True},
+            {'restartCopyVisible': False, 'warningVisible': False, 'saved': True},
+            {'restartCopyVisible': False, 'warningVisible': True, 'saved': False},
+        ]:
+            with (
+                patch.object(settings_smoke, 'wait_settings', return_value=observed),
+                patch.object(settings_smoke, 'dismiss_restart') as dismiss,
+                self.assertRaises(ValueError),
+            ):
+                settings_smoke.warning_only(Mock(), [], 'unexpected')
+            dismiss.assert_not_called()
+        with (
+            patch.object(
+                settings_smoke,
+                'wait_settings',
+                return_value={'restartCopyVisible': False, 'warningVisible': True, 'saved': True},
+            ),
+            patch.object(settings_smoke, 'dismiss_restart') as dismiss,
+        ):
+            settings_smoke.warning_only(Mock(), [], 'warning')
+        dismiss.assert_called_once()
 
     def test_modal_refusal_and_capture_failure_do_not_retry(self):
         run = Mock()

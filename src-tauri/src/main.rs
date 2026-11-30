@@ -531,6 +531,42 @@ fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
     Ok("Ready. Runtime owns its loopback backend; originals were not relocated.".into())
 }
 
+/// Shared Settings close cleanup for the window close and `settings_close`:
+/// cancel pending ChatGPT work, retire its context and notify the renderer.
+fn settings_closed(app: &tauri::AppHandle) {
+    {
+        let runtime = app.state::<Runtime>();
+        let _control = runtime.chatgpt_control.lock().ok();
+        runtime.chatgpt_context.fetch_add(2, Ordering::SeqCst);
+        if let Ok(owner) = runtime.chatgpt.lock() {
+            if let Some(owner) = owner.as_ref() {
+                owner.cancel();
+            }
+        };
+    }
+    let _ = app.emit_to("setup", "desktop-settings-closed", ());
+}
+/// Hide-only close is allowed solely for Settings while Trainer exists; it never quits.
+fn settings_close_admitted(label: &str, trainer_present: bool) -> Result<(), &'static str> {
+    if label != "setup" {
+        return Err("Local settings window only.");
+    }
+    if !trainer_present {
+        return Err("Settings stays open without Trainer; use the window close button.");
+    }
+    Ok(())
+}
+/// Explicit Settings close after a completed Save or Cancel. Unlike the window
+/// close, it refuses (and does nothing) when no Trainer exists.
+#[tauri::command]
+fn settings_close(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
+    settings_close_admitted(window.label(), app.get_webview_window("trainer").is_some())?;
+    settings_closed(&app);
+    window
+        .hide()
+        .map_err(|_| "Settings could not close.".into())
+}
+
 /// Fixed destination only; no caller URL. Opening the page is not a connection.
 #[tauri::command]
 fn open_garmin_key_page(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -674,35 +710,35 @@ async fn save_settings(
                 &saved.fields,
                 service.as_ref().and_then(|guard| guard.as_ref()).map(|owned| &owned.live.startup_fields),
             ) || (committed.garmin_changed && service.as_ref().and_then(|guard| guard.as_ref()).map(|owned| owned.live.pending_garmin(&saved)).unwrap_or(true)));
-            if runtime.quitting.load(Ordering::SeqCst) { return Ok(" Saved; live fields not applied because the app is quitting.".to_string()); }
+            if runtime.quitting.load(Ordering::SeqCst) { return Ok(vec![(" Saved; live fields not applied because the app is quitting.", true)]); }
             let Some(owned) = service.as_mut().and_then(|guard| guard.as_mut()) else {
-                return Ok(" Saved; live fields not applied: owned backend absent or busy. No start/restart or retry performed.".to_string());
+                return Ok(vec![(" Saved; live fields not applied: owned backend absent or busy. No start/restart or retry performed.", true)]);
             };
             let subscription_warning = if saved.chat_catalog.as_ref().map(|catalog| catalog.entries.iter().any(|entry| entry.provider == "chatgpt")).unwrap_or(false) {
                 let owner = runtime.chatgpt.lock().ok().and_then(|owner| owner.clone());
                 if owner.map(|owner| owned.update_chatgpt(&owner.metadata()).is_ok()).unwrap_or(false) { "" } else { " ChatGPT availability was not confirmed; reopen Trainer before using that route. No provider was substituted." }
             } else { "" };
             let pending = if owned.live.pending_restart(&saved) { " Other saved settings are pending explicit quit/reopen." } else { "" };
-            let outcome = match owned.apply_live(&saved, &revision) {
+            let (outcome, applied) = match owned.apply_live(&saved, &revision) {
                 Ok(()) => {
                     runtime.live_unknown.store(false, Ordering::SeqCst);
                     // Fixed secret-free notification. Trainer receives no native IPC
                     // authority; its existing metadata owner performs the safe read.
                     notify_model_settings(&app);
-                    " Live fields applied for subsequent operations; captured work is unchanged."
+                    (" Live fields applied for subsequent operations; captured work is unchanged.", true)
                 },
-                Err(live_settings::Failure::Unapplied) => " Saved; live fields not applied. Reload to reconcile, or explicitly quit/reopen; no automatic retry.",
+                Err(live_settings::Failure::Unapplied) => (" Saved; live fields not applied. Reload to reconcile, or explicitly quit/reopen; no automatic retry.", false),
                 Err(live_settings::Failure::Unknown) => {
                     runtime.live_unknown.store(true, Ordering::SeqCst);
-                    " Saved; live outcome unknown/unconfirmed. Reload to reconcile exact active state before another Save; no automatic retry."
+                    (" Saved; live outcome unknown/unconfirmed. Reload to reconcile exact active state before another Save; no automatic retry.", false)
                 },
             };
-            Ok::<String, &'static str>(format!("{outcome}{pending}{subscription_warning}"))
+            // Ordered message suffixes, each flagged when the user must read it
+            // before Settings closes. A restart notice already covers pending fields.
+            Ok::<Vec<(&'static str, bool)>, &'static str>(vec![(outcome, !applied), (pending, !restart_required), (subscription_warning, true)])
         })();
-        Ok(settings::SaveResult {
-            message: format!("{}{}", committed.message, result.unwrap_or_else(|_| " Saved; committed state retained, live outcome unknown. Reload before another action; no rollback or retry.".into())),
-            restart_required,
-        })
+        let suffixes = result.unwrap_or_else(|_| vec![(" Saved; committed state retained, live outcome unknown. Reload before another action; no rollback or retry.", true)]);
+        Ok(settings::save_result(committed.message, committed.durable, restart_required, &suffixes))
         })();
         if let Ok(mut failure) = runtime.setup_failure.lock() {
             *failure = result.as_ref().err().copied();
@@ -988,6 +1024,7 @@ fn main() {
         cancel_onboarding,
         read_settings,
         save_settings,
+        settings_close,
         choose_path,
         open_garmin_key_page,
         adopt_provider_settings,
@@ -1009,6 +1046,7 @@ fn main() {
         cancel_onboarding,
         read_settings,
         save_settings,
+        settings_close,
         choose_path,
         open_garmin_key_page,
         adopt_provider_settings,
@@ -1023,13 +1061,7 @@ fn main() {
                 let app = window.app_handle();
                 if window.label() == "setup" {
                     api.prevent_close();
-                    {
-                        let runtime=app.state::<Runtime>();
-                        let _control=runtime.chatgpt_control.lock().ok();
-                        runtime.chatgpt_context.fetch_add(2,Ordering::SeqCst);
-                        if let Ok(owner)=runtime.chatgpt.lock(){if let Some(owner)=owner.as_ref(){owner.cancel();}};
-                    }
-                    let _=app.emit_to("setup","desktop-settings-closed",());
+                    settings_closed(app);
                     if app.get_webview_window("trainer").is_some() { let _ = window.hide(); }
                     else { app.exit(0); }
                 } else if window.label() == "trainer" {
@@ -1182,4 +1214,23 @@ fn main() {
             stop_runtime(handle);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn settings_close_is_setup_only_and_never_applies_without_trainer() {
+        assert!(settings_close_admitted("setup", true).is_ok());
+        for label in ["trainer", "about", "setup-other", ""] {
+            assert_eq!(
+                settings_close_admitted(label, true),
+                Err("Local settings window only.")
+            );
+        }
+        assert_eq!(
+            settings_close_admitted("setup", false),
+            Err("Settings stays open without Trainer; use the window close button.")
+        );
+    }
 }

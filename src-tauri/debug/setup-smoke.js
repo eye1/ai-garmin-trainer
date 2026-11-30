@@ -12,6 +12,8 @@
     savedUnapplied: false,
     pendingRestart: false,
     restartVisible: false,
+    restartCopyVisible: false,
+    warningVisible: false,
     restartFocused: false,
     saveFocused: false,
     editsCancelled: false,
@@ -340,12 +342,27 @@
     value.pendingRestart =
       value.saved && feedback.includes("pending explicit quit/reopen");
     value.restartVisible = byId("restart-required")?.open === true;
+    // One notice dialog: restart copy, a fixed native warning, or both.
+    value.restartCopyVisible =
+      value.restartVisible && byId("restart-description")?.hidden === false;
+    value.warningVisible =
+      value.restartVisible && byId("save-warning")?.hidden === false;
     value.restartFocused =
       value.restartVisible &&
       document.activeElement === byId("restart-dismiss");
     value.saveFocused = document.activeElement === byId("save");
     return value;
   }
+  // Fixed native save-warning sentences (settings::save_result); any other
+  // dialog text is unreviewed and refuses capture.
+  const fixedWarnings = [
+    "Saved; live fields not applied",
+    "Saved; live outcome unknown/unconfirmed.",
+    "Saved; committed state retained, live outcome unknown.",
+    "Other saved settings are pending explicit quit/reopen.",
+    "ChatGPT availability was not confirmed",
+    "Verification/directory durability uncertain",
+  ];
   const styles = new Map();
   let restoreTimer;
   let scrollPosition;
@@ -710,28 +727,43 @@
         const dialog = byId("restart-required");
         const heading = byId("restart-heading");
         const description = byId("restart-description");
+        const warning = byId("save-warning");
         const button = byId("restart-dismiss");
-        const reveal = [dialog, heading, description, button];
+        const seen = observe();
+        // Restart copy, a fixed native warning (exact allowlisted text) or both.
+        const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
+        const warned = seen.warningVisible;
+        const reveal = [dialog, heading, button];
+        if (seen.restartCopyVisible) reveal.push(description);
+        if (warned) reveal.push(warning);
         if (
-          !observe().restartFocused ||
+          !seen.restartFocused ||
+          (!seen.restartCopyVisible && !warned) ||
           dialog.tagName !== "DIALOG" ||
           dialog.getAttribute("aria-labelledby") !== heading.id ||
-          dialog.getAttribute("aria-describedby") !== description.id ||
-          dialog.children.length !== 3 ||
+          dialog.getAttribute("aria-describedby") !==
+            [seen.restartCopyVisible && description.id, warned && warning.id]
+              .filter(Boolean)
+              .join(" ") ||
+          dialog.children.length !== 4 ||
           dialog.children[0] !== heading ||
           dialog.children[1] !== description ||
-          dialog.children[2] !== button ||
+          dialog.children[2] !== warning ||
+          dialog.children[3] !== button ||
           button.type !== "button" ||
-          [heading, description, button].some(
-            (el, index) =>
-              el.childElementCount ||
-              el.textContent.replace(/\s+/g, " ").trim() !==
-                [
-                  "Restart required",
-                  "Restart the app for these changes to take effect.",
-                  "OK",
-                ][index],
-          )
+          [heading, description, warning, button].some(
+            (el) => el.childElementCount,
+          ) ||
+          text(heading) !==
+            (seen.restartCopyVisible
+              ? "Restart required"
+              : "Saved with a warning") ||
+          text(description) !==
+            "Restart the app for these changes to take effect." ||
+          text(button) !== "OK" ||
+          (warned
+            ? !fixedWarnings.some((fixed) => text(warning).startsWith(fixed))
+            : text(warning) !== "")
         )
           throw Error("Unreviewed modal");
         for (const el of document.body.querySelectorAll("*"))
@@ -801,6 +833,7 @@
           "OPENAI_API_KEY",
           "DEEPSEEK_API_KEY",
           "OPENROUTER_API_KEY",
+          "ANTHROPIC_API_KEY",
         ]) {
           const clear = action === "liveClear" || action === "liveEmpty";
           if (clear) {
