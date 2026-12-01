@@ -3962,6 +3962,9 @@
       "Authored additional work",
       "T0321 authored context · loadMonitoring",
       "T0321 authored context · recoveryMonitoring",
+      // Automatic-points fixture: a zero-actual outing and an unmeasured KPI.
+      "T0418 authored outing",
+      "T0418 authored unmeasured",
     ];
     if (
       !progress &&
