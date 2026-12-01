@@ -1,17 +1,21 @@
 // Renders the app icon set from the single tracked master `src/app/icon.png`,
-// the operator-approved artwork used byte-for-byte as supplied.
+// the operator-approved full-bleed artwork used byte-for-byte as supplied.
 // Repeat with: node scripts/desktop/render_icons.mjs
 // Output: src-tauri/icons/icon.{png,icns,ico}; every size is resampled from the
 // master PNG with the pinned resvg renderer, nothing is downloaded and no
 // platform tool is required. A second run produces identical output.
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
+import { inflateSync } from "node:zlib";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 
-// SHA-256 of the operator-approved reference (see the T0410 trace). Rendering
-// from any other master would silently change the shipped artwork.
+// SHA-256 of the full-bleed master. Its provenance is the T0415 trace: a
+// one-off crop of the T0410 operator artwork to the tile, with the dark
+// background extended to the edges and the baked shadow and light fringe
+// removed. Rendering from any other master would silently change the shipped
+// artwork.
 const MASTER_SHA256 =
-  "4c2c8292493300fad0002c92b9425ad81bce046c66450128b77a3b30f050373d";
+  "d5b67cd7f4ed6d259f2b72d46330631a5ca0c5ac3c651526190c3e167eeb536e";
 
 const root = new URL("../../", import.meta.url);
 const master = await readFile(new URL("src/app/icon.png", root));
@@ -20,6 +24,9 @@ if (digest !== MASTER_SHA256)
   throw new Error(
     `src/app/icon.png digest ${digest} is not the approved master`,
   );
+// Full-bleed means every pixel is opaque: a transparent margin would bring back
+// the grey plate that macOS draws behind non-full-bleed icons.
+requireOpaquePng(master);
 
 await initWasm(
   readFile(new URL("node_modules/@resvg/resvg-wasm/index_bg.wasm", root)),
@@ -88,4 +95,68 @@ await writeFile(
 // Reads width and height from the PNG IHDR chunk (bytes 16-23, big-endian).
 function pngSize(buffer) {
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+}
+
+// Refuses any master with a pixel whose alpha is below 255. Supports 8-bit
+// RGB (opaque by definition) and 8-bit RGBA, non-interlaced; anything else is
+// refused rather than guessed.
+function requireOpaquePng(buffer) {
+  const signature = "\x89PNG\r\n\x1a\n";
+  if (buffer.toString("latin1", 0, 8) !== signature)
+    throw new Error("src/app/icon.png is not a PNG");
+  const { width, height } = pngSize(buffer);
+  const bitDepth = buffer[24];
+  const colorType = buffer[25];
+  const interlace = buffer[28];
+  const channels = { 2: 3, 6: 4 }[colorType];
+  if (bitDepth !== 8 || !channels || interlace !== 0)
+    throw new Error(
+      `src/app/icon.png must be 8-bit RGB or RGBA, non-interlaced (depth ${bitDepth}, colour type ${colorType}, interlace ${interlace})`,
+    );
+  if (channels === 3) return;
+
+  let data = Buffer.alloc(0);
+  for (let at = 8; at < buffer.length;) {
+    const length = buffer.readUInt32BE(at);
+    const type = buffer.toString("latin1", at + 4, at + 8);
+    if (type === "IDAT")
+      data = Buffer.concat([data, buffer.subarray(at + 8, at + 8 + length)]);
+    at += 12 + length;
+  }
+  const stride = width * channels;
+  const raw = inflateSync(data);
+  if (raw.length !== (stride + 1) * height)
+    throw new Error("src/app/icon.png has unexpected image data size");
+
+  // Undo the per-row PNG filters, keeping only the previous row, and check alpha.
+  let previous = Buffer.alloc(stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    const row = Buffer.from(
+      raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)),
+    );
+    for (let i = 0; i < stride; i++) {
+      const left = i >= channels ? row[i - channels] : 0;
+      const up = previous[i];
+      const upLeft = i >= channels ? previous[i - channels] : 0;
+      if (filter === 1) row[i] = (row[i] + left) & 255;
+      else if (filter === 2) row[i] = (row[i] + up) & 255;
+      else if (filter === 3) row[i] = (row[i] + ((left + up) >> 1)) & 255;
+      else if (filter === 4) {
+        const p = left + up - upLeft;
+        const pa = Math.abs(p - left);
+        const pb = Math.abs(p - up);
+        const pc = Math.abs(p - upLeft);
+        const predictor = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+        row[i] = (row[i] + predictor) & 255;
+      } else if (filter !== 0)
+        throw new Error(`src/app/icon.png uses unknown PNG filter ${filter}`);
+    }
+    for (let x = 3; x < stride; x += 4)
+      if (row[x] !== 255)
+        throw new Error(
+          `src/app/icon.png is not fully opaque: pixel (${(x - 3) / 4}, ${y}) has alpha ${row[x]}`,
+        );
+    previous = row;
+  }
 }
