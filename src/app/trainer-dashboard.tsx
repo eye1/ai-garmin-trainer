@@ -690,6 +690,16 @@ export function TrainerDashboard() {
             <button
               type="button"
               className="chrome-button"
+              onClick={openTrainingPlanFromNavigation}
+              ref={trainingPlanButtonRef}
+              aria-label="Training Plan"
+              aria-expanded={trainingPlanOpen}
+            >
+              Training Plan
+            </button>
+            <button
+              type="button"
+              className="chrome-button"
               onClick={openActivityDashboardFromNavigation}
               ref={activityDashboardButtonRef}
               aria-label="Activities"
@@ -706,16 +716,6 @@ export function TrainerDashboard() {
               aria-expanded={healthDashboardOpen}
             >
               Health
-            </button>
-            <button
-              type="button"
-              className="chrome-button"
-              onClick={openTrainingPlanFromNavigation}
-              ref={trainingPlanButtonRef}
-              aria-label="Training Plan"
-              aria-expanded={trainingPlanOpen}
-            >
-              Training Plan
             </button>
             <button
               type="button"
@@ -769,6 +769,14 @@ export function TrainerDashboard() {
               <button
                 type="button"
                 className="app-menu-item"
+                onClick={openTrainingPlanFromNavigation}
+                aria-label="Training Plan"
+              >
+                Training Plan
+              </button>
+              <button
+                type="button"
+                className="app-menu-item"
                 onClick={openActivityDashboardFromNavigation}
                 aria-label="Activities"
               >
@@ -781,14 +789,6 @@ export function TrainerDashboard() {
                 aria-label="Health"
               >
                 Health
-              </button>
-              <button
-                type="button"
-                className="app-menu-item"
-                onClick={openTrainingPlanFromNavigation}
-                aria-label="Training Plan"
-              >
-                Training Plan
               </button>
               <button
                 type="button"
