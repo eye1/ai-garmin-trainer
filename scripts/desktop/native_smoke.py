@@ -570,7 +570,7 @@ class Run:
     def scenario(self, health_comparison=False):
         other_fields = self.other_profile_fields()
         self.wait(lambda o: o['view'] == 'Trainer', 'Trainer')
-        for view in ['Activities', 'Health', 'Training Plan', 'Sync']:
+        for view in ['Activities', 'Health', 'Plan', 'Sync']:
             self.command({'type': 'click', 'target': view})
             self.wait(lambda o: o['view'] == view, view)
             if view == 'Health' and health_comparison:

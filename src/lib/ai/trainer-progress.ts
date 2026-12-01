@@ -48,14 +48,14 @@ const activity: Record<TrainerToolName, string> = {
   runGarminSync: "Running the requested Garmin sync action…",
   forceRefreshActivityDetail: "Refreshing the requested activity detail…",
   getWeeklyPlan: "Reading the selected weekly documents…",
-  getWeeklyKpis: "Reading saved weekly KPIs…",
-  saveWeeklyKpis: "Saving structured weekly KPIs…",
+  getWeeklyKpis: "Reading saved weekly goals…",
+  saveWeeklyKpis: "Saving structured weekly goals…",
   getKpiProgress: "Reading saved weekly progress…",
-  saveKpiRecipes: "Verifying and saving KPI measurements…",
-  refreshKpiMeasurements: "Refreshing measured KPI actuals…",
+  saveKpiRecipes: "Verifying and saving goal measurements…",
+  refreshKpiMeasurements: "Refreshing measured goal actuals…",
   saveWeeklyDocuments: "Saving the weekly documents…",
-  getTrainingPlan: "Reading the complete current training plan…",
-  saveTrainingPlan: "Saving the requested training plan update…",
+  getTrainingPlan: "Reading the complete current plan…",
+  saveTrainingPlan: "Saving the requested plan update…",
 };
 
 const evidence: Record<TrainerToolName, string> = {
@@ -71,14 +71,14 @@ const evidence: Record<TrainerToolName, string> = {
   runGarminSync: "the bounded sync outcome (history may remain incomplete)",
   forceRefreshActivityDetail: "the activity detail refresh outcome",
   getWeeklyPlan: "the selected weekly documents",
-  getWeeklyKpis: "the saved weekly KPI baselines",
-  saveWeeklyKpis: "the saved structured weekly KPIs",
+  getWeeklyKpis: "the saved weekly goal baselines",
+  saveWeeklyKpis: "the saved structured weekly goals",
   getKpiProgress: "the saved weekly progress",
-  saveKpiRecipes: "the verified KPI measurement recipes",
-  refreshKpiMeasurements: "the refreshed measured KPI actuals",
+  saveKpiRecipes: "the verified goal measurement recipes",
+  refreshKpiMeasurements: "the refreshed measured goal actuals",
   saveWeeklyDocuments: "the saved weekly documents",
-  getTrainingPlan: "the current training plan result",
-  saveTrainingPlan: "the saved training plan update",
+  getTrainingPlan: "the current plan result",
+  saveTrainingPlan: "the saved plan update",
 };
 
 export function toolProgressMessage(tool: TrainerToolName): string {
@@ -139,7 +139,7 @@ export function modelWaitMessage(steps: TrainerToolStep[]): string {
       if (result.truncated === true) context += " (limited result)";
     }
   } else if (step.tool === "getTrainingPlan" && result.plan === null) {
-    context = "the absence of a saved training plan";
+    context = "the absence of a saved plan";
   } else if (
     step.tool === "getActivityDetailAvailability" &&
     Array.isArray(step.result) &&

@@ -375,7 +375,7 @@ describe("TrainerDashboard Profile hydration", () => {
       ).disabled,
     ).toBe(false);
     const sports = screen.getByLabelText(
-      "Preferred sports",
+      "Favourite activities",
     ) as HTMLTextAreaElement;
     expect(sports.placeholder).toBe("hiking\nmountaineering");
     expect(sports.placeholder).not.toContain("\\n");
@@ -416,7 +416,8 @@ describe("TrainerDashboard Profile hydration", () => {
       ).toBe("Build hiking endurance");
     });
     expect(
-      (screen.getByLabelText("Preferred sports") as HTMLTextAreaElement).value,
+      (screen.getByLabelText("Favourite activities") as HTMLTextAreaElement)
+        .value,
     ).toBe("hiking\nmountaineering");
     expect(screen.queryByLabelText("Preferences JSON")).toBeNull();
     expect(fetchMock).not.toHaveBeenCalledWith(
@@ -1324,7 +1325,7 @@ describe("TrainerDashboard Profile hydration", () => {
       name: "Main navigation",
     });
     const expectedTopbarButtons = [
-      "Training Plan",
+      "Plan",
       "Activities",
       "Health",
       "Sync",
@@ -1343,7 +1344,7 @@ describe("TrainerDashboard Profile hydration", () => {
         button.textContent?.trim(),
       ),
     ).toEqual([
-      "Training Plan",
+      "Plan",
       "Activities",
       "Health",
       "Sync",
@@ -1408,7 +1409,7 @@ describe("TrainerDashboard Profile hydration", () => {
     expect(menuToggle.getAttribute("aria-expanded")).toBe("true");
     const menu = screen.getByRole("dialog", { name: "Main menu" });
     const menuItems = [
-      "Training Plan",
+      "Plan",
       "Activities",
       "Health",
       "Sync",
@@ -1425,7 +1426,7 @@ describe("TrainerDashboard Profile hydration", () => {
         button.textContent?.trim(),
       ),
     ).toEqual([
-      "Training Plan",
+      "Plan",
       "Activities",
       "Health",
       "Sync",
@@ -1607,7 +1608,7 @@ describe("TrainerDashboard Profile hydration", () => {
     expect(safetySummary.closest("details")?.open).toBe(false);
     fireEvent.click(safetySummary);
     expect(safetySummary.closest("details")?.open).toBe(true);
-    expect(within(dialog).getByText(/Private AI coaching/)).toBeTruthy();
+    expect(within(dialog).getByText(/Private AI trainer/)).toBeTruthy();
     expect(
       within(dialog).getByRole("button", { name: "Clear chat/profile" }),
     ).toBeTruthy();
@@ -1773,7 +1774,7 @@ describe("TrainerDashboard Profile hydration", () => {
       "Goals",
     )) as HTMLTextAreaElement;
     const sports = screen.getByLabelText(
-      "Preferred sports",
+      "Favourite activities",
     ) as HTMLTextAreaElement;
 
     fireEvent.change(goals, {
@@ -1823,7 +1824,7 @@ describe("Profile & data concise feedback", () => {
 
   function expectNoRoutineProse(dialog: HTMLElement) {
     expect(dialog.textContent).not.toMatch(
-      /Set one item per line|Saved Profile loaded from local SQLite|Read-only athlete and body facts|Athlete baseline \w+;|Body metrics \w+;/,
+      /Set one item per line|Saved Profile loaded from local SQLite|Read-only athlete and body facts|Your baseline \w+;|Body metrics \w+;/,
     );
     const cards = dialog.querySelectorAll(
       ".profile-settings-card, .settings-card:has(.compact-facts)",
@@ -1871,7 +1872,9 @@ describe("Profile & data concise feedback", () => {
       } else {
         expect(within(dialog).getByText("not attempted")).toBeTruthy();
       }
-      expect(within(dialog).getByLabelText("Preferred sports")).toBeTruthy();
+      expect(
+        within(dialog).getByLabelText("Favourite activities"),
+      ).toBeTruthy();
       expect(within(dialog).getByLabelText("Constraints")).toBeTruthy();
       expect(
         within(dialog).getByRole("button", { name: "Save Profile" }),
@@ -1906,7 +1909,7 @@ describe("Profile & data concise feedback", () => {
       screen.getByText("Loading saved local Profile…").getAttribute("role"),
     ).toBe("status");
     expect(
-      screen.getByText("Loading athlete baseline…").getAttribute("aria-live"),
+      screen.getByText("Loading your baseline…").getAttribute("aria-live"),
     ).toBe("polite");
     expect(screen.getByText("Loading body metrics…").getAttribute("role")).toBe(
       "status",
@@ -1930,7 +1933,7 @@ describe("Profile & data concise feedback", () => {
   it("keeps initial summary failure actionable without claiming facts loaded", async () => {
     setup(() => Promise.reject(new Error("Summary unavailable")));
     const error = await screen.findByText(
-      "Athlete baseline summary failed: Summary unavailable",
+      "Your baseline summary failed: Summary unavailable",
     );
     expect(error.getAttribute("role")).toBe("status");
     expect(
@@ -1968,7 +1971,7 @@ describe("Profile & data concise feedback", () => {
     openSettings();
     expect(
       screen
-        .getByText("Athlete baseline summary failed: Summary unavailable")
+        .getByText("Your baseline summary failed: Summary unavailable")
         .getAttribute("role"),
     ).toBe("status");
     expect(
@@ -2014,8 +2017,8 @@ describe("Profile & data concise feedback", () => {
   });
 });
 
-describe("TrainerDashboard athlete baseline summary", () => {
-  it("renders read-only Garmin athlete baselines separately from Profile", async () => {
+describe("TrainerDashboard your baseline summary", () => {
+  it("renders read-only Garmin your baselines separately from Profile", async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "/api/conversations/selection")
@@ -2163,7 +2166,7 @@ describe("TrainerDashboard athlete baseline summary", () => {
     expect(
       await screen.findByText("190 bpm (Garmin FIT zones target)"),
     ).toBeTruthy();
-    expect(screen.queryByText(/Athlete baseline complete;/)).toBeNull();
+    expect(screen.queryByText(/Your baseline complete;/)).toBeNull();
     expect(
       screen.getByText("HR-zone boundaries").nextElementSibling?.textContent,
     ).toBe(
@@ -4979,7 +4982,7 @@ describe("TrainerDashboard dedicated Sync view", () => {
     );
     expect(metricLabels.slice(0, 3)).toEqual([
       "Stored activities",
-      "Athlete baseline",
+      "Your baseline",
       "Body metrics",
     ]);
     expect(metricLabels.slice(3)).toEqual([
@@ -4999,7 +5002,7 @@ describe("TrainerDashboard dedicated Sync view", () => {
     expect(
       screen.getAllByText(/230 available, 15 partial/).length,
     ).toBeGreaterThan(0);
-    expect(screen.getByText("Athlete baseline")).toBeTruthy();
+    expect(screen.getByText("Your baseline")).toBeTruthy();
     expect(screen.getByText("Body metrics")).toBeTruthy();
     expect(
       fetchMock.mock.calls.some(
@@ -6603,7 +6606,7 @@ describe("TrainerDashboard transcript scrolling", () => {
     });
     fireEvent.scroll(transcript);
 
-    fireEvent.click(screen.getByRole("button", { name: "Training Plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plan" }));
     expect(
       await screen.findByRole("button", { name: "Back to chat" }),
     ).toBeTruthy();
@@ -6660,7 +6663,7 @@ describe("TrainerDashboard transcript scrolling", () => {
     });
     fireEvent.scroll(transcript);
 
-    fireEvent.click(screen.getByRole("button", { name: "Training Plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plan" }));
     expect(
       await screen.findByRole("button", { name: "Back to chat" }),
     ).toBeTruthy();
@@ -6700,7 +6703,7 @@ describe("TrainerDashboard Training Plan section", () => {
 
     render(React.createElement(TrainerDashboard));
 
-    expect(await screen.findByText("No Training Plan saved yet.")).toBeTruthy();
+    expect(await screen.findByText("No Plan saved yet.")).toBeTruthy();
     expect(screen.getByText(/Ask chat to create it/)).toBeTruthy();
   });
 
@@ -6741,9 +6744,7 @@ describe("TrainerDashboard Training Plan section", () => {
 
     render(React.createElement(TrainerDashboard));
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Training Plan" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Plan" }));
     expect(
       await screen.findByRole("heading", { name: "Current week" }),
     ).toBeTruthy();

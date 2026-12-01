@@ -37,6 +37,7 @@ const TRAINER_INSTRUCTION_SECTIONS = {
     "Act as a private evidence-based fitness coach for one user across endurance, strength, recovery, and general training, with deeper hiking expertise.",
     "Give practical, individualized options rather than a universal plan. Separate observations, calculations, user-supplied facts, general coaching guidance, assumptions, and uncertainty.",
     "Use ordinary language and state what evidence supports advice. Do not claim scientific certainty, Garmin metrics, or user facts that the available evidence does not support.",
+    'Tell the user "goals", not KPIs or targets.',
   ]),
   coaching: section("Evidence-based coaching principles", [
     "Start from the user's goal, training history, current capacity, preferences, constraints, and recovery context; progress workload gradually and adjust from the observed response rather than applying a fixed progression formula.",

@@ -114,14 +114,14 @@ it("opens all latest-plan numeric charts, independently of range, with achieveme
     ),
   ).toEqual([112.5, null, null]);
   const achievement = screen.getByRole("figure", {
-    name: "Weekly KPI achievement (%)",
+    name: "Weekly goal achievement (%)",
   });
   expect(achievement.tabIndex).toBe(0);
   expect(
     document.getElementById(achievement.getAttribute("aria-describedby")!)
       ?.textContent,
   ).toContain("112.5 / 100 points, 112.5%");
-  expect(screen.getByText("Individual KPIs").closest("details")?.open).toBe(
+  expect(screen.getByText("Individual goals").closest("details")?.open).toBe(
     true,
   );
   expect(screen.getByRole("combobox", { name: "Period" })).toHaveProperty(
@@ -199,7 +199,7 @@ it("keeps distinct same-unit meanings and condition-only exclusion; refresh chan
   expect(JSON.stringify(data)).toBe(original);
   data = { ...data, latestPlan: projectKpis("2026-11-16", null) };
   fireEvent.click(screen.getByRole("button", { name: "Read progress" }));
-  await screen.findByText(/No KPIs in the latest established plan/);
+  await screen.findByText(/No goals in the latest established plan/);
   expect(screen.getAllByTestId("saved-chart")).toHaveLength(1);
 });
 it("plots only target and actual from zero; preserves exact range bounds, unknown/zero and qualification in each accessible figure", async () => {
@@ -294,9 +294,9 @@ it("keeps achievement for KPI-free latest plan and offers failure-only incomplet
   const data = progress();
   data.latestPlan = { ...projectKpis("2026-11-16", null), complete: false };
   setup(() => data);
-  await screen.findByRole("button", { name: "Retry latest KPIs" });
+  await screen.findByRole("button", { name: "Retry latest goals" });
   expect(screen.getAllByTestId("saved-chart")).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Retry latest KPIs" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retry latest goals" }));
   const spy = vi.mocked(fetch);
   await waitFor(() =>
     expect(
@@ -414,7 +414,7 @@ it("immediately reloads all charts, keeps the select while loading and ignores s
     screen.getAllByTestId("saved-chart").map((chart) => series(chart).length),
   ).toEqual([54, 54, 54]);
   fireEvent.click(screen.getByRole("button", { name: "Current week" }));
-  await screen.findByText(/No KPIs saved for this plan/);
+  await screen.findByText(/No goals saved for this plan/);
   vi.setSystemTime(new Date("2026-11-18T12:00:00Z"));
   fireEvent.click(screen.getByRole("button", { name: "Progress" }));
   expect(pending[4]).toMatchObject({
@@ -764,7 +764,7 @@ it("plots a Partial week and says Partial with the Unknown KPI in the accessible
     latestPlan: partial(),
   }));
   const achievement = await screen.findByRole("figure", {
-    name: "Weekly KPI achievement (%)",
+    name: "Weekly goal achievement (%)",
   });
   expect(
     series(screen.getAllByTestId("saved-chart")[0]).map(

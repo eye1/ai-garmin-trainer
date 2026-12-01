@@ -18,7 +18,7 @@ Capture scalar/bound drafts, summary guidance/state and history Off/required/fix
 
 Preparation locks/verifies production resources and debug host against all source bytes, refusing concurrent changes. Two copied executables get independent UUID endpoints/DBs/config/HOME/temp/incognito WebViews. Debug HOME isolation is intentional; ordinary HOME stays unchanged. Online backups preserve logical fingerprints/counts/integrity; never migrate selected input. Prepare-only launches zero.
 
-Verify run/source/build/native PID/copy/origin **and hydrated renderer round trip**. Navigate Trainer/Activities/Health/Training Plan/Sync/Profile without provider/Sync/deletion; save fixed run Goals through React and restart the same copy, proving persistence and unchanged other Profile fields. Profile capture reveals only its sanitized subtree, not whole-window/native-input proof.
+Verify run/source/build/native PID/copy/origin **and hydrated renderer round trip**. Navigate Trainer/Activities/Health/Plan/Sync/Profile without provider/Sync/deletion; save fixed run Goals through React and restart the same copy, proving persistence and unchanged other Profile fields. Profile capture reveals only its sanitized subtree, not whole-window/native-input proof.
 
 Swift observer samples frontmost PID/pointer every 10ms and refuses commands if owned native becomes frontmost. Record operator pointer variation separately; shorter transitions cannot be excluded. Isolation is not a same-user sandbox. Reap only live owned handles/endpoints/leases, never saved PIDs, broad process names or operator instances.
 

@@ -187,25 +187,25 @@ export function WeeklyKpiScorecard({
       .sort()
       .at(-1) ?? null;
   return (
-    <section className="weekly-kpis" aria-label="Saved weekly KPIs">
-      <h2>Weekly KPIs</h2>
+    <section className="weekly-kpis" aria-label="Saved weekly goals">
+      <h2>Weekly goals</h2>
       {hasMeasuredKpiActuals(kpis) ? (
         <GarminSourceLabel context="Measured actuals" />
       ) : null}
       {kpis?.complete === false ? (
         <p role="status">
-          Latest-plan KPIs need a complete read.{" "}
+          Latest-plan goals need a complete read.{" "}
           {kpis.latestPlanSetId ? (
             <button
               className="chrome-button"
               onClick={() => loadSet(kpis.latestPlanSetId!)}
             >
-              Load latest KPIs
+              Load latest goals
             </button>
           ) : null}
         </p>
       ) : !set ? (
-        <p>No KPIs saved for this plan.</p>
+        <p>No goals saved for this plan.</p>
       ) : (
         <>
           <p className="training-plan-meta">
@@ -239,7 +239,7 @@ export function WeeklyKpiScorecard({
             <table className="weekly-kpi-table">
               <thead>
                 <tr>
-                  <th scope="col">KPI</th>
+                  <th scope="col">Goal</th>
                   <th scope="col">Target</th>
                   <th scope="col">Actual</th>
                   <th scope="col">Points</th>
@@ -289,13 +289,20 @@ export function WeeklyKpiScorecard({
               <tfoot>
                 <tr>
                   <th scope="row">Total</th>
-                  <td colSpan={3}>
+                  <td
+                    colSpan={3}
+                    title={
+                      score.partial ? kpiUnknownNote(score.unknown) : undefined
+                    }
+                  >
                     {score.total === null
                       ? score.reason
                       : `${kpiNumber(score.total)} / ${kpiNumber(score.available!)} points · ${kpiNumber(score.percentage!)}%${score.partial ? " · Partial" : ""}`}
                     {score.partial ? " " : null}
                     {score.partial ? (
-                      <small>{kpiUnknownNote(score.unknown)}</small>
+                      <span className="visually-hidden">
+                        {kpiUnknownNote(score.unknown)}
+                      </span>
                     ) : null}
                   </td>
                 </tr>

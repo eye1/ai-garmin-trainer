@@ -234,7 +234,7 @@ export function loadScene(
         index,
         tab !== undefined,
         "tab",
-        "needs a Training Plan view first (navigate to training-plan or progress)",
+        "needs a Plan view first (navigate to training-plan or progress)",
       );
       tab = action.tab;
     }

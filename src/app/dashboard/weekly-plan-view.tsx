@@ -47,10 +47,10 @@ export function WeeklyPlanView({
     <p className="training-plan-meta">No review saved.</p>
   );
   return (
-    <section className="weekly-plan-panel" aria-label="Weekly training plans">
+    <section className="weekly-plan-panel" aria-label="Weekly plans">
       <nav
         className="training-plan-actions weekly-tabs"
-        aria-label="Training plan views"
+        aria-label="Plan views"
       >
         {(
           [
@@ -83,7 +83,7 @@ export function WeeklyPlanView({
         <div className="training-plan-panel">
           <div className="activity-dashboard-header">
             <div>
-              <p className="section-kicker">Training Plan</p>
+              <p className="section-kicker">Plan</p>
               <h1>
                 {mode === "progress"
                   ? "Progress"

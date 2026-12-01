@@ -134,7 +134,7 @@ describe("persistence ownership compatibility", () => {
         contentMarkdown: " first ",
         now,
       }).title,
-    ).toBe("Training Plan");
+    ).toBe("Plan");
     expect(
       plans.replaceTrainingPlan({
         title: "x".repeat(121),

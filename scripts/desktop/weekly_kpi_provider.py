@@ -9,7 +9,7 @@ ANSWER = 'Authored structured weekly operation completed; saved facts remain dis
 NO_SAVE = 'Authored draft only; no structured changes saved.'
 RECOVERED = 'Saved canonical targets are 5 sessions and 90 minutes; reviewed points are 12.5. The requested version is unavailable; no data changed.'
 MISSING = (
-    'No KPIs are saved for that week. The requested saved version is unavailable; no data changed.'
+    'No goals are saved for that week. The requested saved version is unavailable; no data changed.'
 )
 EXACT_MISSING = 'The requested saved version is unavailable. Canonical targets are separate evidence, not that version; no data changed.'
 RECOVERY_MARKER = 'Independent canonical week recovery: '

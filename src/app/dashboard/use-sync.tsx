@@ -46,7 +46,7 @@ export function useSyncFeature({
     useState<AthleteBaselinePayload | null>(null);
 
   const [athleteBaselineMessage, setAthleteBaselineMessage] = useState(
-    "Loading athlete baseline…",
+    "Loading your baseline…",
   );
 
   const [bodyMetrics, setBodyMetrics] = useState<BodyMetricsPayload | null>(
@@ -329,7 +329,7 @@ export function useSyncFeature({
     if (trigger !== "passive") {
       summaryKnownRef.current = false;
       setSummaryKnown(false);
-      setAthleteBaselineMessage("Loading athlete baseline…");
+      setAthleteBaselineMessage("Loading your baseline…");
       setBodyMetricsMessage("Loading body metrics…");
     }
     if (showStatus)
@@ -380,7 +380,7 @@ export function useSyncFeature({
       if (showStatus)
         setStatus({
           kind: "ok",
-          message: `Import summary: ${payload.activities} stored activities, ${formatHealthCoverageSummary(payload.healthCoverage, payload.healthDays)}, detail coverage ${formatDetailCoverageSummary(payload.detailCoverage, payload.detailedActivities)}, athlete baseline ${nextBaseline.availability}, body metrics ${nextBodyMetrics.availability}.`,
+          message: `Import summary: ${payload.activities} stored activities, ${formatHealthCoverageSummary(payload.healthCoverage, payload.healthDays)}, detail coverage ${formatDetailCoverageSummary(payload.detailCoverage, payload.detailedActivities)}, your baseline ${nextBaseline.availability}, body metrics ${nextBodyMetrics.availability}.`,
         });
     } catch (error) {
       if (generation !== summaryGeneration.current) return;
@@ -389,7 +389,7 @@ export function useSyncFeature({
       const errorMessage =
         error instanceof Error ? error.message : "unknown error";
       setAthleteBaselineMessage(
-        `Athlete baseline summary failed: ${errorMessage}`,
+        `Your baseline summary failed: ${errorMessage}`,
       );
       setBodyMetricsMessage(`Body metrics summary failed: ${errorMessage}`);
       if (showStatus || trigger === "manual")

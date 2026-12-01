@@ -63,7 +63,7 @@ function load(options: { demo?: boolean; ordinary?: boolean } = {}) {
           ${["1m", "2m", "3m", "6m", "12m"].map((v) => `<option value="${v}">${v}</option>`).join("")}
         </select>
       </div>
-      <figure class="weekly-chart-block" aria-label="Weekly KPI achievement (%)">
+      <figure class="weekly-chart-block" aria-label="Weekly goal achievement (%)">
         <div class="weekly-progress-chart">
           <div class="recharts-wrapper"><svg>
             <circle class="recharts-line-dot"></circle>

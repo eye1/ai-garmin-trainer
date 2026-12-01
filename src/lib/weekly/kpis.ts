@@ -891,9 +891,9 @@ function reviewedKpiScore(kpis: KpiRead | null) {
   });
   const reason =
     kpis?.complete === false
-      ? "Incomplete KPI read"
+      ? "Incomplete goal read"
       : !set
-        ? "No latest-plan KPIs"
+        ? "No latest-plan goals"
         : !assessment
           ? "Not assessed"
           : !structurallyComplete ||

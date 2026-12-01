@@ -207,7 +207,7 @@ it("renders one numeric measurement per row with its own points, zero/unknown an
   expect(screen.queryByText("Shared")).toBeNull();
   expect(
     screen.getAllByRole("columnheader").map((value) => value.textContent),
-  ).toEqual(["KPI", "Target", "Actual", "Points"]);
+  ).toEqual(["Goal", "Target", "Actual", "Points"]);
   expect(screen.getByText("112.5 / 100 points · 112.5%")).toBeTruthy();
   expect(screen.queryByText("Original commitment")).toBeNull();
   expect(screen.queryByRole("combobox")).toBeNull();
@@ -370,7 +370,7 @@ it("distinguishes empty, unassessed and incomplete latest-plan reads without obs
   const { rerender } = render(
     <WeeklyKpiScorecard kpis={null} loadSet={vi.fn()} />,
   );
-  expect(screen.getByText(/No KPIs saved for this plan/)).toBeTruthy();
+  expect(screen.getByText(/No goals saved for this plan/)).toBeTruthy();
   rerender(
     <WeeklyKpiScorecard
       kpis={{ ...sample, assessments: [] }}
@@ -392,7 +392,7 @@ it("distinguishes empty, unassessed and incomplete latest-plan reads without obs
     />,
   );
   expect(screen.queryByText(/112.5/)).toBeNull();
-  expect(screen.getByText(/No KPIs saved for this plan/)).toBeTruthy();
+  expect(screen.getByText(/No goals saved for this plan/)).toBeTruthy();
 });
 it("automatically narrows incomplete latest reads and refreshes new targets rather than pinning an obsolete selection", async () => {
   let latest = "first-latest";
@@ -702,9 +702,10 @@ it("shows a Partial total naming the Unknown KPIs when an actual is genuinely un
   read.measured!.concepts.outing.success!.values.minutes = null;
   render(<WeeklyKpiScorecard kpis={read} loadSet={vi.fn()} />);
   expect(screen.getByText(/5 \/ 20 points · 25% · Partial/)).toBeTruthy();
-  expect(
-    screen.getByText("Unknown, counted as 0: Longest outing"),
-  ).toBeTruthy();
+  const unknownNote = "Unknown, counted as 0: Longest outing";
+  const hidden = screen.getByText(unknownNote);
+  expect(hidden.classList.contains("visually-hidden")).toBe(true);
+  expect(hidden.closest("td")?.getAttribute("title")).toBe(unknownNote);
   expect(screen.queryByText("Overall score unavailable")).toBeNull();
   // Nothing known at all keeps today's unavailable reason, never a Partial.
   read.measured!.concepts.ascent.success!.values.metres = null;

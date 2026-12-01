@@ -692,10 +692,10 @@ export function TrainerDashboard() {
               className="chrome-button"
               onClick={openTrainingPlanFromNavigation}
               ref={trainingPlanButtonRef}
-              aria-label="Training Plan"
+              aria-label="Plan"
               aria-expanded={trainingPlanOpen}
             >
-              Training Plan
+              Plan
             </button>
             <button
               type="button"
@@ -770,9 +770,9 @@ export function TrainerDashboard() {
                 type="button"
                 className="app-menu-item"
                 onClick={openTrainingPlanFromNavigation}
-                aria-label="Training Plan"
+                aria-label="Plan"
               >
-                Training Plan
+                Plan
               </button>
               <button
                 type="button"

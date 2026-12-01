@@ -300,7 +300,7 @@ it("stops a second unavailable-set read instead of looping or resolving arbitrar
     [{ toolName: "getWeeklyKpis", input: { weekStart } }],
   ]);
   expect(result.providerCalls).toBe(2);
-  expect(result.text).toContain("requested saved KPI version is unavailable");
+  expect(result.text).toContain("requested saved goals version is unavailable");
   expect(result.text).not.toContain("guardrails");
   expect(result.toolSteps.map((step) => step.reason)).toEqual([
     "kpi_set_unavailable",

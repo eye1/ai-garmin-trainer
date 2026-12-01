@@ -406,7 +406,7 @@ it("reopens the actual shell at This Week while retaining history and hidden Gen
   vi.stubGlobal("fetch", fetch);
   const { rerender } = render(<TrainerDashboard />);
   const open = () =>
-    fireEvent.click(screen.getByRole("button", { name: "Training Plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plan" }));
   const close = () =>
     fireEvent.click(screen.getByRole("button", { name: "Back to chat" }));
   open();
@@ -430,7 +430,7 @@ it("reopens the actual shell at This Week while retaining history and hidden Gen
     await screen.findByText(`Version ${version}`);
     close();
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Training Plan" }),
+      screen.getByRole("button", { name: "Plan" }),
     );
     version++;
     open();
@@ -567,7 +567,7 @@ it("returns from empty Upcoming and Progress to the device-current week on expli
   );
   render(<TrainerDashboard />);
   const open = () =>
-    fireEvent.click(screen.getByRole("button", { name: "Training Plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plan" }));
   open();
   await screen.findByText("Plan notes · Current saved plan");
   fireEvent.click(screen.getByRole("button", { name: "Next week" }));

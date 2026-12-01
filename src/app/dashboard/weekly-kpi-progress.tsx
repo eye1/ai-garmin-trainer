@@ -111,7 +111,7 @@ export function WeeklyKpiProgress({
       }));
     }) ?? [];
   return (
-    <section aria-label="Saved KPI progress" className="weekly-kpi-progress">
+    <section aria-label="Saved goal progress" className="weekly-kpi-progress">
       <h2>Weekly achievement</h2>
       {weekly.state === "loaded" &&
       charts.some(({ measurements }) =>
@@ -186,7 +186,7 @@ export function WeeklyKpiProgress({
         <>
           {scores.some((point) => point.percentage !== null) ? (
             <ProgressChart
-              label="Weekly KPI achievement (%)"
+              label="Weekly goal achievement (%)"
               values={scores.map(
                 (point) =>
                   `${point.weekStart}: ${point.percentage === null ? point.reason : `${kpiNumber(point.total!)} / ${kpiNumber(point.available!)} points, ${kpiNumber(point.percentage)}%`}${point.partial ? `, Partial (${kpiUnknownNote(point.unknown)})` : ""}${point.automatic ? ", Auto" : ""}${point.provisional ? ", provisional" : ""}${point.tracks
@@ -219,13 +219,13 @@ export function WeeklyKpiProgress({
                   />
                   <Tooltip
                     formatter={(value, _name, entry) =>
-                      `${kpiNumber(Number(value))}%${entry.payload?.partial ? " · Partial" : ""}${entry.payload?.automatic ? " · Auto · Provisional" : entry.payload?.provisional ? " · Provisional" : ""}`
+                      `${kpiNumber(Number(value))}%${entry.payload?.partial ? ` · Partial · ${kpiUnknownNote(entry.payload.unknown)}` : ""}${entry.payload?.automatic ? " · Auto · Provisional" : entry.payload?.provisional ? " · Provisional" : ""}`
                     }
                   />
                   <Line
                     type="linear"
                     dataKey="percentage"
-                    name="Weekly KPI achievement"
+                    name="Weekly goal achievement"
                     stroke="#f2a66b"
                     connectNulls={false}
                     isAnimationActive={false}
@@ -237,14 +237,14 @@ export function WeeklyKpiProgress({
             <p>No saved achievement scores in this range.</p>
           )}
           <details className="weekly-individual-kpis" open>
-            <summary>Individual KPIs</summary>
+            <summary>Individual goals</summary>
             {!charts.length ? (
               <p>
                 {latest?.complete === false
-                  ? "Latest-plan KPIs are unavailable."
+                  ? "Latest-plan goals are unavailable."
                   : latestSet?.items.length
                     ? "No numeric measurements in the latest established plan."
-                    : "No KPIs in the latest established plan."}
+                    : "No goals in the latest established plan."}
               </p>
             ) : (
               <>
@@ -313,7 +313,7 @@ export function WeeklyKpiProgress({
               className="chrome-button"
               onClick={() => run(weekly.refresh())}
             >
-              Retry latest KPIs
+              Retry latest goals
             </button>
           ) : null}
         </>

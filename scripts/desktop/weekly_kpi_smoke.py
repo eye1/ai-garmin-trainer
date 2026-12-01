@@ -50,16 +50,14 @@ def storage_error_proof(run):
     ) != 'weekly_stored_json_invalid' or 'T0402-authored-parse-sentinel' in json.dumps(failure):
         raise ValueError('Weekly storage error missing its safe reason or leaked fixture content')
     run.command({'type': 'setViewport', 'preset': 'wide'})
-    run.command({'type': 'click', 'target': 'Training Plan'})
+    run.command({'type': 'click', 'target': 'Plan'})
     for _ in range(20):
         observed = run.command({'type': 'weeklyKpis', 'action': 'observe'})
         if observed.get('storageErrorVisible'):
             break
         time.sleep(0.25)
     else:
-        raise ValueError(
-            'Persisted Weekly failure was not visible in the native Training Plan pane'
-        )
+        raise ValueError('Persisted Weekly failure was not visible in the native Plan pane')
     capture = run.command({'type': 'captureView', 'view': 'weeklyKpis', 'preset': 'wide'})
     with contextlib.closing(readonly(run.database)) as db:
         saved = db.execute(
@@ -203,7 +201,7 @@ def wait_kpis(run, progress=False):
 
 
 def enter_weekly(run):
-    run.command({'type': 'click', 'target': 'Training Plan'})
+    run.command({'type': 'click', 'target': 'Plan'})
     return wait_kpis(run)
 
 
@@ -303,7 +301,7 @@ def scenario(run, automatic=False, refresh_only=False, no_upcoming=False):
     wait_kpis(run, True)
     run.command({'type': 'click', 'target': 'Back to chat'})
     run.wait(lambda value: value['view'] == 'Trainer', 'Trainer before weekly reentry')
-    run.command({'type': 'click', 'target': 'Training Plan'})
+    run.command({'type': 'click', 'target': 'Plan'})
     wait_kpis(run)
     return captures
 
@@ -457,7 +455,7 @@ def main():
             sentinel = run.profile_scenario(capture=False)
             run.verify_restart(run.binary, sentinel)
             run.command({'type': 'click', 'target': 'Close Profile & data'})
-            run.command({'type': 'click', 'target': 'Training Plan'})
+            run.command({'type': 'click', 'target': 'Plan'})
             wait_kpis(run)
             receipt['restartPersisted'] = saved_hash(run.database) == expected and all(
                 measured(run.database, target) == state

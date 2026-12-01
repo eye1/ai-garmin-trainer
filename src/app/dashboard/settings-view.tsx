@@ -277,7 +277,7 @@ export function SettingsView({
           <details className="settings-card danger-card">
             <summary>Safety, privacy, and deletion</summary>
             <p>
-              <strong>Private AI coaching.</strong> Responses may use the
+              <strong>Private AI trainer.</strong> Responses may use the
               selected conversation context and normalized local Garmin evidence
               under the privacy and tool boundaries below.
             </p>

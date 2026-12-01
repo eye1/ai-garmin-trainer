@@ -45,7 +45,7 @@ class TableScenarioContracts(unittest.TestCase):
                 ],
             )
             self.assertEqual(
-                [value['target'] for value in calls if value['type'] == 'click'], ['Training Plan']
+                [value['target'] for value in calls if value['type'] == 'click'], ['Plan']
             )
             self.assertTrue(
                 all(Path(value['capture']).parent == scratch / 'screenshots' for value in images)
