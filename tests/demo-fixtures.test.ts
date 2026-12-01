@@ -23,6 +23,11 @@ import {
   resolveScriptReferences,
 } from "../scripts/demo/load";
 import { garminIdFor, garminIds } from "../scripts/demo/ids";
+import { storedTime } from "../scripts/demo/insert";
+import {
+  deriveSplitHeartRate,
+  prepareHeartRateSamples,
+} from "../src/lib/local-data/split-heart-rate";
 import {
   expandWeeklySeries,
   weeklySeriesSchema,
@@ -875,6 +880,97 @@ describe("real-data chat answers", () => {
           }
         }
       }
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("promo fixture fixes", () => {
+  const loaded = () =>
+    loadDataset(repository, "outbeat-real-demo", "2026-11-30");
+
+  it("gives d-03 a plausible sleep night that adds up like its neighbours", () => {
+    const day = loaded().healthDays.find((item) => item.day === "2026-11-27")!;
+    expect(day.sleepMinutes).toBeGreaterThan(300);
+    expect(
+      day.sleepDeepMinutes! + day.sleepLightMinutes! + day.sleepRemMinutes!,
+    ).toBe(day.sleepMinutes);
+    expect(day.sleepDetail?.overallScore).toBe(day.sleepScore);
+    expect(loaded().healthDays.every((item) => item.sleepMinutes)).toBe(true);
+  });
+
+  it.each(["resort-snowboard-day", "snowboard-cruise-day"])(
+    "shows heart rate on every snow run of %s under the app's coverage rule",
+    (id) => {
+      const activity = loaded().activities.find((item) => item.id === id)!;
+      const stream = activity.stream!;
+      expect(stream.rows.length).toBeLessThanOrEqual(STREAM_POINT_CAP);
+      const elapsed = stream.columns.indexOf("elapsedSec");
+      const heart = stream.columns.indexOf("heartRate");
+      const times = stream.rows.map((row) => row[elapsed]!);
+      // The 30 s hold must bridge every gap between samples.
+      for (let index = 1; index < times.length; index += 1)
+        expect(times[index]! - times[index - 1]!).toBeLessThanOrEqual(15);
+      expect(stream.rows.every((row) => row[heart] !== null)).toBe(true);
+      const prepared = prepareHeartRateSamples(
+        stream.rows.map((row) => ({
+          timestamp: storedTime(activity.startedAt + row[elapsed]! * 1000),
+          heartRate: row[heart],
+        })),
+        activity.startedAt,
+      );
+      const runs = activity.snow!.splits.filter(
+        (split) => split.type === "run",
+      );
+      expect(runs.length).toBeGreaterThan(10);
+      for (const run of runs) {
+        const result = deriveSplitHeartRate(
+          prepared,
+          {
+            startTime: new Date(run.startTime).toISOString(),
+            endTime: new Date(run.endTime!).toISOString(),
+          },
+          { status: "unavailable", reason: "missing-zone-boundaries" },
+        );
+        expect(result.avgHeartRate, `${id} ${run.key}`).not.toBeNull();
+      }
+    },
+  );
+
+  it("has committed outings from 1 August whose months match the consistency answer", () => {
+    const built = build({
+      repositoryRoot: repository,
+      dataset: "outbeat-real-demo",
+      scratch: privateScratch(),
+      anchor: "2026-11-30",
+    });
+    const db = new Database(built.database, { readonly: true });
+    try {
+      const turn = loadChatScript(repository, "outbeat-real-demo").turns.find(
+        (item) => item.id === "consistency-by-month",
+      )!;
+      const sqls = turn.steps.flatMap((step) =>
+        "toolCalls" in step
+          ? step.toolCalls.map((call) => String(call.arguments.sql))
+          : [],
+      );
+      expect(sqls).toHaveLength(2);
+      const months = db.prepare(sqls[0]!).all() as Record<string, number>[];
+      expect(months.map((row) => row.sessions)).toEqual([12, 13, 18, 18]);
+      expect(months.map((row) => row.strength_sessions)).toEqual([0, 1, 3, 4]);
+      const text = turn.steps
+        .map((step) => ("text" in step ? step.text : ""))
+        .join("\n");
+      expect(text).toContain(
+        "| Month | Sessions | Days with training | Sessions/week* | Training hours/week* | Strength sessions |",
+      );
+      expect(text).toContain("| November 1–30 |");
+      expect(text).toMatch(/^\*Per-week/m);
+      const gap = db.prepare(sqls[1]!).get() as { longest_gap_days: number };
+      expect(text).toContain(
+        `longest stretch without any activity was ${gap.longest_gap_days} days`,
+      );
     } finally {
       db.close();
     }

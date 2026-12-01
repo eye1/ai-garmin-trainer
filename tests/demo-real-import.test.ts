@@ -441,18 +441,22 @@ describe("committed sanitized real-data dataset", () => {
       scratch: scratch(),
       anchor: "2026-11-30",
     });
+    // 36 imported activities plus 31 generated outings (generated.json).
     expect(built.coverage).toMatchObject({
-      activities: 36,
+      activities: 67,
       routes: 34,
       snowRuns: 67,
       health: 120,
-      sleep: 119,
+      sleep: 120,
     });
   });
 
   it("keeps every stream within the cap and carries no absolute date", () => {
     const loaded = loadDataset(repository, "outbeat-real-demo", "2026-11-30");
-    expect(loaded.activities).toHaveLength(36);
+    expect(loaded.activities).toHaveLength(67);
+    expect(
+      loaded.activities.filter((activity) => !activity.id.startsWith("gen-")),
+    ).toHaveLength(36);
     for (const activity of loaded.activities)
       expect(activity.stream?.rows.length ?? 0).toBeLessThanOrEqual(1500);
     for (const part of ["activities", "streams", "health"])

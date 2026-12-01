@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "description": "A fully synthetic month with no fixture dataset: generated outings and sleep, one saved chat, and an inline table answer.",
+  "base": null,
+  "dataset": {
+    "description": "Synthetic demo built from an overlay.",
+    "requires": [
+      "profile",
+      "activities",
+      "health",
+      "sleep",
+      "weeklyPlans",
+      "kpis",
+      "conversations"
+    ]
+  },
+  "profile": {
+    "goals": ["Walk four days a week"],
+    "sports": ["Walking", "Hiking"]
+  },
+  "generate": {
+    "activities": [
+      {
+        "seed": 21,
+        "from": -27,
+        "to": 0,
+        "perWeek": 4,
+        "sports": [
+          {
+            "sport": "walking",
+            "name": "Neighborhood walk",
+            "weight": 3,
+            "durationMin": [30, 60],
+            "distanceKm": [2.5, 5],
+            "avgHeartRate": [92, 112]
+          },
+          {
+            "sport": "hiking",
+            "name": "Short hike",
+            "durationMin": [80, 140],
+            "distanceKm": [5, 9],
+            "avgHeartRate": [105, 125]
+          }
+        ]
+      }
+    ],
+    "health": [{ "seed": 22, "from": -27, "to": 0 }],
+    "weekly": {
+      "schemaVersion": 1,
+      "weeks": { "from": -4, "to": -1 },
+      "seed": 23,
+      "achievement": [0.7, 0.85, 0.9, 1],
+      "spread": 0.08,
+      "kpis": [
+        {
+          "id": "sessions",
+          "conceptId": "session-count",
+          "label": "Walking days",
+          "unit": "days",
+          "trackKey": "count",
+          "meaning": "Days with a walk or hike",
+          "target": 4,
+          "availablePoints": 100
+        }
+      ],
+      "themes": ["steady walks"],
+      "plan": {
+        "title": "Week of {week}",
+        "body": "## Plan\n- Four walking days\n- Focus: {theme}"
+      },
+      "review": {
+        "title": "Review: {percent}%",
+        "body": "Scored {points} of {total} points."
+      }
+    }
+  },
+  "conversations": {
+    "welcome": {
+      "title": "Getting started",
+      "createdAt": { "dayOffset": -20, "time": "09:00" },
+      "messages": [
+        {
+          "id": "q1",
+          "role": "user",
+          "content": "Can you set me a walking goal?",
+          "at": { "dayOffset": -20, "time": "09:00" }
+        },
+        {
+          "id": "a1",
+          "role": "assistant",
+          "content": "Four walking days a week is a good start.",
+          "at": { "dayOffset": -20, "time": "09:01" }
+        }
+      ]
+    }
+  },
+  "chat": {
+    "turns": [
+      {
+        "id": "week-table",
+        "match": { "contains": "this week" },
+        "steps": [
+          {
+            "text": "Here is your week so far:\n\n| Day | Activity | Minutes |\n| --- | --- | --- |\n| Mon | Neighborhood walk | 45 |\n| Wed | Short hike | 110 |\n| Fri | Neighborhood walk | 40 |\n\nKeep one easy day between longer outings."
+          }
+        ]
+      }
+    ]
+  }
+}

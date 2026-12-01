@@ -75,8 +75,8 @@ export function verifyDemo(
     const n = one(db, REQUIREMENT_QUERIES[requirement]!);
     if (n === 0)
       throw new FixtureError(
-        "demo-fixtures/datasets/" + loaded.dataset.name + "/dataset.json",
-        "requires",
+        loaded.requiresAt.file,
+        loaded.requiresAt.field,
         `"${requirement}" is required but the dataset provides none`,
       );
     coverage[requirement] = n;

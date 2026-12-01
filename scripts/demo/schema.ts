@@ -549,48 +549,44 @@ export type SummaryFixture = z.infer<Schemas["summary"]>;
 // ---- Chat scripts (replay + recorder) ----
 
 const delay = z.number().int().min(0).max(30_000);
+export const chatTurnSchema = z.strictObject({
+  id: slug,
+  match: z
+    .strictObject({
+      equals: text(2000).optional(),
+      contains: text(2000).optional(),
+      regex: text(500).optional(),
+    })
+    .refine(
+      (value) =>
+        Object.values(value).filter((entry) => entry !== undefined).length ===
+        1,
+      { message: "give exactly one of equals, contains or regex" },
+    ),
+  steps: z
+    .array(
+      z.union([
+        z.strictObject({
+          toolCalls: z
+            .array(
+              z.strictObject({
+                name: text(100),
+                arguments: z.record(z.string(), json),
+              }),
+            )
+            .min(1)
+            .max(8),
+          delayMs: delay.optional(),
+        }),
+        z.strictObject({ text: text(30_000), delayMs: delay.optional() }),
+      ]),
+    )
+    .min(1)
+    .max(30),
+});
 export const chatScriptSchema = z.strictObject({
   schemaVersion: z.literal(SCHEMA_VERSION),
   name: slug,
-  turns: z
-    .array(
-      z.strictObject({
-        id: slug,
-        match: z
-          .strictObject({
-            equals: text(2000).optional(),
-            contains: text(2000).optional(),
-            regex: text(500).optional(),
-          })
-          .refine(
-            (value) =>
-              Object.values(value).filter((entry) => entry !== undefined)
-                .length === 1,
-            { message: "give exactly one of equals, contains or regex" },
-          ),
-        steps: z
-          .array(
-            z.union([
-              z.strictObject({
-                toolCalls: z
-                  .array(
-                    z.strictObject({
-                      name: text(100),
-                      arguments: z.record(z.string(), json),
-                    }),
-                  )
-                  .min(1)
-                  .max(8),
-                delayMs: delay.optional(),
-              }),
-              z.strictObject({ text: text(30_000), delayMs: delay.optional() }),
-            ]),
-          )
-          .min(1)
-          .max(30),
-      }),
-    )
-    .min(1)
-    .max(200),
+  turns: z.array(chatTurnSchema).min(1).max(200),
 });
 export type ChatScript = z.infer<typeof chatScriptSchema>;

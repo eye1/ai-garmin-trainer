@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 1,
+  "activities": [
+    {
+      "seed": 11,
+      "from": -121,
+      "to": -93,
+      "weekdays": [5, 6],
+      "sports": [
+        {
+          "sport": "walking",
+          "name": "Neighborhood walk",
+          "weight": 3,
+          "hours": [7, 19],
+          "durationMin": [35, 70],
+          "distanceKm": [2.5, 5.5],
+          "avgHeartRate": [92, 112]
+        },
+        {
+          "sport": "hiking",
+          "name": "Short hike",
+          "weight": 2,
+          "hours": [8, 14],
+          "durationMin": [80, 150],
+          "distanceKm": [5, 9],
+          "avgHeartRate": [105, 125]
+        }
+      ]
+    },
+    {
+      "seed": 12,
+      "from": -89,
+      "to": -75,
+      "weekdays": [6],
+      "sports": [
+        {
+          "sport": "walking",
+          "name": "Neighborhood walk",
+          "weight": 3,
+          "hours": [7, 19],
+          "durationMin": [35, 70],
+          "distanceKm": [2.5, 5.5],
+          "avgHeartRate": [92, 112]
+        },
+        {
+          "sport": "hiking",
+          "name": "Short hike",
+          "weight": 2,
+          "hours": [8, 14],
+          "durationMin": [80, 150],
+          "distanceKm": [5, 9],
+          "avgHeartRate": [105, 125]
+        }
+      ]
+    },
+    {
+      "seed": 13,
+      "from": -70,
+      "to": -64,
+      "weekdays": [1],
+      "sports": [
+        {
+          "sport": "strength_training",
+          "name": "Strength workout",
+          "hours": [17, 19],
+          "durationMin": [40, 60],
+          "avgHeartRate": [95, 115]
+        }
+      ]
+    },
+    {
+      "seed": 14,
+      "from": -58,
+      "to": -30,
+      "weekdays": [5],
+      "sports": [
+        {
+          "sport": "walking",
+          "name": "Neighborhood walk",
+          "weight": 3,
+          "hours": [7, 19],
+          "durationMin": [35, 70],
+          "distanceKm": [2.5, 5.5],
+          "avgHeartRate": [92, 112]
+        },
+        {
+          "sport": "hiking",
+          "name": "Short hike",
+          "weight": 2,
+          "hours": [8, 14],
+          "durationMin": [80, 150],
+          "distanceKm": [5, 9],
+          "avgHeartRate": [105, 125]
+        }
+      ]
+    },
+    {
+      "seed": 15,
+      "from": -57,
+      "to": -50,
+      "weekdays": [6],
+      "sports": [
+        {
+          "sport": "walking",
+          "name": "Neighborhood walk",
+          "weight": 3,
+          "hours": [7, 19],
+          "durationMin": [35, 70],
+          "distanceKm": [2.5, 5.5],
+          "avgHeartRate": [92, 112]
+        },
+        {
+          "sport": "hiking",
+          "name": "Short hike",
+          "weight": 2,
+          "hours": [8, 14],
+          "durationMin": [80, 150],
+          "distanceKm": [5, 9],
+          "avgHeartRate": [105, 125]
+        }
+      ]
+    },
+    {
+      "seed": 16,
+      "from": -54,
+      "to": -34,
+      "weekdays": [1],
+      "sports": [
+        {
+          "sport": "strength_training",
+          "name": "Strength workout",
+          "hours": [17, 19],
+          "durationMin": [40, 60],
+          "avgHeartRate": [95, 115]
+        }
+      ]
+    },
+    {
+      "seed": 17,
+      "from": -29,
+      "to": 0,
+      "weekdays": [5],
+      "sports": [
+        {
+          "sport": "walking",
+          "name": "Neighborhood walk",
+          "weight": 3,
+          "hours": [7, 19],
+          "durationMin": [35, 70],
+          "distanceKm": [2.5, 5.5],
+          "avgHeartRate": [92, 112]
+        },
+        {
+          "sport": "hiking",
+          "name": "Short hike",
+          "weight": 2,
+          "hours": [8, 14],
+          "durationMin": [80, 150],
+          "distanceKm": [5, 9],
+          "avgHeartRate": [105, 125]
+        }
+      ]
+    },
+    {
+      "seed": 18,
+      "from": -15,
+      "to": 0,
+      "weekdays": [6],
+      "sports": [
+        {
+          "sport": "walking",
+          "name": "Neighborhood walk",
+          "weight": 3,
+          "hours": [7, 19],
+          "durationMin": [35, 70],
+          "distanceKm": [2.5, 5.5],
+          "avgHeartRate": [92, 112]
+        },
+        {
+          "sport": "hiking",
+          "name": "Short hike",
+          "weight": 2,
+          "hours": [8, 14],
+          "durationMin": [80, 150],
+          "distanceKm": [5, 9],
+          "avgHeartRate": [105, 125]
+        }
+      ]
+    },
+    {
+      "seed": 19,
+      "from": -27,
+      "to": -13,
+      "weekdays": [3],
+      "sports": [
+        {
+          "sport": "strength_training",
+          "name": "Strength workout",
+          "hours": [17, 19],
+          "durationMin": [40, 60],
+          "avgHeartRate": [95, 115]
+        }
+      ]
+    }
+  ]
+}

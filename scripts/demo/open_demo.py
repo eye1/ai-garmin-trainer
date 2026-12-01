@@ -34,7 +34,14 @@ HANDLE_NAME = 'demo-handle.json'
 BUILD_TIMEOUT_SECONDS = 120
 
 
-def build_dataset(dataset, scratch, anchor=None, runner=subprocess.run):
+def absolute_overlays(overlays):
+    """Overlay files as absolute paths in the caller's directory (the builds run in the repo)."""
+    return [os.path.abspath(path) for path in overlays or ()]
+
+
+def build_dataset(
+    dataset, scratch, anchor=None, runner=subprocess.run, overlays=(), scene_file=None
+):
     """Runs `demo:build` and returns its JSON result; a refusal is shown, not hidden."""
     command = [
         str(REPO / 'node_modules/.bin/tsx'),
@@ -46,6 +53,10 @@ def build_dataset(dataset, scratch, anchor=None, runner=subprocess.run):
     ]
     if anchor:
         command += ['--anchor', anchor]
+    for overlay in absolute_overlays(overlays):
+        command += ['--overlay', overlay]
+    if scene_file:
+        command += ['--scene', str(scene_file)]
     result = runner(command, cwd=REPO, capture_output=True, timeout=BUILD_TIMEOUT_SECONDS)
     if result.returncode:
         raise ValueError(
@@ -114,12 +125,23 @@ def stop_event():
 
 
 @resources.invocation
-def open_demo(scratch, bundle, dataset, anchor=None, done=None, emit=None, *, scene=None):
+def open_demo(
+    scratch,
+    bundle,
+    dataset,
+    anchor=None,
+    done=None,
+    emit=None,
+    *,
+    scene=None,
+    overlays=(),
+    scene_file=None,
+):
     done = done or stop_event()
     emit = emit or (lambda line: print(line, flush=True))
     scratch = private_directory(resources.configure(canonical(scratch)))
     bundle = canonical(bundle)
-    built = build_dataset(dataset, scratch, anchor)
+    built = build_dataset(dataset, scratch, anchor, overlays=overlays, scene_file=scene_file)
     replay = ReplayServer(load_script(script_path(built))).start()
     run = None
     try:
@@ -177,10 +199,16 @@ def main(argv=None):
     parser.add_argument(
         '--anchor', help='Relative datasets: the date offset 0 refers to (YYYY-MM-DD)'
     )
+    parser.add_argument(
+        '--overlay',
+        action='append',
+        default=[],
+        help='Mock overlay JSON file (repeatable; applied in order)',
+    )
     args = parser.parse_args(argv)
     os.umask(0o077)
     try:
-        open_demo(args.scratch, args.bundle, args.dataset, args.anchor)
+        open_demo(args.scratch, args.bundle, args.dataset, args.anchor, overlays=args.overlay)
     except ValueError as error:
         print('demo:open refused: %s' % error, file=sys.stderr)
         return 2

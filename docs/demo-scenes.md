@@ -15,6 +15,8 @@ Use plain `npm run`, never `npm run -s`: `-s` adds `npm_config_loglevel` to the 
 
 `$bundle` is the canonical ordinary Outbeat.app and `$scratch` the canonical owner-private task root. Finish lint and tests before the build: their caches can change `node_modules`, which the ordinary stamp verifies. Do not run them concurrently with capture. Frame captures also need `ffmpeg` on PATH. The runner prints the path to `manifest.json`; outputs go to a new scene folder under task scratch screenshots. With `--out <existing-local-directory>`, deliverables go only there (including the manifest), without overwriting existing names. A conflict refuses before launch; if another writer races or a render fails, completed or partial files can remain and there is no success manifest. Pick another directory for a fresh run. Do not commit or upload captures.
 
+Add `--overlay <file>` (repeatable) to render the same scene on different data, such as another answer, an extra night or more weeks, with no repository change. A scene can also carry an `overlay`, inline or as `{ "file": "<path relative to the scene>" }`. See [mock overlays](demo-fixtures.md#mock-overlays). The manifest lists each applied overlay's source and SHA-256. Scene validation (an `activity` id, a `terrain` section, History weeks) sees the overlaid dataset.
+
 `--only <capture>` executes the actions through that capture and skips all other captures. It does not apply the skipped captures' typing or scrolling. Keep explicit actions for any state needed independently of a capture. A refusal or timeout stops without replaying the action; inspect retained run evidence. Ctrl-C or SIGTERM settles only the owned run and its replay service.
 
 ## Opt in to macOS window capture

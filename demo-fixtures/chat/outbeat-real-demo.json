@@ -118,8 +118,8 @@
             {
               "name": "runReadOnlySql",
               "arguments": {
-                "sql": "select strftime('%Y-%m', started_at/1000, 'unixepoch') as month, count(*) as sessions, count(distinct date(started_at/1000, 'unixepoch')) as active_days from activity where date(started_at/1000, 'unixepoch') >= '2026-08-01' group by month order by month",
-                "purpose": "Sessions and active days per month",
+                "sql": "select strftime('%Y-%m', started_at/1000, 'unixepoch') as month, count(*) as sessions, count(distinct date(started_at/1000, 'unixepoch')) as training_days, round(count(*) * 7.0 / cast(strftime('%d', min(date(strftime('%Y-%m', started_at/1000, 'unixepoch') || '-01', '+1 month', '-1 day'), '2026-11-30')) as integer), 1) as sessions_per_week, round(sum(duration_sec) / 3600.0 * 7.0 / cast(strftime('%d', min(date(strftime('%Y-%m', started_at/1000, 'unixepoch') || '-01', '+1 month', '-1 day'), '2026-11-30')) as integer), 1) as hours_per_week, sum(sport = 'strength_training') as strength_sessions from activity where date(started_at/1000, 'unixepoch') between '2026-08-01' and '2026-11-30' group by month order by month",
+                "purpose": "Sessions, training days, weekly rates and strength sessions per month",
                 "maxRows": 10,
                 "resultName": "months"
               }
@@ -128,7 +128,21 @@
           "delayMs": 1600
         },
         {
-          "text": "You have been more consistent since September, and November is the steadiest month so far.\n\n| Month | Sessions | Active days |\n| --- | --- | --- |\n| August | 3 | 3 |\n| September | 10 | 10 |\n| October | 8 | 8 |\n| November | 9 | 8 |\n\nSessions include walks, hikes and strength work. Keep the same rhythm and protect one rest day each week.",
+          "toolCalls": [
+            {
+              "name": "runReadOnlySql",
+              "arguments": {
+                "sql": "with days as (select distinct date(started_at/1000, 'unixepoch') as day from activity where date(started_at/1000, 'unixepoch') between '2026-08-01' and '2026-11-30'), spans as (select day, lag(day) over (order by day) as previous from days) select cast(julianday(day) - julianday(previous) as integer) - 1 as longest_gap_days, date(previous, '+1 day') as first_day, date(day, '-1 day') as last_day from spans where previous is not null order by longest_gap_days desc, day limit 1",
+                "purpose": "Longest stretch without any activity",
+                "maxRows": 1,
+                "resultName": "longest_gap"
+              }
+            }
+          ],
+          "delayMs": 900
+        },
+        {
+          "text": "You have trained more often every month, and November is your most consistent month so far.\n\n| Month | Sessions | Days with training | Sessions/week* | Training hours/week* | Strength sessions |\n| --- | --- | --- | --- | --- | --- |\n| August | 12 | 12 | 2.7 | 4.6 | 0 |\n| September | 13 | 11 | 3 | 7 | 1 |\n| October | 18 | 15 | 4.1 | 5.6 | 3 |\n| November 1–30 | 18 | 17 | 4.2 | 5.9 | 4 |\n\n*Per-week figures divide by the days elapsed in the month, so the last month is not understated.\n\nYour longest stretch without any activity was 5 days, from 3 to 7 August. Keep the same rhythm and protect one rest day each week.",
           "delayMs": 900
         }
       ]
@@ -206,7 +220,7 @@
           "delayMs": 1600
         },
         {
-          "text": "Last week you spent 4.5 hours across 2 sessions, with a longest outing of 3.3 hours. An easy week with two longer hikes can stay below that.\n\n| Day | Session | Effort |\n| --- | --- | --- |\n| Tue | Easy walk, 45 min | Easy |\n| Thu | Strength and mobility, 40 min | Easy |\n| Sat | Long hike, about 2 h 30 min | Steady |\n| Sun | Second hike, about 2 h | Easy |\n\nKeep both hikes conversational, and take Monday and Wednesday as rest.",
+          "text": "Last week you spent 8.2 hours across 4 sessions, with a longest outing of 3.3 hours. An easy week with two longer hikes should total clearly less than that.\n\n| Day | Session | Effort |\n| --- | --- | --- |\n| Tue | Easy walk, 45 min | Easy |\n| Thu | Strength and mobility, 40 min | Easy |\n| Sat | Long hike, about 2 h 30 min | Steady |\n| Sun | Second hike, about 2 h | Easy |\n\nKeep both hikes conversational, and take Monday and Wednesday as rest.",
           "delayMs": 900
         }
       ]
@@ -258,7 +272,7 @@
           "delayMs": 1600
         },
         {
-          "text": "You got outside on 6 days this month, across 7 hikes and walks. That is a steady rhythm: keep one day between longer outings.",
+          "text": "You got outside on 13 days this month, across 14 hikes and walks. That is a steady rhythm: keep one day between longer outings.",
           "delayMs": 900
         }
       ]
