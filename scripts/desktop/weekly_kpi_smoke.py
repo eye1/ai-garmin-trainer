@@ -233,11 +233,17 @@ def continuity_proof(run, week):
     return {'week': earlier, 'meaning': meanings[earlier][2], 'currentMeaning': meanings[week][2]}
 
 
-def scenario(run, automatic=False, refresh_only=False):
+def scenario(run, automatic=False, refresh_only=False, no_upcoming=False):
     captures = []
     observed = enter_weekly(run)
     if refresh_only:
         return captures  # Actual refresh/grid assertions/captures remain refresh_proof's owner.
+    if no_upcoming:
+        # Next week has no saved plan: the tab is absent, so only the Current week row is proven.
+        run.command({'type': 'setViewport', 'preset': 'wide'})
+        wait_kpis(run)
+        view = run.command({'type': 'captureView', 'view': 'weeklyKpis', 'preset': 'wide'})
+        return [{'label': 'next-week-absent', 'capture': view}]
     if (not automatic and not observed['aboveHundred']) or not observed['unknown']:
         raise ValueError('Saved above100/unknown facts missing')
     for view in [
@@ -323,6 +329,11 @@ def main():
         help='Risk-selected actual two-week refresh/grid proof; omits full historical/period presentation',
     )
     parser.add_argument(
+        '--no-upcoming',
+        action='store_true',
+        help='Next week has no saved plan: the Next week tab must be absent',
+    )
+    parser.add_argument(
         '--storage-error',
         action='store_true',
         help='Isolated Weekly malformed-document failure with unchanged persisted bytes',
@@ -353,7 +364,11 @@ def main():
                 '--',
                 str(allocation),
                 name,
-                '--weekly-auto-points' if args.automatic_points else '--weekly-kpis',
+                '--weekly-auto-points'
+                if args.automatic_points
+                else '--weekly-kpis-no-upcoming'
+                if args.no_upcoming
+                else '--weekly-kpis',
             ],
             cwd=REPO,
             check=True,
@@ -421,7 +436,9 @@ def main():
             receipt['omitted'] = (
                 ['historical/period presentation; no pass claimed'] if args.refresh_only else []
             )
-            receipt['captures'] = scenario(run, args.automatic_points, args.refresh_only)
+            receipt['captures'] = scenario(
+                run, args.automatic_points, args.refresh_only, args.no_upcoming
+            )
             week = current_week()
             if not args.refresh_only:
                 receipt['progressContinuity'] = continuity_proof(run, week)

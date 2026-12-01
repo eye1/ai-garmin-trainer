@@ -40,6 +40,18 @@ export function createWeekly(
     const record = store.read(weekStart);
     return { weekStart, record };
   }
+  /** Whether a week has saved plan notes or saved KPI targets (the latestPlanWeek test). */
+  function hasPlan(weekStart: string): boolean {
+    if (!validWeek(weekStart))
+      throw new Rejection(
+        "invalid_week",
+        "weekStart",
+        "must be a Monday in YYYY-MM-DD form",
+      );
+    return Boolean(
+      store.read(weekStart)?.latest || store.readKpis(weekStart)?.latestId,
+    );
+  }
   function history(before: string, limit = 12) {
     if (
       !validWeek(before) ||
@@ -473,6 +485,7 @@ export function createWeekly(
   }
   return {
     read,
+    hasPlan,
     history,
     readKpis,
     progress,

@@ -297,7 +297,12 @@ it("keeps achievement for KPI-free latest plan and offers failure-only incomplet
   await screen.findByRole("button", { name: "Retry latest KPIs" });
   expect(screen.getAllByTestId("saved-chart")).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Retry latest KPIs" }));
-  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  const spy = vi.mocked(fetch);
+  await waitFor(() =>
+    expect(
+      spy.mock.calls.filter(([url]) => !String(url).includes("view=upcoming")),
+    ).toHaveLength(2),
+  );
 });
 
 function ProgressView() {
@@ -435,7 +440,7 @@ it("keeps the chosen period and failure-only retry after a failed reload", async
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      urls.push(url);
+      if (!url.includes("view=upcoming")) urls.push(url);
       if (failed)
         return Response.json({ error: "Unavailable" }, { status: 500 });
       const q = new URL(url, "http://localhost").searchParams;
