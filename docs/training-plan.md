@@ -1,12 +1,12 @@
-# Training Plan, weekly plans and KPIs
+# Plan, weekly plans and goals
 
-Training Plan opens to **Current week** on your device's Monday–Sunday calendar. **Next week** includes plans prepared on Sunday. **General Plan** is an independent manual editor; a plan older than 60 elapsed days can prompt optional review, not expiry/rewrite. **History** loads bounded summaries and individual documents, not the whole archive.
+Plan opens to **Current week** on your device's Monday–Sunday calendar. **Next week** includes plans prepared on Sunday. **General Plan** is an independent manual editor; a plan older than 60 elapsed days can prompt optional review, not expiry/rewrite. **History** loads bounded summaries and individual documents, not the whole archive.
 
 Create/revise plans and reviews directly in chat with current Garmin evidence and feedback; no mandatory preview/confirmation turn is required. Say **draft only, do not save** for discussion without persistence. Complete reads, conflict/privacy/calendar checks and exact edits still apply. Review plus next plan can save atomically; General Plan is separate. The trainer reports each actual success/failure. [Coaching policy](coaching-instructions-and-sources.md#weekly-planning-and-review) owns write intent, evidence and suggestions.
 
 ## Saved targets and notes
 
-The compact **KPI | Target | Actual | Points** grid uses the latest established plan and one total. Each scored numeric measurement has its own points; monitoring is unscored. Necessary qualifications use row disclosures. [Weekly KPI contracts](weekly-kpis.md) own identities, optional targets/points, 100-point agreement, explained extra/partial credit, provisional automatic arithmetic and exact assessment references. This is plan achievement, not fitness improvement. No recorded plan means no completion score; missing evidence is unavailable, not zero. Superseded targets are not alternative baselines.
+The compact **Goal | Target | Actual | Points** grid uses the latest established plan and one total. Each scored numeric measurement has its own points; monitoring is unscored. Necessary qualifications use row disclosures. [Weekly KPI contracts](weekly-kpis.md) own identities, optional targets/points, 100-point agreement, explained extra/partial credit, provisional automatic arithmetic and exact assessment references. This is plan achievement, not fitness improvement. No recorded plan means no completion score; missing evidence is unavailable, not zero. Superseded targets are not alternative baselines.
 
 Current/Next Plan notes open at full grid width. History shows Review before Plan, both closed; older documents/assessments remain stored. Reopening refreshes saved data and returns to Current week; loaded History remains available. Navigation/successful saves refresh reads, with Retry only on failure, not routine Reload. Entering General Plan refreshes its saved snapshot while preserving unsaved editor input; Cancel restores the current saved snapshot. Navigation never saves drafts.
 

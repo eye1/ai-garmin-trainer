@@ -116,11 +116,11 @@ describe("mobile navigation sheet lifecycle", () => {
             ).open;
           }}
         >
-          Training Plan
+          Plan
         </button>
       </MobileNavigationSheet>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Training Plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plan" }));
     expect(wasModalAtSelection).toBe(false);
   });
 

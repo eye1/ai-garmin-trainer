@@ -154,7 +154,7 @@ describe("demo scene preflight", () => {
   });
 
   it.each([
-    [[tab("history"), still], /steps\[0\]\.tab.*Training Plan view/],
+    [[tab("history"), still], /steps\[0\]\.tab.*Plan view/],
     [[plan, tab("settings"), still], /steps\[1\]/],
     [
       [plan, { type: "history-week", index: 1 }, still],

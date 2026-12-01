@@ -38,7 +38,7 @@ See the [examples](../demo-fixtures/scenes/). The `promo-*` scenes run on the sa
 
 - `schemaVersion: 1`; `dataset` names a demo dataset; optional `anchor` pins day zero for relative fixtures. A scene whose answers name months or dates should set `anchor`. `viewport` is `wide`, `medium`, `narrow`, `wide-short`, `narrow-short` or `{ "width": 1180, "height": 760 }` (420–1440 wide, 600–960 high).
 - `navigate` selects `trainer`, `activities`, `health`, `sleep`, `training-plan` or `progress`. `activity` uses the bare fixture `id`; the runner resolves the activity's numeric id, selects it, then clears the search text, which would otherwise show the id. `terrain` takes the one-based `section` in the selected activity.
-- **Training Plan:** `plan-tab` (`current`, `next`, `general`, `history`, `progress`) clicks the real tab, after a `training-plan` or `progress` navigation. `history-week` opens the one-based Nth History week (1–12, within the weeks the dataset has). `progress-period` is `1m`, `2m`, `3m`, `6m` or `12m`, on the Progress tab. `health-period` is `daily`, `weekly` or `monthly`, after navigating to `health`.
+- **Plan:** `plan-tab` (`current`, `next`, `general`, `history`, `progress`) clicks the real tab, after a `training-plan` or `progress` navigation. `history-week` opens the one-based Nth History week (1–12, within the weeks the dataset has). `progress-period` is `1m`, `2m`, `3m`, `6m` or `12m`, on the Progress tab. `health-period` is `daily`, `weekly` or `monthly`, after navigating to `health`.
 - **Search:** `activity-search` types text (up to 100 characters) into the activity search after navigating to `activities`; the frame `pace` `{ "kind": "activity-search", "text": "..." }` types growing prefixes of it and captures the list narrowing.
 - **Marks:** `table` takes `chat-answer` (latest answer) or `weekly-points`, `axis: row|column`, and a one-based `index`. `cell-mark` marks one `weekly-points` cell by one-based `row` and `column`; `total-mark` marks the Total row. Each replaces the earlier mark. The highlight lives only in the demo renderer.
 - **Read-outs:** `readout` shows the real tooltip of the one-based `point` on the `achievement` chart (Progress tab) by moving a pointer over it. The demo renderer hides chart tooltips and cursors otherwise, so a read-out is the only time one shows. `readout-clear` removes it.
@@ -53,6 +53,6 @@ Demo runs present the app as a product shot. Only the demo renderer does this; t
 
 - Activity ids are numeric ([fixture ids](demo-fixtures.md#fixture-format)).
 - The model picker shows "Outbeat coach", or the dataset's `model.label`.
-- The Training Plan header shows the dataset's `timeZone` with no "device now" text, because the renderer reports that zone to the page.
+- The Plan header shows the dataset's `timeZone` with no "device now" text, because the renderer reports that zone to the page.
 
 Only native-admitted demo runs can use the scene actions or unmasked snapshots; ordinary and debug smoke still use their own closed, masked evidence routes. Every action above is refused in any other run. Fixture/scene/script edits do not change the ordinary bundle fingerprint, but the runtime/build inputs and current driver identity are still verified.

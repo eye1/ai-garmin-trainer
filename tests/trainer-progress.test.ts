@@ -102,7 +102,7 @@ describe("bounded contextual progress", () => {
     ).toContain("1 local data tables");
     expect(
       modelWaitMessage([step("getTrainingPlan", "succeeded", { plan: null })]),
-    ).toContain("absence of a saved training plan");
+    ).toContain("absence of a saved plan");
     expect(
       modelWaitMessage([
         step("getActivityDetailAvailability", "succeeded", []),

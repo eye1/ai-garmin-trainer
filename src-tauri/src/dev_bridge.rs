@@ -492,7 +492,7 @@ impl Command {
                 [
                     "Activities",
                     "Health",
-                    "Training Plan",
+                    "Plan",
                     "Sync",
                     "Profile & data",
                     "Back to chat",
@@ -970,7 +970,7 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
                     &[
                         "Activities",
                         "Health",
-                        "Training Plan",
+                        "Plan",
                         "Sync",
                         "Profile & data",
                         "Back to chat",
@@ -984,7 +984,7 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
                         "Activities",
                         "Daily health",
                         "Health",
-                        "Training Plan",
+                        "Plan",
                         "Sync",
                         "Profile & data",
                     ],
@@ -998,7 +998,7 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
                             "Memory",
                             "Activities",
                             "Health",
-                            "Training Plan",
+                            "Plan",
                             "Sync",
                             "Profile & data",
                         ]

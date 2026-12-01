@@ -142,7 +142,7 @@ Three fictional hikes: real analyzer/UI with supported/partial/capped grids and 
 
 Three fictional strength/gravel/hiking summaries with exact selection and wide/narrow labels/containment. No arbitrary IDs/selectors. [Labels](smoke/features.md#finite-authored-activity-labels).
 
-## weekly-kpis — Ordinary authored Training Plan/Progress presentation and Refresh
+## weekly-kpis — Ordinary authored Plan/Progress presentation and Refresh
 
 `npm run smoke:weekly-kpis -- --scratch "$scratch" --bundle "$bundle"`
 

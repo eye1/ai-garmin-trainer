@@ -30,7 +30,7 @@ export function useTrainingPlanFeature({
     useState<TrainingPlanState>("idle");
 
   const [trainingPlanMessage, setTrainingPlanMessage] = useState(
-    "Training Plan will load from local SQLite.",
+    "Plan will load from local SQLite.",
   );
 
   const [trainingPlanEditing, setTrainingPlanEditing] = useState(false);
@@ -51,15 +51,15 @@ export function useTrainingPlanFeature({
     setTrainingPlanStaleAfterDays(payload.staleAfterDays);
     setTrainingPlanState("loaded");
     if (!editing.current) {
-      setTrainingPlanTitleDraft(payload.plan?.title ?? "Training Plan");
+      setTrainingPlanTitleDraft(payload.plan?.title ?? "Plan");
       setTrainingPlanMarkdownDraft(payload.plan?.contentMarkdown ?? "");
     }
     setTrainingPlanMessage(
       payload.plan
         ? payload.stale
           ? trainingPlanReviewTiming(payload)
-          : "Training Plan loaded from local SQLite."
-        : "No Training Plan saved yet. Ask chat to create one or write it manually.",
+          : "Plan loaded from local SQLite."
+        : "No Plan saved yet. Ask chat to create one or write it manually.",
     );
   }
 
@@ -70,8 +70,7 @@ export function useTrainingPlanFeature({
     if (saving.current) return;
     const request = ++generation.current;
     setTrainingPlanState("loading");
-    if (showStatus)
-      setStatus({ kind: "busy", message: "Training Plan: loading…" });
+    if (showStatus) setStatus({ kind: "busy", message: "Plan: loading…" });
     try {
       const payload = await readJsonResponse<TrainingPlanPayload>(
         await fetch("/api/training-plan", { method: "GET" }),
@@ -86,54 +85,50 @@ export function useTrainingPlanFeature({
         setStatus({
           kind: "ok",
           message: payload.plan
-            ? `Training Plan: loaded ${payload.plan.title}.`
-            : "Training Plan: no saved plan yet.",
+            ? `Plan: loaded ${payload.plan.title}.`
+            : "Plan: no saved plan yet.",
         });
     } catch (error) {
       if (request !== generation.current) return;
       setTrainingPlanState("error");
       setTrainingPlanMessage(
-        `Training Plan load failed: ${error instanceof Error ? error.message : "unknown error"}`,
+        `Plan load failed: ${error instanceof Error ? error.message : "unknown error"}`,
       );
       if (showStatus || trigger === "manual")
         setStatus({
           kind: "error",
-          message: `Training Plan load failed: ${error instanceof Error ? error.message : "unknown error"}`,
+          message: `Plan load failed: ${error instanceof Error ? error.message : "unknown error"}`,
         });
     }
   }
 
   function startTrainingPlanEdit() {
     editing.current = true;
-    setTrainingPlanTitleDraft(trainingPlan?.title ?? "Training Plan");
+    setTrainingPlanTitleDraft(trainingPlan?.title ?? "Plan");
     setTrainingPlanMarkdownDraft(trainingPlan?.contentMarkdown ?? "");
     setTrainingPlanEditing(true);
   }
 
   function cancelTrainingPlanEdit() {
     editing.current = false;
-    setTrainingPlanTitleDraft(trainingPlan?.title ?? "Training Plan");
+    setTrainingPlanTitleDraft(trainingPlan?.title ?? "Plan");
     setTrainingPlanMarkdownDraft(trainingPlan?.contentMarkdown ?? "");
     setTrainingPlanEditing(false);
-    setTrainingPlanMessage(
-      "Training Plan edit cancelled; saved content is unchanged.",
-    );
+    setTrainingPlanMessage("Plan edit cancelled; saved content is unchanged.");
   }
 
   async function saveTrainingPlan() {
     if (saving.current) return;
     const contentMarkdown = trainingPlanMarkdownDraft.trim();
     if (!contentMarkdown) {
-      setTrainingPlanMessage(
-        "Training Plan save failed: Markdown content is required.",
-      );
+      setTrainingPlanMessage("Plan save failed: Markdown content is required.");
       return;
     }
     saving.current = true;
     ++generation.current;
     setTrainingPlanSaving(true);
-    setTrainingPlanMessage("Saving Training Plan to local SQLite…");
-    setStatus({ kind: "busy", message: "Training Plan: saving…" });
+    setTrainingPlanMessage("Saving Plan to local SQLite…");
+    setStatus({ kind: "busy", message: "Plan: saving…" });
     try {
       const payload = await readJsonResponse<TrainingPlanResponse>(
         await fetch("/api/training-plan", {
@@ -152,18 +147,16 @@ export function useTrainingPlanFeature({
       editing.current = false;
       setTrainingPlanEditing(false);
       setTrainingPlanState("loaded");
-      setTrainingPlanMessage(
-        "Training Plan saved and rendered from local SQLite.",
-      );
-      setStatus({ kind: "ok", message: "Training Plan: saved." });
+      setTrainingPlanMessage("Plan saved and rendered from local SQLite.");
+      setStatus({ kind: "ok", message: "Plan: saved." });
     } catch (error) {
       setTrainingPlanState("error");
       setTrainingPlanMessage(
-        `Training Plan save failed; edits are still in the form: ${error instanceof Error ? error.message : "unknown error"}`,
+        `Plan save failed; edits are still in the form: ${error instanceof Error ? error.message : "unknown error"}`,
       );
       setStatus({
         kind: "error",
-        message: `Training Plan save failed: ${error instanceof Error ? error.message : "unknown error"}`,
+        message: `Plan save failed: ${error instanceof Error ? error.message : "unknown error"}`,
       });
     } finally {
       saving.current = false;

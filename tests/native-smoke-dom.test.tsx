@@ -1236,7 +1236,7 @@ describe("native-installed rendered smoke boundary", () => {
       expect(
         getComputedStyle(document.querySelector(selector)!).visibility,
       ).toBe("visible");
-    for (const label of ["Preferred sports", "Constraints"])
+    for (const label of ["Favourite activities", "Constraints"])
       expect(getComputedStyle(screen.getByLabelText(label)).visibility).toBe(
         "hidden",
       );

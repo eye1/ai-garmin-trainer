@@ -364,17 +364,17 @@ function genericToolLimitationText(steps: TrainerToolStep[]): string | null {
     if (failed.reason === "kpi_set_unavailable") {
       const canonical = (failed.result as KpiLookupRecovery | undefined)
         ?.canonical;
-      return `The requested saved KPI version is unavailable for that week.${canonical?.complete && !canonical.sets.length ? " No KPIs are saved for that week." : " I cannot claim that version was read; any available canonical targets are separate evidence."} This read changed nothing.`;
+      return `The requested saved goals version is unavailable for that week.${canonical?.complete && !canonical.sets.length ? " No goals are saved for that week." : " I cannot claim that version was read; any available canonical targets are separate evidence."} This read changed nothing.`;
     }
     if (failed.reason === "invalid_week")
-      return "I couldn't read weekly KPIs because the requested week is invalid; a valid Monday date is required. Nothing was changed.";
-    return "I couldn't confirm the saved weekly KPI data because the lookup failed. This is a data-access problem, not evidence that no KPIs are saved. No save was attempted by this read.";
+      return "I couldn't read weekly goals because the requested week is invalid; a valid Monday date is required. Nothing was changed.";
+    return "I couldn't confirm the saved weekly goal data because the lookup failed. This is a data-access problem, not evidence that no goals are saved. No save was attempted by this read.";
   }
   if (failed.tool === "getTrainingPlan")
-    return "I couldn't read the complete current Training Plan safely, so I can't review the missing sections from its preview. This read did not change the plan.";
+    return "I couldn't read the complete current plan safely, so I can't review the missing sections from its preview. This read did not change the plan.";
   if (failed.tool === "saveTrainingPlan") {
     if (failed.status === "failed")
-      return "I couldn't confirm that the Training Plan was saved. Check the current saved plan before retrying; I won't claim a successful update without persistence evidence.";
+      return "I couldn't confirm that the plan was saved. Check the current saved plan before retrying; I won't claim a successful update without persistence evidence.";
     const reasons: Record<string, string> = {
       complete_plan_read_required:
         "I need a complete current-plan read in a previous planning step before revising it. Read the plan again before retrying.",
@@ -387,7 +387,7 @@ function genericToolLimitationText(steps: TrainerToolStep[]): string | null {
       malformed_input:
         "The save arguments were invalid. Use either exact edits or a complete document for an explicitly requested creation or replacement, not both.",
     };
-    return `This Training Plan save was rejected. ${reasons[failed.reason ?? ""] ?? "The proposed save did not meet the supported plan-edit requirements. Read the current plan and check the requested changes before retrying."} The rejected save did not change the plan.`;
+    return `This plan save was rejected. ${reasons[failed.reason ?? ""] ?? "The proposed save did not meet the supported plan-edit requirements. Read the current plan and check the requested changes before retrying."} The rejected save did not change the plan.`;
   }
   if (WEEKLY_SAVE_GROUP.includes(failed.tool))
     return weeklySaveLimitationText(failed, steps);
@@ -418,8 +418,8 @@ function weeklySaveLimitationText(
 ): string {
   const what =
     failed.tool === "saveKpiRecipes"
-      ? "KPI measurement recipes"
-      : "weekly KPI/plan changes";
+      ? "goal measurement recipes"
+      : "weekly goal/plan changes";
   const code = failed.reason ?? "unknown";
   const where = failed.detail ? describeDetail(failed.detail) : null;
   if (failed.status === "rejected") {

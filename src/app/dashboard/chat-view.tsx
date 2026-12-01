@@ -372,12 +372,12 @@ export function ChatView({
                 <div className="training-plan-suggestion">
                   <strong>
                     {trainingPlan
-                      ? "Your Training Plan may be stale."
-                      : "No Training Plan saved yet."}
+                      ? "Your Plan may be stale."
+                      : "No Plan saved yet."}
                   </strong>
                   <span>
                     Ask chat to {trainingPlan ? "revise" : "create"} it, or open
-                    the Training Plan section to edit Markdown manually.
+                    the Plan section to edit Markdown manually.
                   </span>
                 </div>
               ) : null}

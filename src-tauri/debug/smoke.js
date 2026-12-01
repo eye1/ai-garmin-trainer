@@ -3,7 +3,7 @@
   const allowedClicks = new Set([
     "Activities",
     "Health",
-    "Training Plan",
+    "Plan",
     "Sync",
     "Profile & data",
     "Back to chat",
@@ -638,7 +638,7 @@
             "Activities",
             "Daily health",
             "Health",
-            "Training Plan",
+            "Plan",
             "Sync",
             "Profile & data",
           ].includes(s),
@@ -664,7 +664,7 @@
             : document.querySelector(".health-dashboard-active")
               ? "Health"
               : document.querySelector(".training-plan-active")
-                ? "Training Plan"
+                ? "Plan"
                 : document.querySelector(".sync-view-active")
                   ? "Sync"
                   : "Trainer",
@@ -2742,7 +2742,7 @@
     )
       throw Error("Ordinary synthetic tables only");
     const inChat = surface.startsWith("chat");
-    if (observe().view !== (inChat ? "Trainer" : "Training Plan"))
+    if (observe().view !== (inChat ? "Trainer" : "Plan"))
       throw Error("Wrong table view");
     const roots = inChat
       ? [...document.querySelectorAll(".transcript")]
@@ -4132,7 +4132,7 @@
           .map((chart) => chart.querySelector("figcaption")?.textContent)
           .join("|") ===
           [
-            "Weekly KPI achievement (%)",
+            "Weekly goal achievement (%)",
             "T0319 authored sessions · sessions",
             "T0319 authored sessions · minutes",
             // The automatic-points fixture adds two single-track KPIs.
@@ -4344,10 +4344,10 @@
     upcoming.setDate(upcoming.getDate() + 7);
     const safe = new Set([
       `Latest established plan · ${civil(upcoming)}. Dashed: target. Solid: recorded actual.`,
-      "Weekly KPIs",
+      "Weekly goals",
       "Plan notes · T0321 authored plan",
       "Weekly achievement",
-      "KPI",
+      "Goal",
       "Target",
       "Actual",
       "Points",
@@ -4361,7 +4361,7 @@
       "T0321 authored context · recoveryMonitoring",
       "7.5 index",
       "—",
-      "Weekly KPI achievement (%)",
+      "Weekly goal achievement (%)",
 
       "T0321 authored context · load (index)",
       "T0321 authored context · recovery (index)",
@@ -4399,7 +4399,7 @@
       "Provisional",
       "Saved points against each week’s latest plan — not fitness improvement. Gaps are not zero.",
       "Period",
-      "Individual KPIs",
+      "Individual goals",
       "Not assessed — not a zero.",
       "Not assessed",
       "No saved achievement scores in this range.",
@@ -4409,7 +4409,7 @@
       "Progress",
       "History",
       "Back to chat",
-      "Training Plan",
+      "Plan",
       // T0328 authored measured actuals and the one Refresh control.
       "Refresh",
       "2 sessions",
@@ -4719,7 +4719,7 @@
       "Outbeat",
       "Activities",
       "Health",
-      "Training Plan",
+      "Plan",
       "Sync",
       "Profile & data",
       "Back to chat",
@@ -5149,7 +5149,7 @@
     ].filter(
       (el) =>
         visible(el) &&
-        el.getAttribute("aria-label") === "Weekly KPI achievement (%)",
+        el.getAttribute("aria-label") === "Weekly goal achievement (%)",
     );
     if (figure.length !== 1) throw Error("Missing or ambiguous demo chart");
     return figure[0];
