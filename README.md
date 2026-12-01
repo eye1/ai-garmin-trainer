@@ -77,15 +77,13 @@ You need:
 - a Garmin Connect account with data from a Garmin device;
 - one AI model provider from the [table below](#choose-a-model).
 
-Download the [latest published macOS release](../../releases/latest). Its release page identifies the exact binary source, and its versioned notes say whether a database upgrade is needed; source metadata may describe a not-yet-published candidate.
-
 1. **Install.** Run this in Terminal:
 
    ```bash
    curl -fsSL https://raw.githubusercontent.com/eye1/ai-garmin-trainer/main/install.sh | bash
    ```
 
-   [`install.sh`](install.sh) downloads the latest release, verifies its published checksum and copies the app to Applications. It needs no `sudo` and does not touch your data.
+   [`install.sh`](install.sh) downloads the [latest release](../../releases/latest), verifies its published checksum and copies the app to Applications. It needs no `sudo` and does not touch your data. Quit the app, run it again to update, and check that release's notes first for a database upgrade. To install the DMG by hand instead, see the [release guide](docs/release.md).
 
 2. **Open the app** from Applications.
 3. **Follow the first-run Settings.** Create a new database, then add a model provider. [Settings](docs/settings.md#first-run-and-settings) explains each step.
@@ -94,8 +92,6 @@ Download the [latest published macOS release](../../releases/latest). Its releas
 6. **Ask.** Pick a model under the chat box and ask your first question.
 
 ![Garmin connection settings showing that a key is saved, without exposing it](docs/screenshots/connect-garmin.png)
-
-You can also download the `.dmg` from [Releases](../../releases/latest) and copy the app to Applications yourself. The app is not signed or notarized, so macOS blocks the first launch of a copy downloaded in a browser. To allow it, try to open the app once, then open System Settings → Privacy & Security, scroll to Security, click **Open Anyway** next to the message about the app and confirm. If macOS reports the app as damaged instead, use the Terminal install.
 
 ### Choose a model
 
