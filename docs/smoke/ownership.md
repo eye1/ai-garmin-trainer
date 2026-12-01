@@ -32,7 +32,7 @@ Only live child handles authorize shutdown. Verify reaping, endpoints and DB/run
 
 `smoke:ordinary --release-record <release.json>` retains producer identity/lock but runs only the verified mounted final DMG payload. Verify DMG hash and full producer/payload bytes, modes, xattrs and provenance before each boot/final preservation. No rebinding, patching or producer fallback; readonly mounting grants no installation/singleton authority. See [release recovery](../release.md#local-build-package-and-verify).
 
-Weekly KPI/chat and history runners support the same release-bound preparation. Reviewed `smoke:weekly-kpis --automatic-points --refresh-only` proves actual two-week Refresh, scoring precedence and restart with six refreshed grid/Progress images; omitted historical/period presentation is explicit. Default full is unchanged.
+Weekly KPI/chat and history runners support the same release-bound preparation. Reviewed `smoke:weekly-kpis --automatic-points --refresh-only` proves actual two-week Refresh, scoring precedence and restart with seven refreshed grid/Progress images; omitted historical/period presentation is explicit. Default full is unchanged.
 
 ## Risk-selected ordinary feature smoke
 

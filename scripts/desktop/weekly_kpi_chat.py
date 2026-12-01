@@ -658,7 +658,8 @@ def exercise_redefinition(run, provider, receipt):
         or redefined['originalId'] != before['originalId']
         or len(redefined['sets']) != len(before['sets']) + 2
         or unchanged != signature
-        or points['total'] is not None
+        or points['total'] is None
+        or not points['partial']
         or 'partial' not in summary
     ):
         raise ValueError('Same-identity redefinition or its partial total failed')

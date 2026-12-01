@@ -7,7 +7,13 @@ import type {
   KpiSetInput,
   KpiTrack,
 } from "../src/lib/weekly/kpi-contracts";
-import { latestKpiScore, validateKpiSet } from "../src/lib/weekly/kpis";
+import {
+  kpiActual,
+  kpiPointsProjection,
+  kpiWeekTotal,
+  latestKpiScore,
+  validateKpiSet,
+} from "../src/lib/weekly/kpis";
 
 function fixture(
   rule: PointsRule = { kind: "proportional" },
@@ -175,7 +181,14 @@ it("keeps null awards eligible for fallback and exact-set extras counted once in
     label: "Other",
     tracks: [{ ...read.sets[0].items[0].tracks[0], pointsRule: undefined }],
   });
-  expect(latestKpiScore(read).total).toBeNull(); // never a subtotal or redistributed denominator
+  // A track without any usable amount makes the total Partial: known amounts
+  // sum, the unknown counts as 0 and the denominator stays the full 20.
+  expect(latestKpiScore(read)).toMatchObject({
+    total: 7,
+    available: 20,
+    partial: true,
+    unknown: [{ kpi: "Other", trackKey: "volume" }],
+  });
   read.assessments[0].items.push({
     ...structuredClone(read.assessments[0].items[0]),
     itemId: "other",
@@ -184,6 +197,106 @@ it("keeps null awards eligible for fallback and exact-set extras counted once in
   expect(latestKpiScore(read).total).toBe(7);
   read.measured!.concepts.c.success!.values.volume = 8;
   expect(latestKpiScore(read).total).toBe(10); // midweek review freezes only other/volume
+});
+it("shows a complete empty measurement as a zero actual with zero points", () => {
+  const read = fixture({ kind: "proportional" }, null);
+  expect(kpiActual(read, "c", read.sets[0].items[0].tracks[0])).toMatchObject({
+    source: "measured",
+    value: 0,
+    empty: true,
+  });
+  expect(latestKpiScore(read)).toMatchObject({
+    total: 0,
+    partial: false,
+    tracks: [{ amount: 0 }],
+  });
+});
+it.each([
+  [
+    "incomplete",
+    (r: KpiRead) => (r.measured!.concepts.c.success!.status = "incomplete"),
+  ],
+  [
+    "stale",
+    (r: KpiRead) =>
+      (r.measured!.concepts.c.failure = {
+        recipeVersion: 1,
+        reason: "failed",
+        at: "2026-11-10T13:00:00Z",
+      }),
+  ],
+  [
+    "signature mismatch",
+    (r: KpiRead) =>
+      (r.measured!.concepts.c.success!.signatures.volume = "other"),
+  ],
+  ["missing", (r: KpiRead) => (r.measured = null)],
+] as [string, (r: KpiRead) => unknown][])(
+  "keeps a %s empty measurement Unknown instead of a zero actual",
+  (_label, mutate) => {
+    const read = fixture({ kind: "proportional" }, null);
+    mutate(read);
+    const actual = kpiActual(read, "c", read.sets[0].items[0].tracks[0]);
+    expect(actual === null || actual.value === null).toBe(true);
+    expect(actual && "empty" in actual ? actual.empty : false).toBe(false);
+  },
+);
+it("sums known amounts as a Partial total and names the unknown tracks", () => {
+  const read = fixture({ kind: "proportional" }, 5);
+  read.sets[0].items.push({
+    id: "o",
+    conceptId: "o",
+    label: "Outing",
+    tracks: [
+      { ...read.sets[0].items[0].tracks[0], key: "minutes", unit: "min" },
+    ],
+  });
+  const score = latestKpiScore(read);
+  expect(score).toMatchObject({
+    total: 5,
+    available: 20,
+    percentage: 25,
+    partial: true,
+    provisional: true,
+    unknown: [
+      {
+        kpi: "Outing",
+        trackKey: "minutes",
+        reason: "No reviewed award or usable automatic rule",
+      },
+    ],
+  });
+  expect(kpiWeekTotal(read)).toMatchObject({
+    status: "partial",
+    total: 5,
+    missing: [{ kpi: "Outing", trackKey: "minutes" }],
+  });
+  expect(kpiPointsProjection(read).partial).toBe(true);
+  read.complete = false;
+  expect(latestKpiScore(read)).toMatchObject({ total: null, partial: false });
+  expect(kpiWeekTotal(read).status).toBe("unavailable");
+});
+it("reports a fully known total as available and an unmeasured week as unavailable", () => {
+  const read = fixture();
+  expect(kpiWeekTotal(read)).toMatchObject({
+    status: "available",
+    missing: [],
+  });
+  read.measured = null;
+  expect(kpiWeekTotal(read)).toMatchObject({
+    status: "unavailable",
+    total: null,
+    reason: "Not assessed",
+  });
+});
+it("does not reward an empty at-most measurement and leaves its track Unknown", () => {
+  const read = fixture({ kind: "threshold" }, null);
+  read.sets[0].items[0].tracks[0].target = { comparator: "at-most", value: 0 };
+  expect(kpiActual(read, "c", read.sets[0].items[0].tracks[0])).toMatchObject({
+    value: 0,
+    empty: true,
+  });
+  expect(latestKpiScore(read)).toMatchObject({ total: null, partial: false });
 });
 it.each([true, false, null, undefined])(
   "retains reviewed qualification %s and its own cutoff",

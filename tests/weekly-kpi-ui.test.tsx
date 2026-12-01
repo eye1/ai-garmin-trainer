@@ -611,3 +611,113 @@ it("shows stored measured actuals in the grid with compact stale/incomplete stat
       .firstElementChild?.textContent,
   ).toBe("0 sessions");
 });
+
+function autoWeek(): KpiRead {
+  const track = (key: string, unit: string, meaning: string) => ({
+    key,
+    kind: "numeric" as const,
+    unit,
+    meaning,
+    target: { comparator: "at-least" as const, value: 10 },
+    availablePoints: 10,
+    pointsRule: { kind: "proportional" as const },
+  });
+  const ascent = track("metres", "m", "Authored ascent");
+  const outing = track("minutes", "min", "Authored longest outing");
+  const measure = (
+    key: string,
+    value: number | null,
+    track_: typeof ascent,
+  ) => ({
+    success: {
+      recipeVersion: 1,
+      status: "measured" as const,
+      values: { [key]: value },
+      signatures: {
+        [key]: JSON.stringify([track_.kind, track_.unit, track_.meaning]),
+      },
+      measuredAt: "2026-11-10T12:00:00Z",
+      asOf: "2026-11-10T11:00:00Z",
+      basis: "authored",
+    },
+  });
+  return {
+    weekStart: "2026-11-09",
+    revision: "r",
+    timeZone: "UTC",
+    originalId: "s",
+    latestId: "s",
+    reviewDefinedId: null,
+    complete: true,
+    availableSets: [],
+    sets: [
+      {
+        id: "s",
+        origin: "planned",
+        savedAt: "2026-11-08T12:00:00Z",
+        items: [
+          {
+            id: "a",
+            conceptId: "ascent",
+            label: "Weekly ascent",
+            tracks: [ascent],
+          },
+          {
+            id: "o",
+            conceptId: "outing",
+            label: "Longest outing",
+            tracks: [outing],
+          },
+        ],
+      },
+    ],
+    assessments: [],
+    measured: {
+      weekStart: "2026-11-09",
+      timeZone: "UTC",
+      revision: "m",
+      concepts: {
+        ascent: measure("metres", 5, ascent),
+        // Complete measurement with no qualifying outing.
+        outing: measure("minutes", null, outing),
+      },
+    },
+  };
+}
+
+it("shows a complete empty outing measurement as 0 with numeric points and a full total", () => {
+  render(<WeeklyKpiScorecard kpis={autoWeek()} loadSet={vi.fn()} />);
+  const rows = [
+    ...(screen.getByRole("table") as HTMLTableElement).tBodies[0].rows,
+  ];
+  expect(rows[1].cells[2].textContent).toBe("0 min");
+  expect(rows[1].cells[3].textContent).toContain("0 / 10");
+  expect(screen.getByText("5 / 20 points · 25%")).toBeTruthy();
+  expect(screen.queryByText(/Partial/)).toBeNull();
+});
+
+it("shows a Partial total naming the Unknown KPIs when an actual is genuinely unknown", () => {
+  const read = autoWeek();
+  read.measured!.concepts.outing.success!.status = "incomplete";
+  read.measured!.concepts.outing.success!.values.minutes = null;
+  render(<WeeklyKpiScorecard kpis={read} loadSet={vi.fn()} />);
+  expect(screen.getByText(/5 \/ 20 points · 25% · Partial/)).toBeTruthy();
+  expect(
+    screen.getByText("Unknown, counted as 0: Longest outing"),
+  ).toBeTruthy();
+  expect(screen.queryByText("Overall score unavailable")).toBeNull();
+  // Nothing known at all keeps today's unavailable reason, never a Partial.
+  read.measured!.concepts.ascent.success!.values.metres = null;
+  read.measured!.concepts.ascent.success!.status = "incomplete";
+  read.measured!.concepts.ascent.failure = {
+    recipeVersion: 1,
+    reason: "failed",
+    at: "2026-11-10T13:00:00Z",
+  };
+  read.measured!.concepts.outing.failure =
+    read.measured!.concepts.ascent.failure;
+  cleanup();
+  render(<WeeklyKpiScorecard kpis={read} loadSet={vi.fn()} />);
+  expect(screen.getByText("Not assessed")).toBeTruthy();
+  expect(screen.queryByText(/Partial/)).toBeNull();
+});

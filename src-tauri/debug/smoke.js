@@ -3962,6 +3962,9 @@
       "Authored additional work",
       "T0321 authored context · loadMonitoring",
       "T0321 authored context · recoveryMonitoring",
+      // Automatic-points fixture: a zero-actual outing and an unmeasured KPI.
+      "T0418 authored outing",
+      "T0418 authored unmeasured",
     ];
     if (
       !progress &&
@@ -4048,7 +4051,7 @@
       1;
     const rangeCorrect =
       !!months &&
-      charts.length === 5 &&
+      [5, 7].includes(charts.length) &&
       charts.every((chart) => {
         const values = [...chart.querySelectorAll("ul.visually-hidden > li")];
         return (
@@ -4095,7 +4098,7 @@
           (bounds.bottom <= innerHeight && bounds.bottom >= innerHeight - 20)),
       allCharts:
         progress &&
-        charts.length === 5 &&
+        [5, 7].includes(charts.length) &&
         charts
           .map((chart) => chart.querySelector("figcaption")?.textContent)
           .join("|") ===
@@ -4103,12 +4106,19 @@
             "Weekly KPI achievement (%)",
             "T0319 authored sessions · sessions",
             "T0319 authored sessions · minutes",
+            // The automatic-points fixture adds two single-track KPIs.
+            ...(charts.length === 7
+              ? [
+                  "T0418 authored outing (minutes)",
+                  "T0418 authored unmeasured (minutes)",
+                ]
+              : []),
             "T0321 authored context · load (index)",
             "T0321 authored context · recovery (index)",
           ].join("|"),
       chartsSized:
         progress &&
-        charts.length === 5 &&
+        [5, 7].includes(charts.length) &&
         charts.every((chart) => {
           const svg = chart.querySelector("svg");
           const box = svg?.getBoundingClientRect();
@@ -4278,7 +4288,9 @@
     if (region.classList.contains("weekly-kpi-progress")) {
       if (
         !weeklyKpiObservation("observe").allCharts ||
-        region.querySelectorAll(".weekly-progress-chart").length !== 5 ||
+        ![5, 7].includes(
+          region.querySelectorAll(".weekly-progress-chart").length,
+        ) ||
         !weeklyKpiObservation("observe").rangeCorrect ||
         !region.querySelector(".weekly-individual-kpis")?.open
       )
@@ -4337,6 +4349,14 @@
       "30 / 30",
       "30 / 30Auto",
       "92.5 / 80 points · 115.63%",
+      "92.5 / 100 points · 92.5% · Partial Unknown, counted as 0: T0418 authored unmeasured",
+      "T0418 authored outing",
+      "T0418 authored unmeasured",
+      "≥ 2 h 30 min",
+      "0 min",
+      "— / 10",
+      "0 / 10",
+      "0 / 10Auto",
       "Points against each week’s latest plan · Auto is provisional. Gaps are not zero.",
       "Overall score unavailable",
       "0 / 60",

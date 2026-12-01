@@ -70,7 +70,7 @@ Masks admit exact authored grids/notes/captions/periods, bounded 54 civil weeks+
 
 ### Actual two-week Refresh
 
-One visible enabled Refresh requires latest-plan recipes; no arbitrary week/no retry. Actual measurements must become current 2 sessions/150min, previous 1 session/108min while reviewed KPI bytes stay identical. Capture refreshed Progress top/middle/grid wide/narrow, then restart/preserve both measurements and reviews. `--refresh-only` selects these six images/Refresh/restart and explicitly omits historical/period proof. Final-DMG transport is [separate](ownership.md#final-dmg-payload-handoff).
+One visible enabled Refresh requires latest-plan recipes; no arbitrary week/no retry. Actual measurements must become current 2 sessions/150min, previous 1 session/108min while reviewed KPI bytes stay identical. Capture refreshed Progress top/middle/grid wide/narrow (`--automatic-points` adds a narrow grid image scrolled to the Total row), then restart/preserve both measurements and reviews. `--refresh-only` selects these images/Refresh/restart and explicitly omits historical/period proof. Final-DMG transport is [separate](ownership.md#final-dmg-payload-handoff).
 
 ### Authored KPI chat
 
@@ -78,6 +78,6 @@ One visible enabled Refresh requires latest-plan recipes; no arbitrary week/no r
 
 ### Declared automatic-point proof
 
-`--automatic-points` seeds a duration rule gated by reviewed condition with null reviewed duration award. Total is unavailable before Refresh; afterward reviewed count 50+automatic duration 30+extras 12.5=92.5/80 (115.625%), labelled Provisional. Saved 112.5 is not an additional candidate. Verify common API points, unchanged stored KPI, zero/gaps/chart reachability and restart; masks admit only these exact additional values/captions.
+`--automatic-points` seeds a duration rule gated by reviewed condition with null reviewed duration award, an outing KPI whose recipe measures a complete empty selection, and a KPI without a recipe. Total is unavailable before Refresh. Afterward reviewed count 50+automatic duration 30+zero-actual outing 0+extras 12.5=92.5/100 (92.5%), labelled Provisional and **Partial** because the recipe-less KPI stays Unknown and is named; the outing row shows `0 min` and `0 / 10`. Saved 112.5 is not an additional candidate. Verify common API points, unchanged stored KPI, zero/gaps/chart reachability and restart; masks admit only these exact additional values/captions.
 
 KPI chat's two explicit proportional rules and stopped owned recipe/activities let real post-save refresh publish 80 establishment/50 adaptation without manual Refresh or assessment writes. Exact-set reviews override tracks, including reviewed zero correction. This is composition/storage proof, not live coaching or private adoption.

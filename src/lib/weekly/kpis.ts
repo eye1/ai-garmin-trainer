@@ -917,11 +917,34 @@ function reviewedKpiScore(kpis: KpiRead | null) {
     percentage,
     provisional:
       set?.origin === "review-defined" || assessment?.status === "provisional",
+    partial: false,
     reason:
       arithmetic !== null && percentage === null
         ? "Percentage unavailable"
         : reason,
   };
+}
+
+type UnknownKpiTrack = {
+  kpi: string;
+  trackKey: string | null;
+  reason: string | null;
+};
+
+/** Scored tracks without a usable amount, named by KPI label and track key. */
+function unknownKpiTracks(
+  set: KpiSet | undefined,
+  tracks: KpiPointsProjection["tracks"],
+): UnknownKpiTrack[] {
+  return tracks
+    .filter((track) => track.amount === null || track.status === "unavailable")
+    .map((track) => ({
+      kpi:
+        set?.items.find((item) => item.id === track.itemId)?.label ??
+        track.itemId,
+      trackKey: track.trackKey,
+      reason: track.reason,
+    }));
 }
 
 /** Shared pure points projection: never SQL, refresh, assessment or persistence. */
@@ -981,24 +1004,27 @@ export function latestKpiScore(kpis: KpiRead | null) {
     }
   }
   const automatic = tracks.some((track) => track.source === "automatic");
-  if (!automatic) return { ...reviewed, tracks, automatic };
-  const complete =
-    kpis?.complete &&
-    tracks.every(
-      (track) => track.amount !== null && track.status !== "unavailable",
-    );
+  const unknown = unknownKpiTracks(set, tracks);
+  if (!automatic) return { ...reviewed, tracks, automatic, unknown };
   const extras = assessment?.extras ?? [];
   const extrasValid =
     extras.every(
       (extra) => Number.isFinite(extra.points) && extra.points >= 0,
     ) &&
     (!extras.length || assessment?.status !== "unavailable");
+  // Unknown scored tracks count as 0, never as a hidden reason to blank the
+  // total; the Partial flag and the named unknowns keep that visible.
+  const knownTracks = tracks.length - unknown.length;
   const sum =
-    tracks.reduce((total, track) => total + (track.amount ?? 0), 0) +
-    extras.reduce((total, extra) => total + extra.points, 0);
+    tracks.reduce(
+      (total, track) =>
+        total + (track.status === "unavailable" ? 0 : (track.amount ?? 0)),
+      0,
+    ) + extras.reduce((total, extra) => total + extra.points, 0);
   const available = reviewed.available;
   const total =
-    complete &&
+    kpis?.complete &&
+    knownTracks > 0 &&
     extrasValid &&
     Number.isFinite(sum) &&
     available !== null &&
@@ -1011,9 +1037,11 @@ export function latestKpiScore(kpis: KpiRead | null) {
     ...reviewed,
     tracks,
     automatic,
+    unknown,
     total,
     percentage: percent !== null && Number.isFinite(percent) ? percent : null,
     provisional: true,
+    partial: total !== null && unknown.length > 0,
     reason:
       total === null
         ? "Overall score unavailable"
@@ -1043,18 +1071,19 @@ function automaticPoints(
   if (measured?.source !== "measured" || measured.stale) return null;
   const rule = track.pointsRule;
   const target = track.target;
-  let value = measured.value;
-  // A complete null means no qualifying volume, not a reward-bearing zero
-  // for at-most/equal/range. Incomplete null is simply unknown.
+  const value = measured.value;
+  // A complete empty measurement is a zero actual, but not a reward-bearing
+  // zero for at-most/equal/range: such a track keeps no amount.
   if (
-    value === null &&
-    !measured.incomplete &&
-    (rule.kind === "perUnit" ||
-      (target?.comparator === "at-least" &&
-        typeof target.value === "number" &&
-        target.value > 0))
+    measured.empty &&
+    rule.kind !== "perUnit" &&
+    !(
+      target?.comparator === "at-least" &&
+      typeof target.value === "number" &&
+      target.value > 0
+    )
   )
-    value = 0;
+    return null;
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
     return null;
   let amount: number;
@@ -1130,28 +1159,19 @@ export type KpiWeekTotal = {
  */
 export function kpiWeekTotal(kpis: KpiRead): KpiWeekTotal {
   const score = latestKpiScore(kpis);
-  const missing = score.tracks
-    .filter((track) => track.amount === null)
-    .map((track) => ({
-      kpi:
-        score.set?.items.find((item) => item.id === track.itemId)?.label ??
-        track.itemId,
-      trackKey: track.trackKey,
-      reason: track.reason,
-    }));
   return {
     weekStart: kpis.weekStart,
     status:
-      score.total !== null
-        ? "available"
-        : missing.length < score.tracks.length
+      score.total === null
+        ? "unavailable"
+        : score.partial
           ? "partial"
-          : "unavailable",
+          : "available",
     total: score.total,
     available: score.available,
     provisional: score.provisional,
     reason: score.reason,
-    missing: missing.slice(0, 12),
+    missing: score.unknown.slice(0, 12),
   };
 }
 
@@ -1163,6 +1183,7 @@ export function kpiPointsProjection(kpis: KpiRead): KpiPointsProjection {
     available,
     percentage,
     provisional,
+    partial,
     automatic,
     reason,
   } = latestKpiScore(kpis);
@@ -1172,6 +1193,7 @@ export function kpiPointsProjection(kpis: KpiRead): KpiPointsProjection {
     available,
     percentage,
     provisional,
+    partial,
     automatic,
     reason,
   };
@@ -1197,14 +1219,22 @@ export function kpiActual(
     success.signatures[track.key] ===
       JSON.stringify([track.kind, track.unit, track.meaning]) &&
     track.key in success.values
-  )
+  ) {
+    const incomplete = success.status === "incomplete";
+    const stale = Boolean(failure && failure.at >= success.measuredAt);
+    const value = success.values[track.key];
+    // A complete, current measurement with no qualifying value is zero actual;
+    // incomplete or stale null stays unknown. One place for every surface.
+    const empty = value === null && !incomplete && !stale;
     return {
       source: "measured" as const,
-      value: success.values[track.key],
-      incomplete: success.status === "incomplete",
+      value: empty ? 0 : value,
+      empty,
+      incomplete,
       asOf: success.asOf,
-      stale: Boolean(failure && failure.at >= success.measuredAt),
+      stale,
     };
+  }
   if (!kpis) return null;
   const { set, assessment } = selectLatestKpis(kpis);
   const item = set?.items.find((value) => value.conceptId === conceptId);

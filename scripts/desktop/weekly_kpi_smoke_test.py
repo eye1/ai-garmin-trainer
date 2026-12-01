@@ -258,55 +258,57 @@ class WeeklyKpiRunnerTests(unittest.TestCase):
             },
         )
 
-    def test_automatic_refresh_requires_exact_shared_mixed_projection(self):
+    def test_automatic_refresh_requires_exact_partial_mixed_projection(self):
+        def concept(values):
+            return {'success': {'values': values, 'status': 'measured', 'recipeVersion': 1}}
+
         good = {
             'concepts': {
-                'authored-sessions': {
-                    'success': {
-                        'values': {'count': 2, 'duration': 150},
-                        'status': 'measured',
-                        'recipeVersion': 1,
-                    }
-                }
+                'authored-sessions': concept({'count': 2, 'duration': 150}),
+                'authored-outing': concept({'longest': None}),
             }
         }
-        previous = {
-            'concepts': {
-                'authored-sessions': {
-                    'success': {
-                        'values': {'count': 1, 'duration': 108},
-                        'status': 'measured',
-                        'recipeVersion': 1,
-                    }
-                }
-            }
-        }
-        points = {
+        previous = {'concepts': {'authored-sessions': concept({'count': 1, 'duration': 108})}}
+        mixed = {
             'total': 92.5,
-            'percentage': 115.625,
+            'available': 100,
+            'percentage': 92.5,
+            'partial': True,
             'automatic': True,
             'provisional': True,
-            'tracks': [{'source': 'reviewed', 'amount': 50}, {'source': 'automatic', 'amount': 30}],
+            'tracks': [
+                {'source': 'reviewed', 'amount': 50},
+                {'source': 'automatic', 'amount': 30},
+                {'source': 'automatic', 'amount': 0},
+                {'source': 'unavailable', 'amount': None},
+            ],
         }
+        import json
+
+        def read(points):
+            return json.dumps({'kpis': {'points': points}})
+
         for total in [92.5, 142.5]:
-            run, s, h = self._refresh_run([None, None, good, previous], ['h', 'h'])
+            run, s, h = self._refresh_run([None, None, good, previous, good], ['h', 'h'])
             with (
                 s,
                 h,
                 patch.object(
                     kpis,
                     'api',
-                    return_value=__import__('json').dumps(
-                        {'kpis': {'points': dict(points, total=total)}}
-                    ),
+                    return_value=read(dict(mixed, total=total)),
                 ),
             ):
                 if total == 92.5:
-                    self.assertEqual(len(kpis.refresh_proof(run, '2026-11-09', True)[0]), 6)
+                    self.assertEqual(len(kpis.refresh_proof(run, '2026-11-09', True)[0]), 7)
                 else:
                     with self.assertRaisesRegex(ValueError, 'mixed total'):
                         kpis.refresh_proof(run, '2026-11-09', True)
             self.assertEqual(sum(value.get('action') == 'refresh' for value in run.commands), 1)
+        run, s, h = self._refresh_run([None, None, good, previous, good], ['h', 'h'])
+        with s, h, patch.object(kpis, 'api', return_value=read(dict(mixed, partial=False))):
+            with self.assertRaisesRegex(ValueError, 'mixed total'):
+                kpis.refresh_proof(run, '2026-11-09', True)
 
     def test_refresh_refuses_seeded_measurement_changed_reviews_and_wrong_values_without_retry(
         self,

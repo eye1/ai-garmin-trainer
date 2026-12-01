@@ -158,9 +158,12 @@ function describeWeekTotal(total: KpiWeekTotal | null, weekStart: string) {
   const missing = total.missing
     .map((m) => `${m.kpi}${m.trackKey ? ` · ${m.trackKey}` : ""}`)
     .join(", ");
+  const points = `${total.total} / ${total.available} points${total.provisional ? " (provisional)" : ""}`;
   return total.status === "available"
-    ? `${weekStart}: ${total.total} / ${total.available} points${total.provisional ? " (provisional)" : ""}`
-    : `${weekStart}: ${total.status}${missing ? ` — missing ${missing}` : total.reason ? ` — ${total.reason}` : ""}`;
+    ? `${weekStart}: ${points}`
+    : total.status === "partial"
+      ? `${weekStart}: Partial ${points} — unknown tracks counted as 0: ${missing}`
+      : `${weekStart}: ${total.status}${missing ? ` — missing ${missing}` : total.reason ? ` — ${total.reason}` : ""}`;
 }
 
 /**
@@ -183,7 +186,7 @@ export function attachWeekTotals(
   if (!totals.length) return;
   const incomplete = totals.some(({ total }) => total?.status !== "available");
   const notice =
-    "Say in the reply that this week's total is missing or partial and name what is missing; do not call the change done.";
+    "Say in the reply that this week's total is missing or Partial, name what is missing or counted as 0, and do not call the change done.";
   // Saved-step evidence renders the result, so the notice travels with it.
   step.result = {
     ...(step.result as object),
