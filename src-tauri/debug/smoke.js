@@ -3004,10 +3004,16 @@
     const state = labelElements();
     if (!state.ready || !state.entries.every((entry) => entry.valid))
       throw Error("Canonical Activity labels required");
+    // The static view heading is authored chrome, so it is revealed only when it
+    // matches exactly; the list and detail still reveal only their labels.
+    const viewHeading = document.querySelector(".activity-dashboard-header h1");
+    if (viewHeading?.textContent !== "Activity dashboard")
+      throw Error("Canonical Activity heading required");
     const leaves = [
       ...state.entries.flatMap((entry) => [entry.title, entry.small]),
       state.title,
       state.metadata,
+      viewHeading,
     ];
     for (const leaf of leaves) {
       if (!leaf || leaf.children.length) throw Error("Unsafe Activity text");

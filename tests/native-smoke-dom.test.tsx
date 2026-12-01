@@ -2200,6 +2200,11 @@ it("limits Activity label selection and masks to exact authored data", async () 
     const index = sports.indexOf(selected);
     return (
       <>
+        <div className="activity-dashboard-header">
+          <div>
+            <h1>Activity dashboard</h1>
+          </div>
+        </div>
         <button
           type="button"
           className="activity-selector-toggle"
@@ -2291,6 +2296,18 @@ it("limits Activity label selection and masks to exact authored data", async () 
   expect(
     (await command({ type: "activityLabels", action: "gravel" })).result.ready,
   ).toBe(true);
+  const heading = screen.getByRole("heading", { level: 1 });
+  heading.textContent = "Private Activity heading";
+  expect(
+    (
+      await command({
+        type: "captureView",
+        view: "activityLabels",
+        preset: "wide",
+      })
+    ).result.ok,
+  ).toBe(false);
+  heading.textContent = "Activity dashboard";
   const small = document.querySelector(".activity-list-item small")!;
   small.textContent = "private activity text";
   expect(
