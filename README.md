@@ -1,6 +1,6 @@
 # Outbeat
 
-![Outbeat. Set your own goals. Your Garmin watch keeps score. Your AI trainer reviews it with you.](docs/screenshots/banner.png)
+https://github.com/user-attachments/assets/4ec344d4-c177-4a52-af96-faa3d8dd737c
 
 **Find the rhythm of your active life.** Outbeat is a private AI trainer for your Garmin data, made for hikers and anyone who would rather be outside. It runs on your Mac, keeps your history in a local database and uses the AI model you choose.
 
