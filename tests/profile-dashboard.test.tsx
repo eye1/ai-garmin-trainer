@@ -1324,9 +1324,9 @@ describe("TrainerDashboard Profile hydration", () => {
       name: "Main navigation",
     });
     const expectedTopbarButtons = [
+      "Training Plan",
       "Activities",
       "Health",
-      "Training Plan",
       "Sync",
       "Memory",
       "Profile & data",
@@ -1343,9 +1343,9 @@ describe("TrainerDashboard Profile hydration", () => {
         button.textContent?.trim(),
       ),
     ).toEqual([
+      "Training Plan",
       "Activities",
       "Health",
-      "Training Plan",
       "Sync",
       "Memory",
       "Profile & data",
@@ -1408,9 +1408,9 @@ describe("TrainerDashboard Profile hydration", () => {
     expect(menuToggle.getAttribute("aria-expanded")).toBe("true");
     const menu = screen.getByRole("dialog", { name: "Main menu" });
     const menuItems = [
+      "Training Plan",
       "Activities",
       "Health",
-      "Training Plan",
       "Sync",
       "Memory",
       "Profile & data",
@@ -1425,9 +1425,9 @@ describe("TrainerDashboard Profile hydration", () => {
         button.textContent?.trim(),
       ),
     ).toEqual([
+      "Training Plan",
       "Activities",
       "Health",
-      "Training Plan",
       "Sync",
       "Memory",
       "Profile & data",
