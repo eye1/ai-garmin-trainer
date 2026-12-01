@@ -108,7 +108,7 @@ describe("feature-owned Training Plan rules", () => {
   });
   it("preserves title fallback, whitespace folding and truncation", () => {
     for (const value of [null, undefined, "", " \n "])
-      expect(normalizeTrainingPlanTitle(value)).toBe("Training Plan");
+      expect(normalizeTrainingPlanTitle(value)).toBe("Plan");
     expect(normalizeTrainingPlanTitle("  My\n  Plan\t ")).toBe("My Plan");
     expect(normalizeTrainingPlanTitle("x".repeat(121))).toHaveLength(120);
   });
@@ -277,7 +277,7 @@ describe("synchronous use cases with supplied ports", () => {
     const empty = fixture(null);
     expect(empty.app.saveGuarded({ contentMarkdown: "x" })).toMatchObject({
       ok: true,
-      plan: { title: "Training Plan" },
+      plan: { title: "Plan" },
     });
   });
   it("rejects every changed snapshot field before writes regardless of prose", () => {

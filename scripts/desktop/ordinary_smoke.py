@@ -813,7 +813,7 @@ class OrdinaryRun(Run):
         # Feature captures can leave a narrow viewport; use visible desktop nav.
         self.command({'type': 'setViewport', 'preset': 'wide'})
         self.wait(lambda value: value['view'] == 'Trainer', 'Trainer')
-        for view in ['Activities', 'Health', 'Training Plan', 'Sync']:
+        for view in ['Activities', 'Health', 'Plan', 'Sync']:
             self.command({'type': 'click', 'target': view})
             self.wait(lambda value: value['view'] == view, view)
             self.command({'type': 'click', 'target': 'Back to chat'})

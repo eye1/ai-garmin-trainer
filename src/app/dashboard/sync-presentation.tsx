@@ -127,7 +127,7 @@ export function formatSyncResultLine(event: SyncProgressEvent): string {
   const athlete =
     event.athleteBaseline?.availability ?? event.athleteAvailability;
   const body = event.bodyMetrics?.availability ?? event.bodyMetricsAvailability;
-  if (athlete) parts.push(`athlete baseline ${athlete}`);
+  if (athlete) parts.push(`your baseline ${athlete}`);
   if (body) parts.push(`body metrics ${body}`);
   return `Result: ${status} — ${parts.join("; ")}.`;
 }
@@ -218,7 +218,7 @@ export function formatSyncPhase(stage: string | undefined): string {
     case "body_metrics":
       return "Refreshing body metrics…";
     case "athlete":
-      return "Refreshing athlete baseline…";
+      return "Refreshing your baseline…";
     case "detail":
       return "Fetching activity details…";
     default:

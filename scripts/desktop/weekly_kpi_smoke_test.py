@@ -16,7 +16,7 @@ class Run:
             self.progress = False
         if command['type'] == 'setViewport':
             self.preset = command['preset']
-        if command.get('target') == 'Training Plan':
+        if command.get('target') == 'Plan':
             if getattr(self, 'preset', 'wide') != 'wide':
                 raise ValueError('Desktop navigation hidden at narrow viewport')
             self.progress = False
@@ -52,7 +52,7 @@ class WeeklyKpiRunnerTests(unittest.TestCase):
         self.assertEqual(
             run.commands,
             [
-                {'type': 'click', 'target': 'Training Plan'},
+                {'type': 'click', 'target': 'Plan'},
                 {'type': 'weeklyKpis', 'action': 'observe'},
             ],
         )
@@ -92,7 +92,7 @@ class WeeklyKpiRunnerTests(unittest.TestCase):
         )
         self.assertEqual(
             [value['target'] for value in run.commands if value['type'] == 'click'],
-            ['Training Plan', 'Back to chat', 'Training Plan'],
+            ['Plan', 'Back to chat', 'Plan'],
         )
         self.assertFalse(run.progress)
 
@@ -103,7 +103,7 @@ class WeeklyKpiRunnerTests(unittest.TestCase):
         def retained_mode(value):
             was_progress = run.progress
             result = original(value)
-            if value.get('target') == 'Training Plan' and was_progress:
+            if value.get('target') == 'Plan' and was_progress:
                 run.progress = True
             return result
 
@@ -116,7 +116,7 @@ class WeeklyKpiRunnerTests(unittest.TestCase):
         ):
             with self.assertRaises(TimeoutError):
                 kpis.scenario(run)
-        self.assertEqual(sum(value.get('target') == 'Training Plan' for value in run.commands), 2)
+        self.assertEqual(sum(value.get('target') == 'Plan' for value in run.commands), 2)
 
     def test_internal_current_must_leave_progress_without_retry(self):
         run = Run()

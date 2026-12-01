@@ -47,9 +47,9 @@ export function ProfileCard({
         />
       </label>
       <label>
-        Preferred sports
+        Favourite activities
         <textarea
-          aria-label="Preferred sports"
+          aria-label="Favourite activities"
           value={profileFields.sports}
           onChange={(event) => updateProfileField("sports", event.target.value)}
           placeholder={"hiking\nmountaineering"}

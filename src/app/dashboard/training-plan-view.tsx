@@ -48,11 +48,11 @@ export function TrainingPlanView({
   cancelTrainingPlanEdit: () => void;
 }) {
   return (
-    <section className="training-plan-panel" aria-label="Training Plan section">
+    <section className="training-plan-panel" aria-label="Plan section">
       <div className="activity-dashboard-header">
         <div>
-          <p className="section-kicker">Training Plan</p>
-          <h1>{trainingPlan?.title ?? "Training Plan"}</h1>
+          <p className="section-kicker">Plan</p>
+          <h1>{trainingPlan?.title ?? "Plan"}</h1>
         </div>
         <button
           type="button"
@@ -103,7 +103,7 @@ export function TrainingPlanView({
           </div>
         </div>
         {trainingPlanState === "loading" && !trainingPlanEditing ? (
-          <p className="empty-chat">Loading Training Plan…</p>
+          <p className="empty-chat">Loading Plan…</p>
         ) : trainingPlanEditing ? (
           <form
             className="training-plan-editor"
@@ -131,7 +131,7 @@ export function TrainingPlanView({
                 onChange={(event) =>
                   setTrainingPlanMarkdownDraft(event.currentTarget.value)
                 }
-                placeholder="Write a freeform Markdown training plan…"
+                placeholder="Write a freeform Markdown plan…"
                 disabled={trainingPlanSaving}
               />
             </label>
@@ -171,13 +171,13 @@ export function TrainingPlanView({
           </article>
         ) : trainingPlanState === "error" ? (
           <p className="empty-chat">
-            Training Plan could not be loaded. Retry when ready.
+            Plan could not be loaded. Retry when ready.
           </p>
         ) : (
           <div className="empty-chat empty-chat-hero">
             <p>
-              No Training Plan is saved yet. Create one manually here, or ask
-              chat: “Create my Training Plan.”
+              No Plan is saved yet. Create one manually here, or ask chat:
+              “Create my Plan.”
             </p>
           </div>
         )}

@@ -9,9 +9,7 @@ export function normalizeTrainingPlanTitle(
   const compact = String(title ?? "")
     .replace(/\s+/g, " ")
     .trim();
-  return compact
-    ? compact.slice(0, TRAINING_PLAN_TITLE_MAX_LENGTH)
-    : "Training Plan";
+  return compact ? compact.slice(0, TRAINING_PLAN_TITLE_MAX_LENGTH) : "Plan";
 }
 
 export function planStatus(

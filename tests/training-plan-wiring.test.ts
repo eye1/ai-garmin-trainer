@@ -153,7 +153,7 @@ it("wires manual HTTP and guarded tool operations to the same synchronous SQLite
     (await route.PUT(request({ content: "manual overwrite" }))).status,
   ).toBe(200);
   expect(trainingPlanStatus().plan).toMatchObject({
-    title: "Training Plan",
+    title: "Plan",
     contentMarkdown: "manual overwrite",
   });
 });
@@ -209,7 +209,7 @@ it("retains route aliases, precedence, exact error mapping and sensitive manual-
     request({ contentMarkdown: null, markdown: "alias", title: 17 }),
   );
   expect((await fallback.json()).plan).toMatchObject({
-    title: "Training Plan",
+    title: "Plan",
     contentMarkdown: "alias",
   });
   const sensitive = await route.PUT(

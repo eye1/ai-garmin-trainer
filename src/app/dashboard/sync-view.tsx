@@ -481,7 +481,7 @@ export function SyncView({
                 <dd>{numberLabel(importSummary.activities)}</dd>
               </div>
               <div>
-                <dt>Athlete baseline</dt>
+                <dt>Your baseline</dt>
                 <dd>{importSummary.athleteBaseline.availability}</dd>
               </div>
               <div>

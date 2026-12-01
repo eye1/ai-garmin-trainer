@@ -270,7 +270,7 @@ it.each([
     expect(disclosure.open).toBe(false);
     const paragraphs = disclosure.querySelectorAll(":scope > p");
     expect(paragraphs).toHaveLength(2);
-    expect(paragraphs[0].textContent).toContain("Private AI coaching.");
+    expect(paragraphs[0].textContent).toContain("Private AI trainer.");
     expect(paragraphs[1].textContent).toContain("Provider disclosure:");
     expect(paragraphs[1].textContent).toContain(
       "localhost/private loopback only",

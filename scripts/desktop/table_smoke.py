@@ -28,8 +28,8 @@ def scenario(run, scratch):
     for surface in ['chat', 'chat-simple', 'plan', 'review']:
         run.command({'type': 'setViewport', 'preset': 'wide'})
         if surface == 'plan':
-            run.command({'type': 'click', 'target': 'Training Plan'})
-        expected = 'Trainer' if surface.startswith('chat') else 'Training Plan'
+            run.command({'type': 'click', 'target': 'Plan'})
+        expected = 'Trainer' if surface.startswith('chat') else 'Plan'
         run.wait(
             lambda value: value['view'] == expected and value.get('tablesReady'),
             'synthetic tables ' + surface,

@@ -207,7 +207,7 @@ it("renders one numeric measurement per row with its own points, zero/unknown an
   expect(screen.queryByText("Shared")).toBeNull();
   expect(
     screen.getAllByRole("columnheader").map((value) => value.textContent),
-  ).toEqual(["KPI", "Target", "Actual", "Points"]);
+  ).toEqual(["Goal", "Target", "Actual", "Points"]);
   expect(screen.getByText("112.5 / 100 points · 112.5%")).toBeTruthy();
   expect(screen.queryByText("Original commitment")).toBeNull();
   expect(screen.queryByRole("combobox")).toBeNull();
@@ -370,7 +370,7 @@ it("distinguishes empty, unassessed and incomplete latest-plan reads without obs
   const { rerender } = render(
     <WeeklyKpiScorecard kpis={null} loadSet={vi.fn()} />,
   );
-  expect(screen.getByText(/No KPIs saved for this plan/)).toBeTruthy();
+  expect(screen.getByText(/No goals saved for this plan/)).toBeTruthy();
   rerender(
     <WeeklyKpiScorecard
       kpis={{ ...sample, assessments: [] }}
@@ -392,7 +392,7 @@ it("distinguishes empty, unassessed and incomplete latest-plan reads without obs
     />,
   );
   expect(screen.queryByText(/112.5/)).toBeNull();
-  expect(screen.getByText(/No KPIs saved for this plan/)).toBeTruthy();
+  expect(screen.getByText(/No goals saved for this plan/)).toBeTruthy();
 });
 it("automatically narrows incomplete latest reads and refreshes new targets rather than pinning an obsolete selection", async () => {
   let latest = "first-latest";

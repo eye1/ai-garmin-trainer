@@ -63,12 +63,13 @@ describe("canonical trainer instruction package", () => {
   it("composes bounded broad coaching and hiking-specialist base guidance", () => {
     expect(
       TRAINER_SYSTEM_PROMPT.replace(COMPACT_ANALYTICAL_SCHEMA, "").length,
-    ).toBeLessThan(9_000);
+    ).toBeLessThan(9_100);
     expect(COMPACT_ANALYTICAL_SCHEMA.length).toBeLessThan(
       JSON.stringify(ANALYTICAL_SCHEMA).length,
     );
     expect(TRAINER_SYSTEM_PROMPT).toContain("endurance, strength, recovery");
     expect(TRAINER_SYSTEM_PROMPT).toContain("Hiking specialization");
+    expect(TRAINER_SYSTEM_PROMPT).toContain('"goals", not KPIs or targets');
     expect(TRAINER_SYSTEM_PROMPT).toContain("time-on-feet");
     expect(TRAINER_SYSTEM_PROMPT).toContain("ascent and descent");
     expect(TRAINER_SYSTEM_PROMPT).toContain("active Profile");

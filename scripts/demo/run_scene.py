@@ -41,8 +41,8 @@ VIEWS = {
     'activities': 'Activities',
     'health': 'Health',
     'sleep': 'Health',
-    'training-plan': 'Training Plan',
-    'progress': 'Training Plan',
+    'training-plan': 'Plan',
+    'progress': 'Plan',
 }
 
 
