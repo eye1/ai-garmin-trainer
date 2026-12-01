@@ -64,7 +64,7 @@ export function createWeeklyStore(
       coalesce(json_extract(document_json, '$.timeZone'),json_extract(state_json,'$.timeZone')) as timeZone,
       coalesce(json_extract(state_json, '$.revision'),json_extract(document_json,'$.revision')) as revision,
       (coalesce(json_type(document_json, '$.latest') != 'null',0) or json_extract(state_json,'$.latestId') is not null) as hasPlan,
-      (coalesce(json_type(document_json, '$.review') != 'null',0) or coalesce(json_array_length(state_json,'$.assessments'),0)>0) as hasReview,
+      coalesce(json_type(document_json, '$.review') != 'null',0) as hasReview,
       json_extract(document_json, '$.review.asOf') as reviewAsOf
       from weeks left join weekly_artifact using(week_start) left join weekly_kpi using(week_start)
       where weeks.week_start < ? order by weeks.week_start desc limit ?`,

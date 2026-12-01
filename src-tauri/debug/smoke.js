@@ -4304,6 +4304,26 @@
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
       if (!previous) throw Error("Authored previous week unavailable");
+      // T0428: the list's Review label means written review notes only. The
+      // authored week two back has KPI points but no review notes; the previous
+      // week has review notes.
+      const labelOf = (offset) => {
+        const monday = new Date(date);
+        monday.setDate(monday.getDate() - offset);
+        const key = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
+        return [
+          ...document.querySelectorAll(".weekly-plan-panel li button"),
+        ].find(
+          (button) => visible(button) && name(button).startsWith(`${key} – `),
+        );
+      };
+      const kpiOnly = labelOf(7);
+      if (
+        !name(previous).endsWith("· Review") ||
+        !kpiOnly ||
+        !name(kpiOnly).endsWith("· No review")
+      )
+        throw Error("History Review label must mean written review notes");
       previous.click();
     }
     await new Promise((resolve) => setTimeout(resolve, 120));

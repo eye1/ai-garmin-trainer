@@ -2561,7 +2561,15 @@ it("exercises finite previous-week and current-plan measurement actions on real 
       return Response.json(
         query.has("before")
           ? {
-              items: [{ weekStart: previous, hasPlan: true, hasReview: true }],
+              items: [
+                { weekStart: previous, hasPlan: true, hasReview: true },
+                // T0428: KPI points without written review notes.
+                {
+                  weekStart: addDays(previous, -7),
+                  hasPlan: true,
+                  hasReview: false,
+                },
+              ],
               next: null,
             }
           : query.get("view") === "progress"

@@ -795,6 +795,43 @@ it("does not admit a same-batch weekly read as a prior planner snapshot", async 
   expect(result.toolSteps[0].tool).toBe("getWeeklyPlan");
   expect(result.toolSteps.indexOf(saves[0])).toBe(1);
 });
+it("marks History Review only for written review notes, not KPI assessments", () => {
+  const record = {
+    timeZone: "UTC",
+    revision: "r",
+    original: null,
+    latest: null,
+  };
+  const document = {
+    id: "d",
+    title: "Review",
+    contentMarkdown: "Written review",
+    savedAt: "2026-09-20T08:00:00.000Z",
+    asOf: "2026-09-20T08:00:00.000Z",
+    planRevision: null,
+  };
+  weeklyStore.save({ ...record, weekStart: "2026-09-07", review: null });
+  weeklyStore.save({
+    ...record,
+    weekStart: "2026-09-14",
+    review: document as never,
+  });
+  weeklyStore.saveKpis("2026-09-21", {
+    revision: "k",
+    timeZone: "UTC",
+    originalId: null,
+    latestId: null,
+    reviewDefinedId: null,
+    sets: [],
+    assessments: [{ id: "a" }],
+  } as never);
+  const reviewed = new Map(
+    app.history("2026-09-28").items.map((i) => [i.weekStart, i.hasReview]),
+  );
+  expect(reviewed.get("2026-09-21")).toBe(false);
+  expect(reviewed.get("2026-09-14")).toBe(true);
+  expect(reviewed.get("2026-09-07")).toBe(false);
+});
 it("paginates metadata without document content", () => {
   const record = {
     weekStart: "2026-09-21",
