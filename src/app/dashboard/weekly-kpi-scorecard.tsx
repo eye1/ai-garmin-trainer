@@ -289,13 +289,20 @@ export function WeeklyKpiScorecard({
               <tfoot>
                 <tr>
                   <th scope="row">Total</th>
-                  <td colSpan={3}>
+                  <td
+                    colSpan={3}
+                    title={
+                      score.partial ? kpiUnknownNote(score.unknown) : undefined
+                    }
+                  >
                     {score.total === null
                       ? score.reason
                       : `${kpiNumber(score.total)} / ${kpiNumber(score.available!)} points · ${kpiNumber(score.percentage!)}%${score.partial ? " · Partial" : ""}`}
                     {score.partial ? " " : null}
                     {score.partial ? (
-                      <small>{kpiUnknownNote(score.unknown)}</small>
+                      <span className="visually-hidden">
+                        {kpiUnknownNote(score.unknown)}
+                      </span>
                     ) : null}
                   </td>
                 </tr>
