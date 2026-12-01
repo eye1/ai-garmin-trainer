@@ -63,7 +63,13 @@ def scenario(run):
         run.command({'type': 'setViewport', 'preset': preset})
         observed = wait_labels(run, 'ready')
         image = run.command({'type': 'captureView', 'view': 'activityLabels', 'preset': preset})
-        entry = {'variant': 'strength', 'collapsed': True, 'preset': preset, 'observation': observed, **image}
+        entry = {
+            'variant': 'strength',
+            'collapsed': True,
+            'preset': preset,
+            'observation': observed,
+            **image,
+        }
         captures.append(entry)
         private_json(run.root / ('labels-collapsed-' + preset + '.json'), entry)
     return captures
