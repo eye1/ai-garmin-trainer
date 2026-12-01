@@ -54,7 +54,7 @@ Default is full two-instance behavior without success PNGs. Use `--capture 'snow
 
 ## Finite authored Activity labels
 
-`smoke:activity-labels` seeds strength_training, gravel_cycling and hiking. Finite selection/scroll verifies exact synthetic title/type/ID before revealing list/detail text; results contain readiness/containment only. Wide/narrow images preserve geometry, originals and settlement. Unknown/extra/mismatched content refuses.
+`smoke:activity-labels` seeds strength_training, gravel_cycling and hiking. Finite selection/scroll verifies exact synthetic title/type/ID before revealing list/detail text; results contain readiness/containment only. Wide/narrow images preserve geometry, originals and settlement. A finite `collapse`/`expand` action toggles only the existing selector control; the collapsed wide/narrow captures show the rail or bar with the selected detail. Unknown/extra/mismatched content refuses.
 
 ## Finite authored weekly KPIs
 

@@ -332,6 +332,10 @@ describe("TrainerDashboard Health dashboard", () => {
     for (const name of ["Daily", "Weekly", "Monthly"]) {
       fireEvent.click(screen.getByRole("tab", { name }));
       expect(screen.getAllByText("Source: Garmin")).toHaveLength(1);
+      expect(screen.getByText("Source: Garmin").closest("footer")).toBeTruthy();
+      expect(
+        screen.getAllByRole("heading", { name: "Health", level: 1 }),
+      ).toHaveLength(1);
     }
     for (const state of ["loading", "error"] as const) {
       rerender(<HealthView {...props} healthDashboardState={state} />);

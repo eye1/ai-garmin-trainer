@@ -406,7 +406,7 @@ th {
 .activity-dashboard-panel {
   display: grid;
   grid-template-columns: minmax(280px, 400px) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 10px 18px;
   height: 100vh;
   height: 100dvh;
@@ -469,6 +469,15 @@ th {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: rgba(255, 238, 224, 0.035);
+}
+
+.health-dashboard-panel {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.activity-dashboard-footer,
+.health-dashboard-footer {
+  grid-column: 1 / -1;
 }
 
 .selected-activity-detail {
@@ -3066,7 +3075,7 @@ label {
 
   .activity-dashboard-panel {
     grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(170px, 32vh) minmax(0, 1fr);
+    grid-template-rows: auto minmax(170px, 32vh) minmax(0, 1fr) auto;
   }
 
   .sync-view-content {
@@ -3075,7 +3084,7 @@ label {
 
   .activity-dashboard-panel.activity-selector-collapsed {
     grid-template-columns: 1fr;
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
   }
 
   .activity-selector-collapsed .activity-dashboard-selector {
@@ -3144,7 +3153,7 @@ label {
   }
 
   .activity-dashboard-panel {
-    grid-template-rows: auto minmax(240px, 42vh) minmax(0, 1fr);
+    grid-template-rows: auto minmax(240px, 42vh) minmax(0, 1fr) auto;
     padding: 10px 12px 12px;
   }
 
@@ -3168,7 +3177,7 @@ label {
 
   .activity-dashboard-panel.activity-selector-collapsed {
     grid-template-columns: 1fr;
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
   }
 
   .activity-dashboard-header {

@@ -56,6 +56,22 @@ def scenario(run):
             private_json(run.root / ('labels-' + variant + '-' + preset + '.json'), entry)
             if not observed['contained']:
                 raise ValueError('Activity labels overflow; capture retained')
+    run.command({'type': 'activityLabels', 'action': 'strength'})
+    wait_labels(run, 'ready')
+    run.command({'type': 'activityLabels', 'action': 'collapse'})
+    for preset in ['wide', 'narrow']:
+        run.command({'type': 'setViewport', 'preset': preset})
+        observed = wait_labels(run, 'ready')
+        image = run.command({'type': 'captureView', 'view': 'activityLabels', 'preset': preset})
+        entry = {
+            'variant': 'strength',
+            'collapsed': True,
+            'preset': preset,
+            'observation': observed,
+            **image,
+        }
+        captures.append(entry)
+        private_json(run.root / ('labels-collapsed-' + preset + '.json'), entry)
     return captures
 
 

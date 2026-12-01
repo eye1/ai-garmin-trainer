@@ -374,13 +374,7 @@ export function ActivityView({
     >
       <div className="activity-dashboard-header">
         <div>
-          <p className="section-kicker">Activity charts</p>
           <h1>Activity dashboard</h1>
-          {!activitySelectorCollapsed &&
-          activityListState !== "loading" &&
-          activities.length > 0 ? (
-            <GarminSourceLabel />
-          ) : null}
         </div>
         <button
           type="button"
@@ -516,7 +510,6 @@ export function ActivityView({
             <div className="selected-activity-heading">
               <div>
                 <h2>{activityDashboard.activity.label}</h2>
-                <GarminSourceLabel />
                 <p>
                   {activityDashboard.activity.date} ·{" "}
                   {activityTypeLabel(activityDashboard.activity.sport)} · Garmin
@@ -783,6 +776,14 @@ export function ActivityView({
           </p>
         )}
       </div>
+      {(!activitySelectorCollapsed &&
+        activityListState !== "loading" &&
+        activities.length > 0) ||
+      (activityDashboardState !== "loading" && activityDashboard) ? (
+        <footer className="activity-dashboard-footer">
+          <GarminSourceLabel />
+        </footer>
+      ) : null}
     </section>
   );
 }
