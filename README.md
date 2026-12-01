@@ -12,48 +12,48 @@ _An independent open-source project, not affiliated with or endorsed by Garmin. 
 
 ## Why it is different
 
-I use Garmin for hiking and navigation, but wanted a training plan built around my own goals: climbing, longer outings, strength and consistency. So I built a separate coach that uses the data I already record.
+I use Garmin for hiking and navigation, but wanted a plan built around my own goals: climbing, longer outings, strength and consistency. So I built my own trainer that uses the data my watch already records.
 
-- **Set your own goals. Your watch keeps score.** Tell the trainer what you want to achieve and it suggests goals for the week, like 1,000 m of climbing or a two-and-a-half-hour outing. Anything your watch measures can be a goal. The app scores the week from your Garmin data, with lines like "Weekly ascent: 1,068 / 1,000 m → 20/20". Then the trainer goes through it with you and drafts the next week.
-- **Any question, your whole history.** Ask which of your last three hikes was the hardest, or how you slept before a race. The trainer looks it up across everything you have recorded, in every sport, and does the math.
-- **No mystery scores.** The app adds no readiness or recovery number of its own. The only score is the one you agreed, and when the trainer compares or ranks, it says what it counted and what was missing.
+- **Set your own goals. Your watch remembers how it went.** Tell the trainer what you want to achieve and it suggests goals for the week, like 1,000 m of climbing or a two-and-a-half-hour outing. Anything your watch measures can be a goal. Each goal earns points, and the app checks them against your Garmin data, with lines like "Weekly ascent: 1,068 / 1,000 m → 20/20". Then the trainer goes through the week with you and drafts the next one.
+- **Any question, your whole history.** Ask which of your last three hikes was the hardest, or how you slept before a long day out. The trainer looks it up across everything you have recorded, in every activity, and does the math.
+- **No mystery numbers.** The app adds no readiness or recovery number of its own. The only points are the ones for goals you agreed, and when the trainer compares or ranks, it says what it counted and what was missing.
 - **It never asks for your Garmin password.** You create a key in Garmin Connect and paste it in. The app uses Garmin's official Personal API and can only read.
 - **Your history lives on your computer.** There is no account to create and no server behind the app. Only what a question needs is sent to the AI model you chose.
 - **Use the AI you already pay for.** Sign in with your ChatGPT subscription, bring an OpenAI, DeepSeek, OpenRouter or Anthropic (Claude Console) key, or run a local model with Ollama. The app never switches models on its own.
 
-It is an independent app, not an interface to Garmin Coach or Garmin's suggested workouts: you build your own weekly plan with the AI. It works alongside Garmin Connect, not instead of it. Your watch still syncs to Garmin; this app reads a copy, uses that data as evidence for coaching and measurement, and never writes anything back.
+It is an independent app, not an interface to Garmin Coach or Garmin's suggested workouts: you build your own weekly plan with the AI. It works alongside Garmin Connect, not instead of it. Your watch still syncs to Garmin; this app reads a copy, uses that data to answer your questions and check your goals, and never writes anything back.
 
 ### Things you can ask
 
 - "Am I actually getting fitter? Compare my heart rate on similar hikes two years ago and now."
 - "Compare my snowboard seasons. A season runs November to May."
-- "Give me July and August side by side: steps, kilometres, ascent, calories and time in each heart-rate zone."
+- "Give me July and August side by side: steps, kilometres, ascent, calories and active time."
 - "We're two-thirds through the month. Am I on track to beat last month's ascent?"
 - "Yesterday's hike felt much harder than it should have. Look at the week before it and tell me why."
-- "How does the terrain on today's hike line up with my heart-rate zones?"
-- "Sync my data, score last week against our KPIs and set targets for the next one."
+- "Where on today's hike did my heart rate climb the most, and was it the steep part?"
+- "Sync my data, go through last week's goals with me and suggest goals for next week."
 
 ## What is inside
 
-### Weekly plans and KPIs
+### Weekly plans and goals
 
-![Trainer chat scoring last week against its targets and drafting the next week](docs/screenshots/chat.png)
+![Trainer chat going through last week's goals and drafting the next week](docs/screenshots/chat.png)
 
-Plan each week with the trainer in chat. You agree a handful of KPIs, each with a target and the points it is worth. At the end of the week the trainer reviews it with you and drafts the next one. Say "draft only, do not save" when you want to discuss a plan without saving it.
+Plan each week with the trainer in chat. You agree a handful of goals, each with the points it is worth. At the end of the week the trainer reviews it with you and drafts the next one. Say "draft only, do not save" when you want to discuss a plan without saving it.
 
-![The current week's KPI targets, measured actuals and provisional points, with the week's plan notes](docs/screenshots/weekly-plan.png)
+![The current week's goals, what the watch has measured so far and the points earned, with the week's plan notes](docs/screenshots/weekly-plan.png)
 
-The app measures the actual values from your Garmin data where it can and shows target, actual and points in one grid. A General Plan holds your longer-term direction.
+The app fills in what you actually did from your Garmin data where it can, and shows each goal, its result and its points in one grid. A General Plan holds your longer-term direction.
 
-![Weekly KPI achievement over three months, and weekly ascent compared with each week's target](docs/screenshots/weekly-progress.png)
+![Points earned each week over three months, and weekly ascent compared with each week's goal](docs/screenshots/weekly-progress.png)
 
-Progress charts show each KPI against its weekly target over the last one to twelve months. You don't enter anything by hand: every time you sync, the app re-measures this week and last week from the new Garmin data and updates the points.
+Progress charts show each goal, week by week, over the last one to twelve months. You don't enter anything by hand: every time you sync, the app re-measures this week and last week from the new Garmin data and updates the points.
 
 ### Activities
 
-![A hike with its route map, heart-rate, elevation and speed charts, and heart-rate zones](docs/screenshots/activity.png)
+![A hike with its route map, heart-rate, elevation and speed charts, and time at each effort level](docs/screenshots/activity.png)
 
-Search your activities and open any of them: heart rate, elevation and speed charts, time in heart-rate zones, laps, a route map and Garmin's training effect.
+Search your activities and open any of them: heart rate, elevation and speed charts, time at each effort level (heart-rate zones), laps, a route map and Garmin's training effect.
 
 ![A hike split into climbs, descents and rolling sections, each with distance, ascent, grade, duration, pace and average heart rate](docs/screenshots/terrain-sections.png)
 
