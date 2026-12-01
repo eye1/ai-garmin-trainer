@@ -1,6 +1,6 @@
 # Windows x64 alpha
 
-The last Windows x64 alpha is [v0.1.4](../../../releases/tag/v0.1.4), with its original _Garmin Trainer_ installer name. Latest is macOS-only 0.1.6 and contains no Windows installer. Windows is experimental and outside supported macOS ARM64. Qualification is **hosted Windows Server 2025 x64 only**: not Windows 11, Windows 10 or ARM support. ARM runner availability is not testing.
+The last Windows x64 alpha is [v0.1.4](../../../releases/tag/v0.1.4), with its original _Garmin Trainer_ installer name. Latest is macOS-only 0.2.0 and contains no Windows installer. Windows is experimental and outside supported macOS ARM64. Qualification is **hosted Windows Server 2025 x64 only**: not Windows 11, Windows 10 or ARM support. ARM runner availability is not testing.
 
 The mechanisms and build instructions below describe current `x86_64-pc-windows-msvc` source, including the renamed unsigned per-user NSIS installer, not a newly published or currently qualified Windows build.
 
