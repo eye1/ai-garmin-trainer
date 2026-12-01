@@ -1,6 +1,6 @@
 # Plan, weekly plans and goals
 
-Plan opens to **Current week** on your device's Monday–Sunday calendar. **Next week** includes plans prepared on Sunday. **General Plan** is an independent manual editor; a plan older than 60 elapsed days can prompt optional review, not expiry/rewrite. **History** loads bounded summaries and individual documents, not the whole archive.
+Plan opens to **Current week** on your device's Monday–Sunday calendar. **Next week** appears only when the upcoming Monday–Sunday week has saved plan notes or saved KPI targets, and is absent otherwise; plans prepared on Sunday appear once saved. **General Plan** is an independent manual editor; a plan older than 60 elapsed days can prompt optional review, not expiry/rewrite. **History** loads bounded summaries and individual documents, not the whole archive.
 
 Create/revise plans and reviews directly in chat with current Garmin evidence and feedback; no mandatory preview/confirmation turn is required. Say **draft only, do not save** for discussion without persistence. Complete reads, conflict/privacy/calendar checks and exact edits still apply. Review plus next plan can save atomically; General Plan is separate. The trainer reports each actual success/failure. [Coaching policy](coaching-instructions-and-sources.md#weekly-planning-and-review) owns write intent, evidence and suggestions.
 

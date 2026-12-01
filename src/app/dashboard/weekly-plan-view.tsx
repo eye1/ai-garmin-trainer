@@ -20,7 +20,7 @@ export function WeeklyPlanView({
   closeRef: RefObject<HTMLButtonElement | null>;
   run: (work: Promise<unknown>) => void;
 }) {
-  const { record, week, state, mode } = weekly;
+  const { record, week, state, mode, hasUpcoming } = weekly;
   const planNotes = record?.latest ? (
     <details
       key={`${mode}/${week}/${record.latest.revision}/plan`}
@@ -60,20 +60,22 @@ export function WeeklyPlanView({
             ["progress", "Progress"],
             ["history", "History"],
           ] as const
-        ).map(([key, label]) => (
-          <button
-            type="button"
-            className="chrome-button"
-            key={key}
-            aria-pressed={mode === key}
-            onClick={() => {
-              run(weekly.load(key));
-              if (key === "general") run(openGeneral());
-            }}
-          >
-            {label}
-          </button>
-        ))}
+        )
+          .filter(([key]) => key !== "upcoming" || hasUpcoming)
+          .map(([key, label]) => (
+            <button
+              type="button"
+              className="chrome-button"
+              key={key}
+              aria-pressed={mode === key}
+              onClick={() => {
+                run(weekly.load(key));
+                if (key === "general") run(openGeneral());
+              }}
+            >
+              {label}
+            </button>
+          ))}
       </nav>
       {mode === "general" ? (
         children

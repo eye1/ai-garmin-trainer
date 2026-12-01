@@ -26,6 +26,11 @@ export function GET(request: Request) {
           PROGRESS_MAX_WEEKS,
         ),
       );
+    if (query.get("view") === "upcoming")
+      return NextResponse.json({
+        weekStart: calendar.upcoming,
+        hasPlan: weekly.hasPlan(calendar.upcoming),
+      });
     const before = query.get("before");
     if (before) return NextResponse.json(weekly.history(before));
     const weekStart = query.get("weekStart") ?? calendar.weekStart;

@@ -163,7 +163,12 @@ function authoredAssessedLatestKpis(now = new Date()): WeeklyKpis {
   return state;
 }
 const OUTING_MEANING = "Longest authored outing";
-export function seedWeeklyKpis(db: Database.Database, automatic = false) {
+/** `upcoming: false` leaves next week without a saved plan, for the hidden Next week tab proof. */
+export function seedWeeklyKpis(
+  db: Database.Database,
+  automatic = false,
+  upcoming = true,
+) {
   const now = new Date();
   const week = weeklyCalendar(
     now,
@@ -241,14 +246,16 @@ export function seedWeeklyKpis(db: Database.Database, automatic = false) {
     JSON.stringify(state),
   );
   // Future presentation is authored independently of personal/default state.
-  db.prepare("insert into weekly_artifact values (?,?)").run(
-    addDays(week, 7),
-    JSON.stringify({ ...record, weekStart: addDays(week, 7) }),
-  );
-  db.prepare("insert into weekly_kpi values (?,?)").run(
-    addDays(week, 7),
-    JSON.stringify({ ...state, assessments: [] }),
-  );
+  if (upcoming) {
+    db.prepare("insert into weekly_artifact values (?,?)").run(
+      addDays(week, 7),
+      JSON.stringify({ ...record, weekStart: addDays(week, 7) }),
+    );
+    db.prepare("insert into weekly_kpi values (?,?)").run(
+      addDays(week, 7),
+      JSON.stringify({ ...state, assessments: [] }),
+    );
+  }
   const previous = JSON.parse(JSON.stringify(state)) as WeeklyKpis;
   previous.revision = "T0319-previous";
   previous.latestId = previous.originalId;

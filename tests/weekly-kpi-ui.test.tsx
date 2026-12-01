@@ -401,7 +401,7 @@ it("automatically narrows incomplete latest reads and refreshes new targets rath
     "fetch",
     vi.fn(async (url: string) => {
       const query = new URL(url, "http://localhost").searchParams;
-      requests.push(query);
+      if (query.get("view") !== "upcoming") requests.push(query);
       return Response.json({
         record: null,
         kpis: query.get("setId")

@@ -18,6 +18,22 @@ import type { WeeklyDocument, WeeklyRecord } from "../src/lib/weekly/contracts";
 
 const response = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
+/** Routes the separate next-week existence probe; other calls keep their ordered mock. */
+/** Document reads only: excludes the separate next-week existence probe. */
+const documentReads = (fetch: { mock: { calls: unknown[][] } }) =>
+  fetch.mock.calls.filter(
+    ([input]) => !String(input).includes("view=upcoming"),
+  ) as [unknown, RequestInit | undefined][];
+const withUpcomingProbe = (
+  ordered: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+) =>
+  vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes("view=upcoming"))
+      return Promise.resolve(
+        response({ weekStart: "2026-09-28", hasPlan: true }),
+      );
+    return ordered(input, init);
+  });
 const doc: WeeklyDocument = {
   title: "Commitment",
   contentMarkdown: "First saved work",
@@ -82,6 +98,7 @@ it.each([
       <WeeklyPlanView
         weekly={{
           mode: "current",
+          hasUpcoming: true,
           kpis: null,
           progress: null,
           progressRange: null,
@@ -140,37 +157,39 @@ it("refreshes loaded history range using new cursors, deduplicates and retains s
     hasPlan: true,
     hasReview,
   });
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(
-      response({
-        items: [summary("2026-09-28"), summary("2026-09-21")],
-        next: "2026-09-21",
-      }),
-    )
-    .mockResolvedValueOnce(
-      response({ items: [summary("2026-09-14")], next: "2026-09-14" }),
-    )
-    .mockResolvedValueOnce(
-      response({
-        items: [summary("2026-10-05"), summary("2026-09-28", true)],
-        next: "2026-09-28",
-      }),
-    )
-    .mockResolvedValueOnce(
-      response({
-        items: [summary("2026-09-21"), summary("2026-09-14", true)],
-        next: "2026-09-14",
-      }),
-    )
-    .mockResolvedValueOnce(
-      response({
-        items: [summary("2026-09-14", true), summary("2026-09-07")],
-        next: null,
-      }),
-    )
-    .mockResolvedValueOnce(response({ record: { revision: "old" } }))
-    .mockResolvedValueOnce(response({ record: { revision: "new" } }));
+  const fetch = withUpcomingProbe(
+    vi
+      .fn()
+      .mockResolvedValueOnce(
+        response({
+          items: [summary("2026-09-28"), summary("2026-09-21")],
+          next: "2026-09-21",
+        }),
+      )
+      .mockResolvedValueOnce(
+        response({ items: [summary("2026-09-14")], next: "2026-09-14" }),
+      )
+      .mockResolvedValueOnce(
+        response({
+          items: [summary("2026-10-05"), summary("2026-09-28", true)],
+          next: "2026-09-28",
+        }),
+      )
+      .mockResolvedValueOnce(
+        response({
+          items: [summary("2026-09-21"), summary("2026-09-14", true)],
+          next: "2026-09-14",
+        }),
+      )
+      .mockResolvedValueOnce(
+        response({
+          items: [summary("2026-09-14", true), summary("2026-09-07")],
+          next: null,
+        }),
+      )
+      .mockResolvedValueOnce(response({ record: { revision: "old" } }))
+      .mockResolvedValueOnce(response({ record: { revision: "new" } })),
+  );
   vi.stubGlobal("fetch", fetch);
   const { result } = renderHook(useWeeklyFeature);
   await act(() => result.current.load("history"));
@@ -186,7 +205,7 @@ it("refreshes loaded history range using new cursors, deduplicates and retains s
   ]);
   expect(result.current.items.at(-1)?.hasReview).toBe(true);
   expect(result.current.next).toBe("2026-09-14");
-  expect(String(fetch.mock.calls[3][0])).toContain("before=2026-09-28");
+  expect(String(documentReads(fetch)[3][0])).toContain("before=2026-09-28");
   await act(() =>
     result.current.load("history", undefined, result.current.next!),
   );
@@ -202,15 +221,17 @@ it("refreshes loaded history range using new cursors, deduplicates and retains s
   expect(result.current.week).toBe("2026-09-21");
   expect(result.current.record?.revision).toBe("new");
   expect(result.current.items).toHaveLength(5);
-  expect(String(fetch.mock.calls[6][0])).toContain("weekStart=2026-09-21");
+  expect(String(documentReads(fetch)[6][0])).toContain("weekStart=2026-09-21");
 });
 
 it("keeps the pending history destination and ignores late list results after a newer detail", async () => {
   const first = deferred();
-  const fetch = vi
-    .fn()
-    .mockReturnValueOnce(first.promise)
-    .mockResolvedValueOnce(response({ record: { revision: "detail" } }));
+  const fetch = withUpcomingProbe(
+    vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(response({ record: { revision: "detail" } })),
+  );
   vi.stubGlobal("fetch", fetch);
   const { result } = renderHook(useWeeklyFeature);
   let pending!: Promise<void>;
@@ -337,6 +358,10 @@ it("reopens the actual shell at This Week while retaining history and hidden Gen
       return Promise.resolve(response(general(`General ${version}`)));
     if (url.startsWith("/api/weekly?")) {
       const query = new URL(url, "http://localhost").searchParams;
+      if (query.get("view") === "upcoming")
+        return Promise.resolve(
+          response({ weekStart: "2026-09-28", hasPlan: true }),
+        );
       if (query.has("before"))
         return Promise.resolve(
           response({
@@ -449,6 +474,57 @@ it("reopens the actual shell at This Week while retaining history and hidden Gen
   );
 });
 
+it("hides Next week when the upcoming week has no saved plan, and when its check fails", async () => {
+  for (const upcoming of ["absent", "failed"] as const) {
+    const fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/weekly?")) {
+        const query = new URL(url, "http://localhost").searchParams;
+        if (query.get("view") === "upcoming")
+          return Promise.resolve(
+            upcoming === "absent"
+              ? response({ weekStart: "2026-09-28", hasPlan: false })
+              : response({ error: "unavailable" }, 503),
+          );
+        return Promise.resolve(
+          response({
+            record: {
+              weekStart: query.get("weekStart"),
+              timeZone: "UTC",
+              revision: "r",
+              original: doc,
+              latest: { ...doc, title: "Current saved plan" },
+              review: null,
+            },
+          }),
+        );
+      }
+      if (url === "/api/training-plan")
+        return Promise.resolve(response(general("General")));
+      if (url.startsWith("/api/chat"))
+        return Promise.resolve(
+          response({ conversationId: "default", messages: [] }),
+        );
+      return Promise.resolve(response({ conversations: [], memories: [] }));
+    });
+    vi.stubGlobal("fetch", fetch);
+    const view = render(<TrainerDashboard />);
+    fireEvent.click(screen.getByRole("button", { name: "Plan" }));
+    await screen.findByText("Plan notes · Current saved plan");
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([u]) => String(u).includes("view=upcoming")),
+      ).toBe(true),
+    );
+    expect(screen.queryByRole("button", { name: "Next week" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Current week" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "History" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Progress" })).toBeTruthy();
+    view.unmount();
+    cleanup();
+  }
+});
+
 it("returns from empty Upcoming and Progress to the device-current week on explicit entry, not on in-view reload", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-11T12:00:00Z"));
@@ -467,6 +543,8 @@ it("returns from empty Upcoming and Progress to the device-current week on expli
             through: "2026-11-09",
             weeks: [],
           });
+        if (query.get("view") === "upcoming")
+          return response({ weekStart: "2026-11-16", hasPlan: true });
         return response({
           record:
             query.get("weekStart") === "2026-11-09"
@@ -565,6 +643,7 @@ it("defaults notes by view, preserves mounted toggles, and closes narrative-only
   const weekly = {
     mode: "current" as const,
     record,
+    hasUpcoming: true,
     week: record.weekStart,
     basis: "UTC",
     kpis: null,
@@ -629,21 +708,23 @@ it("defaults notes by view, preserves mounted toggles, and closes narrative-only
 });
 
 it("offers Retry only after failure and rereads the same historical civil week without writes", async () => {
-  const fetch = vi
-    .fn()
-    .mockResolvedValueOnce(response({}, 500))
-    .mockResolvedValue(
-      response({
-        record: {
-          weekStart: "2026-09-21",
-          timeZone: "UTC",
-          revision: "r",
-          original: doc,
-          latest: doc,
-          review: null,
-        },
-      }),
-    );
+  const fetch = withUpcomingProbe(
+    vi
+      .fn()
+      .mockResolvedValueOnce(response({}, 500))
+      .mockResolvedValue(
+        response({
+          record: {
+            weekStart: "2026-09-21",
+            timeZone: "UTC",
+            revision: "r",
+            original: doc,
+            latest: doc,
+            review: null,
+          },
+        }),
+      ),
+  );
   vi.stubGlobal("fetch", fetch);
   function View() {
     const weekly = useWeeklyFeature();
@@ -675,8 +756,8 @@ it("offers Retry only after failure and rereads the same historical civil week w
   fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   await screen.findByText(`Plan notes · ${doc.title}`);
   expect(screen.queryByRole("button", { name: /Retry|Reload/ })).toBeNull();
-  expect(fetch).toHaveBeenCalledTimes(2);
-  for (const [url, init] of fetch.mock.calls) {
+  expect(documentReads(fetch)).toHaveLength(2);
+  for (const [url, init] of documentReads(fetch)) {
     expect(url).toContain("weekStart=2026-09-21");
     expect(init?.method ?? "GET").toBe("GET");
   }

@@ -20,6 +20,22 @@ afterEach(() => {
 });
 const response = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
+/** Routes the separate next-week existence probe; other calls keep their ordered mock. */
+/** Document reads only: excludes the separate next-week existence probe. */
+const documentReads = (fetch: { mock: { calls: unknown[][] } }) =>
+  fetch.mock.calls.filter(
+    ([input]) => !String(input).includes("view=upcoming"),
+  ) as [unknown, RequestInit | undefined][];
+const withUpcomingProbe = (
+  ordered: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+) =>
+  vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes("view=upcoming"))
+      return Promise.resolve(
+        response({ weekStart: "2026-09-28", hasPlan: true }),
+      );
+    return ordered(input, init);
+  });
 it.each(
   [false, true].flatMap((stream) => [
     { stream, general: "succeeded", weekly: "succeeded" },
@@ -103,15 +119,17 @@ it.each(
 );
 it("keeps its request owner mounted, transports timezone, defaults to This Week and rejects stale response overwrite", async () => {
   let resolve!: (value: Response) => void;
-  const fetch = vi
-    .fn()
-    .mockImplementationOnce(
-      () =>
-        new Promise<Response>((done) => {
-          resolve = done;
-        }),
-    )
-    .mockResolvedValueOnce(response({ items: [], next: null }));
+  const fetch = withUpcomingProbe(
+    vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((done) => {
+            resolve = done;
+          }),
+      )
+      .mockResolvedValueOnce(response({ items: [], next: null })),
+  );
   vi.stubGlobal("fetch", fetch);
   const { result, rerender } = renderHook(useWeeklyFeature);
   expect(result.current.mode).toBe("current");
@@ -128,16 +146,18 @@ it("keeps its request owner mounted, transports timezone, defaults to This Week 
   rerender();
   expect(result.current.mode).toBe("history");
   expect(result.current.week).toBe("");
-  expect(fetch.mock.calls[0][0]).toContain("timeZone=");
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(String(documentReads(fetch)[0][0])).toContain("timeZone=");
+  expect(documentReads(fetch)).toHaveLength(2);
 });
 it("shows explicit error then persisted reload content", async () => {
   vi.stubGlobal(
     "fetch",
-    vi
-      .fn()
-      .mockResolvedValueOnce(response({ error: "failed" }, 500))
-      .mockResolvedValueOnce(response({ record: { revision: "saved" } })),
+    withUpcomingProbe(
+      vi
+        .fn()
+        .mockResolvedValueOnce(response({ error: "failed" }, 500))
+        .mockResolvedValueOnce(response({ record: { revision: "saved" } })),
+    ),
   );
   const { result } = renderHook(useWeeklyFeature);
   await act(() => result.current.load());
@@ -171,6 +191,7 @@ it("renders saved narrative safely without redundant chat actions", () => {
   const load = vi.fn(async () => {});
   const weekly = {
     mode: "history" as const,
+    hasUpcoming: true,
     loadError: "",
     measurementError: "",
     kpis: null,
@@ -245,6 +266,7 @@ it("keeps general editor separately accessible and history secondary", () => {
   const load = vi.fn(async () => {});
   const weekly = {
     mode: "general" as const,
+    hasUpcoming: true,
     loadError: "",
     measurementError: "",
     kpis: null,

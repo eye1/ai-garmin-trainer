@@ -57,6 +57,15 @@ class WeeklyKpiRunnerTests(unittest.TestCase):
             ],
         )
 
+    def test_no_upcoming_scenario_never_clicks_absent_next_week(self):
+        run = Run()
+        captures = kpis.scenario(run, no_upcoming=True)
+        self.assertEqual([c['label'] for c in captures], ['next-week-absent'])
+        self.assertNotIn({'type': 'weeklyKpis', 'action': 'next'}, run.commands)
+        self.assertEqual(
+            run.commands[-1], {'type': 'captureView', 'view': 'weeklyKpis', 'preset': 'wide'}
+        )
+
     def test_finite_scenario_captures_both_views_and_sizes_without_write_actions(self):
         run = Run()
         result = kpis.scenario(run)

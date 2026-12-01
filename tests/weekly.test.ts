@@ -23,6 +23,7 @@ import {
 } from "../src/lib/weekly/calendar";
 import { createWeekly } from "../src/lib/weekly/application";
 import { displayedWeeklyProposal as renderWeeklyProposal } from "./weekly-proposal-fixture";
+import { authoredWeeklyKpis } from "./kpi-fixture";
 import type { WeeklyChange, WeeklyTurn } from "../src/lib/weekly/contracts";
 import { migrateDatabase, databaseHasUserData } from "../src/lib/db/migrations";
 import { weeklyStore } from "../src/lib/db/weekly-repository";
@@ -851,4 +852,35 @@ it("paginates metadata without document content", () => {
   expect(page.next).toBe("2026-09-14");
   expect(JSON.stringify(page)).not.toContain("contentMarkdown");
   expect(app.history(page.next!, 2).items[0].weekStart).toBe("2026-09-07");
+});
+it("reports the upcoming week as planned only with saved notes or KPI targets", () => {
+  // now is 2026-09-27, so the upcoming week is 2026-09-28.
+  const doc = {
+    title: "Plan",
+    contentMarkdown: "Notes",
+    revision: "n",
+    savedAt: "2026-09-27T10:00:00Z",
+  };
+  const base = {
+    weekStart: "2026-09-28",
+    timeZone: "UTC",
+    revision: "r",
+    original: null,
+    latest: null,
+    review: null,
+  };
+  expect(app.hasPlan("2026-09-28")).toBe(false);
+  weeklyStore.save({
+    ...base,
+    review: { ...doc, asOf: "2026-09-27T10:00:00Z", planRevision: null },
+  });
+  expect(app.hasPlan("2026-09-28")).toBe(false);
+  weeklyStore.save({ ...base, latest: doc });
+  expect(app.hasPlan("2026-09-28")).toBe(true);
+  expect(() => app.hasPlan("2026-09-29")).toThrow("invalid_week");
+});
+it("reports a KPI-only upcoming week as planned", () => {
+  expect(app.hasPlan("2026-09-28")).toBe(false);
+  weeklyStore.saveKpis("2026-09-28", authoredWeeklyKpis(now));
+  expect(app.hasPlan("2026-09-28")).toBe(true);
 });

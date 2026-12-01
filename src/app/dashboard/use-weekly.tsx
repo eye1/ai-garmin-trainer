@@ -22,6 +22,8 @@ export function useWeeklyFeature() {
   } | null>(null);
   const [basis, setBasis] = useState("");
   const [items, setItems] = useState<WeeklySummary[]>([]);
+  // Next week is offered only when it has saved notes or KPI targets; unknown hides it.
+  const [hasUpcoming, setHasUpcoming] = useState(false);
   const [next, setNext] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "loaded" | "error">(
     "idle",
@@ -33,6 +35,19 @@ export function useWeeklyFeature() {
   >("idle");
   const generation = useRef(0);
   const calendarBasis = useRef("");
+  /** Separate from the main read so the document request sequence is unchanged. */
+  async function checkUpcoming() {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    try {
+      const query = new URLSearchParams({ timeZone, view: "upcoming" });
+      const data = await readJsonResponse<{ hasPlan: boolean }>(
+        await fetch(`/api/weekly?${query}`),
+      );
+      setHasUpcoming(data.hasPlan === true);
+    } catch {
+      setHasUpcoming(false);
+    }
+  }
   async function load(
     selected = mode,
     selectedWeek?: string,
@@ -47,6 +62,8 @@ export function useWeeklyFeature() {
     calendarBasis.current = `${calendar.weekStart}/${timeZone}`;
     setMode(selected);
     setBasis(timeZone);
+    // Next-week existence is refreshed on every load (open, navigation, save, rollover).
+    checkUpcoming().catch(() => setHasUpcoming(false));
     const target =
       selectedWeek ??
       (selected === "upcoming" ? calendar.upcoming : calendar.weekStart);
@@ -195,6 +212,7 @@ export function useWeeklyFeature() {
   }, []);
   return {
     mode,
+    hasUpcoming,
     record,
     week,
     basis,
