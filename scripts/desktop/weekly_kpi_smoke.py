@@ -169,19 +169,23 @@ def refresh_proof(run, week, automatic=False):
     for preset in ['wide', 'narrow']:
         run.command({'type': 'setViewport', 'preset': preset})
         wait_kpis(run)
-        observed = run.command({'type': 'weeklyKpis', 'action': 'frame'})
-        image = run.command({'type': 'captureView', 'view': 'weeklyKpis', 'preset': preset})
-        captures.append(
-            {
-                'view': 'refreshed-grid',
-                'preset': preset,
-                'edge': 'frame',
-                'observation': observed,
-                **image,
-            }
-        )
-        if not (observed['contained'] and observed['notesCorrect']):
-            raise ValueError('Refreshed grid geometry/notes proof failed; inspect retained capture')
+        # The narrow grid scrolls: its extra capture reaches the Total row.
+        for edge in ['frame', 'notes'] if automatic and preset == 'narrow' else ['frame']:
+            observed = run.command({'type': 'weeklyKpis', 'action': edge})
+            image = run.command({'type': 'captureView', 'view': 'weeklyKpis', 'preset': preset})
+            captures.append(
+                {
+                    'view': 'refreshed-grid',
+                    'preset': preset,
+                    'edge': edge,
+                    'observation': observed,
+                    **image,
+                }
+            )
+            if not (observed['contained'] and observed['notesCorrect']):
+                raise ValueError(
+                    'Refreshed grid geometry/notes proof failed; inspect retained capture'
+                )
     run.command({'type': 'setViewport', 'preset': 'wide'})
     return captures, {'recipeVersion': 1, 'weeks': expected, 'reviewedKpisUnchanged': True}
 
@@ -316,7 +320,7 @@ def main():
     parser.add_argument(
         '--refresh-only',
         action='store_true',
-        help='Risk-selected six-image actual two-week refresh/grid proof; omits full historical/period presentation',
+        help='Risk-selected actual two-week refresh/grid proof; omits full historical/period presentation',
     )
     parser.add_argument(
         '--storage-error',

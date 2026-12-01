@@ -70,7 +70,7 @@ Masks admit exact authored grids/notes/captions/periods, bounded 54 civil weeks+
 
 ### Actual two-week Refresh
 
-One visible enabled Refresh requires latest-plan recipes; no arbitrary week/no retry. Actual measurements must become current 2 sessions/150min, previous 1 session/108min while reviewed KPI bytes stay identical. Capture refreshed Progress top/middle/grid wide/narrow, then restart/preserve both measurements and reviews. `--refresh-only` selects these six images/Refresh/restart and explicitly omits historical/period proof. Final-DMG transport is [separate](ownership.md#final-dmg-payload-handoff).
+One visible enabled Refresh requires latest-plan recipes; no arbitrary week/no retry. Actual measurements must become current 2 sessions/150min, previous 1 session/108min while reviewed KPI bytes stay identical. Capture refreshed Progress top/middle/grid wide/narrow (`--automatic-points` adds a narrow grid image scrolled to the Total row), then restart/preserve both measurements and reviews. `--refresh-only` selects these images/Refresh/restart and explicitly omits historical/period proof. Final-DMG transport is [separate](ownership.md#final-dmg-payload-handoff).
 
 ### Authored KPI chat
 

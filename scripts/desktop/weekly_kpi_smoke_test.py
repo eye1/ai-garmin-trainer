@@ -300,7 +300,7 @@ class WeeklyKpiRunnerTests(unittest.TestCase):
                 ),
             ):
                 if total == 92.5:
-                    self.assertEqual(len(kpis.refresh_proof(run, '2026-11-09', True)[0]), 6)
+                    self.assertEqual(len(kpis.refresh_proof(run, '2026-11-09', True)[0]), 7)
                 else:
                     with self.assertRaisesRegex(ValueError, 'mixed total'):
                         kpis.refresh_proof(run, '2026-11-09', True)
