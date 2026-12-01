@@ -509,7 +509,7 @@ it("hides Next week when the upcoming week has no saved plan, and when its check
     });
     vi.stubGlobal("fetch", fetch);
     const view = render(<TrainerDashboard />);
-    fireEvent.click(screen.getByRole("button", { name: "Training Plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plan" }));
     await screen.findByText("Plan notes · Current saved plan");
     await waitFor(() =>
       expect(
