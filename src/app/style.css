@@ -154,6 +154,9 @@
 .weekly-kpi-table tfoot {
   font-weight: 600;
 }
+.weekly-kpi-table tfoot td {
+  position: relative;
+}
 .weekly-plan-panel .weekly-kpi-qualification {
   margin: 4px 0 0;
   padding: 0;

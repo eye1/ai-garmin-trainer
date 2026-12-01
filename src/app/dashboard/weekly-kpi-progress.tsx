@@ -219,7 +219,7 @@ export function WeeklyKpiProgress({
                   />
                   <Tooltip
                     formatter={(value, _name, entry) =>
-                      `${kpiNumber(Number(value))}%${entry.payload?.partial ? " · Partial" : ""}${entry.payload?.automatic ? " · Auto · Provisional" : entry.payload?.provisional ? " · Provisional" : ""}`
+                      `${kpiNumber(Number(value))}%${entry.payload?.partial ? ` · Partial · ${kpiUnknownNote(entry.payload.unknown)}` : ""}${entry.payload?.automatic ? " · Auto · Provisional" : entry.payload?.provisional ? " · Provisional" : ""}`
                     }
                   />
                   <Line
