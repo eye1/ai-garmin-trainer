@@ -2322,6 +2322,39 @@ describe("strength activity detail visibility", () => {
     );
   }
 
+  it("places one credit in the view footer only when data is visible", () => {
+    const data = sparseStrength();
+    const view = detailView(data);
+    const { rerender } = render(view);
+    expect(screen.getByText("Source: Garmin").closest("footer")).toBeTruthy();
+    expect(screen.queryByText("Activity charts")).toBeNull();
+    rerender(React.cloneElement(view, { activitySelectorCollapsed: true }));
+    expect(screen.getAllByText("Source: Garmin")).toHaveLength(1);
+    rerender(
+      React.cloneElement(view, {
+        activityDashboard: null,
+        activityDashboardState: "idle",
+      }),
+    );
+    expect(screen.getByText("Source: Garmin").closest("footer")).toBeTruthy();
+    rerender(
+      React.cloneElement(view, {
+        activityDashboard: null,
+        activityDashboardState: "idle",
+        activitySelectorCollapsed: true,
+      }),
+    );
+    expect(screen.queryByText("Source: Garmin")).toBeNull();
+    rerender(
+      React.cloneElement(view, {
+        activityDashboard: null,
+        activityDashboardState: "idle",
+        activityListState: "loading",
+      }),
+    );
+    expect(screen.queryByText("Source: Garmin")).toBeNull();
+  });
+
   it.each([
     ["strength_training", "strength training"],
     ["gravel_cycling", "gravel cycling"],
@@ -2337,7 +2370,7 @@ describe("strength activity detail visibility", () => {
     data.activity.label = "Title_with_underscores";
     const original = structuredClone(data);
     const { container } = render(detailView(data));
-    expect(screen.getAllByText("Source: Garmin")).toHaveLength(2);
+    expect(screen.getAllByText("Source: Garmin")).toHaveLength(1);
     expect(
       container.querySelector(".activity-list-item small")?.textContent,
     ).toBe(`2026-10-13 · ${expected}`);
@@ -3135,7 +3168,7 @@ describe("TrainerDashboard activity charts", () => {
     expect(metadataBlock).toContain("white-space: pre-wrap;");
     expect(metadataBlock).not.toContain("text-overflow: ellipsis;");
     expect(css).toContain(
-      "grid-template-rows: auto minmax(240px, 42vh) minmax(0, 1fr);",
+      "grid-template-rows: auto minmax(240px, 42vh) minmax(0, 1fr) auto;",
     );
     expect(css).not.toContain(".activity-sport-icon");
   });
@@ -3197,13 +3230,13 @@ describe("TrainerDashboard activity charts", () => {
       /\.selected-activity-heading,[\s\S]*\.route-zone-grid,[\s\S]*\.lap-table-wrap \{[\s\S]*flex: 0 0 auto;/,
     );
     expect(tabletMediaBlock).toMatch(
-      /\.activity-dashboard-panel\s*\{[\s\S]*grid-template-columns: 1fr;[\s\S]*grid-template-rows: auto minmax\(170px, 32vh\) minmax\(0, 1fr\);/,
+      /\.activity-dashboard-panel\s*\{[\s\S]*grid-template-columns: 1fr;[\s\S]*grid-template-rows: auto minmax\(170px, 32vh\) minmax\(0, 1fr\) auto;/,
     );
     expect(tabletMediaBlock).toMatch(
       /\.route-zone-grid\s*\{[\s\S]*grid-template-columns: 1fr;/,
     );
     expect(mobileMediaBlock).toMatch(
-      /\.activity-dashboard-panel\s*\{[\s\S]*grid-template-rows: auto minmax\(240px, 42vh\) minmax\(0, 1fr\);/,
+      /\.activity-dashboard-panel\s*\{[\s\S]*grid-template-rows: auto minmax\(240px, 42vh\) minmax\(0, 1fr\) auto;/,
     );
   });
 
@@ -4601,7 +4634,7 @@ describe("TrainerDashboard activity charts", () => {
         /@media \(max-width: 960px\) \{([\s\S]*?)@media \(max-width: 640px\)/,
       )?.[1] ?? "";
     expect(tabletMediaBlock).toMatch(
-      /\.activity-dashboard-panel\.activity-selector-collapsed\s*\{[\s\S]*?grid-template-rows: auto auto minmax\(0, 1fr\);\s*}/,
+      /\.activity-dashboard-panel\.activity-selector-collapsed\s*\{[\s\S]*?grid-template-rows: auto auto minmax\(0, 1fr\) auto;\s*}/,
     );
     expect(tabletMediaBlock).toMatch(
       /\.activity-dashboard-panel\.activity-selector-collapsed\s*\{[\s\S]*?grid-template-columns: 1fr;/,
@@ -4609,7 +4642,7 @@ describe("TrainerDashboard activity charts", () => {
     const mobileMediaBlock =
       css.match(/@media \(max-width: 640px\) \{([\s\S]*)$/)?.[1] ?? "";
     expect(mobileMediaBlock).toMatch(
-      /\.activity-dashboard-panel\.activity-selector-collapsed\s*\{[\s\S]*?grid-template-rows: auto auto minmax\(0, 1fr\);\s*}/,
+      /\.activity-dashboard-panel\.activity-selector-collapsed\s*\{[\s\S]*?grid-template-rows: auto auto minmax\(0, 1fr\) auto;\s*}/,
     );
     expect(mobileMediaBlock).toMatch(
       /\.activity-dashboard-panel\.activity-selector-collapsed\s*\{[\s\S]*?grid-template-columns: 1fr;/,

@@ -32,13 +32,7 @@ export function HealthView({
     >
       <div className="health-dashboard-header">
         <div>
-          <p className="section-kicker">Health</p>
           <h1 id="health-dashboard-heading">Health</h1>
-          {healthDashboardState === "loaded" &&
-          healthDashboardData &&
-          healthDashboardData.days.length > 0 ? (
-            <GarminSourceLabel />
-          ) : null}
         </div>
         <button
           type="button"
@@ -86,6 +80,13 @@ export function HealthView({
           />
         ) : null}
       </div>
+      {healthDashboardState === "loaded" &&
+      healthDashboardData &&
+      healthDashboardData.days.length > 0 ? (
+        <footer className="health-dashboard-footer">
+          <GarminSourceLabel />
+        </footer>
+      ) : null}
     </section>
   );
 }

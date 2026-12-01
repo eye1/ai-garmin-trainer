@@ -2195,11 +2195,20 @@ it("limits Activity label selection and masks to exact authored data", async () 
   const sports = ["strength_training", "gravel_cycling", "hiking"];
   function Fixture() {
     const [selected, select] = useState("");
+    const [expanded, setExpanded] = useState(true);
     const sport = sports.find((item) => item === selected);
     const index = sports.indexOf(selected);
     return (
       <>
-        <div className="activity-list">
+        <button
+          type="button"
+          className="activity-selector-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          Toggle
+        </button>
+        <div className="activity-list" hidden={!expanded}>
           {sports.map((item, i) => (
             <button
               key={item}
@@ -2238,6 +2247,31 @@ it("limits Activity label selection and masks to exact authored data", async () 
   expect(
     (await command({ type: "activityLabels", action: "list" })).result.ready,
   ).toBe(true);
+  expect(
+    (await command({ type: "activityLabels", action: "collapse" })).result.ok,
+  ).toBe(true);
+  expect(
+    document
+      .querySelector(".activity-selector-toggle")
+      ?.getAttribute("aria-expanded"),
+  ).toBe("false");
+  expect(
+    (await command({ type: "activityLabels", action: "collapse" })).result.ok,
+  ).toBe(true);
+  expect(
+    (await command({ type: "activityLabels", action: "collapse" })).result.ok,
+  ).toBe(true);
+  expect(
+    (await command({ type: "activityLabels", action: "observe" })).result.ready,
+  ).toBe(false);
+  expect(
+    (await command({ type: "activityLabels", action: "expand" })).result.ok,
+  ).toBe(true);
+  expect(
+    document
+      .querySelector(".activity-selector-toggle")
+      ?.getAttribute("aria-expanded"),
+  ).toBe("true");
   expect(
     (
       await command({

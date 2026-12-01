@@ -2894,10 +2894,15 @@
   };
   let labelVariant = null;
   function labelElements() {
+    // A collapsed selector hides its list; its authored rows are still checked
+    // by DOM text, and only the selected detail heading is revealed.
+    const collapsed = !!document.querySelector(
+      ".activity-dashboard-panel.activity-selector-collapsed",
+    );
     const entries = Object.entries(labelSports).map(([key, sport]) => {
       const rows = [...document.querySelectorAll(".activity-list-item")].filter(
         (el) =>
-          visible(el) &&
+          (collapsed || visible(el)) &&
           el.querySelector("strong")?.textContent ===
             `T0295 synthetic ${sport}`,
       );
@@ -2950,11 +2955,29 @@
     if (
       !globalThis.__trainerOrdinaryIsolated ||
       Object.keys(command).sort().join(",") !== "action,type" ||
-      !["observe", "list", ...Object.keys(labelSports)].includes(command.action)
+      ![
+        "observe",
+        "list",
+        "collapse",
+        "expand",
+        ...Object.keys(labelSports),
+      ].includes(command.action)
     )
       throw Error("Unsupported Activity labels action");
     restore();
-    if (command.action === "list") {
+    if (command.action === "collapse" || command.action === "expand") {
+      const wantCollapsed = command.action === "collapse";
+      const toggle = [
+        ...document.querySelectorAll(".activity-selector-toggle"),
+      ].filter(visible);
+      if (toggle.length !== 1 || toggle[0].disabled)
+        throw Error("Activity selector toggle unavailable");
+      if (
+        (toggle[0].getAttribute("aria-expanded") === "true") ===
+        wantCollapsed
+      )
+        toggle[0].click();
+    } else if (command.action === "list") {
       const state = labelElements();
       const list = state.chosen?.row?.closest(".activity-list");
       if (!state.ready || !list)

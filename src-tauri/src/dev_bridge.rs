@@ -350,7 +350,8 @@ impl Command {
             ]
             .contains(&action.as_str()),
             Self::ActivityLabels { action } => {
-                ["observe", "strength", "gravel", "hiking", "list"].contains(&action.as_str())
+                ["observe", "strength", "gravel", "hiking", "list", "collapse", "expand"]
+                    .contains(&action.as_str())
             }
             Self::SnowRuns { action } => [
                 "observe",
@@ -2514,7 +2515,7 @@ mod tests {
     }
     #[test]
     fn activity_labels_are_closed_ordinary_boolean_only() {
-        for action in ["observe", "strength", "gravel", "hiking", "list"] {
+        for action in ["observe", "strength", "gravel", "hiking", "list", "collapse", "expand"] {
             let command = Command::ActivityLabels {
                 action: action.into(),
             };
