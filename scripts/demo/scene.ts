@@ -8,6 +8,12 @@ import {
 import { storedTime } from "./insert";
 import { garminIdFor } from "./ids";
 import { FixtureError, loadDataset, parseFile } from "./load";
+import {
+  overlayRecords,
+  readOverlays,
+  sceneOverlayInput,
+  type OverlayInput,
+} from "./overlay";
 import { slug } from "./schema";
 
 const int = (min: number, max: number) => z.number().int().min(min).max(max);
@@ -108,6 +114,8 @@ const schema = z.strictObject({
   schemaVersion: z.literal(1),
   dataset: slug,
   anchor: z.iso.date().optional(),
+  /** A mock overlay: an object, or `{ "file": "<path relative to this scene>" }`. */
+  overlay: z.record(z.string(), z.unknown()).optional(),
   viewport,
   steps: z.array(step).min(1).max(100),
 });
@@ -163,12 +171,28 @@ function historyWeeks(dataset: ReturnType<typeof loadDataset>) {
   );
 }
 
-export function loadScene(repositoryRoot: string, file: string, only?: string) {
-  const scene = parseFile(schema, file, file);
+export function loadScene(
+  repositoryRoot: string,
+  file: string,
+  only?: string,
+  /** Overlay files from `--overlay`; they apply after the scene's own overlay. */
+  overlayFiles: string[] = [],
+) {
+  const { overlay: _inline, ...scene } = parseFile(schema, file, file);
+  const overlays = readOverlays([
+    ...sceneOverlayInput(file, _inline),
+    ...overlayFiles.map((path): OverlayInput => ({ file: path })),
+  ]);
   const dataset = (() => {
     try {
-      return loadDataset(repositoryRoot, scene.dataset, scene.anchor);
+      return loadDataset(repositoryRoot, scene.dataset, scene.anchor, overlays);
     } catch (error) {
+      // An overlay refusal already names the overlay file and field.
+      if (
+        error instanceof FixtureError &&
+        overlays.some((overlay) => overlay.shown === error.file)
+      )
+        throw error;
       const field =
         error instanceof FixtureError && error.file === "--anchor"
           ? "anchor"
@@ -310,6 +334,7 @@ export function loadScene(repositoryRoot: string, file: string, only?: string) {
     ...scene,
     steps,
     anchor: dataset.dataset.anchor,
+    overlays: overlayRecords(overlays),
     timeZone: dataset.dataset.timeZone,
     modelLabel: dataset.dataset.model.label ?? DEFAULT_MODEL_LABEL,
   };
@@ -320,9 +345,21 @@ if (
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
   try {
-    const [file, only] = process.argv.slice(2);
+    const args = process.argv.slice(2);
+    const overlayFiles: string[] = [];
+    const positional: string[] = [];
+    for (let index = 0; index < args.length; index += 1)
+      if (args[index] === "--overlay") {
+        const value = args[(index += 1)];
+        if (!value || value.startsWith("--"))
+          throw new Error("Missing --overlay <file>.");
+        overlayFiles.push(value);
+      } else positional.push(args[index]!);
+    const [file, only] = positional;
     if (!file) throw new Error("Scene path required");
-    console.log(JSON.stringify(loadScene(process.cwd(), file, only)));
+    console.log(
+      JSON.stringify(loadScene(process.cwd(), file, only, overlayFiles)),
+    );
   } catch (error) {
     console.error((error as Error).message);
     process.exitCode = 2;

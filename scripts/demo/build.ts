@@ -11,13 +11,14 @@ import {
   requirePrivateScratch,
   verifySchemaState,
 } from "../desktop/smoke_database";
+import { loadScriptWithOverlays } from "./chat_overlay";
 import {
   FixtureError,
-  loadChatScript,
   loadDataset,
   resolveScriptReferences,
   type LoadedDataset,
 } from "./load";
+import { readOverlays, sceneFileOverlays, type OverlayInput } from "./overlay";
 import { DEMO_ENTRY_ID, insertDataset } from "./insert";
 import { verifyDemo, type DemoCoverage } from "./verify";
 
@@ -111,20 +112,30 @@ export function build(options: {
   scratch: string;
   /** Relative datasets only: the day offset 0 refers to (default: the dataset's own). */
   anchor?: string;
+  /** Overlay files (`--overlay`), applied in order after the scene's own overlay. */
+  overlays?: string[];
+  /** A scene file whose `overlay` (inline or file) applies before `overlays`. */
+  sceneFile?: string;
 }): BuildResult {
   requirePrivateScratch(
     options.scratch,
     "Canonical owner-private scratch (absolute, real path, mode 0700) required.",
   );
+  const overlays = readOverlays([
+    ...(options.sceneFile ? sceneFileOverlays(options.sceneFile) : []),
+    ...(options.overlays ?? []).map((file): OverlayInput => ({ file })),
+  ]);
   const loaded = loadDataset(
     options.repositoryRoot,
     options.dataset,
     options.anchor,
+    overlays,
   );
   // The chat script must parse too, so a broken script never ships in a "ready" build.
-  const script = loadChatScript(
+  const { script, origins } = loadScriptWithOverlays(
     options.repositoryRoot,
-    loaded.dataset.chatScript,
+    loaded,
+    overlays,
   );
   const { bytes, coverage } = buildDatabase(loaded);
   const directory = createPrivateDirectory(
@@ -143,6 +154,7 @@ export function build(options: {
         script,
         `demo-fixtures/chat/${script.name}.json`,
         loaded.activities.map((activity) => activity.id),
+        origins,
       ),
       null,
       2,
@@ -165,6 +177,8 @@ export function build(options: {
         chatScript: script.name,
         fixtureFiles: loaded.files,
         coverage,
+        // Only with an overlay, so a plain build's provenance is unchanged.
+        ...(loaded.overlays.length ? { overlays: loaded.overlays } : {}),
         keyless: true,
         realServices: "none",
       },
@@ -182,28 +196,50 @@ export function build(options: {
   };
 }
 
-function option(args: string[], name: string): string {
-  const index = args.indexOf(name);
-  const value = index >= 0 ? args[index + 1] : undefined;
-  if (!value || value.startsWith("--"))
-    throw new Error(`Missing ${name} <value>.`);
-  return value;
+/** Values of a flag that may repeat, in order; every flag takes one value. */
+function values(args: string[], name: string): string[] {
+  const found: string[] = [];
+  for (let index = 0; index < args.length; index += 2) {
+    if (args[index] !== name) continue;
+    const value = args[index + 1];
+    if (!value || value.startsWith("--"))
+      throw new Error(`Missing ${name} <value>.`);
+    found.push(value);
+  }
+  return found;
 }
 
 export function main(argv: string[]) {
   const usage =
-    "Usage: npm run demo:build -- --dataset <name> --scratch <canonical 0700 directory> [--anchor YYYY-MM-DD]";
-  const known = new Set(["--dataset", "--scratch", "--anchor"]);
+    "Usage: npm run demo:build -- --dataset <name> --scratch <canonical 0700 directory> [--anchor YYYY-MM-DD] [--overlay <file>]... [--scene <scene file>]";
+  const known = new Set([
+    "--dataset",
+    "--scratch",
+    "--anchor",
+    "--overlay",
+    "--scene",
+  ]);
   if (
     argv.length % 2 ||
     argv.filter((_, index) => index % 2 === 0).some((flag) => !known.has(flag))
   )
     throw new Error(usage);
+  const once = (name: string) => {
+    const found = values(argv, name);
+    if (found.length > 1) throw new Error(`${name} may be given once.`);
+    return found[0];
+  };
+  const dataset = once("--dataset");
+  const scratch = once("--scratch");
+  if (!dataset) throw new Error("Missing --dataset <value>.");
+  if (!scratch) throw new Error("Missing --scratch <value>.");
   const result = build({
     repositoryRoot: resolve(import.meta.dirname, "../.."),
-    dataset: option(argv, "--dataset"),
-    scratch: option(argv, "--scratch"),
-    anchor: argv.includes("--anchor") ? option(argv, "--anchor") : undefined,
+    dataset,
+    scratch,
+    anchor: once("--anchor"),
+    overlays: values(argv, "--overlay"),
+    sceneFile: once("--scene"),
   });
   console.log(JSON.stringify(result));
 }

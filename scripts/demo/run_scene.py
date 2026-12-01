@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from open_demo import open_demo, stop_event
+from open_demo import absolute_overlays, open_demo, stop_event
 from native_smoke import REPO, canonical
 from ordinary_smoke import private_directory
 import smoke_resources as resources
@@ -46,9 +46,11 @@ VIEWS = {
 }
 
 
-def load_scene(path, only):
+def load_scene(path, only, overlays=()):
+    flags = [part for overlay in absolute_overlays(overlays) for part in ('--overlay', overlay)]
     result = subprocess.run(
         [str(REPO / 'node_modules/.bin/tsx'), str(REPO / 'scripts/demo/scene.ts'), str(path)]
+        + flags
         + ([only] if only is not None else []),
         cwd=REPO,
         capture_output=True,
@@ -315,9 +317,10 @@ def render(
     *,
     window_capture=False,
     request_screen_recording=False,
+    overlays=(),
 ):
     scene_file = Path(os.path.abspath(scene_file))
-    scene = load_scene(scene_file, only)
+    scene = load_scene(scene_file, only, overlays)
     planned = list(actions(scene, only))
     captures = [item for _, item in planned if item['type'] == 'capture']
     native_capture = next(
@@ -384,6 +387,8 @@ def render(
             **({'done': stop} if stop is not None else {}),
             emit=lambda _: None,
             scene=execute,
+            # Overlay inputs reach the build only when the scene resolved some.
+            **({'overlays': overlays, 'scene_file': scene_file} if scene.get('overlays') else {}),
         )
         manifest = {
             'schemaVersion': 1,
@@ -392,6 +397,7 @@ def render(
             'anchor': scene.get('anchor'),
             'viewport': scene['viewport'],
             'sourceCommit': commit,
+            **({'overlays': scene['overlays']} if scene.get('overlays') else {}),
             'captures': results,
         }
         with create_output(destination, 'manifest.json') as file:
@@ -416,6 +422,12 @@ def main():
         action='store_true',
         help='Request macOS permission if needed; requires operator approval',
     )
+    parser.add_argument(
+        '--overlay',
+        action='append',
+        default=[],
+        help='Mock overlay JSON file (repeatable; applied after the scene overlay)',
+    )
     args = parser.parse_args()
     os.umask(0o077)
     try:
@@ -427,6 +439,7 @@ def main():
             args.only,
             window_capture=args.window_capture,
             request_screen_recording=args.request_screen_recording,
+            overlays=args.overlay,
         )
         print(json.dumps({'manifest': str(manifest)}))
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:

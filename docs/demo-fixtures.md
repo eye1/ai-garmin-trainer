@@ -11,14 +11,15 @@ Developer-only tooling that opens the real Outbeat app on deterministic, present
 | Schema and builder  | `scripts/demo/schema.ts`, `build.ts`       | Validates the files and builds a verified database plus keyless settings                              |
 | Replay and recorder | `scripts/demo/chat_replay.py`, `record.py` | A loopback model stand-in, and a proxy that records a real run to a script                            |
 | Open command        | `scripts/demo/open_demo.py`                | Launches the ordinary build on a demo dataset and keeps it open                                       |
+| Mock overlay        | Any local JSON file, plus `--overlay`      | A one-off patch or a fully synthetic dataset, with no repository change ([overlays](#mock-overlays))  |
 
 The committed fictional dataset is `outbeat-demo`. The authored smoke recipe (`smoke_recipe.ts`) is separate and keeps its own data, version and contracts; both share the build and publish helpers in `scripts/desktop/smoke_database.ts`.
 
 ## Commands
 
 ```bash
-npm run demo:build -- --dataset outbeat-demo --scratch "$scratch" [--anchor 2026-11-30]
-npm run demo:open  -- --dataset outbeat-demo --bundle "$bundle" --scratch "$scratch" [--anchor 2026-11-30]
+npm run demo:build -- --dataset outbeat-demo --scratch "$scratch" [--anchor 2026-11-30] [--overlay mock.json]...
+npm run demo:open  -- --dataset outbeat-demo --bundle "$bundle" --scratch "$scratch" [--anchor 2026-11-30] [--overlay mock.json]...
 npm run demo:record -- --upstream https://api.example.com/v1 --model <id> --out demo-fixtures/chat/<name>.json
 ```
 
@@ -29,6 +30,41 @@ npm run demo:record -- --upstream https://api.example.com/v1 --model <id> --out 
 **`demo:open`** builds, starts the replay server, and launches an owned copy of the ordinary bundle through the existing ordinary admission: owned HOME-neutral state root, owned online database copy, no operator singleton, settings, keys or Garmin access. It presents the window (`presentNaming`), verifies the hydrated renderer, prints a handle file (`demo-handle.json`, `0600`, holding the run identity and bridge capability for a driver such as scene capture), then stays open until Ctrl-C or SIGTERM. It disposes only the run copy, the replay server and what it created; the operator's normal app is never targeted. An invalid fixture refuses before any launch.
 
 **`demo:record`** is a loopback proxy. Point the app's Ollama base URL at the printed address and ask your questions; each model answer is written, in order, as a script turn (`match.equals` the question). Stop it with Ctrl-C to write the file. The upstream must be `https`. The key comes from the `--key-env` variable (default `DEMO_RECORD_API_KEY`) or one line on stdin, only at run time: it is never written to a script, settings or log. Redirects are refused and an existing `--out` is never overwritten. A recording against a paid or online provider needs the operator to name the provider and model and approve the spend at that moment; tests use an owned loopback fake upstream.
+
+## Mock overlays
+
+Need different data for one shot, such as another answer, an extra night or more weeks? **Write an overlay; do not open a task.** An overlay is one small JSON file in a folder you own (the workspace `artifacts/` or task scratch). Pass it with `--overlay <file>` (repeatable, applied in order) to `demo:build`, `demo:open` or `demo:scene`. Promote data into the committed fixtures only when it is reusable.
+
+An overlay is data only: no code, no templates evaluated at run time, no network and no writes into `demo-fixtures/`. It is read like a fixture (regular file, no link, at most 4 MiB, no repeated key, the [sanitization denylist](#sanitization-checklist)), merged on the raw records, and then checked by the same schemas and cross-checks. Every refusal names the overlay file and the field inside it, for example `mock.json → activities.tempo-run.sport`. A scene's own overlay applies first, then each `--overlay` file.
+
+| Key                                                                    | Meaning                                                                                                                                                                                                                                                                                            |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`, `description`                                         | `1`, and an optional note                                                                                                                                                                                                                                                                          |
+| `base`                                                                 | A dataset name, or `null` for an **empty base**. Default: the dataset of the scene or `--dataset`. Only the first overlay sets it.                                                                                                                                                                 |
+| `dataset`                                                              | Header fields to set. An empty base needs `requires` (the screens it covers, enforced as usual); `timeZone`, `model` and the date mode default to UTC, `outbeat-demo-script` and relative. A dataset patch never renames or changes the date mode, and the anchor stays `--anchor`/scene `anchor`. |
+| `profile`, `generalPlan`, `summary`                                    | Shallow-merged singletons. `generalPlan` and `summary` take `null` to remove.                                                                                                                                                                                                                      |
+| `activities`, `streams`, `health`, `weekly`, `conversations`, `memory` | Items by key. A new key adds a **complete** item; an existing key is shallow-merged (arrays replaced whole); `null` removes it (an activity takes its stream along). Health keys are a day offset such as `"-3"` or an ISO date; weekly keys are a `weekOffset` or a Monday.                       |
+| `generate.activities[]`                                                | Seeded, summary-only outings: `seed`, `from`/`to` (offsets or ISO dates, at most 400 days), `perWeek` or `weekdays` (0 = Monday), and `sports[]` (`sport`, `weight`, `name`, `hours`, `durationMin`, `distanceKm`, `avgHeartRate`). Ids are `gen-…`.                                               |
+| `generate.health[]`                                                    | Seeded health days with a plausible sleep night: `seed`, `from`/`to` and optional `sleepHours`, `restingHeartRate`, `hrvMs`, `stressAvg`, `bodyBatteryMorning`, `steps` ranges.                                                                                                                    |
+| `generate.weekly`                                                      | The [`weekly-series.json`](#fixture-format) shape.                                                                                                                                                                                                                                                 |
+| `chat.turns[]`, `chat.base`                                            | Scripted turns. New turns are **prepended** so they win the first match; a turn with an existing `id` replaces that turn in place. `chat.base` names another committed script, or `null` for only the overlay turns (the default for an empty base). Tables are ordinary Markdown in `text`.       |
+
+A scene step must still fit the overlaid data: a `table` mark needs that many columns in your answer, and a `chat-submit` `until: pending` capture needs the turn to keep a tool step and its delays, so copy the committed turn's steps and change only the text. Patching `sleepScore` does not change `sleepDetail`; patch both for a consistent night.
+
+An authored or patched item beats a generated one with the same id or day. Overlay chat answers are mocks: they are checked for schema and denylist, not for numbers matching the data (committed turns keep that check). A scene may carry an inline `overlay` object, or `{ "file": "<path relative to the scene>" }`.
+
+Each build records `overlays: [{ source, sha256 }]` in `provenance.json` and the scene `manifest.json`: the overlay's absolute path (or `scene-inline`) and the SHA-256 of its canonical JSON. Without an overlay the key is absent and the output is unchanged.
+
+Committed examples are in `demo-fixtures/overlays/examples/`, which [never ships](#release-exclusion) and is built by a test:
+
+- `synthetic-week.json`: an empty base, generated outings, sleep and weekly history, a saved chat and an inline table answer. Run it with `--dataset synthetic-demo` (any slug names the build).
+- `extra-night-and-answer.json`: patches `outbeat-real-demo` with a changed sleep night, a replaced sleep answer and one added outing.
+- `more-weeks.json`: adds eight older weeks of plans and reviews to `outbeat-real-demo`.
+
+```bash
+npm run demo:scene -- --scene demo-fixtures/scenes/promo-rest-health.json \
+  --overlay demo-fixtures/overlays/examples/extra-night-and-answer.json --bundle "$bundle" --scratch "$scratch"
+```
 
 ## Real-data import
 
@@ -54,6 +90,7 @@ Every file has `schemaVersion: 1`; unknown keys, duplicate keys, non-finite numb
 - `activities/<id>.json`, with optional `laps`, `heartRateZones` and a `snow` block of lift/run splits; `streams/<id>.json` with `columns` and `rows` (route, heart rate, speed, altitude, grade). Each stream is capped at **1,500 points** (`STREAM_POINT_CAP`), thinned by the author so charts and maps look unchanged.
 - `health/<n>.json` (one civil day, with optional sleep, HRV, stress, Body Battery and VO₂ max detail), `weekly/<n>.json` (plan, review and KPI sets with assessments), `conversations/<id>.json`, `memory/<id>.json`.
 - `weekly-series.json` (optional, relative datasets): a compact generator for weekly history. It names an inclusive `weeks` range of past `weekOffset`s, a KPI template, a per-week `achievement` pattern (cycled, oldest first) with a bounded seeded `spread`, and plan and review title and body templates with `{week}`, `{theme}`, `{percent}`, `{points}` and `{total}`. The loader expands it into ordinary weekly records that pass the same schema, so the output is deterministic. A `weekly/*.json` file for the same week overrides the generated one. Write plans and reviews as fiction, never from real data.
+- `generated.json` (optional): committed seeded generators `{ "schemaVersion": 1, "activities": [...], "health": [...] }` in the [overlay generator format](#mock-overlays). `outbeat-real-demo` uses it for fictional outings from 1 August, so its monthly numbers look like an active hiker's. Authored files win over generated items.
 - `dataset.json` `model.label` (optional): the demo-renderer label of the model picker, "Outbeat coach" by default.
 
 Each fixture id becomes a deterministic, Garmin-like numeric activity id (eleven digits, hashed from the fixture id, collision-checked per dataset); it is not a real Garmin id. Scenes and chat scripts keep naming activities by fixture id. A script writes `demo-<id>` in `garminId` arguments, and the build resolves it to the numeric id in a private copy of the script that the replay serves. Hard-coded numeric ids and unknown references refuse.
@@ -85,4 +122,4 @@ The denylist is a safety net for accidents, not proof of sanitization.
 
 ## Release exclusion
 
-`.gitattributes` marks `/demo-fixtures`, `/scripts/demo` and the demo tests `export-ignore`, so `git archive` omits them. `tests/demo-release-exclusion.test.ts` proves that on a tree that contains them, that the assembly script and `src/` never name a fixture path, and that an assembled `src-tauri/resources` holds none. Nothing under `src/` imports a fixture.
+`.gitattributes` marks `/demo-fixtures` (including the example overlays), `/scripts/demo` and the demo tests `export-ignore`, so `git archive` omits them. `tests/demo-release-exclusion.test.ts` proves that on a tree that contains them, that the assembly script and `src/` never name a fixture path, and that an assembled `src-tauri/resources` holds none. Nothing under `src/` imports a fixture.

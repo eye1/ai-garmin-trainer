@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "description": "Patches outbeat-real-demo: a changed sleep night three weeks back, a replaced sleep answer, and one added outing (Mock lakeside walk).",
+  "health": {
+    "-21": {
+      "availability": "complete",
+      "sleepMinutes": 470,
+      "sleepScore": 84,
+      "sleepDeepMinutes": 85,
+      "sleepLightMinutes": 300,
+      "sleepRemMinutes": 85,
+      "sleepAwakeMinutes": 20,
+      "restingHeartRate": 56
+    }
+  },
+  "activities": {
+    "mock-evening-walk": {
+      "name": "Mock lakeside walk",
+      "sport": "walking",
+      "startedAt": { "dayOffset": -1, "time": "18:30" },
+      "durationSec": 2400,
+      "distanceMeters": 3200,
+      "avgHeartRate": 98
+    }
+  },
+  "chat": {
+    "turns": [
+      {
+        "id": "sleep-trend",
+        "match": { "contains": "sleep" },
+        "steps": [
+          {
+            "text": "You slept about 7 hours 30 minutes on average this week, and your longest night was nearly 8 hours."
+          }
+        ]
+      }
+    ]
+  }
+}

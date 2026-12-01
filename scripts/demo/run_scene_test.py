@@ -134,6 +134,37 @@ class SceneTests(unittest.TestCase):
                 },
             )
 
+    def test_overlays_reach_the_build_and_are_recorded_in_the_manifest(self):
+        record = [{'source': 'scene-inline', 'sha256': 'b' * 64}]
+        scene = {
+            'dataset': 'invented',
+            'viewport': 'wide',
+            'overlays': record,
+            'steps': [{'type': 'capture', 'kind': 'still', 'name': 'shot'}],
+        }
+        received = {}
+
+        def launch(_scratch, _bundle, _dataset, _anchor, **kwargs):
+            received.update(kwargs)
+
+        with tempfile.TemporaryDirectory() as temp:
+            scratch = Path(temp).resolve()
+            out = scratch / 'out'
+            out.mkdir()
+            with (
+                patch.object(run_scene, 'load_scene', return_value=scene) as loaded,
+                patch.object(run_scene, 'open_demo', side_effect=launch),
+                patch.object(run_scene, 'create_output', wraps=run_scene.create_output),
+                patch.object(run_scene.subprocess, 'check_output', return_value='a' * 40 + '\n'),
+            ):
+                manifest = run_scene.render(
+                    'scene.json', '/unused-app', scratch, out, overlays=['mock.json']
+                )
+            self.assertEqual(loaded.call_args.args[2], ['mock.json'])
+            self.assertEqual(received['overlays'], ['mock.json'])
+            self.assertTrue(str(received['scene_file']).endswith('scene.json'))
+            self.assertEqual(json.loads(manifest.read_text())['overlays'], record)
+
 
 class StepTests(unittest.TestCase):
     """Each new step sends its bridge action, then waits on the matching state check."""

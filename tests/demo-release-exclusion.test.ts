@@ -70,6 +70,7 @@ describe("demo fixtures never ship", () => {
       "scripts/demo",
       "tests/demo-fixtures.test.ts",
       "tests/demo-scenes.test.ts",
+      "tests/demo-overlay.test.ts",
     ]);
     const tree = text(["write-tree"]).trim();
     // Non-vacuous: the tree holds the fixtures, tooling and the attribute file.
@@ -80,6 +81,10 @@ describe("demo fixtures never ship", () => {
     expect(inTree).toContain("scripts/demo/build.ts");
     expect(inTree).toContain("demo-fixtures/scenes/terrain-climb.json");
     expect(inTree).toContain("scripts/demo/run_scene.py");
+    expect(inTree).toContain(
+      "demo-fixtures/overlays/examples/synthetic-week.json",
+    );
+    expect(inTree).toContain("scripts/demo/overlay.ts");
     expect(inTree).toContain(".gitattributes");
     const archive = run(["archive", "--format=tar", tree]);
     const names = execFileSync("tar", ["-tf", "-"], {
@@ -92,8 +97,13 @@ describe("demo fixtures never ship", () => {
       [],
     );
     expect(names.filter((name) => name.startsWith("scripts/demo"))).toEqual([]);
+    // Overlay examples live under demo-fixtures and never reach an archive.
+    expect(names.some((name) => name.includes("overlays/examples"))).toBe(
+      false,
+    );
     expect(names).not.toContain("tests/demo-fixtures.test.ts");
     expect(names).not.toContain("tests/demo-scenes.test.ts");
+    expect(names).not.toContain("tests/demo-overlay.test.ts");
   });
 
   it("keeps fixture paths out of every packaged runtime input", () => {

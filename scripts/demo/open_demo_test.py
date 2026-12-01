@@ -45,6 +45,44 @@ def built(root):
 
 
 class OpenTests(unittest.TestCase):
+    def test_overlays_and_scene_pass_through_as_absolute_paths_in_order(self):
+        calls = []
+
+        def runner(command, **kwargs):
+            calls.append(command)
+            return SimpleNamespace(returncode=0, stdout=b'{}', stderr=b'')
+
+        with tempfile.TemporaryDirectory() as temp:
+            previous = os.getcwd()
+            os.chdir(temp)
+            try:
+                demo_open.build_dataset(
+                    'outbeat-demo',
+                    Path('/scratch'),
+                    None,
+                    runner,
+                    overlays=['one.json', '/abs/two.json'],
+                    scene_file=Path('/scenes/s.json'),
+                )
+            finally:
+                os.chdir(previous)
+            expected = str(Path(temp).resolve() / 'one.json')
+        command = calls[0][2:]
+        self.assertEqual(command.count('--overlay'), 2)
+        self.assertEqual(os.path.realpath(command[command.index('--overlay') + 1]), expected)
+        self.assertEqual(command[-4:], ['--overlay', '/abs/two.json', '--scene', '/scenes/s.json'])
+
+    def test_no_overlay_leaves_the_build_command_unchanged(self):
+        calls = []
+
+        def runner(command, **kwargs):
+            calls.append(command)
+            return SimpleNamespace(returncode=0, stdout=b'{}', stderr=b'')
+
+        demo_open.build_dataset('outbeat-demo', Path('/scratch'), None, runner)
+        self.assertNotIn('--overlay', calls[0])
+        self.assertNotIn('--scene', calls[0])
+
     def test_build_command_is_closed_and_failures_surface_the_fixture_message(self):
         calls = []
 
