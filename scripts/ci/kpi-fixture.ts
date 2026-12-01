@@ -271,7 +271,7 @@ export function seedWeeklyKpis(db: Database.Database, automatic = false) {
     addDays(week, -14),
     JSON.stringify(unassessed),
   );
-  seedMeasurementRecipe(db, week);
+  seedMeasurementRecipe(db, week, automatic);
 }
 
 /** One verified-shape recipe, two current-week outings and a previous-week hike.
@@ -280,7 +280,11 @@ export function seedWeeklyKpis(db: Database.Database, automatic = false) {
  * No stored measurement is seeded: the first values come from a real refresh. */
 const AUTHORED_RECIPE_SQL =
   "select count(*) as count, sum(duration_sec) / 60.0 as duration from activity where sport in ('hiking','walking') and started_at >= :week_start_ms and started_at < :week_end_ms";
-function seedMeasurementRecipe(db: Database.Database, week: string) {
+function seedMeasurementRecipe(
+  db: Database.Database,
+  week: string,
+  automatic: boolean,
+) {
   const signature = (unit: string, meaning: string) =>
     JSON.stringify(["numeric", unit, meaning]);
   db.prepare(
@@ -305,6 +309,26 @@ function seedMeasurementRecipe(db: Database.Database, week: string) {
       savedAt: "2026-11-01T12:00:00.000Z",
     }),
   );
+  if (automatic)
+    db.prepare(
+      "insert into weekly_kpi_recipe(concept_id,version,recipe_json) values (?,?,?)",
+    ).run(
+      "authored-outing",
+      1,
+      JSON.stringify({
+        conceptId: "authored-outing",
+        version: 1,
+        // No authored outing lasts 5 h or more, so the complete result is null.
+        sql: "select max(duration_sec) / 60.0 as longest from activity where sport in ('hiking','walking') and duration_sec >= 18000 and started_at >= :week_start_ms and started_at < :week_end_ms",
+        tracks: [
+          {
+            key: "longest",
+            signature: signature("minutes", "Longest authored outing"),
+          },
+        ],
+        savedAt: "2026-11-01T12:00:00.000Z",
+      }),
+    );
   const start = Date.parse(weekInterval(week, "UTC").from);
   const insert = db.prepare(
     "insert into activity(id,garmin_id,name,sport,started_at,duration_sec,elevation_gain_meters) values (?,?,?,?,?,?,?)",

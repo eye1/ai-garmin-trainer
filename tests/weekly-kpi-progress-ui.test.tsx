@@ -13,7 +13,7 @@ import { WeeklyKpiProgress } from "../src/app/dashboard/weekly-kpi-progress";
 import { useWeeklyFeature } from "../src/app/dashboard/use-weekly";
 import { projectKpis } from "../src/lib/weekly/kpis";
 import { authoredWeeklyKpis } from "./kpi-fixture";
-import type { KpiProgress } from "../src/lib/weekly/kpi-contracts";
+import type { KpiProgress, KpiRead } from "../src/lib/weekly/kpi-contracts";
 import { addDays } from "../src/lib/weekly/calendar";
 import { WeeklyPlanView } from "../src/app/dashboard/weekly-plan-view";
 
@@ -696,4 +696,79 @@ it("shows no Refresh without recipes and a compact status when a measurement fai
   expect(
     await screen.findByText("Some measurements failed; last values kept."),
   ).toBeTruthy();
+});
+
+it("plots a Partial week and says Partial with the Unknown KPI in the accessible achievement text", async () => {
+  const track = (key: string, meaning: string) => ({
+    key,
+    kind: "numeric" as const,
+    unit: "m",
+    meaning,
+    target: { comparator: "at-least" as const, value: 10 },
+    availablePoints: 10,
+    pointsRule: { kind: "proportional" as const },
+  });
+  const known = track("known", "Known ascent");
+  const gap = track("gap", "Unmeasured outing");
+  const partial = (): KpiRead => ({
+    weekStart: "2026-11-09",
+    revision: "r",
+    timeZone: "UTC",
+    originalId: "s",
+    latestId: "s",
+    reviewDefinedId: null,
+    complete: true,
+    availableSets: [],
+    sets: [
+      {
+        id: "s",
+        origin: "planned",
+        savedAt: "2026-11-08T12:00:00Z",
+        items: [
+          { id: "k", conceptId: "known", label: "Known", tracks: [known] },
+          { id: "g", conceptId: "gap", label: "Outing", tracks: [gap] },
+        ],
+      },
+    ],
+    assessments: [],
+    measured: {
+      weekStart: "2026-11-09",
+      timeZone: "UTC",
+      revision: "m",
+      concepts: {
+        known: {
+          success: {
+            recipeVersion: 1,
+            status: "measured",
+            values: { known: 5 },
+            signatures: {
+              known: JSON.stringify([known.kind, known.unit, known.meaning]),
+            },
+            measuredAt: "2026-11-10T12:00:00Z",
+            asOf: "2026-11-10T11:00:00Z",
+            basis: "authored",
+          },
+        },
+      },
+    },
+  });
+  setup(() => ({
+    from: "2026-11-09",
+    through: "2026-11-09",
+    weeks: [{ weekStart: "2026-11-09", kpis: partial() }],
+    latestPlan: partial(),
+  }));
+  const achievement = await screen.findByRole("figure", {
+    name: "Weekly KPI achievement (%)",
+  });
+  expect(
+    series(screen.getAllByTestId("saved-chart")[0]).map(
+      (value: { percentage: number | null }) => value.percentage,
+    ),
+  ).toEqual([25]);
+  const text = document.getElementById(
+    achievement.getAttribute("aria-describedby")!,
+  )?.textContent;
+  expect(text).toContain("5 / 20 points, 25%");
+  expect(text).toContain("Partial (Unknown, counted as 0: Outing)");
 });

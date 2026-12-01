@@ -18,6 +18,7 @@ import {
   kpiNumber,
   kpiTarget,
   kpiTrackLabel,
+  kpiUnknownNote,
   kpiValue,
   kpiActualStatus,
 } from "./weekly-kpi-scorecard";
@@ -188,7 +189,7 @@ export function WeeklyKpiProgress({
               label="Weekly KPI achievement (%)"
               values={scores.map(
                 (point) =>
-                  `${point.weekStart}: ${point.percentage === null ? point.reason : `${kpiNumber(point.total!)} / ${kpiNumber(point.available!)} points, ${kpiNumber(point.percentage)}%`}${point.automatic ? ", Auto" : ""}${point.provisional ? ", provisional" : ""}${point.tracks
+                  `${point.weekStart}: ${point.percentage === null ? point.reason : `${kpiNumber(point.total!)} / ${kpiNumber(point.available!)} points, ${kpiNumber(point.percentage)}%`}${point.partial ? `, Partial (${kpiUnknownNote(point.unknown)})` : ""}${point.automatic ? ", Auto" : ""}${point.provisional ? ", provisional" : ""}${point.tracks
                     .filter((track) => track.source === "automatic")
                     .map(
                       (track) =>
@@ -218,7 +219,7 @@ export function WeeklyKpiProgress({
                   />
                   <Tooltip
                     formatter={(value, _name, entry) =>
-                      `${kpiNumber(Number(value))}%${entry.payload?.automatic ? " · Auto · Provisional" : entry.payload?.provisional ? " · Provisional" : ""}`
+                      `${kpiNumber(Number(value))}%${entry.payload?.partial ? " · Partial" : ""}${entry.payload?.automatic ? " · Auto · Provisional" : entry.payload?.provisional ? " · Provisional" : ""}`
                     }
                   />
                   <Line

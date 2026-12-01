@@ -78,6 +78,6 @@ One visible enabled Refresh requires latest-plan recipes; no arbitrary week/no r
 
 ### Declared automatic-point proof
 
-`--automatic-points` seeds a duration rule gated by reviewed condition with null reviewed duration award. Total is unavailable before Refresh; afterward reviewed count 50+automatic duration 30+extras 12.5=92.5/80 (115.625%), labelled Provisional. Saved 112.5 is not an additional candidate. Verify common API points, unchanged stored KPI, zero/gaps/chart reachability and restart; masks admit only these exact additional values/captions.
+`--automatic-points` seeds a duration rule gated by reviewed condition with null reviewed duration award, plus an outing KPI whose recipe measures a complete empty selection. Before Refresh the total is Partial: reviewed count 50+extras 12.5=62.5/90 (69.44%), naming the unmeasured sessions and outing KPIs. Afterward reviewed count 50+automatic duration 30+zero-actual outing 0+extras 12.5=92.5/90 (102.78%), not Partial and labelled Provisional; the outing row shows `0 min` and `0 / 10`. Saved 112.5 is not an additional candidate. Verify common API points, unchanged stored KPI, zero/gaps/chart reachability and restart; masks admit only these exact additional values/captions.
 
 KPI chat's two explicit proportional rules and stopped owned recipe/activities let real post-save refresh publish 80 establishment/50 adaptation without manual Refresh or assessment writes. Exact-set reviews override tracks, including reviewed zero correction. This is composition/storage proof, not live coaching or private adoption.

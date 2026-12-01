@@ -85,6 +85,19 @@ def refresh_proof(run, week, automatic=False):
     if any(measured(run.database, target) is not None for target in expected):
         raise ValueError('Authored seed must not contain a stored measurement')
     before = saved_hash(run.database)
+    if automatic:
+        # Before Refresh no scored track but the reviewed count is known: the
+        # shared total is Partial (62.5/90) and names the unmeasured tracks.
+        points = json.loads(api(run, 'GET', '/api/weekly?weekStart=' + week + '&timeZone=UTC'))[
+            'kpis'
+        ]['points']
+        if (
+            points['total'] != 62.5
+            or points['available'] != 90
+            or not points['partial']
+            or not points['automatic']
+        ):
+            raise ValueError('Partial total before Refresh failed')
     run.command({'type': 'setViewport', 'preset': 'wide'})
     run.command({'type': 'weeklyKpis', 'action': 'progress'})
     wait_kpis(run, True)
@@ -117,16 +130,25 @@ def refresh_proof(run, week, automatic=False):
         ]['points']
         if (
             points['total'] != 92.5
-            or points['percentage'] != 115.625
+            or points['available'] != 90
+            or abs(points['percentage'] - 102.7777777778) > 1e-6
+            or points['partial']
             or not points['automatic']
             or not points['provisional']
         ):
             raise ValueError('Shared automatic mixed total failed')
+        # The outing recipe's complete null is a zero actual scoring 0 of 10.
         if [(point['source'], point['amount']) for point in points['tracks']] != [
             ('reviewed', 50),
             ('automatic', 30),
+            ('automatic', 0),
         ]:
             raise ValueError('Reviewed precedence/automatic per-track points failed')
+        outing = (measured(run.database, week) or {}).get('concepts', {}).get(
+            'authored-outing', {}
+        ).get('success') or {}
+        if outing.get('values') != {'longest': None} or outing.get('status') != 'measured':
+            raise ValueError('Complete empty outing measurement missing')
     captures = []
     for preset in ['wide', 'narrow']:
         run.command({'type': 'setViewport', 'preset': preset})

@@ -68,6 +68,14 @@ export function kpiActualStatus(
     ? "Measurement failed"
     : `${point.source === "measured" ? "Measured" : "Assessed"}${point.incomplete ? ", incomplete" : ""}${point.stale ? ", stale" : ""}`;
 }
+/** Bounded, readable list of the scored tracks a Partial total counts as 0. */
+export function kpiUnknownNote(
+  unknown: ReturnType<typeof latestKpiScore>["unknown"],
+): string {
+  const names = [...new Set(unknown.map((track) => track.kpi))];
+  const shown = names.slice(0, 4).join(", ");
+  return `Unknown, counted as 0: ${shown}${names.length > 4 ? ` and ${names.length - 4} more` : ""}`;
+}
 export function kpiCutoff(value: string): string {
   const date = new Date(value);
   return Number.isFinite(date.getTime())
@@ -284,7 +292,11 @@ export function WeeklyKpiScorecard({
                   <td colSpan={3}>
                     {score.total === null
                       ? score.reason
-                      : `${kpiNumber(score.total)} / ${kpiNumber(score.available!)} points · ${kpiNumber(score.percentage!)}%`}
+                      : `${kpiNumber(score.total)} / ${kpiNumber(score.available!)} points · ${kpiNumber(score.percentage!)}%${score.partial ? " · Partial" : ""}`}
+                    {score.partial ? " " : null}
+                    {score.partial ? (
+                      <small>{kpiUnknownNote(score.unknown)}</small>
+                    ) : null}
                   </td>
                 </tr>
               </tfoot>

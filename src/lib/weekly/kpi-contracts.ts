@@ -18,6 +18,8 @@ export type KpiPointsProjection = {
   available: number | null;
   percentage: number | null;
   provisional: boolean;
+  /** True when known scored amounts sum to a total and unknown tracks count as 0. */
+  partial: boolean;
   automatic: boolean;
   reason: string | null;
 };
