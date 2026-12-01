@@ -258,7 +258,7 @@ class WeeklyKpiRunnerTests(unittest.TestCase):
             },
         )
 
-    def test_automatic_refresh_requires_partial_then_exact_shared_mixed_projection(self):
+    def test_automatic_refresh_requires_exact_partial_mixed_projection(self):
         def concept(values):
             return {'success': {'values': values, 'status': 'measured', 'recipeVersion': 1}}
 
@@ -269,23 +269,18 @@ class WeeklyKpiRunnerTests(unittest.TestCase):
             }
         }
         previous = {'concepts': {'authored-sessions': concept({'count': 1, 'duration': 108})}}
-        partial = {
-            'total': 62.5,
-            'available': 90,
-            'partial': True,
-            'automatic': True,
-        }
         mixed = {
             'total': 92.5,
-            'available': 90,
-            'percentage': 102.7777777778,
-            'partial': False,
+            'available': 100,
+            'percentage': 92.5,
+            'partial': True,
             'automatic': True,
             'provisional': True,
             'tracks': [
                 {'source': 'reviewed', 'amount': 50},
                 {'source': 'automatic', 'amount': 30},
                 {'source': 'automatic', 'amount': 0},
+                {'source': 'unavailable', 'amount': None},
             ],
         }
         import json
@@ -301,7 +296,7 @@ class WeeklyKpiRunnerTests(unittest.TestCase):
                 patch.object(
                     kpis,
                     'api',
-                    side_effect=[read(partial), read(dict(mixed, total=total))],
+                    return_value=read(dict(mixed, total=total)),
                 ),
             ):
                 if total == 92.5:
@@ -310,9 +305,9 @@ class WeeklyKpiRunnerTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'mixed total'):
                         kpis.refresh_proof(run, '2026-11-09', True)
             self.assertEqual(sum(value.get('action') == 'refresh' for value in run.commands), 1)
-        run, s, h = self._refresh_run([None, None], ['h', 'h'])
-        with s, h, patch.object(kpis, 'api', return_value=read(dict(partial, partial=False))):
-            with self.assertRaisesRegex(ValueError, 'Partial total before Refresh'):
+        run, s, h = self._refresh_run([None, None, good, previous, good], ['h', 'h'])
+        with s, h, patch.object(kpis, 'api', return_value=read(dict(mixed, partial=False))):
+            with self.assertRaisesRegex(ValueError, 'mixed total'):
                 kpis.refresh_proof(run, '2026-11-09', True)
 
     def test_refresh_refuses_seeded_measurement_changed_reviews_and_wrong_values_without_retry(

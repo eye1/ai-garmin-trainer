@@ -162,6 +162,7 @@ function authoredAssessedLatestKpis(now = new Date()): WeeklyKpis {
   state.assessments.push(latest);
   return state;
 }
+const OUTING_MEANING = "Longest authored outing";
 export function seedWeeklyKpis(db: Database.Database, automatic = false) {
   const now = new Date();
   const week = weeklyCalendar(
@@ -174,6 +175,31 @@ export function seedWeeklyKpis(db: Database.Database, automatic = false) {
     track.pointsRule = { kind: "proportional" };
     track.requiresCondition = "condition";
     state.assessments[1].items[0].actuals[1].awardedPoints = null;
+    // Two further scored KPIs without reviewed awards. The outing recipe's
+    // complete empty selection is a zero actual scoring 0 of 10; the other KPI
+    // has no recipe, stays Unknown and makes the refreshed total Partial.
+    const scored = (id: string, label: string, meaning: string) => ({
+      id,
+      conceptId: `authored-${id}`,
+      label,
+      tracks: [
+        {
+          key: "longest",
+          kind: "numeric" as const,
+          unit: "minutes",
+          meaning,
+          target: { comparator: "at-least" as const, value: 150 },
+          availablePoints: 10,
+          pointsRule: { kind: "proportional" as const },
+        },
+      ],
+    });
+    state.sets[1].items.splice(
+      1,
+      0,
+      scored("outing", "T0418 authored outing", OUTING_MEANING),
+      scored("unmeasured", "T0418 authored unmeasured", "Unmeasured authored"),
+    );
     // The saved total is deliberately unlike the mixed projection; never add
     // candidates to it. Reviewed count50 + auto duration30 + extras12.5 =92.5.
   }
@@ -323,7 +349,7 @@ function seedMeasurementRecipe(
         tracks: [
           {
             key: "longest",
-            signature: signature("minutes", "Longest authored outing"),
+            signature: signature("minutes", OUTING_MEANING),
           },
         ],
         savedAt: "2026-11-01T12:00:00.000Z",

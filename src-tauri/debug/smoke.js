@@ -4048,7 +4048,7 @@
       1;
     const rangeCorrect =
       !!months &&
-      [5, 6].includes(charts.length) &&
+      [5, 7].includes(charts.length) &&
       charts.every((chart) => {
         const values = [...chart.querySelectorAll("ul.visually-hidden > li")];
         return (
@@ -4095,7 +4095,7 @@
           (bounds.bottom <= innerHeight && bounds.bottom >= innerHeight - 20)),
       allCharts:
         progress &&
-        [5, 6].includes(charts.length) &&
+        [5, 7].includes(charts.length) &&
         charts
           .map((chart) => chart.querySelector("figcaption")?.textContent)
           .join("|") ===
@@ -4103,14 +4103,19 @@
             "Weekly KPI achievement (%)",
             "T0319 authored sessions · sessions",
             "T0319 authored sessions · minutes",
-            // The automatic-points fixture adds one single-track outing KPI.
-            ...(charts.length === 6 ? ["T0418 authored outing (minutes)"] : []),
+            // The automatic-points fixture adds two single-track KPIs.
+            ...(charts.length === 7
+              ? [
+                  "T0418 authored outing (minutes)",
+                  "T0418 authored unmeasured (minutes)",
+                ]
+              : []),
             "T0321 authored context · load (index)",
             "T0321 authored context · recovery (index)",
           ].join("|"),
       chartsSized:
         progress &&
-        [5, 6].includes(charts.length) &&
+        [5, 7].includes(charts.length) &&
         charts.every((chart) => {
           const svg = chart.querySelector("svg");
           const box = svg?.getBoundingClientRect();
@@ -4280,7 +4285,7 @@
     if (region.classList.contains("weekly-kpi-progress")) {
       if (
         !weeklyKpiObservation("observe").allCharts ||
-        ![5, 6].includes(
+        ![5, 7].includes(
           region.querySelectorAll(".weekly-progress-chart").length,
         ) ||
         !weeklyKpiObservation("observe").rangeCorrect ||
@@ -4341,9 +4346,9 @@
       "30 / 30",
       "30 / 30Auto",
       "92.5 / 80 points · 115.63%",
-      "62.5 / 90 points · 69.44% · Partial Unknown, counted as 0: T0319 authored sessions, T0418 authored outing",
-      "92.5 / 90 points · 102.78%",
+      "92.5 / 100 points · 92.5% · Partial Unknown, counted as 0: T0418 authored unmeasured",
       "T0418 authored outing",
+      "T0418 authored unmeasured",
       "≥ 2 h 30 min",
       "0 min",
       "— / 10",
@@ -4460,7 +4465,7 @@
     }
     const numeric = new Set([
       0, 0.25, 0.5, 0.75, 1, 2, 4, 6, 8, 25, 40, 50, 75, 80, 100, 120, 140.63,
-      160, 30, 60, 90, 115.63, 102.78, 69.44,
+      160, 30, 60, 90, 115.63,
     ]);
     for (const chart of region.querySelectorAll(".weekly-progress-chart")) {
       // Only fixed authored numeric ticks and current twelve civil weeks; no tooltip wrappers.
