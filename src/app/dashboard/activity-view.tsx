@@ -39,6 +39,7 @@ import {
   LapZoneCell,
   SnowSection,
   supplementSummary,
+  type SummaryField,
 } from "./activity-supplement";
 
 function isFiniteMetric(value: number | null | undefined): value is number {
@@ -55,7 +56,11 @@ function activityPresentation(dashboard: ActivityDashboardPayload) {
   const { activity, charts, detail, route, heartRateZones, laps, supplement } =
     dashboard;
   const strength = activity.sport === "strength_training";
-  const field = (label: string, value: string, available: boolean) => ({
+  const field = (
+    label: string,
+    value: string,
+    available: boolean,
+  ): SummaryField => ({
     label,
     value,
     available,
@@ -101,7 +106,9 @@ function activityPresentation(dashboard: ActivityDashboardPayload) {
     field("Steps", numberLabel(activity.steps), isFiniteMetric(activity.steps)),
     // Additional Garmin evidence appears only when stored; gaps are explained by
     // the coverage disclosure, not by a row of "Unavailable" cells.
-    ...supplementSummary(supplement).filter((item) => item.available),
+    ...supplementSummary(supplement, activity.sport).filter(
+      (item) => item.available,
+    ),
   ]);
   const weightedTotal = weightedIntensityMinutes(
     activity.moderateIntensityMinutes,
@@ -529,6 +536,11 @@ export function ActivityView({
                   <span key={item.label}>
                     <strong>{item.label}</strong>
                     {item.value}
+                    {item.detail ? (
+                      <small className="activity-stat-detail">
+                        {item.detail}
+                      </small>
+                    ) : null}
                   </span>
                 ))}
               </div>
