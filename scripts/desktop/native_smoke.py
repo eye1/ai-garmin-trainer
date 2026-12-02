@@ -443,11 +443,22 @@ class Run:
             },
         )
 
-    def health_captures(self):
-        return {
-            size: self.command({'type': 'health', 'action': 'capture-' + size})
-            for size in ['narrow', 'wide']
-        }
+    def health_captures(self, *, daily):
+        captures = {}
+        for size in ['narrow', 'wide']:
+            action = 'capture-' + size
+            result = self.command({'type': 'health', 'action': action})
+            if daily:
+                boxes = {entry['box']: entry for entry in result.get('maskedText', [])}
+                for box in ['status', 'help']:
+                    if box not in boxes:
+                        raise ValueError(f'Health {action} {box}: masked box missing')
+                    if boxes[box]['color'] != 'rgba(0, 0, 0, 0)':
+                        raise ValueError(f'Health {action} {box}: color is not transparent')
+                    if boxes[box]['textShadow'] != 'none':
+                        raise ValueError(f'Health {action} {box}: text shadow is not none')
+            captures[size] = result
+        return captures
 
     def health_scenario(self, synthetic_calories=False):
         self.wait(lambda o: o['healthReady'], 'Daily seven-date chart readiness')
@@ -483,7 +494,7 @@ class Run:
         images = {}
         if synthetic_calories:
             self.command({'type': 'health', 'action': 'calories'})
-            images['calories'] = self.health_captures()
+            images['calories'] = self.health_captures(daily=True)
             for mode in ['daily', 'weekly', 'monthly']:
                 self.command({'type': 'health', 'action': mode})
                 self.wait(
@@ -491,11 +502,11 @@ class Run:
                     'Health tab ' + mode,
                 )
                 self.command({'type': 'health', 'action': 'sleep'})
-                images['sleep-' + mode] = self.health_captures()
+                images['sleep-' + mode] = self.health_captures(daily=mode == 'daily')
             self.command({'type': 'health', 'action': 'daily'})
             self.wait(lambda o: o['healthMode'] == 'daily' and o['healthReady'], 'Daily return')
         else:
-            images['default'] = self.health_captures()
+            images['default'] = self.health_captures(daily=True)
         self.command({'type': 'health', 'action': 'latest'})
         self.wait(
             lambda o: o['healthReady'] and not o['healthLatestEnabled'], 'Explicit Latest reset'
