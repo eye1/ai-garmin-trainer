@@ -4,6 +4,14 @@ https://github.com/user-attachments/assets/4ec344d4-c177-4a52-af96-faa3d8dd737c
 
 **Find the rhythm of your active life.** Outbeat is a private AI trainer for your Garmin data, made for hikers and anyone who would rather be outside. It runs on your Mac, keeps your history in a local database and uses the AI model you choose.
 
+**Install on an Apple Silicon Mac.** You need a Garmin Connect account and one AI model provider. Run this in Terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/eye1/ai-garmin-trainer/main/install.sh | bash
+```
+
+Then follow the [installation steps](#installation).
+
 Windows: the app also builds for Windows, but it has no maintainer yet. If you can help maintain and test it, [reply on this issue](../../issues/279).
 
 [Install on macOS](#installation) · [Releases](../../releases/latest) · [Privacy](#privacy) · [Status and limits](#status-and-limits)
@@ -32,6 +40,49 @@ It is an independent app, not an interface to Garmin Coach or Garmin's suggested
 - "Yesterday's hike felt much harder than it should have. Look at the week before it and tell me why."
 - "Where on today's hike did my heart rate climb the most, and was it the steep part?"
 - "Sync my data, go through last week's goals with me and suggest goals for next week."
+
+## Installation
+
+You need:
+
+- an Apple Silicon Mac (the build targets macOS 12 or later; that minimum is not tested certification);
+- a Garmin Connect account with data from a Garmin device;
+- one AI model provider from the [table below](#choose-a-model).
+
+1. **Install.** Run this in Terminal:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/eye1/ai-garmin-trainer/main/install.sh | bash
+   ```
+
+   [`install.sh`](install.sh) downloads the [latest release](../../releases/latest), verifies its published checksum and copies the app to Applications. It needs no `sudo` and does not touch your data. To install the DMG by hand instead, see the [release guide](docs/release.md).
+
+2. **Open the app** from Applications.
+3. **Follow the first-run Settings.** Create a new database, then add a model provider. [Settings](docs/settings.md#first-run-and-settings) explains each step.
+4. **Connect Garmin.** Create a Personal API key in Garmin Connect (Settings → Personal API key), paste it into Connect Garmin, finish, then quit and reopen the app. [Garmin connection](docs/garmin-auth.md) has the details.
+5. **Import your data.** Open Sync and choose Sync latest, then Import older data for your history. A long history can take several runs.
+6. **Ask.** Pick a model under the chat box and ask your first question.
+
+![Garmin connection settings showing that a key is saved, without exposing it](docs/screenshots/connect-garmin.png)
+
+### Choose a model
+
+| Provider             | What you need                         | Good to know                                                                                                                                                    |
+| -------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ChatGPT subscription | A ChatGPT plan; sign in from Settings | Uses your plan's usage, with no API key. [ChatGPT access](docs/chatgpt.md)                                                                                      |
+| OpenAI API           | An API key                            | Billed by OpenAI per use, separately from a ChatGPT plan                                                                                                        |
+| DeepSeek             | An API key                            | Billed by DeepSeek per use                                                                                                                                      |
+| OpenRouter           | An API key                            | Privacy and reliability depend on the model. [OpenRouter](docs/local-runtime.md#opt-in-openrouter-chat)                                                         |
+| Anthropic API        | A Claude Console API key              | Billed per use, or from the monthly API credits of a Max, Ultra or Team plan. [Anthropic API](docs/local-runtime.md#anthropic-api-console-key-and-plan-credits) |
+| Ollama               | Ollama running on this Mac            | Chat requests stay on your Mac. You install and manage Ollama and its models yourself                                                                           |
+
+There is no default model and no automatic fallback. How well the trainer works depends on the model: it must call tools reliably, which small local models may not do.
+
+### Upgrading
+
+There is no auto-update. Quit the app, then run the install command again; it replaces the app and leaves your data alone. Retain a compatible prior app and verified database/settings backups. The app is named Outbeat; versions up to 0.1.6 were named _AI Trainer for Garmin Connect_ (up to 0.1.4, _Garmin Trainer_). The installer removes those earlier apps after installing Outbeat, which uses the same data and settings; remove the old Dock pin or Login Item once. A copy installed by hand is not replaced automatically: do not run both names together. See [installing a release](docs/release.md#installing-a-published-release--only-after-an-actual-authorized-release).
+
+**Check the selected release notes before replacing an existing app.** An unchanged database format needs no migration; a changed format needs a manual upgrade first. The app never upgrades your database on its own, and today the upgrade runs from a source checkout of that version. Back up your database, then follow [database upgrades](docs/release.md#existing-database-upgrades-and-recovery).
 
 ## What is inside
 
@@ -68,49 +119,6 @@ Resort skiing and snowboarding days are listed run by run, with lift totals.
 ![Seven days of calories, sleep stages and sleep score side by side](docs/screenshots/health.png)
 
 Compare seven days side by side, or switch to weekly and monthly averages: sleep and sleep stages, HRV, stress, Body Battery, resting heart rate, VO2 max, calories, steps and intensity minutes. Missing data is shown as missing, never as zero.
-
-## Installation
-
-You need:
-
-- an Apple Silicon Mac (the build targets macOS 12 or later; that minimum is not tested certification);
-- a Garmin Connect account with data from a Garmin device;
-- one AI model provider from the [table below](#choose-a-model).
-
-1. **Install.** Run this in Terminal:
-
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/eye1/ai-garmin-trainer/main/install.sh | bash
-   ```
-
-   [`install.sh`](install.sh) downloads the [latest release](../../releases/latest), verifies its published checksum and copies the app to Applications. It needs no `sudo` and does not touch your data. Quit the app, run it again to update, and check that release's notes first for a database upgrade. To install the DMG by hand instead, see the [release guide](docs/release.md).
-
-2. **Open the app** from Applications.
-3. **Follow the first-run Settings.** Create a new database, then add a model provider. [Settings](docs/settings.md#first-run-and-settings) explains each step.
-4. **Connect Garmin.** Create a Personal API key in Garmin Connect (Settings → Personal API key), paste it into Connect Garmin, finish, then quit and reopen the app. [Garmin connection](docs/garmin-auth.md) has the details.
-5. **Import your data.** Open Sync and choose Sync latest, then Import older data for your history. A long history can take several runs.
-6. **Ask.** Pick a model under the chat box and ask your first question.
-
-![Garmin connection settings showing that a key is saved, without exposing it](docs/screenshots/connect-garmin.png)
-
-### Choose a model
-
-| Provider             | What you need                         | Good to know                                                                                                                                                    |
-| -------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ChatGPT subscription | A ChatGPT plan; sign in from Settings | Uses your plan's usage, with no API key. [ChatGPT access](docs/chatgpt.md)                                                                                      |
-| OpenAI API           | An API key                            | Billed by OpenAI per use, separately from a ChatGPT plan                                                                                                        |
-| DeepSeek             | An API key                            | Billed by DeepSeek per use                                                                                                                                      |
-| OpenRouter           | An API key                            | Privacy and reliability depend on the model. [OpenRouter](docs/local-runtime.md#opt-in-openrouter-chat)                                                         |
-| Anthropic API        | A Claude Console API key              | Billed per use, or from the monthly API credits of a Max, Ultra or Team plan. [Anthropic API](docs/local-runtime.md#anthropic-api-console-key-and-plan-credits) |
-| Ollama               | Ollama running on this Mac            | Chat requests stay on your Mac. You install and manage Ollama and its models yourself                                                                           |
-
-There is no default model and no automatic fallback. How well the trainer works depends on the model: it must call tools reliably, which small local models may not do.
-
-### Upgrading
-
-There is no auto-update. Quit the app, then run the install command again; it replaces the app and leaves your data alone. Retain a compatible prior app and verified database/settings backups. The app is named Outbeat; versions up to 0.1.6 were named _AI Trainer for Garmin Connect_ (up to 0.1.4, _Garmin Trainer_). The installer removes those earlier apps after installing Outbeat, which uses the same data and settings; remove the old Dock pin or Login Item once. A copy installed by hand is not replaced automatically: do not run both names together. See [installing a release](docs/release.md#installing-a-published-release--only-after-an-actual-authorized-release).
-
-**Check the selected release notes before replacing an existing app.** An unchanged database format needs no migration; a changed format needs a manual upgrade first. The app never upgrades your database on its own, and today the upgrade runs from a source checkout of that version. Back up your database, then follow [database upgrades](docs/release.md#existing-database-upgrades-and-recovery).
 
 ## Privacy
 
