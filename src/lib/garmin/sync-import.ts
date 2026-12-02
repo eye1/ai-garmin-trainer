@@ -36,14 +36,12 @@ import { describeGarminFailure, isoDate } from "./import-policy";
 import {
   FRESHNESS_CHECKPOINT,
   coveredHealth,
-  downloadedHealth,
   latestFreshness,
   latestHealthDates,
   localDate,
   transitionToCoverage,
 } from "./latest-policy";
 import { dayCoverage } from "./coverage-policy";
-import type { PrimaryUpload } from "./primary-upload";
 import { createBaselineImports } from "./baseline-import";
 import { createDetailImports } from "./detail-import";
 import {
@@ -99,7 +97,7 @@ export function createGarminImports({
       startDate:
         state.limit ??
         [
-          store.healthHistoryBounds?.().oldestStored,
+          store.healthHistoryBounds().oldestStored,
           state.health.oldestChecked,
           ...state.unresolvedHealth,
         ]
@@ -243,10 +241,6 @@ export function createGarminImports({
           healthToday,
           limit,
         );
-    let upload: PrimaryUpload = {
-      kind: "unknown",
-      reason: "unrecognized-reply",
-    };
     syncOperation(store.getCheckpoint(SYNC_CHECKPOINT));
     if (!historical) latestSyncState(store.getCheckpoint(LATEST_CHECKPOINT));
     if (options.intent === "discover" && !options.interactive)
@@ -309,7 +303,7 @@ export function createGarminImports({
         outcome: "running",
         stopReason: null,
       };
-    const localHealth = store.healthHistoryBounds?.();
+    const localHealth = store.healthHistoryBounds();
     if (
       localHealth?.oldestWithMetrics &&
       (!state.health.oldestImported ||
@@ -507,21 +501,18 @@ export function createGarminImports({
         date,
       );
       try {
-        const read = freshness && client.dailyHealthEvidence;
-        const evidence = read ? await read(date) : null;
-        const day = evidence ? evidence.day : await client.dailyHealth(date);
+        const evidence = await client.dailyHealthEvidence(date);
+        const day = evidence.day;
         checkStop();
         healthDaysImported += store.upsertDailyHealth([day]);
-        if (evidence?.extras) store.upsertDailyExtras?.([evidence.extras]);
+        if (evidence.extras) store.upsertDailyExtras([evidence.extras]);
         if (freshness)
-          freshness.days[date] = evidence
-            ? coveredHealth(
-                date,
-                dayCoverage(date, evidence.coverage, clock()),
-                healthToday,
-                clock(),
-              )
-            : downloadedHealth(date, upload, clock());
+          freshness.days[date] = coveredHealth(
+            date,
+            dayCoverage(date, evidence.coverage, clock()),
+            healthToday,
+            clock(),
+          );
         if (historical) checked(state.health, date, healthHasMetrics(day));
         if (
           healthHasMetrics(day) &&
@@ -567,7 +558,7 @@ export function createGarminImports({
         operation = historical
           ? "Import Garmin history"
           : "Refresh latest Garmin data";
-        if (freshness && client.dailyHealthEvidence) {
+        if (freshness) {
           const next = transitionToCoverage(freshness, healthToday, clock());
           if (next !== freshness) {
             freshness = next;
@@ -576,22 +567,8 @@ export function createGarminImports({
             ]);
           }
         }
-        if (freshness && !client.dailyHealthEvidence) {
-          upload = (await client.primaryUpload?.()) ?? upload;
-          checkStop();
-          if (upload.kind === "unknown")
-            progress(
-              "health",
-              `Primary upload evidence unavailable (${upload.reason}); daily health remains mutable.`,
-            );
-          else if (upload.via === "last-used")
-            progress(
-              "health",
-              "Primary upload evidence came from the matching last-used device record (whole-second UTC).",
-            );
-        }
         if (freshness)
-          client.planDailyHealth?.(
+          client.planDailyHealth(
             latestHealthDates(
               freshness,
               store.listStoredDailyHealthDates(),
@@ -613,7 +590,7 @@ export function createGarminImports({
           recentActivities.activities,
         );
         if (recentActivities.extras)
-          store.upsertActivityListExtras?.(recentActivities.extras);
+          store.upsertActivityListExtras(recentActivities.extras);
         progress(
           "body_metrics",
           "Refreshing recent Garmin body metrics from read-only tools…",
@@ -652,7 +629,6 @@ export function createGarminImports({
           discovery.operation.phase = "discovery";
           const end = discovery.nextHintEnd;
           if (
-            client.weeklySteps &&
             !discovery.noDataBefore &&
             (limit === null || !discovery.positiveDates.length) &&
             historyDateAllowed(end, limit) &&
@@ -662,7 +638,7 @@ export function createGarminImports({
             checkStop();
             const previous = discovery.hint;
             discovery.hint = {
-              source: client.hintSource ?? "get_weekly_steps",
+              source: client.hintSource,
               startDate: hint.startDate,
               endDate: hint.endDate,
               weeksWithData: hint.weeksWithData,
@@ -713,8 +689,8 @@ export function createGarminImports({
               save();
             }
           }
-          const healthQuantum = client.planDailyHealth ? 31 : 6;
-          if (client.planDailyHealth && state.health.nextDate) {
+          const healthQuantum = 31;
+          if (state.health.nextDate) {
             const upcoming: string[] = [];
             for (let back = 0; back < healthQuantum; back += 1) {
               const candidate = shiftDate(state.health.nextDate, -back);
@@ -770,7 +746,7 @@ export function createGarminImports({
               );
               checkStop();
               activitiesImported += store.upsertActivities(page.activities);
-              if (page.extras) store.upsertActivityListExtras?.(page.extras);
+              if (page.extras) store.upsertActivityListExtras(page.extras);
               for (const activity of page.activities) {
                 const date = isoDate(activity.startedAt);
                 if (
@@ -850,7 +826,7 @@ export function createGarminImports({
             options.intent ? recentStart : shiftDate(today, 1),
             handledHealth,
           ).slice(0, 2);
-          client.planDailyHealth?.(repairs);
+          client.planDailyHealth(repairs);
           for (const date of repairs) {
             await health(date, date < recentStart);
             state.repairAfter = date;
@@ -1091,7 +1067,7 @@ export function createGarminImports({
         history: historical ? state : summary.history,
         ...(discovery ? { discovery } : {}),
         continuationAvailable: remaining,
-        detail: `${failure ?? (historical ? "Historical invocation settled." : "Latest refresh settled; saved history preserved.")} ${freshness && !client.dailyHealthEvidence && upload.kind === "unknown" ? `Primary upload evidence unavailable (${upload.reason}); health dates remain non-final. ` : ""}${summary.sync.historical.reason} Remote earliest-health boundary is unknown. ${operations}/${operationLimits.operations} ${client.source === "garmin_official" ? "HTTP requests" : "remote-operation attempts (not HTTP requests)"}.`,
+        detail: `${failure ?? (historical ? "Historical invocation settled." : "Latest refresh settled; saved history preserved.")} ${summary.sync.historical.reason} Remote earliest-health boundary is unknown. ${operations}/${operationLimits.operations} HTTP requests.`,
       };
       close();
       progress(outcome === "settled" ? "completed" : outcome, result.detail);

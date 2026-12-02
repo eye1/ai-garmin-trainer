@@ -173,7 +173,6 @@ const groups = [
       "sync-policy",
       "auto-sync-policy",
       "latest-policy",
-      "primary-upload",
       "import-ports",
       "normalize",
       "types",
