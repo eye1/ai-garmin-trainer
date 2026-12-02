@@ -9,7 +9,7 @@ use tauri::WebviewWindow;
 use std::time::{Duration, Instant};
 
 #[cfg(target_os = "macos")]
-const VIEWPORT_DEADLINE: Duration = Duration::from_millis(600);
+const VIEWPORT_DEADLINE: Duration = Duration::from_millis(1500);
 #[cfg(target_os = "macos")]
 const VIEWPORT_POLL_INTERVAL: Duration = Duration::from_millis(20);
 #[cfg(target_os = "macos")]
@@ -118,8 +118,11 @@ fn renderer_target(_: &WebviewWindow, requested: (u32, u32)) -> Result<(u32, u32
 pub fn wait_for_viewport(window: &WebviewWindow, target: Option<(u32, u32)>) -> Result<(), String> {
     let mut observed = None;
     let elapsed = poll_readiness(VIEWPORT_DEADLINE, |remaining| {
-        observed = probe_viewport(window, remaining)?;
-        Ok(observed.is_some_and(|(complete, width, height)| {
+        let current = probe_viewport(window, remaining)?;
+        if current.is_some() {
+            observed = current;
+        }
+        Ok(current.is_some_and(|(complete, width, height)| {
             complete && target.is_none_or(|size| size == (width, height))
         }))
     })

@@ -1497,6 +1497,38 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
         };
         #[cfg(target_os = "macos")]
         crate::window_geometry::suspend(app);
+        #[cfg(target_os = "macos")]
+        if let Command::SetViewport { preset } = &request.command {
+            let Ok(previous) = window.inner_size() else {
+                return (
+                    409,
+                    json!({"ok":false,"error":"Owned viewport unavailable"}),
+                );
+            };
+            let ready = window
+                .set_size(size)
+                .map_err(|_| "Viewport unavailable".to_owned())
+                .and_then(|()| capture::wait_for_viewport(&window, viewport_dimensions(preset)));
+            let error = match ready {
+                Ok(()) => {
+                    return (
+                        200,
+                        json!({"requestId":request.request_id,"result":{"ok":true,"preset":preset}}),
+                    )
+                }
+                Err(error) => error,
+            };
+            let _ = window.eval("window.__trainerSmokeRestore && window.__trainerSmokeRestore()");
+            let error = if window.set_size(previous).is_ok() {
+                error
+            } else {
+                "Capture viewport restoration refused".into()
+            };
+            return (
+                409,
+                json!({"requestId":request.request_id,"result":{"ok":false,"error":error}}),
+            );
+        }
         if window.set_size(size).is_err() {
             return (409, json!({"ok":false,"error":"Viewport unavailable"}));
         }
