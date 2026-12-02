@@ -96,9 +96,8 @@ export function useTerrainTuning(initial: TerrainAnalysis | undefined) {
         () => undefined,
         () => undefined,
       );
-      void (async () => {
-        try {
-          await write;
+      write
+        .then(async () => {
           if (!current()) return;
           const next = await readJsonResponse<TerrainAnalysis>(
             await fetch(
@@ -109,7 +108,8 @@ export function useTerrainTuning(initial: TerrainAnalysis | undefined) {
             setRecomputed(next);
             setEdit(undefined);
           }
-        } catch {
+        })
+        .catch(() => {
           if (current())
             setEdit({
               values,
@@ -117,8 +117,7 @@ export function useTerrainTuning(initial: TerrainAnalysis | undefined) {
               error:
                 "Could not update terrain sections. Adjust a slider or reset to try again.",
             });
-        }
-      })();
+        });
     };
     if (reset) submit();
     else pending.current = { timer: setTimeout(submit, DEBOUNCE_MS), submit };
