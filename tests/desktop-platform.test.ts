@@ -76,7 +76,6 @@ describe("desktop local path form", () => {
     expect(isCanonicalLocalPath(join(root, "missing.sqlite"))).toBe(false);
     expect(isCanonicalLocalPath("relative.sqlite")).toBe(false);
     if (windows) {
-      // Case aliases resolve to one final path and are not the canonical spelling.
       expect(isCanonicalLocalPath(file.toUpperCase())).toBe(false);
       expect(isCanonicalLocalPath(file.replaceAll("\\", "/"))).toBe(false);
     }
@@ -95,11 +94,8 @@ describe("desktop Garmin activation", () => {
     );
     expect(active.garmin).toBe(true);
     expect(active.envText).not.toContain(key);
-    // Only the new non-secret startup switch is added; credentials/tool
-    // configuration remain absent, not a generic GARMIN_* exemption.
     expect(active.env).toEqual(["GARMIN_AUTO_SYNC"]);
     expect(JSON.parse(active.envText).GARMIN_AUTO_SYNC).toBe("true");
-    // Fixed system directories only; no Homebrew/user tool search for Garmin.
     if (!windows) expect(active.path).toBe("/usr/bin:/bin");
     expect(activateConfiguration({ DATABASE_PATH: database }).garmin).toBe(
       false,
@@ -163,7 +159,6 @@ describe.runIf(windows)("Windows database writer admission", () => {
     db.exec("create table t(x)");
     db.close();
     const original = readFileSync(path);
-    // A separate synthetic process holds the file with ordinary sharing.
     const holder = spawn(
       process.execPath,
       [
@@ -186,7 +181,6 @@ describe.runIf(windows)("Windows database writer admission", () => {
     }
     const release = acquireDatabaseWriter(path);
     releases.push(release);
-    // A case alias shares the same canonical lease.
     expect(() => acquireDatabaseWriter(path.toUpperCase())).not.toThrow();
     expect(readFileSync(`${path}.trainer-writer`, "utf8")).toContain('"pid"');
   });

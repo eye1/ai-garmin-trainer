@@ -211,7 +211,6 @@ function composerFixture(eligibility?: "mixed" | "empty", preview = false) {
     if (init?.method && init.method !== "PATCH") posts();
     if (init?.method === "PATCH")
       preference = JSON.parse(String(init.body)).modelId;
-    // Use production metadata so privacy allowlists cannot pass against stale copy.
     const body = modelSettingsSnapshot(
       preference
         ? { version: 1, status: "selected", entryId: preference }
@@ -1336,7 +1335,6 @@ describe("native-installed rendered smoke boundary", () => {
   });
 
   describe("finite rendered additional-Garmin evidence boundary", () => {
-    // Anchor-relative authored recipe: index 0 is the newest of the seven dates.
     const ANCHOR = "2026-11-01";
     const shift = (index: number) =>
       new Date(Date.parse(`${ANCHOR}T00:00:00Z`) - index * 86_400_000)
@@ -1428,8 +1426,6 @@ describe("native-installed rendered smoke boundary", () => {
         </section>
       );
     }
-    // Rendered data differs from the full authored recipe in this unit fixture, so the
-    // contract asserted here is the mechanism: exact validation, refusal and masking.
     it("refuses every supplement action outside its closed list, with extra fields, or without prior validation", async () => {
       render(<Authored />);
       for (const unknown of [
@@ -1439,7 +1435,6 @@ describe("native-installed rendered smoke boundary", () => {
         { type: "supplement" },
       ])
         expect((await command(unknown)).result.ok).toBe(false);
-      // Capture is refused before any evidence action validated a region.
       expect(
         (await command({ type: "supplement", action: "capture-wide" })).result
           .ok,
@@ -1509,7 +1504,6 @@ describe("native-installed rendered smoke boundary", () => {
         bodyBatteryEvening: null,
         availability: "complete",
       }) as HealthDashboardDay;
-    // The authored recipe's relation: REM 85, Deep 65, recorded = Light + 165.
     const authoredSleep = (date: string, light: number | null) =>
       ({
         ...record(date),
@@ -1569,8 +1563,6 @@ describe("native-installed rendered smoke boundary", () => {
       ),
       authoredSleep("2026-06-20", 250),
     ];
-    // Keep real rendered navigation, mode persistence and privacy checks within
-    // independent deadlines rather than accumulating their work in one test.
     it("drives finite range navigation and detects a changed remembered range", async () => {
       render(<Health />);
       expect(
@@ -1731,8 +1723,6 @@ describe("native-installed rendered smoke boundary", () => {
       ).toBe(false);
     });
 
-    // Keep each real rendered capture/privacy contract independent of navigation
-    // and the other viewport's CSS work within the normal per-test deadline.
     it.each(["capture-narrow", "capture-wide"])(
       "%s masks private content without replacing layout",
       async (action) => {
@@ -1755,8 +1745,6 @@ describe("native-installed rendered smoke boundary", () => {
         for (const box of [status, help]) {
           expect(getComputedStyle(box).visibility).toBe("visible");
           expect(getComputedStyle(box).color).toBe("rgba(0, 0, 0, 0)");
-          // jsdom miscomputes text-shadow:none as the transparent currentColor;
-          // assert the actual applied declaration rather than that serialization.
           const sanitizer = document.getElementById(
             "trainer-smoke-sanitizer",
           ) as HTMLStyleElement;
@@ -2588,8 +2576,6 @@ it("exercises finite previous-week and current-plan measurement actions on real 
   ).weekStart;
   const previous = addDays(week, -7);
   const current = projectKpis(week, authoredAssessedLatestKpis());
-  // T0407: the week three back saved a differently qualified meaning of the
-  // same concept/key/kind/unit; it stays on the sessions series.
   const earlierState = authoredAssessedLatestKpis();
   earlierState.latestId = earlierState.originalId;
   earlierState.assessments = [];
@@ -2631,7 +2617,6 @@ it("exercises finite previous-week and current-plan measurement actions on real 
           ? {
               items: [
                 { weekStart: previous, hasPlan: true, hasReview: true },
-                // T0428: KPI points without written review notes.
                 {
                   weekStart: addDays(previous, -7),
                   hasPlan: true,
@@ -2717,8 +2702,6 @@ it("exercises finite previous-week and current-plan measurement actions on real 
   ).toBe(false);
   numericHeaders[0].textContent = firstLabel;
   smoke.__trainerSmokeRestore();
-  // Let React commit the intermediate History list while the bridge waits for
-  // its finite row. One async act around the entire wait would defer that commit.
   let previousAction!: Promise<void>;
   act(() => {
     previousAction = smoke.__trainerSmoke({
@@ -2766,8 +2749,6 @@ it("exercises finite previous-week and current-plan measurement actions on real 
       1;
     const observation = (await command({ type: "weeklyKpis", action })).result;
     expect(observation.ok).toBe(true);
-    // React act flushes the async reload after the command settles; observe
-    // that settled render, as the native runner's wait_kpis does.
     expect(
       (await command({ type: "weeklyKpis", action: "observe" })).result
         .rangeCorrect,
@@ -2787,7 +2768,6 @@ it("exercises finite previous-week and current-plan measurement actions on real 
     (await command({ type: "weeklyKpis", action: "observe" })).result
       .continuity,
   ).toBe(true);
-  // A different unit on the same key is not the same series: no continuity.
   earlier = structuredClone(earlier);
   earlier.sets[0].items[0].tracks[0].unit = "outings";
   expect(
@@ -2797,8 +2777,6 @@ it("exercises finite previous-week and current-plan measurement actions on real 
     (await command({ type: "weeklyKpis", action: "observe" })).result
       .continuity,
   ).toBe(false);
-  // jsdom has no chart geometry. Bind the mask fixture to the installed
-  // Recharts tick generator, not a guessed axis; actual native smoke is separate.
   const authoredTicks = getNiceTickValues([0, 5], 5);
   expect(authoredTicks).toEqual([0, 2, 4, 6, 8]);
   const charts = [...document.querySelectorAll(".weekly-progress-chart")];
@@ -2935,7 +2913,6 @@ it("clicks only the existing two-week Refresh through the finite refresh action 
     (await command({ type: "weeklyKpis", action: "progress" })).result.ok,
   ).toBe(true);
   await screen.findByRole("heading", { name: "Weekly achievement" });
-  // No recipes: no Refresh control, so the finite action refuses and posts nothing.
   expect(
     (await command({ type: "weeklyKpis", action: "refresh" })).result.ok,
   ).toBe(false);

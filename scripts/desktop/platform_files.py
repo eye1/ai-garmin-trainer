@@ -13,7 +13,6 @@ import sys
 
 WINDOWS = sys.platform == 'win32'
 NOFOLLOW = getattr(os, 'O_NOFOLLOW', 0)
-# Windows CRT descriptors default to text mode; identity hashing needs bytes.
 BINARY = getattr(os, 'O_BINARY', 0)
 _REPARSE = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400)
 
@@ -109,7 +108,7 @@ def _windows_owner_is_current_user(fd):
         if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
             return False
         try:
-            for token_class in (1, 4):  # TokenUser, TokenOwner: SID pointer is the first field.
+            for token_class in (1, 4):
                 size = wintypes.DWORD()
                 advapi32.GetTokenInformation(token, token_class, None, 0, ctypes.byref(size))
                 buffer = ctypes.create_string_buffer(size.value)
@@ -143,7 +142,7 @@ def exclusive(fd):
         os.lseek(fd, 0, os.SEEK_SET)
         while True:
             try:
-                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)  # Retries ~10 s, then raises.
+                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
                 break
             except OSError:
                 continue
@@ -159,6 +158,4 @@ def exclusive(fd):
         try:
             yield
         finally:
-            # The caller closes the fd right after; explicit unlock also covers
-            # callers that keep the descriptor open.
             fcntl.flock(fd, fcntl.LOCK_UN)

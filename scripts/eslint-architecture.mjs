@@ -12,7 +12,6 @@ import {
   isBackendFile,
 } from "./backend-roles.mjs";
 
-// Fast direct feedback; architecture-check.mjs owns transitive enforcement.
 const architecture = {
   meta: {
     type: "problem",

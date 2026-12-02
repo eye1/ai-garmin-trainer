@@ -197,7 +197,6 @@ describe("economical CI profiles", () => {
       "trainer-narrow.png",
       "trainer-wide.png",
     ]);
-    // The Ubuntu Validate identity and macOS nightly stay unchanged.
     expect(read(".github/workflows/ci.yml")).not.toContain("windows");
     expect(read(".github/workflows/nightly-macos.yml")).not.toContain(
       "upload-artifact",

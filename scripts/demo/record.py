@@ -102,7 +102,7 @@ class Recording:
     def __init__(self, name):
         self.name = name
         self.lock = threading.Lock()
-        self.turns = []  # {'question': str, 'steps': []}
+        self.turns = []
 
     def add(self, question, step):
         with self.lock:

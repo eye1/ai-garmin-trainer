@@ -1,12 +1,9 @@
-// Independently retained authored test inputs; not a product implementation seam.
-
 import type {
   WeeklyKpis,
   KpiSet,
   KpiAssessment,
 } from "../src/lib/weekly/kpi-contracts";
 
-// Independently authored finite presentation corpus. No operator-derived values.
 export function authoredWeeklyKpis(now = new Date()): WeeklyKpis {
   const savedAt = "2026-11-01T12:00:00.000Z";
   const original: KpiSet = {

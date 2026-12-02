@@ -26,7 +26,6 @@ describe("reviewed weekly steps hints, never health coverage", () => {
     expect(weeklyStepsHint(envelope(), "2026-09-07", 52).positiveDates).toEqual(
       [],
     );
-    // February/leap/calendar month lengths are not disguised daily calls.
     expect(
       weeklyStepsHint(
         {

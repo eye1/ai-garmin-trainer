@@ -16,8 +16,6 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-// Oversized grounding is compacted for storage. A failed mutation step is the
-// reproduction of the failure, so it keeps its code/path/rule and full input.
 it("keeps a failed mutation's detail and input when grounding is compacted", () => {
   ensureConversation("c1");
   const step = (index: number, tool: string, status: string) => ({

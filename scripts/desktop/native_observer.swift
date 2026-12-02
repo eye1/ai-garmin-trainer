@@ -1,8 +1,5 @@
-// Read-only 10ms frontmost-PID/pointer observer; no activation, AX or input APIs.
 import AppKit
 import Foundation
-// No runner survives this ownership pipe. EOF/any data stops only this observer;
-// no PID-based adoption, unrelated-process signal or unbounded input buffering.
 DispatchQueue.global().async {
     _ = try? FileHandle.standardInput.read(upToCount: 1)
     exit(0)

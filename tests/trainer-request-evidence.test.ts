@@ -278,8 +278,6 @@ function wireFixture(
   return { requests, generate: createTrainerGeneration(model) };
 }
 
-// This crosses orchestration AND the real locked SDK serializer. A builder-only
-// assertion could miss the second detailed carrier in messages/input.
 describe("one detailed executed-step carrier in actual requests", () => {
   it.each([
     ["openai", true],
@@ -473,7 +471,6 @@ describe("one detailed executed-step carrier in actual requests", () => {
           }),
         },
       );
-      // Exact complete objects must survive, not a successful receipt or prefix.
       const serialized = evidence
         .split("Dashboard values and explicit limits: ")[1]
         .split("\n")[0];

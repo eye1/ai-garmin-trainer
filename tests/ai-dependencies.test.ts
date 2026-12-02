@@ -13,8 +13,6 @@ const options = ts.parseJsonConfigFileContent(
   ts.sys,
   root,
 ).options;
-// Type-inclusive reviewed closure: plain feature contracts/application and pure
-// rules only. Zod is the existing schema-only exception, not an SDK wrapper.
 const allowed = new Set([
   "ai/analytics/contracts.ts",
   "ai/analytics/schema.ts",
@@ -28,7 +26,6 @@ const allowed = new Set([
   "ai/planning-preload.ts",
   "ai/planning-preload-contracts.ts",
   "ai/provider-errors.ts",
-  // Shared pure closed projector; no SDK, storage or ambient capability.
   "diagnostics/provider-failure.ts",
   "ai/tool-analytics.ts",
   "ai/tool-contracts.ts",
@@ -47,12 +44,9 @@ const allowed = new Set([
   "weekly/kpi-contracts.ts",
   "weekly/kpis.ts",
   "weekly/calendar.ts",
-  // Typed weekly rejection: a plain Error subclass with no outer dependency.
   "weekly/validation-error.ts",
   "ai/tool-error-detail.ts",
   "weekly/application.ts",
-  // T0328 measurement policy: weekly contracts/calendar/kpis only; the
-  // bounded execution port is supplied by composition, never imported here.
   "weekly/measurements.ts",
   "ai/tool-types.ts",
   "ai/trainer-instructions.ts",
@@ -62,14 +56,10 @@ const allowed = new Set([
   "analytics/terrain-sections.ts",
   "analytics/terrain-tuning.ts",
   "chat/contracts.ts",
-  // Neutral H continuity and capacity error, no storage/model dependency.
   "chat/conversation-replay.ts",
-  // Neutral sealed-pin shape/projection and pure S policy; no SQL/SDK edges.
   "chat/summary-pin.ts",
   "memory/summary-policy.ts",
-  // Plain Profile values captured for generation freshness, no adapter edge.
   "profile/contracts.ts",
-  // Reviewed pure exact-selection/catalog validation; no env/SDK/storage edges.
   "model-settings/summary-selection.ts",
   "model-settings/catalog.ts",
   "model-settings/contracts.ts",
@@ -155,7 +145,6 @@ function check(
       if (!node.arguments[0]) throw new Error("missing dependency");
       dependency(node.arguments[0]);
     }
-    // Feature regression, not a general capability-flow or sandbox proof.
     if (
       ts.isIdentifier(node) &&
       [

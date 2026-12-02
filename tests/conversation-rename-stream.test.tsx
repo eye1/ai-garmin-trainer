@@ -193,7 +193,7 @@ describe("rename independently of the active turn", () => {
     async (id, order) => {
       const app = await setup();
       const input = await openRename(`${id} plan`);
-      expect(input.disabled).toBe(false); // POST still pending, before any stream event.
+      expect(input.disabled).toBe(false);
       save("  Recovery   notes  ");
       await waitFor(() =>
         expect(app.fetchMock).toHaveBeenCalledWith(
@@ -238,7 +238,6 @@ describe("rename independently of the active turn", () => {
       const listRows = initial.map((item) =>
         item.id === id && order === "patch-first" ? renamed : item,
       );
-      // Unrelated metadata proves reconciliation does not discard the entire list.
       listRows.push({
         id: "fresh",
         title: "Fresh unrelated chat",

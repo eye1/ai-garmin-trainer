@@ -75,13 +75,13 @@ class ReleaseSetTests(unittest.TestCase):
 
     def test_explicit_two_platform_set_binds_source_notes_and_every_asset(self):
         value, files = release_set.build([self.win, self.mac], NOTES)
-        self.assertEqual(value['platforms'], ['macos-arm64', 'windows-x64'])  # Canonical order.
+        self.assertEqual(value['platforms'], ['macos-arm64', 'windows-x64'])
         self.assertEqual(value['verification'], release_set.VERIFICATION)
         self.assertEqual(len(files), 6)
         names = [asset['name'] for item in value['entries'] for asset in item['assets']]
         self.assertIn('AI-Trainer-for-Garmin-Connect-1.2.3-windows-x64-setup.exe', names)
         self.assertIn('release.json', names)
-        self.assertNotIn(str(self.root), json.dumps(value))  # No local paths in public data.
+        self.assertNotIn(str(self.root), json.dumps(value))
         release_set.validate(value)
 
     def test_single_platform_and_legacy_macos_records_remain_valid(self):
@@ -169,7 +169,7 @@ class ReleaseSetTests(unittest.TestCase):
         value, assets = release_set.assets(path, dirs)
         self.assertEqual(len(assets), 7)
         with self.assertRaises(FileExistsError):
-            release_set.assemble([self.mac, self.win], NOTES, scratch)  # Never overwritten.
+            release_set.assemble([self.mac, self.win], NOTES, scratch)
         with self.assertRaisesRegex(ValueError, 'version'):
             release_set.assemble([self.mac], NOTES, self.root / 'mac', version='9.9.9')
         (self.win.parent / 'AI-Trainer-for-Garmin-Connect-1.2.3-windows-x64-setup.exe').write_bytes(
@@ -210,7 +210,7 @@ class ReleaseSetRemoteTests(unittest.TestCase):
     def test_draft_uploads_every_set_asset_then_separate_publication(self):
         self.assertTrue(self.operation.act('draft', execute=True)['draft'])
         self.assertEqual(sorted(asset['name'] for asset in self.gh.assets), sorted(self.assets))
-        self.assertEqual(len(self.gh.effects), 2 + len(self.assets))  # tag, draft, 7 uploads
+        self.assertEqual(len(self.gh.effects), 2 + len(self.assets))
         self.assertTrue(self.operation.act('publish', execute=True)['published'])
         self.assertEqual(self.operation.selected_tuple()['platforms'][1]['platform'], 'windows-x64')
 

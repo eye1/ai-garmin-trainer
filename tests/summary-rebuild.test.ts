@@ -52,7 +52,6 @@ function message(
     "insert into message(id,conversation_id,role,content,created_at) values(?,?,?,?,?)",
   ).run(id, chat, role, content, time);
 }
-// Supplied patches prove mechanics/validation, not actual model relevance.
 function proposal(batch: SummaryBatch, keep = true): SummaryCandidate {
   const inputs = batch.sources.flatMap((s) => {
     const input = minimizeSummarySource(s);
@@ -121,7 +120,6 @@ describe("explicit selected legacy recovery", () => {
       "update summary_original_boundary set floor=(select max(rowid) from message)",
     ).run();
     db.prepare("insert into summary_suppression(source_id) values(?)").run(
-      // Obtain the authentic original hash without granting legacy authority.
       summaryRebuildInventory("boot", selection).selected[0]?.sourceId ??
         "missing",
     );
@@ -330,7 +328,6 @@ describe("growing authored184-source multi-chat repair", () => {
       expect(JSON.stringify(input)).not.toMatch(
         /requiredCoverageSourceIds|replaces|sourceIds/,
       );
-      // A genuine independent shape failure must still refuse after staging.
       const summary = repack
         ? meanings.map(([, , text]) => text).join("\n")
         : calls === 0
@@ -387,7 +384,6 @@ describe("growing authored184-source multi-chat repair", () => {
     now += 3000;
     await engine.tick(new AbortController().signal);
     expect(generate).toHaveBeenCalledTimes(2);
-    // New explicit review/identity, never replay or blind retry of failed work.
     repack = true;
     beginRich("growing-repacked");
     for (let n = 0; n < 5; n++) {
@@ -1114,7 +1110,6 @@ describe("same writer, staged candidate and atomic complete replacement", () => 
     now += 3000;
     const job = storage.admit(now, "publish-forget")!;
     expect(storage.publish(job, proposal(job), now)).toBe(true);
-    // Historical suppression is retained, not a new granular UI promise.
     db.prepare("insert into summary_suppression(source_id) values(?)").run(
       source,
     );

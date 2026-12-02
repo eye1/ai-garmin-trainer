@@ -11,10 +11,6 @@ import {
   newAccount,
 } from "./official-api-fixture";
 
-/**
- * End-to-end: authored Personal API/FIT → official reader → real import
- * application (production composition store) → real SQLite → guarded SQL.
- */
 const NOW = new Date("2026-09-21T12:00:00Z");
 let directory: string;
 
@@ -149,7 +145,6 @@ function populate(account: Account) {
       ],
     }),
   );
-  // 9002 has no original file: lap evidence is unavailable, not empty.
 }
 
 async function harness(account: Account) {
@@ -322,7 +317,6 @@ describe("additional Garmin groups through foreground Sync", () => {
     expect(JSON.stringify(summary)).not.toMatch(
       /start_lat|start_lon|startTime|splitKey/,
     );
-    // Equal counts or shifted starts do not manufacture any split HR/lap link.
     expect(
       h.db
         .prepare("pragma table_info(activity_snow_split)")
@@ -342,14 +336,12 @@ describe("additional Garmin groups through foreground Sync", () => {
       integrity_check: "ok",
     });
     expect(h.db.prepare("pragma foreign_key_check").all()).toEqual([]);
-    // One VO2 range read per planned block, never per day.
     const vo2Reads = h.api.requests.filter((r) => r.path.includes("maxmet"));
     expect(vo2Reads.length).toBeGreaterThan(0);
     expect(vo2Reads.length).toBe(
       h.api.requests.filter((r) => r.path.endsWith("dailysummaries")).length,
     );
 
-    // Default consumer path uses the same imported normalized evidence, without SQL discovery.
     const local = await import("../src/lib/local-data/composition");
     const run = local.getActivityDashboard("9001")!.extraEvidence;
     expect(run).toMatchObject({
@@ -412,7 +404,6 @@ describe("additional Garmin groups through foreground Sync", () => {
     });
     expect(snow.snowboard.meaning).toContain("not individual");
 
-    // 1. Sleep components/timing
     expect(
       sql(
         h,
@@ -444,7 +435,6 @@ describe("additional Garmin groups through foreground Sync", () => {
         feedback_code: "POSITIVE_DEEP",
       },
     ]);
-    // 2. HRV weekly vs Garmin baseline, joined to the nightly value.
     expect(
       sql(
         h,
@@ -459,7 +449,6 @@ describe("additional Garmin groups through foreground Sync", () => {
         in_balanced: 1,
       },
     ]);
-    // 3. Sparse dated VO2 (no forward fill).
     expect(
       sql(
         h,
@@ -473,7 +462,6 @@ describe("additional Garmin groups through foreground Sync", () => {
         vo2_max_precise: 45.7,
       },
     ]);
-    // 4. Body Battery day + independent events + activity delta.
     expect(
       sql(
         h,
@@ -489,7 +477,6 @@ describe("additional Garmin groups through foreground Sync", () => {
       { garmin_id: "9001", body_battery_delta: -9 },
       { garmin_id: "9002", body_battery_delta: -20 },
     ]);
-    // 5. Stress bucket durations in seconds with verified fractions.
     expect(
       sql(
         h,
@@ -503,7 +490,6 @@ describe("additional Garmin groups through foreground Sync", () => {
         max_level: 88,
       },
     ]);
-    // 6. Lap zones: zone totals exclude below/above, with source boundaries.
     expect(
       sql(
         h,
@@ -516,14 +502,12 @@ describe("additional Garmin groups through foreground Sync", () => {
       { zone: 4, seconds: 5, lower_bpm: 145 },
       { zone: 5, seconds: 6, lower_bpm: 160 },
     ]);
-    // Session zones remain separate and unchanged.
     expect(
       sql(
         h,
         "select sum(seconds) as s from activity_hr_zone_time where garmin_id = '9001'",
       ),
     ).toEqual([{ s: 150 }]);
-    // 7. Cadence/stride: list steps/min vs FIT cycles/min, missing sensors null.
     expect(
       sql(
         h,
@@ -549,7 +533,6 @@ describe("additional Garmin groups through foreground Sync", () => {
         fit_total_cycles: 420,
       },
     ]);
-    // 8. Snowboard per-type totals.
     expect(
       sql(
         h,
@@ -569,7 +552,6 @@ describe("additional Garmin groups through foreground Sync", () => {
         max_speed_mps: 15.2,
       },
     ]);
-    // Coverage distinguishes populated/empty/unavailable; unread dates have no row.
     const coverage = Object.fromEntries(
       (
         sql(
@@ -593,7 +575,6 @@ describe("additional Garmin groups through foreground Sync", () => {
         "select count(*) as n from garmin_data_coverage where subject_id = '2026-01-01'",
       ),
     ).toEqual([{ n: 0 }]);
-    // Internal checkpoints/raw payloads remain denied.
     for (const denied of [
       "select * from sync_checkpoint",
       "select * from garmin_raw_payload",
@@ -628,9 +609,6 @@ describe("additional Garmin groups through foreground Sync", () => {
     const first = snapshot();
     await h.imports.runGarminSync(undefined, { intent: "latest" });
     expect(snapshot()).toBe(first);
-    // Today stays mutable by policy (no checkpoint editing). Its first read is
-    // rich; the refresh returns plain rows and VO2 fails: prior good scalars
-    // and child sets survive and VO2 is never marked empty.
     account.days.set("2026-09-21", { hours: 12, extra: RICH_DAY });
     await h.imports.runGarminSync(undefined, { intent: "latest" });
     expect(
@@ -689,7 +667,6 @@ describe("additional Garmin groups through foreground Sync", () => {
     const h = await harness(account);
     await h.imports.runGarminSync(undefined, { intent: "latest" });
     const repo = await import("../src/lib/db/repository");
-    // A refresh from a changed file with one lap and no zone messages.
     account.files.set(
       "9001",
       fitFor({ laps: [{ index: 0, startOffset: 0, cadence: 77 }] }),

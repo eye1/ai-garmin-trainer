@@ -17,10 +17,6 @@ function desktopNextConfiguration(base: Record<string, unknown>): NextConfig {
   };
 }
 
-// Next's custom-server prepare() does not forward its direct conf option to
-// the router server. Install only the trusted build configuration through the
-// standalone path, and retain it with the already-private activation overlay
-// across Next's environment reset. No provider values enter this JSON.
 export function configureDesktopNext(
   base: Record<string, unknown>,
 ): NextConfig {
@@ -31,20 +27,11 @@ export function configureDesktopNext(
 }
 
 export function adoptConfiguration(snapshot: unknown): void {
-  // Native sends a bounded private frame, never an env filename. No dotenv
-  // loader is invoked; private state cannot depend on cwd or adjacent files.
   Object.assign(process.env, activationEnvironment(snapshot));
-  // The Garmin key is a process-owned capability, never an environment value,
-  // so no child process, framework reset or diagnostic can inherit it.
   installGarminConnection({
     key: garminActivationKey(snapshot),
     fixture: garminFixture(snapshot),
   });
-  // GUI launches may inherit umask022. Keep backend-created files private from
-  // creation (GHSA-wjhr-76vg-2hvc), not only after chmod. This owned process
-  // policy never changes permissions of existing files. Windows has no umask:
-  // native creates private directories with inheritable owner-only DACLs, so
-  // files created inside them are private from creation.
   if (process.platform !== "win32") process.umask(0o077);
   process.env.PATH = (
     process.platform === "win32"
@@ -56,19 +43,11 @@ export function adoptConfiguration(snapshot: unknown): void {
   ).join(delimiter);
   process.env.TRAINER_DESKTOP = "1";
   Object.assign(process.env, { NODE_ENV: "production" });
-  // These internal control values can never be selected by the private env file.
   delete process.env.NODE_OPTIONS;
   delete process.env.NODE_PATH;
-  // Next prepare() resets process.env to its initial snapshot before loading
-  // framework config. Make the validated absolute adoption overlay that snapshot;
-  // otherwise it can silently restore source defaults and create an empty DB.
   updateInitialEnv(process.env);
 }
 
-/**
- * Native adds this only for an admitted isolated synthetic run (never from
- * saved settings): an owned loopback stand-in for the official origin.
- */
 function garminFixture(
   snapshot: unknown,
 ): { origin: string; capability: string } | undefined {

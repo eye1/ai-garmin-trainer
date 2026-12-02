@@ -24,7 +24,6 @@ function directory(prefix: string) {
   return root;
 }
 
-/** Writes an overlay file and returns its path. */
 function overlay(value: unknown, name = "mock.json") {
   const path = join(directory("demo-overlay-"), name);
   writeFileSync(
@@ -138,7 +137,6 @@ describe("overlay merge", () => {
     expect(ids).not.toContain("easy-spin");
     const patched = loaded.activities.find((a) => a.id === "tempo-run")!;
     expect(patched.name).toBe("Renamed run");
-    // Untouched fields, including the stream, survive a shallow merge.
     expect(patched.sport).toBe("running");
     expect(patched.stream).not.toBeNull();
   });
@@ -480,7 +478,6 @@ describe("overlay refusals name the overlay file and field", () => {
 
   it.each(cases)("refuses %s", (_name, value, field, message) => {
     const file = overlay(value, "named-mock.json");
-    // `build` also runs the coverage and chat-script checks.
     const error = refusal(() => built([file]));
     expect(error.file).toBe(file);
     expect(error.field).toBe(field);
@@ -656,7 +653,6 @@ describe("overlay provenance", () => {
       ...base,
       activities: { "tempo-run": { name: "One" } },
     });
-    // Same content, different key order and whitespace: same hash.
     const reordered = overlay(
       '{ "activities": { "tempo-run": { "name": "One" } }, "schemaVersion": 1 }',
       "reordered.json",
@@ -775,7 +771,6 @@ describe("scene overlays", () => {
       join(folder, "scene-overlay.json"),
       cli,
     ]);
-    // The sceneFile build path resolves the same order.
     const result = built([cli], "outbeat-demo", scenePath);
     const db = new Database(result.database, { readonly: true });
     try {

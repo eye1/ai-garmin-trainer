@@ -30,7 +30,7 @@ class LiveProvider:
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_args):
-                pass  # Never log request bodies, headers, prompts or credentials.
+                pass
 
             def do_POST(self):
                 self.connection.settimeout(5)

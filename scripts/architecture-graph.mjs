@@ -81,7 +81,6 @@ function collect(text, filename) {
   return result;
 }
 
-// No application code is imported/executed. Package internals are opaque leaves.
 export function checkArchitecture(root, roles = backendRoles) {
   root = fs.realpathSync(root);
   const src = path.join(root, "src");
@@ -151,7 +150,6 @@ export function checkArchitecture(root, roles = backendRoles) {
         edge.specifier.startsWith("@/") ||
         path.isAbsolute(edge.specifier)
       ) {
-        // Next supports side-effect CSS and static asset imports outside TS's resolver.
         const asset = path.resolve(path.dirname(file), edge.specifier);
         if (/\.(css|svg|png|jpg|webp)$/.test(asset) && fs.existsSync(asset))
           return { ...edge, kind: "asset", target: asset };
@@ -167,8 +165,6 @@ export function checkArchitecture(root, roles = backendRoles) {
     node.edges = node.ownershipEdges.filter((edge) => edge.runtime);
   }
 
-  // Ownership includes erased contracts; it never contributes runtime cycles or
-  // client/storage/math capabilities. Every inner root gets a transitive witness.
   for (const [file] of graph) {
     const name = label(file);
     const role = roles[name];
@@ -234,7 +230,6 @@ export function checkArchitecture(root, roles = backendRoles) {
     ownership(file, [name]);
   }
 
-  // Each constrained root gets a deterministic witness, visiting each node once.
   for (const [rootFile, rootNode] of graph) {
     const name = label(rootFile);
     const math = name === mathRoot;

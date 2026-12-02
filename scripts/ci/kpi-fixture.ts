@@ -10,7 +10,6 @@ import {
   weekInterval,
 } from "../../src/lib/weekly/calendar";
 
-// Independently authored finite presentation corpus. No operator-derived values.
 function authoredWeeklyKpis(now = new Date()): WeeklyKpis {
   const savedAt = "2026-11-01T12:00:00.000Z";
   const original: KpiSet = {
@@ -163,7 +162,6 @@ function authoredAssessedLatestKpis(now = new Date()): WeeklyKpis {
   return state;
 }
 const OUTING_MEANING = "Longest authored outing";
-/** `upcoming: false` leaves next week without a saved plan, for the hidden Next week tab proof. */
 export function seedWeeklyKpis(
   db: Database.Database,
   automatic = false,
@@ -180,9 +178,6 @@ export function seedWeeklyKpis(
     track.pointsRule = { kind: "proportional" };
     track.requiresCondition = "condition";
     state.assessments[1].items[0].actuals[1].awardedPoints = null;
-    // Two further scored KPIs without reviewed awards. The outing recipe's
-    // complete empty selection is a zero actual scoring 0 of 10; the other KPI
-    // has no recipe, stays Unknown and makes the refreshed total Partial.
     const scored = (id: string, label: string, meaning: string) => ({
       id,
       conceptId: `authored-${id}`,
@@ -205,8 +200,6 @@ export function seedWeeklyKpis(
       scored("outing", "T0418 authored outing", OUTING_MEANING),
       scored("unmeasured", "T0418 authored unmeasured", "Unmeasured authored"),
     );
-    // The saved total is deliberately unlike the mixed projection; never add
-    // candidates to it. Reviewed count50 + auto duration30 + extras12.5 =92.5.
   }
   const note = {
     title: "T0321 authored plan",
@@ -245,7 +238,6 @@ export function seedWeeklyKpis(
     week,
     JSON.stringify(state),
   );
-  // Future presentation is authored independently of personal/default state.
   if (upcoming) {
     db.prepare("insert into weekly_artifact values (?,?)").run(
       addDays(week, 7),
@@ -289,8 +281,6 @@ export function seedWeeklyKpis(
   earlier.assessments[0].items[0].actuals[1].awardedPoints = 0;
   earlier.assessments[0].items[0].actuals[0].value = 1;
   earlier.assessments[0].extras = structuredClone(state.assessments[0].extras);
-  // T0407: an earlier, differently qualified meaning of the same concept, key,
-  // kind and unit stays on the same Progress series with its own target/actual.
   earlier.sets[0].items[0].tracks[0].meaning =
     "Selected session count, gated by authored qualification";
   db.prepare("insert into weekly_kpi values (?,?)").run(
@@ -307,10 +297,6 @@ export function seedWeeklyKpis(
   seedMeasurementRecipe(db, week, automatic);
 }
 
-/** One verified-shape recipe, two current-week outings and a previous-week hike.
- * Refresh measures current 2 / 150 min and previous 1 / 108 min without changing
- * the authored reviewed assessment (4 sessions, unknown duration, 50/30 points).
- * No stored measurement is seeded: the first values come from a real refresh. */
 const AUTHORED_RECIPE_SQL =
   "select count(*) as count, sum(duration_sec) / 60.0 as duration from activity where sport in ('hiking','walking') and started_at >= :week_start_ms and started_at < :week_end_ms";
 function seedMeasurementRecipe(
@@ -351,7 +337,6 @@ function seedMeasurementRecipe(
       JSON.stringify({
         conceptId: "authored-outing",
         version: 1,
-        // No authored outing lasts 5 h or more, so the complete result is null.
         sql: "select max(duration_sec) / 60.0 as longest from activity where sport in ('hiking','walking') and duration_sec >= 18000 and started_at >= :week_start_ms and started_at < :week_end_ms",
         tracks: [
           {

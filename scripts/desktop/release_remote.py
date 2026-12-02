@@ -20,7 +20,6 @@ class GitHub:
         self.journal = journal
 
     def note(self, value):
-        # UTC stamps correlate with timing evidence; they are not provider settlement times.
         self.journal.write(json.dumps({**value, 'at': utc()}, sort_keys=True) + '\n')
         self.journal.flush()
         import os
@@ -71,7 +70,6 @@ class GitHub:
         return value
 
     def download_hash(self, endpoint, expected_size):
-        # Bounded streamed download: no second bulk artifact or unbounded communicate().
         if type(expected_size) is not int or not 0 < expected_size <= 2 * 1024 * 1024 * 1024:
             raise ValueError('Remote asset size is outside supported bounds')
         with stage('remote-asset-download-hash'):
@@ -89,7 +87,6 @@ class GitHub:
         )
         value, count = hashlib.sha256(), 0
         deadline = time.monotonic() + 180
-        # Bounded blocks from a reader thread: pipes are not select()-able on Windows.
         blocks = queue.Queue(maxsize=4)
 
         def pump():
@@ -123,7 +120,7 @@ class GitHub:
             return value.hexdigest()
         finally:
             if child.poll() is None:
-                child.kill()  # Only this live read-only download handle.
+                child.kill()
                 child.wait(timeout=10)
             child.stdout.close()
 
@@ -134,9 +131,6 @@ def release_for_tag(github, prefix, tag):
         if not isinstance(release, dict):
             raise ValueError('Remote release observation malformed')
         return release
-    # GitHub can omit drafts from the by-tag endpoint even for their author.
-    # A complete bounded list establishes absence or one exact draft; read its ID
-    # again rather than mistaking a 404 for permission to create another release.
     listing = github.api(prefix + '/releases?per_page=100')
     if (
         not isinstance(listing, list)
@@ -189,7 +183,6 @@ def assets_for(record_path, record):
         raise ValueError('Selected DMG changed')
     if checksum.read_text() != record['artifact']['sha256'] + '  ' + dmg.name + '\n':
         raise ValueError('Selected checksum differs')
-    # release.json is intentionally compact/public; paths and environment never enter it.
     return {
         path.name: {'path': path, 'size': regular(path).st_size, 'sha256': digest(path)}
         for path in (dmg, checksum, record_path)
@@ -258,7 +251,6 @@ class Release:
         release_set=None,
     ):
         if release_set is not None:
-            # A validated release set selects every platform's exact assets.
             record = set_record(release_set)
         if record['repository'] != REPOSITORY or record['sourceDirty']:
             raise ValueError('Remote release requires canonical clean exact-source artifact')
@@ -345,7 +337,6 @@ class Release:
 
     def observe(self):
         tag = self.gh.api(self.prefix + '/git/ref/tags/' + quote(self.tag, safe=''))
-        # Helpers create lightweight immutable refs. Unknown/annotated tags refuse rather than guessing.
         if tag is not None and (
             tag.get('object', {}).get('type') != 'commit'
             or tag['object'].get('sha') != self.record['commit']
@@ -361,7 +352,6 @@ class Release:
                 or release.get('prerelease') != self.prerelease
             ):
                 raise ValueError('Remote release identity/body/channel conflict')
-            # Explicitly enumerate all assets, bounded pages; never accept a truncated set.
             listing = self.gh.api(
                 self.prefix + '/releases/' + str(release['id']) + '/assets?per_page=100'
             )
@@ -434,7 +424,6 @@ class Release:
             for name, asset in self.assets.items():
                 if name in present:
                     continue
-                # Revalidate every selected byte immediately before the effect.
                 if digest(asset['path']) != asset['sha256']:
                     raise ValueError('Local upload asset changed')
                 self.mutate(
@@ -447,7 +436,7 @@ class Release:
                     'POST',
                     asset=asset['path'],
                 )
-                self.observe()  # Exact ID/set/digest check after each effect, no clobber/rebuild.
+                self.observe()
             _, release = self.observe()
             if len(release['assets']) != len(self.assets):
                 raise ValueError('Draft upload incomplete')

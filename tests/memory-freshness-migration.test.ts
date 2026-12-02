@@ -81,8 +81,6 @@ it("preserves every populated authored schema24 table through25, changes effecti
     insert into training_plan values('default','Authored plan','Example /Users/example/plan.md',1,1);
     insert into conversation_title_spend values('historical','2026-11-01',0.25,'{"input":10}');`);
   removeDeletionContinuityFixtureSchema(db);
-  // Schema25 has no added tables/columns or data transformations. Restore exactly
-  // the four removed historical trigger definitions to author effective schema24.
   for (const migration of SCHEMA_MIGRATIONS.filter(
     (m) => m.version === 18 || m.version === 24,
   ))
@@ -116,14 +114,12 @@ it("preserves every populated authored schema24 table through25, changes effecti
     ],
     integrity: "ok",
   });
-  // Schema27 only adds zero/null deletion-continuity columns and empty debug tables.
   const preserved = {
     ...before,
     weekly_kpi: [],
     weekly_kpi_track: [],
     weekly_kpi_recipe: [],
     weekly_kpi_measurement: [],
-    // Schema29 adds empty Garmin evidence relations only.
     daily_sleep_detail: [],
     daily_sleep_score_component: [],
     daily_hrv_detail: [],
@@ -189,7 +185,7 @@ it("ignores Profile timestamps/no-op saves, rejects changed-Profile in-flight wo
   ).toBe(true);
   const pin = readSummaryPin("authored");
   const originalProfile = getTrainerProfile();
-  saveTrainerProfile(originalProfile); // inserting an equivalent empty Profile
+  saveTrainerProfile(originalProfile);
   saveTrainerProfile(originalProfile);
   db.exec("update trainer_profile set updated_at=updated_at+100");
   expect(() => history.assertCurrent(turn.admission)).not.toThrow();

@@ -105,9 +105,6 @@ it("accepts the baseline change", () => {
   expect(app.readKpis(week).assessments).toHaveLength(1);
 });
 
-// Each row is a content rule the provider schema cannot (or deliberately does
-// not) express. The schema accepts it; the domain refuses it with an exact
-// field, code and rule instead of a bare invalid_kpi_content.
 const mismatches: Array<
   [string, (change: Json) => void, string, string, string]
 > = [
@@ -378,7 +375,6 @@ describe("schema/validator mismatches name their exact field and rule", () => {
   it.each(mismatches)("%s", (_name, mutate, code, path, rule) => {
     const change = base();
     mutate(change);
-    // The provider schema accepts it, so only the domain can explain the refusal.
     expect(
       trainerToolInputSchemas.saveWeeklyKpis.safeParse(change).success,
     ).toBe(true);
@@ -387,7 +383,6 @@ describe("schema/validator mismatches name their exact field and rule", () => {
     expect(error.path).toBe(path);
     expect(error.rule).toContain(rule);
     expect(error.message).toBe(code);
-    // Rejected before any write.
     expect(app.readKpis(week).sets).toEqual([]);
   });
 });
@@ -472,7 +467,6 @@ describe("previous-week adaptation window", () => {
       else app.saveKpis(adapt() as KpiChange, turn, [app.readKpis(previous)]);
     const read = app.readKpis(previous);
     expect(read.availableSets).toHaveLength(4);
-    // The older assessment stays bound to its exact set, not the new latest.
     expect(read.assessments.map((a) => a.setId)).not.toContain(read.latestId);
   });
 
@@ -564,7 +558,6 @@ describe("previous-week adaptation window", () => {
     ];
     app.saveKpis(change as KpiChange, turn, [app.readKpis(previous)]);
     expect(app.readKpis(previous).assessments).toHaveLength(1);
-    // Re-adapt, then assess the new set in the same change.
     app.saveKpis(change as KpiChange, turn, [app.readKpis(previous)]);
     const read = app.readKpis(previous);
     expect(read.availableSets).toHaveLength(4);

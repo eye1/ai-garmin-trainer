@@ -234,7 +234,6 @@ function operationFixture() {
           calls.push({ name, args, at: milliseconds });
           if (nextFailure) throw new Error(nextFailure);
           if (name === "get_weekly_steps")
-            // Long history: one positive week per year keeps discovery open.
             return JSON.stringify({
               end_date: args.end_date,
               weeks_requested: args.weeks,
@@ -387,7 +386,6 @@ describe("durable latest finality and supplements", () => {
     f.reader.primaryUpload = vi.fn(async () =>
       interval("2026-09-21T11:59:59Z"),
     );
-    // The download instant (fixture clock 12:00:00Z) lies after the interval.
     const messages: string[] = [];
     await f.app.runGarminSync((event) => messages.push(event.message), {
       intent: "latest",
@@ -400,7 +398,6 @@ describe("durable latest finality and supplements", () => {
     });
     expect(messages.join("\n")).toContain("matching last-used device record");
     expect(messages.join("\n")).not.toContain("watch");
-    // A possible upload instant at/after download keeps every date mutable.
     const g = latestFixture();
     g.reader.primaryUpload = vi.fn(async () => ({
       ...interval("2026-09-21T11:59:59Z"),

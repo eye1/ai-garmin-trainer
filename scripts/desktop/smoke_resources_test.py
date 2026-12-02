@@ -60,7 +60,7 @@ class DisposableTests(unittest.TestCase):
                 db.execute("insert into example values ('run-owned edit')")
             (run.root / 'screenshots/evidence.png').write_bytes(b'PNG retained')
             (run.root / 'receipt.json').write_text('{"scenario":"passed"}')
-            run.stop()  # Intermediate restart settlement never deletes anything.
+            run.stop()
             self.assertTrue(run.database.exists())
             self.assertTrue(destination.exists())
 

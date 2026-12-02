@@ -6,7 +6,6 @@ import type Database from "better-sqlite3";
 import type { KpiMeasurementWindow } from "../src/lib/weekly/kpi-contracts";
 import { validateRecipeSql } from "../src/lib/ai/analytics/policy";
 
-// Authored synthetic data only. Week of 2026-11-09 (UTC calendar).
 const window: KpiMeasurementWindow = {
   weekStart: "2026-11-09",
   timeZone: "UTC",
@@ -17,9 +16,6 @@ const window: KpiMeasurementWindow = {
 const at = (day: number, hour = 9) =>
   Date.parse(`2026-11-${String(day).padStart(2, "0")}T0${hour}:00:00Z`);
 
-// Current approved hiking definition: Hiking+Walking, timer Time (duration_sec),
-// longest qualifying >= 7200s, deterministic tie by earliest start then id;
-// others = every other eligible outing in the window.
 export const HIKING_SQL = `with eligible as (
   select garmin_id, started_at, duration_sec, elevation_gain_meters from activity
   where sport in ('hiking','walking') and started_at >= :week_start_ms and started_at < :week_end_ms
@@ -84,7 +80,6 @@ it("admits only parameterized, unquoted, unqualified saved recipe SQL", () => {
     ],
   ] as const)
     expect(validateRecipeSql(sql)).toMatchObject({ ok: false, reason });
-  // A literal string containing a quote character is not an identifier.
   expect(
     validateRecipeSql(
       "select count(*) as n from activity where name <> 'a\"b' and started_at >= :week_start_ms and started_at < :week_end_ms",
@@ -113,29 +108,24 @@ it("measures the approved hiking definition with timer Time, replacement, ties a
       values: { long_time: null, long_ascent: null, others: 0 },
     },
   ]);
-  // Tuesday 1h59m walk never becomes long; cycling never counts.
   insert.run("a", "a", "Walk", "walking", at(10), 7199, 120);
   insert.run("b", "b", "Ride", "cycling", at(10, 8), 20000, 900);
   insert.run("c", "c", "Prior week", "hiking", at(8), 30000, 2000);
   expect((await measure())[0]).toMatchObject({
     values: { long_time: null, long_ascent: null, others: 1 },
   });
-  // Exactly 2h qualifies; the long outing is excluded from others.
   insert.run("d", "d", "Hike", "hiking", at(11), 7200, 500);
   expect((await measure())[0]).toMatchObject({
     values: { long_time: 7200, long_ascent: 500, others: 1 },
   });
-  // A later longer hike replaces it coherently; the former long becomes an other.
   insert.run("e", "e", "Long hike", "hiking", at(13), 14400, 1300);
   expect((await measure())[0]).toMatchObject({
     values: { long_time: 14400, long_ascent: 1300, others: 2 },
   });
-  // Equal Time: earliest start wins, deterministically.
   insert.run("f", "f", "Tie", "walking", at(14), 14400, 50);
   expect((await measure())[0]).toMatchObject({
     values: { long_time: 14400, long_ascent: 1300, others: 3 },
   });
-  // Missing timer Time among candidates marks the selection incomplete.
   insert.run("g", "g", "No timer", "hiking", at(15), null, 400);
   expect((await measure())[0]).toMatchObject({ status: "incomplete" });
 });
@@ -210,7 +200,6 @@ it("hard-stops expensive and allocation-heavy recipes and isolates them from val
   const run = await execution.run([forever, valid, heavy], window);
   clearInterval(interval);
   expect(Date.now() - started).toBeLessThan(8000);
-  // The parent event loop stays responsive while recipes run in the child.
   expect(ticks).toBeGreaterThan(10);
   expect(run.outcomes).toEqual([
     { conceptId: "forever", status: "failed", reason: "resource_limit" },
@@ -233,9 +222,7 @@ it("re-admits every execution, hides unlisted columns and reports schema drift h
   });
   const run = await execution.run(
     [
-      // Saved SQL is re-admitted, not trusted from an earlier save.
       recipe("select 1 as n from sqlite_master", "a"),
-      // id is a real activity column but not in the analytical allowlist.
       recipe(
         "select count(id) as b from activity where started_at >= :week_start_ms and started_at < :week_end_ms",
         "b",
@@ -315,7 +302,6 @@ it("sees additional evidence relations in recipes and their freshness basis", as
   ).run();
   expect(execution.basis(window)).not.toBe(beforeCoverage);
   db.exec("delete from activity_snow_split; delete from garmin_data_coverage");
-  // A backfilled child fact outside the window does not move this week's basis.
   db.prepare(
     "insert into activity_extra_metrics(garmin_id,body_battery_delta,fetched_at) values ('x',-5,1)",
   ).run();

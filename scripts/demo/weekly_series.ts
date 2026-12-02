@@ -1,7 +1,3 @@
-// Compact weekly-history generator for relative demo datasets. One reviewed
-// `weekly-series.json` expands into ordinary weekly-plan records, which then pass
-// the same schema as authored `weekly/*.json` files. Plans, reviews and numbers
-// are authored and fictional: nothing here reads or derives real data.
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { slug } from "./schema";
@@ -13,13 +9,9 @@ const week = z.number().int().min(-520).max(-1);
 export const weeklySeriesSchema = z
   .strictObject({
     schemaVersion: z.literal(1),
-    /** Inclusive weekOffset range, at most 52 weeks. */
     weeks: z.strictObject({ from: week, to: week }),
-    /** Seeds the bounded per-KPI variation, so a rebuild is identical. */
     seed: z.number().int().min(0).max(1_000_000),
-    /** Fraction of each KPI target reached, oldest week first; cycled. */
     achievement: z.array(z.number().min(0).max(1.5)).min(1).max(52),
-    /** Largest relative per-KPI deviation from `achievement` (0 to 0.25). */
     spread: z.number().min(0).max(0.25),
     kpis: z
       .array(
@@ -37,7 +29,6 @@ export const weeklySeriesSchema = z
       )
       .min(1)
       .max(10),
-    /** Cycled, oldest week first; the `{theme}` placeholder. */
     themes: z.array(text(120)).min(1).max(12),
     plan: z.strictObject({ title: text(200), body: text(4000) }),
     review: z.strictObject({ title: text(200), body: text(4000) }),
@@ -59,7 +50,6 @@ export type WeeklySeries = z.infer<typeof weeklySeriesSchema>;
 
 const PLACEHOLDERS = new Set(["week", "theme", "percent", "points", "total"]);
 
-/** Placeholders a template uses that the generator does not know, first one only. */
 export function unknownPlaceholder(template: string): string | null {
   for (const [, name] of template.matchAll(/\{([^{}]*)\}/g))
     if (!PLACEHOLDERS.has(name!)) return name!;
@@ -67,7 +57,6 @@ export function unknownPlaceholder(template: string): string | null {
 }
 
 const rounded = (value: number) => Math.round(value * 10) / 10;
-/** Deterministic number in [-1, 1) from the seed, week and KPI. */
 function jitter(seed: number, weekOffset: number, kpi: string) {
   const digest = createHash("sha256")
     .update(`${seed}:${weekOffset}:${kpi}`)
@@ -79,10 +68,6 @@ function fill(template: string, values: Record<string, string>) {
   return template.replace(/\{([^{}]*)\}/g, (_, name: string) => values[name]!);
 }
 
-/**
- * Raw weekly-plan records (relative dates) for every week in the series, oldest
- * first. `anchorDay` is the dataset's resolved anchor (YYYY-MM-DD).
- */
 export function expandWeeklySeries(series: WeeklySeries, anchorDay: string) {
   const anchorMs = Date.parse(`${anchorDay}T00:00:00Z`);
   const mondayShift = -((new Date(anchorMs).getUTCDay() + 6) % 7);

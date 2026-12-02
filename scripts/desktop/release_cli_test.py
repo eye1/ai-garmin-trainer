@@ -21,8 +21,6 @@ from release_test import FakeGitHub
 
 class CliTests(unittest.TestCase):
     def setUp(self):
-        # CLI deliberately sets a private process umask; in-process fixtures must
-        # restore it so unrelated permission-refusal tests see their own inputs.
         mask = os.umask(0o077)
         os.umask(mask)
         self.addCleanup(os.umask, mask)
@@ -100,15 +98,12 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.gh.effects, [])
         self.cli('draft', '--execute')
         self.assertEqual(len(self.gh.assets), 7)
-        self.assertGreaterEqual(self.foreign.call_count, 11)  # Every effect plus entry/exit.
+        self.assertGreaterEqual(self.foreign.call_count, 11)
         self.cli('publish', '--execute')
         self.assertFalse(self.gh.release['draft'])
         self.assertEqual(self.native.call_count, 3)
 
     def test_routine_mac_cli_verifies_and_resumes_without_build_suite_smoke_or_install(self):
-        # Every call reparses explicit inputs like a fresh shell. Native bytes
-        # have separate real-producer/process tests; this proves CLI wiring and
-        # exact three-asset remote semantics, never live provider certification.
         with (
             patch('release.build_ordinary', side_effect=AssertionError('second build')) as build,
             patch('subprocess.run', side_effect=AssertionError('external suite/smoke/install')),
@@ -153,7 +148,6 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(len(self.gh.effects), step)
                 self.cli('status', use_set=False)
                 self.assertEqual(len(self.gh.effects), step)
-                # Provider unavailable is still unknown, not absent/retryable.
                 with patch.object(self.gh, 'api', side_effect=RuntimeError('provider unavailable')):
                     with self.assertRaisesRegex(RuntimeError, 'provider unavailable'):
                         self.cli('status', use_set=False)

@@ -1,6 +1,3 @@
-// Explicit, separately authorized maintenance backfill of the additional Garmin
-// evidence groups over a selected stopped database. Never startup, Settings
-// discovery, migration or implicit replay. See docs/garmin-extra-data.md#explicit-history-backfill.
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
@@ -20,7 +17,6 @@ import { createOfficialReader } from "../src/lib/garmin/official-reader";
 import { runSnowBackfill } from "../src/lib/garmin/snow-backfill";
 
 const LIMITS = {
-  // Per invocation; a stop is resumable under fresh authority, never automatic.
   maxRequests: { default: 150, max: 1000 },
   maxSeconds: { default: 600, max: 3600 },
   intervalMs: 1000,
@@ -116,13 +112,11 @@ async function main() {
       control,
       apiKey: () => key,
       fetch,
-      // Maintenance never archives raw payloads.
       archive: () => undefined,
     });
     const operationInput = {
       startDate,
       endDate,
-      // Bound to the selected file, never to key material.
       target: createHash("sha256")
         .update(snowOnly ? `${target}|${stat.dev}|${stat.ino}` : target)
         .digest("hex")

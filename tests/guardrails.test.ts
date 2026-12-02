@@ -3,7 +3,6 @@ import { mkdirSync, writeFileSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-// Real project-backed files must exist before the parser builds its TS program.
 const probeFiles = [
   "src/app/guardrail-probe.tsx",
   "src/lib/db/guardrail-probe.ts",
@@ -22,10 +21,6 @@ afterAll(() => {
   vi.unstubAllEnvs();
 });
 
-// Keep real flat-config rules/project/routing, but model this long-lived API
-// caller correctly. CI's single-run optimization reads the on-disk placeholder
-// on the first parse, then uses isolated programs for subsequent lintText calls.
-// Watch-program mode honors each overlay and retains imported type information.
 const eslint = new ESLint({
   overrideConfig: {
     files: ["**/*.{ts,tsx}"],
@@ -45,9 +40,6 @@ const storageFile = "src/lib/db/connection.ts";
 const mathFile = "src/lib/ai/math-analysis.ts";
 const boundary = "architecture/boundaries";
 
-// Building the real TypeScript project is suite setup, not a 5s rule probe.
-// Hosted cold starts can exceed that test budget; keep each assertion's normal
-// timeout and give only project initialization a separate bounded setup budget.
 beforeAll(async () => {
   vi.stubEnv("CI", "true");
   expect(await rules("export {};", clientFile)).toEqual([]);

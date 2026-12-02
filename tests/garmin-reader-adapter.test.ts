@@ -247,7 +247,6 @@ describe("concrete Garmin wire/FIT/archive adapter", () => {
       });
       await expect(exhausted.reader.primaryUpload!()).rejects.toThrow(/budget/);
       expect(exhausted.lastUsedConnector).not.toHaveBeenCalled();
-      // A thrown connector failure stays a truthful failure, not evidence.
       const thrown = withFallback(watch, async () => {
         throw new Error("Garmin connector request failed");
       });

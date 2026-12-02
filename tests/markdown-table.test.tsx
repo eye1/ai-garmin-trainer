@@ -113,7 +113,6 @@ it.each([
 });
 
 it("keeps the shared CSS compact/word wrapping and overflow policy explicit", () => {
-  // JSDOM does not lay out tables: native/WebKit geometry is separate evidence.
   const css = readFileSync("src/app/style.css", "utf8");
   const cell = css.match(
     /\.assistant-table th,\s*\.assistant-table td\s*\{([^}]+)\}/,

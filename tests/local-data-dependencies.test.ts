@@ -24,10 +24,8 @@ const allowed = new Set([
   "local-data/activity-policy.ts",
   "local-data/coverage-policy.ts",
   "local-data/health-policy.ts",
-  // Pure plain contracts and interpretation for the Health/Activity supplements.
   "local-data/supplement-contracts.ts",
   "local-data/supplement-policy.ts",
-  // Pure read-time split heart-rate derivation shared by the run table and trainer.
   "local-data/split-heart-rate.ts",
   "garmin/types.ts",
   "garmin/extra-types.ts",
@@ -44,8 +42,6 @@ const allowed = new Set([
   "analytics/terrain-tuning.ts",
 ]);
 
-// Type-inclusive closure complements the production runtime graph. No erased DB
-// types or composition re-exports are accepted as application-owned contracts.
 function check(
   file: string,
   overrides = new Map<string, string>(),
@@ -97,8 +93,6 @@ function check(
       if (!node.arguments[0]) throw new Error("missing dependency");
       dependency(node.arguments[0]);
     }
-    // These owners currently need none of these ambient capabilities. This is a
-    // feature regression, not a general capability-flow/security proof.
     if (
       ts.isIdentifier(node) &&
       [

@@ -1,6 +1,5 @@
 import { getDatabase } from "../src/lib/db/connection";
 
-// Test-owned persisted setup; no retired proposal/confirmation/ingestion API.
 export function seedSemanticMemory(
   id = "authored-memory",
   text = "I prefer morning hikes",

@@ -7,7 +7,6 @@ import {
   shiftHealthDate,
 } from "../src/app/dashboard/health-daily-range";
 
-// Calendar policy reads dates only. No private metric fixture is used.
 const rows = (...dates: string[]) =>
   dates.map((date) => ({ date }) as HealthDashboardDay);
 const today = "2026-11-01";

@@ -104,7 +104,7 @@ def mkdir(path):
     sid = user_sid()
     with attributes(f'O:{sid}D:P(A;OICI;FA;;;{sid})(A;OICI;FA;;;SY)') as security:
         if not kernel.CreateDirectoryW(str(path), ctypes.byref(security)):
-            raise ctypes.WinError(ctypes.get_last_error())  # Existing is always refusal.
+            raise ctypes.WinError(ctypes.get_last_error())
     return canonical(path)
 
 
@@ -112,8 +112,6 @@ class PinnedRoot:
     def __init__(self, path):
         self.path = canonical(path)
         self.kernel, _ = api()
-        # Read attributes, sharing read/write but not delete: this invocation's
-        # handle pins the directory while used. Open the reparse point itself.
         self.handle = self.kernel.CreateFileW(str(path), 0x80, 3, None, 3, 0x02200000, None)
         if self.handle == ctypes.c_void_p(-1).value:
             raise ctypes.WinError(ctypes.get_last_error())
@@ -176,9 +174,7 @@ class PinnedProcess:
         self.kernel.QueryFullProcessImageNameW.restype = wintypes.BOOL
         self.kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
         self.kernel.WaitForSingleObject.restype = wintypes.DWORD
-        self.handle = self.kernel.OpenProcess(
-            0x00101000, False, pid
-        )  # SYNCHRONIZE | QUERY_LIMITED_INFORMATION
+        self.handle = self.kernel.OpenProcess(0x00101000, False, pid)
         if not self.handle:
             raise ctypes.WinError(ctypes.get_last_error())
         try:

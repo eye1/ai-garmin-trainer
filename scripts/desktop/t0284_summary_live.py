@@ -37,8 +37,8 @@ from smoke_input import private_directory, private_file
 import smoke_resources as resources
 
 TASK = 'T0284-replace-memory-ledger-with-one-summary'
-CEILING_CENTS = 5000  # Genuine D3 approval; includes every previous task effect/claim.
-CALL_CENTS = 137  # Official full model maxima + long/cache/Fast/regional premiums, rounded UP.
+CEILING_CENTS = 5000
+CALL_CENTS = 137
 MAX_SECONDS = 760
 KINDS = {'main': 'main-claim.json', 'quality': 'quality-claim.json'}
 
@@ -138,7 +138,6 @@ def primary_preserved(evidence, expected_history):
     selected = document(evidence / 'native-selection.json')
     previous = document(evidence / 'compatibility-inventory.json')
     path = canonical(selected['database'])
-    # Only the legitimate native-selected original, never discovery or a writable constructor.
     safe_database(path, live_original=True)
     with contextlib.closing(readonly(path)) as database:
         if (
@@ -157,14 +156,13 @@ def qualify(counts, routine, configured_model='gpt-6-luna'):
         or configured_model != 'gpt-6-luna'
     ):
         raise ValueError('Finite count/zero-backlog/direct-Luna admission refused')
-    calls = 2 * math.ceil(counts / 40)  # First draft + at most one known-oversize condensation.
+    calls = 2 * math.ceil(counts / 40)
     if (calls + 1) * CALL_CENTS > CEILING_CENTS:
         raise ValueError('Whole proof plus private assessment exceeds cumulative authority')
     return calls
 
 
 def exclusive(path, value):
-    # A partial/unknown record remains a refusal, never overwritten or refunded.
     private_json(path, value)
     with path.open('rb') as stream:
         os.fsync(stream.fileno())
@@ -315,7 +313,6 @@ def known_main_settlement(evidence, binding, observation):
                 raise ValueError('Unknown returned usage; retain full reservation')
             input_tokens += usage['input']
             output_tokens += usage['output']
-    # All input at worst documented cache/long/Fast/regional rates; no cache discount.
     upper = (input_tokens * 110 + output_tokens * 165 + 999999) // 1000000
     return {
         **observation,
@@ -556,7 +553,6 @@ def main():
         or review['selectedCount'] != review['counts']['includedUserMessages']
     ):
         raise ValueError('Changed full input inventory; new review required')
-    # Metadata adapter rechecks the native selection without returning a path/key to stdout.
     adapter = evidence / 'native-selection'
     native = root / 'disposable/native-selection-target/debug/t0284-native-selection'
     for path in (native, adapter / 'assessment.ts'):
@@ -711,7 +707,7 @@ def main():
                         or value['revision'] != before['revision']
                     ):
                         raise ValueError('Partial generated publication refused')
-                    time.sleep(0.5)  # Local read-only operation observation, no effect replay.
+                    time.sleep(0.5)
                 if (
                     op['state'] != 'complete'
                     or op['processed'] != review['selectedCount']
@@ -776,7 +772,6 @@ def main():
                 receipt['newAttempts'] = len(actual)
                 receipt['usage'] = [json.loads(row[2]) if row[2] else None for row in actual]
             current()
-            # Reopen/grade input is an exact settled result, not continuation authority.
             private_json(evidence / 't0284-live-budget' / run.id / 'settled-main.json', receipt)
             receipt['reservedCents'] = scoped_claim(evidence, binding, 'quality', 1, run.id)
             subprocess.run(
@@ -795,9 +790,7 @@ def main():
             receipt['primaryInputUnchanged'] = True
             receipt['scenarioPassed'] = True
     except BaseException as error:
-        receipt['failureCategory'] = type(
-            error
-        ).__name__  # Never echo raw private input/provider errors.
+        receipt['failureCategory'] = type(error).__name__
         raise
     finally:
         try:
@@ -808,8 +801,6 @@ def main():
                 observer.stop(run.pids if run else [])
             receipt['allOwnedProcessesSettled'] = True
         finally:
-            # Retain exact actual-derived result for independent local composition evidence.
-            # No hold/retention extension or model-owned cleanup.
             resources.retain(
                 'Actual-derived result retained for local composition/inspection; configured retention unchanged, no primary copy-back'
             )

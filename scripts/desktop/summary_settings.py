@@ -90,7 +90,7 @@ def prepare_settings(run):
             'chatCatalog': SUMMARY_CATALOG,
         },
     )
-    run.keyless_lifecycle = True  # Read-only API guard forbids provider descriptor/paid chat.
+    run.keyless_lifecycle = True
 
 
 def metadata(run):
@@ -107,7 +107,6 @@ def metadata(run):
 
 
 def default_summary(value):
-    # Fixed legacy scalar is disabled and keyless: no inference or private slot.
     return (
         not value['enabled']
         and value['model'] == 'gpt-6-luna'
@@ -150,7 +149,7 @@ def verify_saved(run, enabled):
 def save(run, enabled, active, models):
     run.settings_action('summaryOn' if enabled else 'summaryOff')
     run.settings_action('legacyLimit' if enabled else 'automatic')
-    run.settings_action('save')  # Exactly once; unknown Save is never replayed.
+    run.settings_action('save')
     run.wait_settings(
         lambda value: (
             value['savedForNextLaunch'] and value['summaryOn' if enabled else 'summaryOff']

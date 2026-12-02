@@ -147,7 +147,6 @@ class ConversationLiveTests(unittest.TestCase):
                 ),
                 0.96,
             )
-            # Even before exhausted incremental-state checks, a modified historical claim refuses.
             (old.root / 'effect-0.json').write_text('{}')
             with self.assertRaisesRegex(ValueError, 'Original claim modified'):
                 DollarEnvelope(evidence, prior, continued)

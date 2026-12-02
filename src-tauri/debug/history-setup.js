@@ -1,5 +1,3 @@
-// Installed only in an explicitly admitted history-setup local native document.
-// Finite synthetic semantic actions; no caller input, paths, secrets or IPC grant.
 (() => {
   const summaryChoice = JSON.stringify({
     version: 1,
@@ -296,8 +294,6 @@
               button.form !== form
             )
               throw Error("Unavailable");
-            // The normal semantic submit path still performs browser constraint
-            // validation and invokes the real existing handler; never form.submit().
             form.requestSubmit(button);
           }
           break;
@@ -447,9 +443,6 @@
                 "Refresh latest data hourly after history import completes, only while the app runs. Save, then quit and reopen to apply.",
               ),
             );
-            // History is at the end of Settings; after a resize, stale scroll
-            // geometry can leave it below the viewport. Native settles resize
-            // before this fixed scroll, without changing page layout.
           } else {
             labels = [
               ...summaryLabels(),
@@ -503,8 +496,6 @@
           );
           for (const el of document.body.querySelectorAll("*"))
             if (el instanceof HTMLElement) style(el, "visibility", "hidden");
-          // WebKit can omit visible descendants of a hidden scrolling ancestor.
-          // Reveal containers only after excluding all direct text; siblings stay masked.
           const containers = new Set();
           for (const label of labels) {
             for (
@@ -556,14 +547,11 @@
           ).scrollIntoView({ block: "start" });
           for (const el of document.body.querySelectorAll("*"))
             if (el instanceof HTMLElement) style(el, "visibility", "hidden");
-          // The closed database-operation labels are public too. Hiding option
-          // children can make WebKit snapshots paint a stale first-option label.
           for (const el of document.querySelectorAll(
             "h1, #wizard, #wizard p, #data-step legend, #data-step label, #database-selection, #database-selection option, #history-options, #history-options *, #review h2, #save, #back, #next, #cancel",
           )) {
             if (el instanceof HTMLElement) style(el, "visibility", "visible");
           }
-          // Never reveal selected paths, key/status/private connection text or credential controls.
           for (const el of document.querySelectorAll(
             "input:not(#GARMIN_HISTORY_START_DATE):not(#history-limited), #connection-status, #review-summary, #status, #garmin-key-section, #keys, #catalog-entries",
           ))

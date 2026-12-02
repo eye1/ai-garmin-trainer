@@ -101,14 +101,11 @@ def dismiss_restart(run, captures, label, escape=False):
             }
         )
     run.command({'type': 'settings', 'action': 'restartEscape' if escape else 'restartDismiss'})
-    # WebKit queues the dialog close event (and our focus return) after this
-    # native completion. Observe settlement; never replay dismissal or Save.
     wait_settings(
         run,
         lambda value: not value['restartVisible'] and value['saveFocused'],
         label + ': dismissed and focus returned',
     )
-    # Dismissing the notice closes Settings; reopen like File → Settings….
     reopen(run, label + ' dismissal')
 
 
@@ -153,13 +150,11 @@ def restart_scenario(run, captures):
     run.command({'type': 'settings', 'action': 'restartChange'})
     run.command({'type': 'settings', 'action': 'restartRestore'})
     run.command({'type': 'settings', 'action': 'save'})
-    no_restart(run, 'edit and revert')  # Clean Save closes Settings; reopened.
+    no_restart(run, 'edit and revert')
     run.command({'type': 'settings', 'action': 'restartChange'})
     os.utime(path, None)
     run.command({'type': 'settings', 'action': 'save'})
-    no_restart(
-        run, 'stale startup Save', lambda value: value['keysRejected'], closes=False
-    )  # Refusal keeps Settings open.
+    no_restart(run, 'stale startup Save', lambda value: value['keysRejected'], closes=False)
     run.command({'type': 'settings', 'action': 'cancel'})
     no_restart(run, 'cancel stale startup draft', lambda value: value['editsCancelled'])
     run.command({'type': 'settings', 'action': 'restartChange'})
@@ -172,7 +167,6 @@ def restart_scenario(run, captures):
         }
     )
     run.command({'type': 'settings', 'action': 'save'})
-    # Already-pending startup fields are a warning (no new restart notice).
     warning_only(run, captures, 'repeated-save-pending-startup')
     run.command({'type': 'settings', 'action': 'restartRestore'})
     run.command({'type': 'settings', 'action': 'save'})
@@ -253,7 +247,6 @@ def live_scenario(run, captures, fixture=None):
         elif observed.get('restartCopyVisible'):
             raise ValueError('Live-only Save prompted for old unrelated pending startup state')
         elif observed['restartVisible']:
-            # Old startup-only change remains pending: a warning, never restart copy.
             if action == 'liveCatalog' or not observed['pendingRestart']:
                 raise ValueError('Warning modal without an old pending startup state')
             warning_only(run, captures, action + '-pending-startup')
@@ -348,7 +341,6 @@ def live_scenario(run, captures, fixture=None):
             }
     run.command({'type': 'settings', 'action': 'stopBackend'})
     run.command({'type': 'settings', 'action': 'save'})
-    # Live fields cannot apply without a backend: a warning, never a hidden start.
     wait_settings(
         run,
         lambda value: value['savedUnapplied'] and value['warningVisible'],
@@ -441,8 +433,6 @@ def capture_providers(run, captures, scenario):
 
 
 def verify_empty_restart(run, captures, binary, live_settings):
-    # catalogEmpty is a finite eight-row exercise, not an idempotent clear API.
-    # The live scenario already removed every row and explicitly restarted it.
     if not live_settings:
         run.command({'type': 'settings', 'action': 'catalogEmpty'})
         wait_settings(
@@ -656,7 +646,7 @@ def main():
     try:
         binary = build(scratch, source, resources_ready=args.resources_ready)
         if args.live_settings:
-            fixture = LiveProvider()  # Exclusive fixed loopback bind or fail; no daemon reuse.
+            fixture = LiveProvider()
             with open(
                 run.root / 'live-provider',
                 'x',
@@ -767,7 +757,6 @@ def main():
                 raise ValueError('Cancel wrote provider state')
             run.command({'type': 'settings', 'action': 'catalogExercise'})
             run.command({'type': 'settings', 'action': 'keysExercise'})
-            # Same bytes, changed metadata revision: native must reject this stale form.
             os.utime(run.root / 'config/settings-v3.json', None)
             run.command({'type': 'settings', 'action': 'save'})
             wait_settings(

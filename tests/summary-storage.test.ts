@@ -386,7 +386,6 @@ describe("real SQLite incremental coverage, leases, atomicity and control", () =
     ).run();
     expect(storage.isGenerationCurrent(snapshot.stamp)).toBe(false);
     const current = storage.revision()!;
-    // Ordinary deletion keeps memory-use authority; a genuine source edit revokes it.
     deleteConversation("A");
     expect(storage.isGenerationCurrent(current.stamp)).toBe(true);
     db.prepare(
@@ -444,7 +443,7 @@ describe("real SQLite incremental coverage, leases, atomicity and control", () =
     storage.control("retry", now);
     const last = storage.admit(now, "eleventh")!;
     expect(storage.reserve(last, now)).toBe(true);
-    expect(storage.reserve(last, now)).toBe(false); // duplicate reservation, not a count cap
+    expect(storage.reserve(last, now)).toBe(false);
     const status = storage.status(now);
     expect(status).toMatchObject({ attemptsToday: 11 });
     expect(status.reservedUsdToday).toBe(0);

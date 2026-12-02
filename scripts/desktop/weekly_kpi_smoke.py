@@ -86,16 +86,14 @@ def refresh_proof(run, week, automatic=False):
     run.command({'type': 'setViewport', 'preset': 'wide'})
     run.command({'type': 'weeklyKpis', 'action': 'progress'})
     wait_kpis(run, True)
-    run.command(
-        {'type': 'weeklyKpis', 'action': 'refresh'}
-    )  # Effect unknown on timeout; never retried.
+    run.command({'type': 'weeklyKpis', 'action': 'refresh'})
     deadline = time.monotonic() + 15
     states = {}
     while time.monotonic() < deadline:
         states = {target: measured(run.database, target) for target in expected}
         if all(states.values()):
             break
-        time.sleep(0.2)  # Read-only observation of the one requested refresh.
+        time.sleep(0.2)
     for target, values in expected.items():
         success = (states.get(target) or {}).get('concepts', {}).get('authored-sessions', {}).get(
             'success'
@@ -122,8 +120,6 @@ def refresh_proof(run, week, automatic=False):
             or not points['provisional']
         ):
             raise ValueError('Shared automatic mixed total failed')
-        # The outing recipe's complete null is a zero actual scoring 0 of 10; the KPI
-        # without a recipe stays Unknown, so the total is Partial.
         if [(point['source'], point['amount']) for point in points['tracks']] != [
             ('reviewed', 50),
             ('automatic', 30),
@@ -167,7 +163,6 @@ def refresh_proof(run, week, automatic=False):
     for preset in ['wide', 'narrow']:
         run.command({'type': 'setViewport', 'preset': preset})
         wait_kpis(run)
-        # The narrow grid scrolls: its extra capture reaches the Total row.
         for edge in ['frame', 'notes'] if automatic and preset == 'narrow' else ['frame']:
             observed = run.command({'type': 'weeklyKpis', 'action': edge})
             image = run.command({'type': 'captureView', 'view': 'weeklyKpis', 'preset': preset})
@@ -195,7 +190,7 @@ def wait_kpis(run, progress=False):
         value = run.command({'type': 'weeklyKpis', 'action': 'observe'})
         if value['ready'] and value['progress'] == progress:
             return value
-        time.sleep(0.1)  # Read-only readiness only; no mutation retry.
+        time.sleep(0.1)
     private_json(run.root / ('kpi-failure-' + str(uuid.uuid4()) + '.json'), {'observation': value})
     raise TimeoutError('Weekly KPI rendered readiness')
 
@@ -235,9 +230,8 @@ def scenario(run, automatic=False, refresh_only=False, no_upcoming=False):
     captures = []
     observed = enter_weekly(run)
     if refresh_only:
-        return captures  # Actual refresh/grid assertions/captures remain refresh_proof's owner.
+        return captures
     if no_upcoming:
-        # Next week has no saved plan: the tab is absent, so only the Current week row is proven.
         run.command({'type': 'setViewport', 'preset': 'wide'})
         wait_kpis(run)
         view = run.command({'type': 'captureView', 'view': 'weeklyKpis', 'preset': 'wide'})
@@ -265,8 +259,6 @@ def scenario(run, automatic=False, refresh_only=False, no_upcoming=False):
         for index, preset in enumerate(presets):
             run.command({'type': 'setViewport', 'preset': preset})
             wait_kpis(run, progress_view)
-            # Revisit both normal heights after the short viewports. Capture the
-            # real end again, not just a pane that fits inside a larger window.
             edges = (
                 ['bottom']
                 if progress_view and index >= 4
@@ -293,7 +285,6 @@ def scenario(run, automatic=False, refresh_only=False, no_upcoming=False):
                     raise ValueError(
                         'Weekly KPI geometry/notes/all-chart/bottom proof failed; inspect retained capture'
                     )
-    # Internal navigation and fresh explicit entry preserve existing routing.
     run.command({'type': 'setViewport', 'preset': 'wide'})
     run.command({'type': 'weeklyKpis', 'action': 'current'})
     wait_kpis(run)

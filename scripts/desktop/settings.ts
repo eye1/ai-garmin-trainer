@@ -16,7 +16,6 @@ export const SECRET_SLOTS = [
   "ANTHROPIC_API_KEY",
 ] as const;
 
-/** Closed failure metadata only; never forward exception text, paths or values. */
 export function desktopValidationFailureCode(error: unknown): string {
   const code =
     error && typeof error === "object" && "code" in error
@@ -66,8 +65,6 @@ function literalPath(value: string): string {
     throw new Error(
       "Select a canonical absolute local path, without aliases or expansion.",
     );
-  // Windows owner/DACL privacy is not visible to Node; the native settings owner
-  // enforces it (private_fs) before any save or activation on every platform.
   if (!lstatSync(value).isFile())
     throw new Error("Selected path has the wrong type.");
   return value;
@@ -88,9 +85,6 @@ function endpoint(value: string, local: boolean): void {
     );
 }
 
-// This is the only desktop editable-field inventory. Application defaults and
-// enums still come from getOptionalEnv; the native host invokes this before any
-// Keychain mutation. Runtime repeats validation before constructing resources.
 export function validateSettings(
   input: unknown,
   database: "existing" | "new" = "existing",
@@ -114,8 +108,6 @@ export function validateSettings(
   const strings = values as Record<string, string>;
   const env = getOptionalEnv(strings);
   if (!strings.DATABASE_PATH) throw new Error("Select an existing database.");
-  // Native validates and exclusively publishes the fresh destination. This mode
-  // validates configuration only, never opens or creates a selected database.
   if (database === "existing") literalPath(strings.DATABASE_PATH);
   const date = new Date(`${strings.GARMIN_HISTORY_START_DATE}T00:00:00Z`);
   if (
@@ -162,8 +154,6 @@ export function validateSettings(
   return result;
 }
 
-// Version4 wraps two independently bounded private documents plus its descriptor.
-// Preserve the old single-document bound for every other private command/frame.
 export const PRIVATE_FRAME_LIMIT = 260 * 1024;
 export function decodePrivateFrame(bytes: Uint8Array): unknown {
   if (bytes.length >= PRIVATE_FRAME_LIMIT)
@@ -185,9 +175,8 @@ export function decodePrivateFrame(bytes: Uint8Array): unknown {
     )
   )
     throw new Error("Activation too large.");
-  return value; // Closed per-operation validators still own the complete schema.
+  return value;
 }
-/** Opaque printable key, mirrored from the native owner; never logged. */
 export function garminActivationKey(input: unknown): string | undefined {
   const frame =
     input &&
@@ -255,7 +244,6 @@ export function activationEnvironment(
                 "chatCatalog",
                 "selectionCompatibility",
                 "garminKey",
-                // Isolated synthetic runs only; parsed and bounded by config.ts.
                 "garminFixture",
               ]
             : frame.version === 2

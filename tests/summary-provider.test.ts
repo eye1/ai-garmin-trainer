@@ -12,8 +12,6 @@ const prompt = JSON.stringify({
 });
 const patch = { summary: "Complete revised summary with rationale." };
 
-// Actual locked SDK wire serialization, supplied responses; no network/support or
-// semantic-quality claim. Arbitrary literal identities, not a qualified-model list.
 function fixture(
   provider: ChatProvider = "openai",
   options: {
@@ -325,8 +323,6 @@ describe("independent exact catalog summary/title serialization", () => {
         required: ["action", "edits", "addition"],
       };
       if (provider === "deepseek") {
-        // Locked adapter's existing compatibility route: JSON mode plus schema
-        // in a system message, followed by the same strict local validation.
         expect(body.response_format).toEqual({ type: "json_object" });
         const message = (
           body.messages as { role: string; content: string }[]

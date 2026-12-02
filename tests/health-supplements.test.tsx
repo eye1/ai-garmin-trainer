@@ -198,7 +198,6 @@ describe("Health additional Garmin evidence", () => {
         );
         expect(dates).toEqual(DATES);
       }
-      // Unknown coverage reads as unknown, never as empty or zero.
       expect(button("Stress breakdown", DATES[6]).title).toMatch(
         /Not imported \(unknown\)/,
       );
@@ -213,7 +212,6 @@ describe("Health additional Garmin evidence", () => {
     expect(withBand.title).toBe(
       "July 20, 2026: 41.2 ms · Balanced · Garmin baseline 38–52 ms",
     );
-    // A neighbouring date without a stored baseline carries none forward.
     expect(button("HRV", "2026-07-19").title).not.toMatch(/baseline/);
     expect(button("HRV", "2026-07-21").title).not.toMatch(/baseline/);
   });
@@ -229,7 +227,6 @@ describe("Health additional Garmin evidence", () => {
     const detail = document.querySelector('[data-sleep-detail="2026-07-20"]')!;
     expect(detail.textContent).toContain("Overall: 81 · Good");
     expect(detail.textContent).toContain("Deep: 0 · Poor");
-    // Qualifier-only components never receive an invented number.
     expect(detail.textContent).toContain("Stress: Fair");
     expect(detail.textContent).not.toMatch(/Stress: \d/);
     expect(detail.textContent).toContain("Awake count: Not reported");
@@ -245,7 +242,6 @@ describe("Health additional Garmin evidence", () => {
       "July 20, 2026: Rest: 600 min · Low: 300 min · Medium: 0 min · High: 60 min · Activity (not stress): 120 min · Uncategorized: 360 min",
     );
     expect(complete.dataset.chartState).toBe("available");
-    // Incomplete buckets are not stacked and not zero-filled.
     const partial = button("Stress breakdown", "2026-07-21");
     expect(partial.dataset.chartState).toBe("unavailable");
     expect(partial.title).toContain("Low: Not reported");
@@ -260,7 +256,6 @@ describe("Health additional Garmin evidence", () => {
     expect(
       button("Body Battery charged and drained", "2026-07-21").title,
     ).toContain("Source unavailable");
-    // The older Body Battery averages in the legacy payload are not relabelled.
     expect(card("Body Battery charged and drained").textContent).not.toMatch(
       /latest|end of day|morning|evening/i,
     );
@@ -340,7 +335,6 @@ describe("supplement wording", () => {
     );
     const detail = document.querySelector('[data-sleep-detail="2026-07-20"]')!;
     expect(detail.textContent).toContain("REM: 70 · Brandnewcode v2");
-    // An unknown component and an unreadable code fall back to neutral text.
     expect(detail.textContent).toContain("Future part: Not reported");
   });
 

@@ -158,9 +158,6 @@ class Run:
         (self.root / 'owner').write_text(self.id)
         (self.root / 'owner').chmod(0o600)
         self.database = self.root / 'trainer.sqlite'
-        # Fresh onboarding must leave its native target absent. Enroll the
-        # populated preparation copy at its actual permanent name, not at a
-        # target later replaced by native exclusive Create new publication.
         copy = self.root / ('prepared-populated.sqlite' if fresh_database else 'trainer.sqlite')
         fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         os.close(fd)
@@ -214,9 +211,7 @@ class Run:
         self.pids = []
         self.commands = []
         self.observer = None
-        self.before_start = lambda: (
-            None
-        )  # Prepared-input authority may be rechecked for every boot.
+        self.before_start = lambda: None
         resources.guard(self.verify_settled)
 
     def verify_settled(self):
@@ -294,7 +289,6 @@ class Run:
                         )
                         return
             except (OSError, http.client.HTTPException, RuntimeError, KeyError) as error:
-                # Preserve distinct bounded failures; read-only readiness only, never mutation replay.
                 failure = (type(error).__name__ + ': ' + str(error))[:240]
                 if failure not in failures and len(failures) < 20:
                     failures.add(failure)
@@ -457,7 +451,6 @@ class Run:
 
     def health_scenario(self, synthetic_calories=False):
         self.wait(lambda o: o['healthReady'], 'Daily seven-date chart readiness')
-        # Fail honestly if the selected input cannot exercise real range browsing.
         if not self.command({'type': 'observe'})['healthPreviousEnabled']:
             raise ValueError('Selected input lacks older eligible Daily history for range smoke')
         self.command({'type': 'health', 'action': 'previous'})
@@ -491,7 +484,6 @@ class Run:
         if synthetic_calories:
             self.command({'type': 'health', 'action': 'calories'})
             images['calories'] = self.health_captures()
-            # Each authored card is revealed alone; Sleep stages are checked in every mode.
             for mode in ['daily', 'weekly', 'monthly']:
                 self.command({'type': 'health', 'action': mode})
                 self.wait(
@@ -645,7 +637,6 @@ class Run:
             if getattr(self, 'shutdown_failure', None):
                 raise RuntimeError(self.shutdown_failure)
             return
-        # Only this live child handle authorizes signaling, never a stored PID/receipt.
         if child.poll() is None:
             os.killpg(child.pid, signal.SIGTERM)
             try:
@@ -773,7 +764,6 @@ def main():
             raise ValueError('Parallel backend collision')
         for run in runs:
             prepared.verify_current()
-            # Admission failures are real transport observations, not successful commands.
             for extra in [
                 {'Authorization': 'Bearer wrong'},
                 {'Origin': 'null'},

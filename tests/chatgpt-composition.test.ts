@@ -38,8 +38,6 @@ import type { SummaryRebuildInspection } from "../src/lib/memory/summary-control
 let db: Database.Database;
 let useNativeWire = false;
 vi.mock("../src/lib/db/connection", () => ({ getDatabase: () => db }));
-// This suite deliberately models native responses and provider streams. Actual
-// Node/native HTTP framing and browser-header denial live in native-wire tests.
 vi.mock("../src/lib/ai/chatgpt-connection", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../src/lib/ai/chatgpt-connection")>();
@@ -628,8 +626,6 @@ it("native disconnect invalidates captured generation before tools and copied-tu
   expect(getOptionalEnv().OPENAI_API_KEY).toBe("");
 });
 
-// T0342: realistic Responses shapes through the actual locked SDK and the
-// production chat composition, storage owner and application readback.
 const hostile = "private_token_prompt_account_https_path";
 type WireItem = Record<string, unknown>;
 function wireCall(over: WireItem = {}): WireItem {
@@ -654,7 +650,6 @@ function wireMessage(text: string, phase?: string): WireItem {
     content: [{ type: "output_text", text, annotations: [] }],
   };
 }
-/** Stream `streamed` items; terminal output defaults to the same items. */
 function wire(
   streamed: { item: WireItem; text?: string }[],
   terminal: WireItem[] | null = streamed.map(({ item }) => item),
@@ -701,7 +696,6 @@ function wire(
     type: "response.completed",
     response: {
       status: "completed",
-      // null models the subscription backend's terminal event without output.
       ...(terminal ? { output: terminal } : {}),
       usage: { input_tokens: 120, output_tokens: 12 },
     },
@@ -770,8 +764,6 @@ it("production weekly lookup recovers canonical evidence without a cooperative c
       const evidence = JSON.parse(output.output);
       expect(evidence.status).toBe("rejected");
       expect(evidence.evidence).toContain("kpi_set_unavailable");
-      // No second read is offered by this authored provider: the actual recovery
-      // object must survive orchestration and locked-SDK native serialization.
       expect(evidence.evidence).toContain('"canonical":');
       expect(evidence.evidence).toContain(
         JSON.stringify(fixture.sets[0].items[0].label),
@@ -910,7 +902,6 @@ it.each([
     expect(
       upstream.bodies.filter((b) => !(b.text as { format?: unknown })?.format),
     ).toHaveLength(2);
-    // The serialized evidence exchange carries the provider's exact call identity.
     expect(upstream.syncStatus.mock.calls).toEqual([["call_1"]]);
     expect(upstream.bodies[1].input).toContainEqual(
       expect.objectContaining({
@@ -1125,7 +1116,6 @@ it("chat write and application readback independently reproject invalid whole op
     )
     .get() as { value: string };
   expect(raw.value).not.toContain(hostile);
-  // An authored legacy/malformed stored envelope cannot bypass outward projection.
   db.prepare(
     "update message set grounding_json=? where conversation_id='projection-write' and role='assistant'",
   ).run(JSON.stringify(grounding));
@@ -1147,13 +1137,10 @@ it("readback keeps pre-receipt rows readable and preserves call diagnostics unde
   );
   const { assistant } = await persistedTurn("receipt-cap-chat");
   const stored = assistant.grounding!;
-  // Old rows (pre-T0342) have no receipt and stay readable unchanged.
   const legacyCall = { ...stored.debugTrace!.providerCalls[0] };
   delete legacyCall.failure?.receipt;
   delete legacyCall.failure?.dropped;
   delete legacyCall.failure?.responseCorrelation;
-  // Oversized adjacent grounding yields before compact call diagnostics;
-  // omission is explicit without evicting elapsed/usage/failure metadata.
   const huge = "x".repeat(30000);
   for (const [conversation, grounding] of [
     [

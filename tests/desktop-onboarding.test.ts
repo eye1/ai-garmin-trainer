@@ -28,7 +28,6 @@ describe("fresh-only desktop initialization", () => {
     } finally {
       db.close();
     }
-    // Migration timestamps are intentionally fresh, not byte-identical seeds.
     const independent = new Database(freshDatabase({ version: 1 }));
     try {
       expect(currentSchemaVersion(independent)).toBe(LATEST_SCHEMA_VERSION);

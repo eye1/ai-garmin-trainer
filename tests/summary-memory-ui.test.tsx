@@ -410,7 +410,6 @@ describe("deletion continuity and coverage status copy", () => {
     expect(memoryStatus(value)).toBe(
       "Add the provider key in Settings to process memory.",
     );
-    // The invalidation reason already states the erasure; no duplicate note.
     expect(
       memoryCoverageNote({ ...value, reason: "summary_invalidated" }),
     ).toBeNull();
@@ -458,7 +457,6 @@ describe("ordinary Memory observation", () => {
         .mockResolvedValueOnce(
           response({ ...value, revision: 4, frontier: 24, pending: 21 }),
         )
-        // A new arrival means that even another published revision is not done.
         .mockResolvedValueOnce(
           response({ ...value, revision: 5, frontier: 44, pending: 2 }),
         )
@@ -1054,7 +1052,6 @@ describe("manual Densify review", () => {
           }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Edit summary" }));
-    // Summary-only editing removes unrelated overview actions from the tab order.
     expect(
       screen.queryByRole("button", { name: "Densify summary" }),
     ).toBeNull();
@@ -1198,8 +1195,6 @@ describe("integrated Memory visible controls and stale-response safety", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to memory" }));
     await act(async () => {});
     expect(screen.getByText(purposeHint)).toBeTruthy();
-    // Overview actions unmount in secondary views; Back uses the existing
-    // heading fallback when the original invoker is no longer connected.
     expect(history.isConnected).toBe(false);
     expect(document.activeElement).toBe(
       screen.getByRole("heading", { name: "What your trainer remembers" }),
@@ -1282,7 +1277,6 @@ describe("integrated Memory visible controls and stale-response safety", () => {
     editor.scrollTop = 180;
     fireEvent.keyDown(editor, { key: "a", metaKey: true });
     fireEvent.keyDown(editor, { key: "c", metaKey: true });
-    // jsdom proves no interception/mutation, NOT native shortcut behavior.
     expect(
       fetcher.mock.calls.filter((call) => call[1]?.method === "POST"),
     ).toHaveLength(0);
@@ -2253,7 +2247,6 @@ describe("integrated Memory visible controls and stale-response safety", () => {
       await act(async () => {
         vi.advanceTimersByTime(2000);
       });
-      // No overlapping reads while a slow observation is outstanding.
       const reads = fetcher.mock.calls.length;
       await act(async () => {
         finish!(

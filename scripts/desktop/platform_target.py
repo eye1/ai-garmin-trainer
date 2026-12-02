@@ -13,7 +13,6 @@ INPUTS = Path(__file__).resolve().with_name('runtime-inputs.json')
 MACOS = 'macos-arm64'
 WINDOWS = 'windows-x64'
 PLATFORMS = (MACOS, WINDOWS)
-# Host platform identity as Node reports it, per target (runtime-inputs.json `host`).
 _PYTHON_HOST = {
     ('darwin', 'arm64'): MACOS,
     ('win32', 'amd64'): WINDOWS,

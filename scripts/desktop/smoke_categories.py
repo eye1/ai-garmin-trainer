@@ -18,8 +18,6 @@ class CategoryPaths:
         task = os.environ.get('PIVAN_TASK_PATH')
         if task:
             task = Path(task)
-            # Standalone explicit scratch never acquires task identity merely
-            # because a Pivan session happens to be in its environment.
             if (
                 task.is_absolute()
                 and len(task.parents) >= 3
@@ -67,8 +65,6 @@ class CategoryPaths:
             ledger.check_root(self.evidence)
             os.mkdir(run.name, mode=0o700, dir_fd=ledger.roots[self.evidence][0])
             ledger.pin(destination)
-            # Compact receipts/logs and native-confined PNGs, never successful
-            # app/binary/DB/WebView copies. Failure never extends allocation retention.
             files = [path for path in run.iterdir() if path.suffix in ('.json', '.log')]
             screenshots = run / 'screenshots'
             if screenshots.exists():

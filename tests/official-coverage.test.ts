@@ -11,7 +11,6 @@ import {
   type LatestFreshness,
 } from "../src/lib/garmin/latest-policy";
 
-/** Full day for an account at a fixed UTC offset (minutes), as the API reports it. */
 function chronology(
   date: string,
   offsetMinutes = 0,
@@ -45,7 +44,6 @@ describe("official daily coverage judgement", () => {
   });
 
   it("derives a 23-hour spring-forward and 25-hour fall-back day from real offsets", () => {
-    // Local wall clock still spans 24h; the GMT span is 23h/25h.
     const spring = chronology("2026-03-08", -300, {
       endGmt: "2026-03-09T04:00:00.0",
       durationMs: 82_800_000,
@@ -61,7 +59,6 @@ describe("official daily coverage judgement", () => {
   });
 
   it("does not accept 86,400,000 ms as proof when the span is not the whole local day", () => {
-    // Exactly 24h of GMT but ending 1h short of local midnight (a skewed span).
     const skewed = chronology("2026-11-18", 0, {
       endLocal: "2026-11-18T23:00:00.0",
     });
@@ -234,7 +231,6 @@ describe("old-to-coverage transition", () => {
       version: 1,
       recheckedFrom: "2026-11-07",
     });
-    // Recent dates become selectable again; legacy finals with stored rows do not.
     const dates = latestHealthDates(
       next,
       ["2026-06-01", "2026-09-01", "2026-11-10", "2026-11-18"],
@@ -257,7 +253,6 @@ describe("old-to-coverage transition", () => {
         new Date("2026-11-21T00:00:00Z"),
       ),
     ).toBe(once);
-    // Replaying from the original saved bytes gives the same result.
     expect(transitionToCoverage(before(), "2026-11-20", NOW)).toEqual(once);
   });
 

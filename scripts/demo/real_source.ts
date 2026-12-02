@@ -1,7 +1,3 @@
-// Read-only access to the operator's real Outbeat database for the demo import.
-// The original is only ever opened read-only. A WAL-consistent online backup
-// goes into owner-private scratch, and the original's files and logical counts
-// are compared before and after: any difference fails the import.
 import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, createReadStream, existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +21,6 @@ type FileFingerprint =
 export type SourceFingerprint = {
   database: FileFingerprint;
   wal: FileFingerprint;
-  /** Row counts read through a read-only connection. */
   counts: Record<string, number>;
 };
 
@@ -69,7 +64,6 @@ function requireRegularFile(path: string) {
     throw new Error("The source must be a regular database file, not a link.");
 }
 
-/** Identity, bytes (hash) and logical row counts of the original, read-only. */
 async function fingerprintSource(path: string): Promise<SourceFingerprint> {
   requireRegularFile(path);
   const db = new Database(path, { readonly: true, fileMustExist: true });
@@ -89,7 +83,6 @@ async function fingerprintSource(path: string): Promise<SourceFingerprint> {
   }
 }
 
-/** Throws when the original differs from an earlier fingerprint. */
 export async function assertSourceUnchanged(
   path: string,
   before: SourceFingerprint,
@@ -101,7 +94,6 @@ export async function assertSourceUnchanged(
     );
 }
 
-/** What a recorded "original unchanged" statement may say: no path, no hash. */
 export function unchangedSummary(print: SourceFingerprint): string {
   const bytes = print.database.present ? print.database.size : 0;
   const counts = Object.entries(print.counts)
@@ -111,16 +103,11 @@ export function unchangedSummary(print: SourceFingerprint): string {
 }
 
 export type RealBackup = {
-  /** The private backup copy, opened read-only. Close it when done. */
   db: Database.Database;
   path: string;
   original: SourceFingerprint;
 };
 
-/**
- * Takes a verified online backup of `sourcePath` into `scratch`, proves the
- * original did not change while it was copied, and returns the copy read-only.
- */
 export async function backupSource(
   sourcePath: string,
   scratch: string,

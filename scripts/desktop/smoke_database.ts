@@ -1,6 +1,3 @@
-// Shared build, verify and publish helpers for authored smoke and demo databases.
-// Neither owner's data lives here: the smoke recipe and the demo builder each
-// author their rows and keep their own coverage rules.
 import {
   closeSync,
   lstatSync,
@@ -20,10 +17,8 @@ import {
 
 export const DAY = 86_400_000;
 
-/** Migrates in memory, then pins the otherwise wall-clock schema timestamp. */
 export function migrateAtTime(db: Database.Database, time: number) {
   migrateDatabase(db);
-  // Migration metadata otherwise carries wall-clock time, breaking logical reproducibility.
   db.prepare(
     "update app_metadata set updated_at=? where key='schema_version'",
   ).run(time);
@@ -37,7 +32,6 @@ function inventory(db: Database.Database) {
     .all();
 }
 
-/** Current schema version, integrity, foreign keys and exact schema inventory. */
 export function verifySchemaState(db: Database.Database, refusal: string) {
   const reference = new Database(":memory:");
   try {
@@ -54,7 +48,6 @@ export function verifySchemaState(db: Database.Database, refusal: string) {
   }
 }
 
-/** Canonical, owner-private scratch directory; never adopted or chmodded. */
 export function requirePrivateScratch(scratch: string, refusal: string) {
   const info = lstatSync(scratch);
   if (
@@ -67,14 +60,12 @@ export function requirePrivateScratch(scratch: string, refusal: string) {
     throw new Error(refusal);
 }
 
-/** Exclusive 0700 output directory under an already verified scratch. */
 export function createPrivateDirectory(scratch: string, name: string) {
   const root = join(scratch, name);
   mkdirSync(root, { mode: 0o700 });
   return root;
 }
 
-/** Exclusive 0600 file; an existing destination refuses. */
 export function publishPrivateFile(path: string, bytes: Uint8Array | string) {
   const fd = openSync(path, "wx", 0o600);
   try {

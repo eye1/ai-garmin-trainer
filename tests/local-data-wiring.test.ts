@@ -55,7 +55,6 @@ const preserved = [
   "verification",
 ];
 
-// Columns guarded by CHECK constraints need a value from their closed domain.
 const constrained: Record<string, string> = {
   component: "overall",
   branch: "generic",
@@ -66,8 +65,6 @@ const constrained: Record<string, string> = {
   status: "populated",
 };
 
-// Test-only SQLite fixture: seed every exact lifecycle table, including excluded
-// domains, then compare complete rows. No primary DB, connector or env file read.
 function seed(db: Database.Database, tables: string[]) {
   for (const table of ["activity", ...tables.filter((t) => t !== "activity")]) {
     const cols = db.prepare(`pragma table_info(${table})`).all() as Array<{

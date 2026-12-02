@@ -12,7 +12,7 @@ import uuid
 from smoke_build import (
     digest_file,
     preparation_lock,
-)  # Imported after open_demo installs desktop path.
+)
 
 WINDOW_KINDS = frozenset({'recording', 'window-still'})
 
@@ -38,7 +38,6 @@ def compile_helper(repo):
                 return binary
         except (OSError, ValueError):
             pass
-        # Same worktree-local compiled-and-stamped pattern as native_observer.swift.
         temporary = dist / ('demo-window-capture-' + str(uuid.uuid4()))
         subprocess.run(
             ['xcrun', 'swiftc', '-parse-as-library', str(source), '-o', str(temporary)],
@@ -72,7 +71,6 @@ def invoke(helper, arguments, done, timeout):
                         )
             finally:
                 if child.poll() is None:
-                    # EOF stops only this helper. The Popen handle supplies no adoption authority.
                     child.stdin.close()
                     try:
                         child.wait(timeout=2)

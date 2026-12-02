@@ -54,7 +54,7 @@ def fresh_directory(path):
     state.canonical(path.parent)
     if platform_files.WINDOWS:
         return state.mkdir(path)
-    path.mkdir(mode=0o700)  # Existing destination refuses; no adoption/overwrite.
+    path.mkdir(mode=0o700)
     return state.canonical(path)
 
 
@@ -248,7 +248,6 @@ def download(directory, *, source, run, attempt, artifact):
     item = provider(source, run, attempt, artifact)
     state.canonical(directory.parent)
     archive = directory.with_name(directory.name + '.zip')
-    # Exact API asset, bounded disk output and timeout, no gh run download globs.
     with archive.open('xb') as stream:
         child = subprocess.Popen(
             ['gh', 'api', 'repos/' + REPOSITORY + '/actions/artifacts/' + artifact + '/zip'],
@@ -267,7 +266,7 @@ def download(directory, *, source, run, attempt, artifact):
                 raise ValueError('Artifact download refused; no automatic retry')
         finally:
             if child.poll() is None:
-                child.kill()  # Only the live read-only owned download process.
+                child.kill()
                 child.wait(timeout=10)
     sha, size = release_set.digest(archive)
     if size != item['size_in_bytes'] or item.get('digest') != 'sha256:' + sha:
@@ -298,8 +297,6 @@ def verify_import(directory, *, expected_source):
     attributed = provider(
         identity['source'], identity['run'], identity['attempt'], identity['artifact']
     )
-    # Keep downloaded provider-authenticated ZIP as the attribution anchor. Merely
-    # recomputing a caller-editable receipt and record would permit forged bytes.
     archive = directory.with_name(directory.name + '.zip')
     sha, size = release_set.digest(archive)
     if attributed.get('digest') != 'sha256:' + sha or attributed['size_in_bytes'] != size:

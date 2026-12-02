@@ -300,7 +300,6 @@ describe("concise Sync presentation", () => {
     ).toContain("older history needs attention");
     expect(card.textContent).not.toContain(recoveryReason);
     expect(details.open).toBe(false);
-    // Native details semantics stay intact; hook state survives updates and view remounts.
     details.open = true;
     fireEvent(details, new Event("toggle"));
     fireEvent.click(screen.getByText("Test refresh"));

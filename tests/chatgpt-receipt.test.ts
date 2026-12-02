@@ -18,8 +18,6 @@ import {
 } from "../src/lib/ai/provider-errors";
 import { debugProviderCall } from "../src/lib/ai/debug-trace";
 
-// Realistic Responses SSE through the actual locked @ai-sdk/openai + ai stack:
-// created / added / content or argument deltas / done / completed boundaries.
 const admission = {
   registrationId: "registration_11111111-1111-4111-8111-111111111111",
   epoch: 1,
@@ -125,7 +123,6 @@ function stream(
     },
   });
   change(values);
-  // Multibyte UTF-8 and CRLF framing split at arbitrary byte boundaries.
   const bytes = new TextEncoder().encode(
     values
       .map((v) => `event: x\r\ndata: ${JSON.stringify(v)}\r\n\r\n`)
@@ -490,7 +487,6 @@ it("retains actual drops before a typed upstream error without replacing its pre
       new ReadableStream({
         start(out) {
           out.enqueue(new TextEncoder().encode(wire.slice(0, at)));
-          // Fail only once actual SDK text consumption proves preceding handlers ran.
           consumed
             .then(() => {
               out.enqueue(new TextEncoder().encode(wire.slice(at)));
@@ -722,7 +718,6 @@ it("receipt projection validates the whole closed value and omits anything else"
     expect(failure).toEqual(base);
     expect(JSON.stringify(failure)).not.toContain(privateMarker);
   }
-  // Receipt facts belong only to the receipt decision boundary.
   for (const other of [
     { category: "incomplete_sdk_decoding", stage: "stream_validation" },
     { category: "response_decoding_failed", stage: "sdk_decode" },
@@ -846,7 +841,6 @@ it.each([
 ] as const)(
   "item-derived receipt still refuses a %s call",
   async (_label, over, code) => {
-    // added passes the stream check; only the done item is invalid.
     const done = call(over);
     const { result } = await generate(() =>
       stream(

@@ -1,4 +1,3 @@
-// Shared direct/transitive ownership and scope-aware capability policy.
 export const serverOwner =
   /^(lib\/db(?:\/|$)|lib\/garmin\/(?:connection|importer)(?:\.|\/|$)|lib\/env(?:\.|$)|lib\/ai\/providers(?:\.|$))/;
 export const aiOwner = /^(?:lib\/ai(?:\/|$)|@ai-sdk\/|ai$)/;
@@ -27,7 +26,6 @@ function runtimeImport(node) {
   );
 }
 
-// Keep loader recognition identical in the direct rule and graph collector.
 export function moduleVisitors(context, check, { includeTypes = false } = {}) {
   const dependency = (node, source) => {
     const runtime = runtimeImport(node);

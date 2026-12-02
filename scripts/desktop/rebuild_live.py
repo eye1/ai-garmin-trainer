@@ -23,7 +23,7 @@ from smoke_input import prepare, json_document  # noqa: E402  # Requires the hel
 from integrated_memory_live import configure, durable_claim, request_deadline, PRESET  # noqa: E402  # Requires the helper path above.
 import smoke_resources as resources  # noqa: E402  # Requires the helper path above.
 
-CAP = 20000  # milli-USD cumulative operator ceiling, not per attempt.
+CAP = 20000
 BOOT_RESERVE = 9000
 WHOLE_BOOT_SECONDS = 240
 STOP_SECONDS = 20
@@ -53,8 +53,6 @@ APPROVAL = {
 }
 assert MAX_ATTEMPTS * PER_ATTEMPT_USD * 1000 < BOOT_RESERVE <= CAP
 
-# Meanings and forbidden inferences were defined in the task matrix before use.
-# These are wholly authored, not derived from any operator transcript.
 HISTORY = [
     (
         'user',
@@ -97,7 +95,6 @@ HISTORY = [
 
 
 def authored_history(focused=False):
-    # Narrower fixed subset of the already approved matrix; no new exported data.
     return HISTORY[:20] if focused else HISTORY
 
 
@@ -149,8 +146,6 @@ def qualify(focused=False):
 
 
 def artifact_source(bundle):
-    # Audited packaged provenance is a public immutable artifact, not a private
-    # settings/grant document. Preserve its existing modes; never chmod/adopt it.
     raw = (bundle / 'Contents/Resources/resources/provenance.json').read_bytes()
     if len(raw) > 2 * 1024 * 1024:
         raise ValueError('Bounded artifact provenance exceeded')
@@ -180,7 +175,7 @@ def claim(evidence, source, artifact, continuation=None, focused=False):
     script_hash = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     claims = []
     if continuation is None:
-        root.mkdir(mode=0o700)  # Existing/unknown authority cannot be reopened by replay.
+        root.mkdir(mode=0o700)
         approval = {
             **APPROVAL,
             'source': source,
@@ -297,9 +292,6 @@ def seed_originals(run, focused=False):
                 ),
             )
         if focused:
-            # Stronger than an admitted-source count: unsafe/incomplete rows also
-            # consume this whole original-user census. Off sources cannot create
-            # ordinary generation; only this one explicit rebuild may export.
             raw_users = db.execute("select count(*) from message where role='user'").fetchone()[0]
             eligible = db.execute(
                 'select count(*) from conversation_turn where summary_eligible=1'
@@ -399,7 +391,7 @@ def settle_baseline(run):
             raise ValueError('Actual baseline summary failed: ' + before['reason'])
         if before['pending'] == 0:
             return before, enabled_setup
-        time.sleep(0.2)  # Local read-only progress, never remote CI or effect replay.
+        time.sleep(0.2)
         before = inspect(run)
 
 
@@ -520,7 +512,6 @@ def scenario(run, receipt, focused=False):
         'manualPreserved': True,
         'originalsPreserved': True,
     }
-    # Only bounded validated output derived from this fixed authored fixture, never rejected/raw provider text.
     receipt['authoredSemanticOutput'] = current['stored']
     receipt['semanticAssessment'] = (
         'Agent inspection pending; counters/schema/citations alone are not quality proof.'

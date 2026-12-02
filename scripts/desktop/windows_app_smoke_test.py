@@ -116,7 +116,6 @@ class EvidenceContracts(unittest.TestCase):
                 (root / name).write_bytes(b'codec-tested-separately')
             manifest = self.manifest()
             (root / 'manifest.json').write_text(json.dumps(manifest))
-            # Schema/path/provenance tests independently of the actual PNG codec.
             with mock.patch.object(evidence, 'png'):
                 yield root, manifest
 
@@ -208,7 +207,7 @@ class EvidenceContracts(unittest.TestCase):
             try:
                 path.symlink_to(target)
             except OSError:
-                pass  # Windows symlink privilege is not requested; hardlink below is mandatory.
+                pass
             else:
                 with self.assertRaises(ValueError):
                     state.read_file(path, 100)
@@ -496,7 +495,6 @@ class WindowsStateContracts(unittest.TestCase):
             )
             with self.assertRaises(subprocess.TimeoutExpired):
                 process.execute(Path(sys.executable), ['-c', parent], cwd=root, timeout=3)
-            # Observe actual owned-child termination, not unused exception metadata.
             self.assertTrue(marker.is_file())
             settled = marker.read_bytes()
             time.sleep(0.3)
@@ -512,7 +510,7 @@ class WindowsStateContracts(unittest.TestCase):
                 state.PinnedProcess(
                     child.pid, Path(sys.executable).resolve().with_name('foreign.exe')
                 )
-            child.terminate()  # This test's retained live child only.
+            child.terminate()
             child.wait(timeout=10)
             self.assertTrue(pinned.settled())
         finally:

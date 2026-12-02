@@ -39,8 +39,6 @@ const allowed = new Set([
   "activity-hr-zone-time.ts",
 ]);
 
-// Type-inclusive closure complements the production runtime graph. No erased DB
-// types or composition re-exports are accepted as application-owned contracts.
 function check(
   file: string,
   overrides = new Map<string, string>(),
@@ -91,8 +89,6 @@ function check(
       if (!node.arguments[0]) throw new Error("missing dependency");
       dependency(node.arguments[0]);
     }
-    // These owners currently need none of these ambient capabilities. This is a
-    // feature regression, not a general capability-flow/security proof.
     if (
       ts.isIdentifier(node) &&
       [

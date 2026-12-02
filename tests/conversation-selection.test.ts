@@ -77,7 +77,6 @@ it("restores off-page saved IDs and legitimate default after connection/relaunch
   vi.resetModules();
   const reopened = await import("@/app/api/conversations/selection/route");
   expect(await reopened.GET().json()).toEqual({ conversationId: "default" });
-  // Origin is intentionally absent from application persistence; HTTP URLs may change.
   expect(
     (
       await reopened.PUT(

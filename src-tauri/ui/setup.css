@@ -1,4 +1,3 @@
-/* Local Settings stays available without the backend or main app stylesheet. */
 :root {
   --canvas: #16131c;
   --panel-strong: #282233;
@@ -123,7 +122,6 @@ button {
   margin: 12px 0 0;
   padding-left: 20px;
 }
-/* Empty live status takes no row; it reappears when a draft intent exists. */
 #GARMIN_API_KEY-status:empty {
   display: none;
 }
@@ -142,7 +140,6 @@ summary {
   cursor: pointer;
   padding: 12px 0;
 }
-/* Catalog density is scoped; other Settings/wizard fieldsets retain their layout. */
 #normal {
   min-width: 0;
 }

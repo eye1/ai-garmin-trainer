@@ -32,8 +32,6 @@ describe("demo fixtures never ship", () => {
     const attributes = readFileSync(join(repository, ".gitattributes"), "utf8");
     expect(attributes).toContain("/demo-fixtures export-ignore");
     expect(attributes).toContain("/scripts/demo export-ignore");
-    // check-attr does not inherit a directory pattern for files below it, so ask
-    // about the directories themselves; the archive test proves the effect.
     const check = git(
       "check-attr",
       "export-ignore",
@@ -48,8 +46,6 @@ describe("demo fixtures never ship", () => {
   });
 
   it("omits the fixtures from `git archive` of a tree that really contains them", () => {
-    // A throwaway index holds HEAD plus the working-tree fixtures, so an
-    // uncommitted checkout is checked exactly like a commit would be.
     const folder = mkdtempSync(join(tmpdir(), "demo-archive-"));
     const env = { ...process.env, GIT_INDEX_FILE: join(folder, "index") };
     const options = {
@@ -73,7 +69,6 @@ describe("demo fixtures never ship", () => {
       "tests/demo-overlay.test.ts",
     ]);
     const tree = text(["write-tree"]).trim();
-    // Non-vacuous: the tree holds the fixtures, tooling and the attribute file.
     const inTree = text(["ls-tree", "-r", "--name-only", tree]).split("\n");
     expect(inTree).toContain(
       "demo-fixtures/datasets/outbeat-demo/profile.json",
@@ -97,7 +92,6 @@ describe("demo fixtures never ship", () => {
       [],
     );
     expect(names.filter((name) => name.startsWith("scripts/demo"))).toEqual([]);
-    // Overlay examples live under demo-fixtures and never reach an archive.
     expect(names.some((name) => name.includes("overlays/examples"))).toBe(
       false,
     );
@@ -107,8 +101,6 @@ describe("demo fixtures never ship", () => {
   });
 
   it("keeps fixture paths out of every packaged runtime input", () => {
-    // Assembly copies only named inputs; assert that stays true for the sources
-    // and that nothing under src/ or the shipped scripts reads a fixture.
     const assemble = readFileSync(
       join(repository, "scripts/desktop/assemble.mjs"),
       "utf8",
@@ -134,7 +126,7 @@ describe("demo fixtures never ship", () => {
 
   it("finds no fixture, scene or runner in a completed Next trace", () => {
     const next = join(repository, ".next");
-    if (!existsSync(join(next, "next-server.js.nft.json"))) return; // Absent before next build.
+    if (!existsSync(join(next, "next-server.js.nft.json"))) return;
     const manifests = walk(next).filter((file) => file.endsWith(".nft.json"));
     expect(manifests.length).toBeGreaterThan(0);
     for (const manifest of manifests) {
@@ -154,7 +146,7 @@ describe("demo fixtures never ship", () => {
 
   it("finds no fixture in assembled resources when a build exists", () => {
     const resources = join(repository, "src-tauri/resources");
-    if (!existsSync(resources) || !statSync(resources).isDirectory()) return; // Absent before a build.
+    if (!existsSync(resources) || !statSync(resources).isDirectory()) return;
     const files = walk(resources);
     expect(files.length).toBeGreaterThan(0);
     expect(

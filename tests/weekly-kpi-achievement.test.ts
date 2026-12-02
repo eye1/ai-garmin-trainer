@@ -76,11 +76,9 @@ it("sums independent per-measurement allocations, ignores monitoring and never a
     percentage: 112.5,
     provisional: true,
   });
-  // One scored plus one monitoring measurement: only the scored one counts.
   delete state.sets[0].items[0].tracks[1].availablePoints;
   delete state.assessments[0].items[0].actuals[1].awardedPoints;
   expect(latestKpiScore(projectKpis(week, state)).available).toBe(60);
-  // A scored measurement with an unknown award is an incomplete score, not zero.
   state.assessments[0].items[0].actuals[0].awardedPoints = null;
   expect(latestKpiScore(projectKpis(week, state))).toMatchObject({
     total: null,
@@ -101,7 +99,6 @@ it("reads an unmapped legacy multi-measurement pool once, never split or duplica
     total: 112.5,
     available: 100,
   });
-  // A legacy single-numeric-measurement pool is exactly that measurement's.
   item.tracks = [item.tracks[0]];
   result.actuals = [{ trackKey: item.tracks[0].key, value: 4 }];
   expect(kpiScoredUnits(item)).toEqual([

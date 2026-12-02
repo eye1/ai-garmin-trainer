@@ -198,7 +198,6 @@ describe("complete current Training Plan", () => {
         trainingPlan: status,
       });
       const complete = renderCompleteTrainingPlan(status);
-      // Complete snapshots retain their existing strict ISO-date safety contract.
       if (revisedAt === "invalid") expect(complete).toBeNull();
       const texts = complete === null ? [context] : [context, complete];
       for (const text of texts) {
@@ -279,7 +278,6 @@ describe("complete current Training Plan", () => {
     },
   );
 
-  // Supplied model decisions prove orchestration/policy delivery, not semantic classification.
   it.each([
     "Review my plan; don't save.",
     "The strength balance seems wrong.",
@@ -409,7 +407,6 @@ describe("complete current Training Plan", () => {
       generateText
         .mockResolvedValueOnce(call("getTrainingPlan"))
         .mockImplementationOnce(async () => {
-          // Replace, don't mutate the object retained by the complete read.
           state.plan = {
             ...state.plan!,
             [field]:

@@ -152,7 +152,7 @@ it.each([false, true])(
     ).toBe("default");
     const reads = app.listReads();
     await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(app.listReads()).toBe(reads); // settlement cancels further reads
+    expect(app.listReads()).toBe(reads);
   },
 );
 

@@ -20,7 +20,6 @@ APP = 'Outbeat.app'
 MIDDLE_APP = 'AI Trainer for Garmin Connect.app'
 FORMER_APP = 'Garmin Trainer.app'
 TOOLS = ('uname', 'sysctl', 'pgrep', 'curl', 'shasum', 'hdiutil', 'ditto')
-# One program stands in for every system tool the installer calls.
 FAKE_TOOLS = r"""
 import hashlib, os, shutil, sys
 from pathlib import Path
@@ -109,7 +108,6 @@ class InstallScriptTests(unittest.TestCase):
         (self.remote / 'latest').write_text(json.dumps(release, indent=2))
 
     def install(self, **environment):
-        # Always pass the destination: the default is the real /Applications.
         return subprocess.run(
             ['/bin/bash', str(SCRIPT), str(self.destination)],
             env={**self.env, **environment},
@@ -247,7 +245,7 @@ class InstallScriptTests(unittest.TestCase):
                 self.publish(urls=urls)
                 result = self.install()
                 self.assertNotEqual(result.returncode, 0)
-                self.assertEqual(len(self.calls('curl')), 1)  # Only the release lookup.
+                self.assertEqual(len(self.calls('curl')), 1)
                 self.assertEqual(list(self.destination.iterdir()), [])
 
     def test_refuses_unexpected_image_contents(self):

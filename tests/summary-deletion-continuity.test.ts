@@ -28,8 +28,6 @@ import {
 import { createSummaryImport } from "@/lib/db/summary-import";
 import { removeDeletionContinuityFixtureSchema } from "./conversation-migration-fixture";
 
-// Entirely authored fixtures; supplied generation proves persistence mechanics,
-// not model quality.
 let db: Database.Database;
 let now: number;
 vi.mock("@/lib/db/connection", () => ({ getDatabase: () => db }));
@@ -86,7 +84,6 @@ function publishPending() {
   expect(storage.publish(batch, append(batch), now)).toBe(true);
   return batch;
 }
-/** Contributing history: substantial prior from chat A plus preference. */
 function seeded() {
   complete("A", "Short weekday sessions suit caregiving.");
   publishPending();
@@ -142,7 +139,6 @@ describe("ordinary deletion preserves published memory (approved deletion-only e
       coverageLost: false,
       state: "fresh",
     });
-    // Repeated and absent-target deletion change nothing further.
     const version = storage.version();
     expect(deleteConversation("A")).toBe(false);
     expect(deleteConversation("never-existed")).toBe(false);
@@ -152,7 +148,6 @@ describe("ordinary deletion preserves published memory (approved deletion-only e
     db = new Database(bytes);
     expect(migrateDatabase(db).applied).toEqual([]);
     expect(storage.inspect().text).toBe(text);
-    // Surviving and new chats adopt the retained memory in their next turn.
     for (const chat of ["B", "new-chat"]) {
       const next = history.admit(chat, "What should I do this week?");
       const pin = history.read(next.admission).segment.pinnedSummary!;
@@ -182,7 +177,6 @@ describe("ordinary deletion preserves published memory (approved deletion-only e
     expect(
       db.prepare("select status from semantic_memory where id='sm-a'").get(),
     ).toEqual({ status: "deleted" });
-    // The deletion marker never outlives its own transaction.
     expect(
       db
         .prepare(
@@ -190,7 +184,6 @@ describe("ordinary deletion preserves published memory (approved deletion-only e
         )
         .get(),
     ).toEqual({ d: null });
-    // Any other semantic-memory removal remains a genuine revocation.
     db.prepare(
       "insert into semantic_memory(id,user_id,kind,text,status,embedding_json,embedding_model,source_conversation_id,source,created_at,updated_at) values('sm-b','local','conversation','Other derived','active','[]','m','B','chat',1,1)",
     ).run();
@@ -229,7 +222,6 @@ describe("ordinary deletion preserves published memory (approved deletion-only e
         .prepare("select outcome from summary_attempt where job_id=?")
         .get(stale.jobId),
     ).toEqual({ outcome: "invalidated" });
-    // A deleted original is neither reselected nor replayed.
     complete("B", "New eligible source after deletion.");
     let previous: string | undefined;
     const generation: SummaryGeneration = {
@@ -283,7 +275,6 @@ describe("ordinary deletion preserves published memory (approved deletion-only e
     deleteConversation("A");
     storage.control("enable", now);
     expect(storage.read().text).toBe(text);
-    // Bulk Chat/Profile reset intentionally erases more domains.
     clearChatAndProfile();
     expect(storage.inspect().text).toBe("");
   });
@@ -304,13 +295,11 @@ describe("truthful coverage after genuine revocation", () => {
       coverageLost: true,
       reason: null,
     });
-    // Manual edit is authored replacement, not reprocessed history.
     storage.editSummary(storage.version(), "Authored replacement", now);
     const bytes = db.serialize();
     db.close();
     db = new Database(bytes);
     expect(storage.status(now).coverageLost).toBe(true);
-    // Completed explicit reviewed history update settles known loss.
     const review = summaryRebuildInventory("boot");
     startSummaryRebuild("op", review.snapshot, "boot", now);
     while (summaryRebuildStatus()!.state === "active") {
@@ -369,12 +358,10 @@ describe("bounded local debug revisions", () => {
       model: null,
     });
     expect(JSON.stringify(rows)).not.toContain("Private preference text");
-    // Direct replacement purges earlier debug text, keeping only its own value.
     expect(
       rows.slice(0, 2).every((r) => r.payload === null && r.purgedAt),
     ).toBe(true);
     expect(rows[3]).toMatchObject({ payload: prior, purgedAt: null });
-    // Densify acceptance is recorded with its own captured model.
     const shorter = prior.slice(0, 2000);
     const job = summaryDensifyStorage.admit(
       "d1",
@@ -383,7 +370,6 @@ describe("bounded local debug revisions", () => {
       "gpt-6-luna",
     )!;
     summaryDensifyStorage.reserve(job, now);
-    // Preview settles the lease without publication; acceptance commits later.
     summaryDensifyStorage.settle(job, "densify_previewed", now);
     expect(debugRows().at(-1)!.kind).toBe("manual-edit");
     summaryDensifyStorage.accept(job, { version: 2, text: shorter }, now);
@@ -407,7 +393,6 @@ describe("bounded local debug revisions", () => {
         .get() as { id: string }
     ).id;
     createSummaryImport([sourceId]);
-    // Import admission uses the wall clock; align the authored clock to it.
     now = Date.now() + 130000;
     const job = storage.admit(now, "import-job")!;
     expect(job.import).toBeTruthy();
@@ -430,7 +415,6 @@ describe("bounded local debug revisions", () => {
       expect(storage.publish(batch, append(batch), now)).toBe(true);
       staged.push(debugRows().length);
     }
-    // Intermediate staged candidates never become revisions; only the final one.
     expect(debugRows().at(-1)).toMatchObject({
       kind: "rebuild",
       domain: "reviewed-history",
@@ -464,7 +448,6 @@ describe("bounded local debug revisions", () => {
     ).toBe(false);
     expect(debugRows()).toEqual(rows);
     expect(storage.publish(batch, append(batch), now)).toBe(true);
-    // Idempotent re-settlement does not append again.
     expect(storage.publish(batch, append(batch), now)).toBe(true);
     expect(debugRows()).toHaveLength(50);
     expect(debugRows().at(-1)!.kind).toBe("routine");

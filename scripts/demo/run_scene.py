@@ -20,7 +20,6 @@ from ordinary_smoke import private_directory
 import smoke_resources as resources
 from window_capture import WINDOW_KINDS, capture_window, check_permission, compile_helper
 
-# Steps whose effect arrives asynchronously: the bridge action, then its readiness check.
 WAITED = {
     'plan-tab': 'plan-state',
     'history-week': 'history-week-state',
@@ -73,7 +72,6 @@ def actions(scene, only):
 
 
 def frame_count(step):
-    # Positive half-up, matching Math.round (not Python's ties-to-even).
     return (step['durationMs'] * step['fps'] + 500) // 1000
 
 
@@ -116,7 +114,6 @@ def create_output(output, name):
         return (folder / name).open('xb')
     if not os.path.samestat(folder.lstat(), os.fstat(fd)):
         raise ValueError('--out directory changed during render')
-    # Never overwrite, even if another writer races the preflight.
     return open(
         name,
         'xb',
@@ -193,7 +190,6 @@ class SceneRenderer:
         elif action == 'navigate':
             self.navigate(step['view'])
         elif action == 'activity':
-            # The numeric id the scene loader derived is what the app lists and shows.
             self.send('activity-find', id=step['garminId'])
             self.wait_for('activity-listed')
             self.send('activity-select')
@@ -249,7 +245,7 @@ class SceneRenderer:
             size = png_size(source)
             with source.open('rb') as raw, create_output(destination, filename) as output:
                 shutil.copyfileobj(raw, output)
-            source.unlink()  # Consume only this command's run-owned intermediate PNG.
+            source.unlink()
             return {'name': step['name'], 'kind': 'still', 'files': [filename], 'size': size}
         files = [filename, *rest]
         width = step['width']
@@ -389,7 +385,6 @@ def render(
             **({'done': stop} if stop is not None else {}),
             emit=lambda _: None,
             scene=execute,
-            # Overlay inputs reach the build only when the scene resolved some.
             **({'overlays': overlays, 'scene_file': scene_file} if scene.get('overlays') else {}),
         )
         manifest = {

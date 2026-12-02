@@ -807,7 +807,6 @@ it("refuses private/arbitrary actions and never reads secrets, paths or copied t
     expect(getComputedStyle(document.getElementById(id)!).visibility).toBe(
       "hidden",
     );
-  // A non-empty Garmin key draft is never captured.
   (document.getElementById("GARMIN_API_KEY") as HTMLInputElement).value =
     "private-sentinel";
   controller.__trainerSetupSmokeRestore();

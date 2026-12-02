@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-// Contract/presentation consumers must not initialize execution capabilities.
 vi.mock("@/lib/db/repository", () => {
   throw new Error("storage capability imported");
 });

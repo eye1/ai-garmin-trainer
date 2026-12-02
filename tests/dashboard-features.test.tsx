@@ -465,7 +465,6 @@ describe("independent dashboard feature ownership", () => {
       "Garmin authentication is not configured: add your Personal API key in native Settings, Save, then quit and reopen Trainer.",
       "auth",
     ],
-    // Retired connector vocabulary is no longer recognized as current guidance.
     [
       "Garmin connector request failed; upstream details are withheld to protect credentials and local paths.",
       null,

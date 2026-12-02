@@ -113,7 +113,7 @@ def npm_notices(root, excluded=()):
         ):
             continue
         directory = root / relative
-        if not directory.exists():  # Optional packages for other platforms.
+        if not directory.exists():
             continue
         installed = json.loads((directory / 'package.json').read_text())
         if installed['version'] != package['version']:
@@ -128,7 +128,6 @@ def npm_notices(root, excluded=()):
                 'integrity': package.get('integrity'),
             }
         )
-        # Portable "/" ordering so notices are identical on every build host.
         for path in sorted(
             directory.rglob('*'), key=lambda item: item.relative_to(directory).as_posix()
         ):
@@ -184,7 +183,6 @@ def native_sources(root, destination, triple):
             timeout=90,
         )
     )
-    # Cargo's generated registry-package block; unknown/git sources fail closed.
     locked = {
         (name, version): checksum
         for name, version, checksum in re.findall(
@@ -199,7 +197,7 @@ def native_sources(root, destination, triple):
     ):
         with tarfile.open(fileobj=compressed, mode='w|') as archive:
             for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version'])):
-                if package['source'] is None:  # First-party crate, not a registry input.
+                if package['source'] is None:
                     continue
                 name, version = package['name'], package['version']
                 directory = vendor / (name + '-' + version)

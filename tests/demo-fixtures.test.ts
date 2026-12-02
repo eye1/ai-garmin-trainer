@@ -48,7 +48,6 @@ function privateScratch() {
   return root;
 }
 
-/** A writable copy of the committed fixtures, so a test can break one file. */
 function fixtureCopy() {
   const root = privateScratch();
   cpSync(join(repository, "demo-fixtures"), join(root, "demo-fixtures"), {
@@ -262,7 +261,6 @@ describe("demo dataset builder", () => {
 describe("fixture refusals name the file and the field", () => {
   const dataset = (root: string) => loadDataset(root, DATASET, "2026-11-30");
   const base = "datasets/outbeat-demo/";
-  // [label, file to edit, edit, expected file, expected field, expected message]
   const cases: [string, string, Damage, string, string, RegExp][] = [
     [
       "an unknown key",
@@ -492,8 +490,6 @@ describe("committed demo dataset", () => {
 
 describe("fixture KPI shape follows the app contract", () => {
   it("parses a saved KPI state that the app's own type accepts", () => {
-    // Compile-time: contract drift in the saved KPI shape fails typecheck here,
-    // not in a built database. Runtime: the committed KPI weeks parse and match.
     const asContract = (
       kpis: NonNullable<WeeklyPlanFixture["kpis"]>,
     ): WeeklyKpis => ({
@@ -909,7 +905,6 @@ describe("promo fixture fixes", () => {
       const elapsed = stream.columns.indexOf("elapsedSec");
       const heart = stream.columns.indexOf("heartRate");
       const times = stream.rows.map((row) => row[elapsed]!);
-      // The 30 s hold must bridge every gap between samples.
       for (let index = 1; index < times.length; index += 1)
         expect(times[index]! - times[index - 1]!).toBeLessThanOrEqual(15);
       expect(stream.rows.every((row) => row[heart] !== null)).toBe(true);

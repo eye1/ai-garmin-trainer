@@ -120,7 +120,7 @@ async function overviewParity(id = "111111") {
   });
   expect(step.status).toBe("succeeded");
   expect(step.result).toEqual(overview);
-  expect(context.analysisResults.size).toBe(0); // no new analytical-handle semantics
+  expect(context.analysisResults.size).toBe(0);
   context.dispose();
   const text = JSON.stringify(overview);
   for (const field of [
@@ -244,7 +244,7 @@ describe("numerical Trainer dashboard overview", () => {
           })),
       });
     const result = await overviewParity();
-    expect(result.terrain.status).toBe("unavailable"); // running still retains numerical facts
+    expect(result.terrain.status).toBe("unavailable");
     if (scenario.startsWith("stored"))
       expect(result.heartRateZones).toMatchObject({
         status: "available",
@@ -509,7 +509,7 @@ describe("activity dashboard repository and routes", () => {
     expect(
       repo.listActivitiesForDashboard({ query: "trail" }).activities[0]
         .snowRunDistanceMeters,
-    ).toBeNull(); // Lift and individual run rows are not a fallback.
+    ).toBeNull();
   });
   it("searches all synced activities with dashboard-bounded results", async () => {
     const repo = await seedActivities();

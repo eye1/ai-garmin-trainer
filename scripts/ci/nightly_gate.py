@@ -68,7 +68,7 @@ def decide(runs, load_jobs, sha, current_id, truncated=False):
             raise ValueError('Incomplete prior gate')
         if not natives:
             if gate.get('conclusion') in ('failure', 'cancelled', 'timed_out'):
-                continue  # Preflight failure never establishes a native baseline.
+                continue
             raise ValueError('Missing native decision')
         native = natives[0]
         if native.get('status') != 'completed':
@@ -84,7 +84,7 @@ def decide(runs, load_jobs, sha, current_id, truncated=False):
                 raise ValueError('Unknown native allocation')
             if runner == 0:
                 if result in ('cancelled', 'startup_failure'):
-                    continue  # No native runner allocated.
+                    continue
                 raise ValueError('Native outcome without allocation')
             if gate.get('conclusion') != 'success' or not native.get('started_at'):
                 raise ValueError('Ambiguous native attempt')

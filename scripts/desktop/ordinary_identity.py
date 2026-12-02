@@ -21,7 +21,6 @@ from smoke_build import build_inputs, preparation_lock
 
 VERSION = 2
 MODE = 'ordinary-release/v2'
-# Proven external to Next/assembly/native includes. Unknown paths stay in.
 EXTERNAL = frozenset(
     [
         'scripts/desktop/ordinary_smoke.py',
@@ -38,8 +37,6 @@ CLASSIFIER = {
 STAMP = 'ordinary-build-v2.json'
 
 
-# Content identity of an open source file; access time is excluded (Windows may
-# update it on read).
 STABLE = ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns', 'st_ctime_ns')
 
 
@@ -112,8 +109,6 @@ def source_snapshot(repo):
         full.update(name + b'\0' + data)
         label = os.fsdecode(name)
         external = (name in tracked and label in EXTERNAL) or label.startswith(EXTERNAL_PREFIXES)
-        # Preserve the unrestricted legacy byte hash above, but domain-separate
-        # real files from deletion markers and bind executable/config mode changes.
         record = b'deleted\0' if mode is None else b'file\0' + str(mode).encode() + b'\0' + data
         (driver if external else build).update(name + b'\0' + record)
     return {
@@ -188,8 +183,6 @@ def provenance(bundle):
 
 @stage('build-context')
 def context_identity(repo, snapshot):
-    # Also bind the exact lock inode: replacing it cannot manufacture a second owner
-    # for an old stamp. Standalone assembly may allocate it, but publishes no stamp.
     lock = preparation_directory(repo) / 'native-smoke.lock'
     fd = platform_files.open_nofollow(lock, os.O_RDWR | os.O_CREAT, 0o600)
     try:
@@ -376,12 +369,10 @@ def ordinary_preparation(repo, bundle, source, scratch):
             )
             decision['freshScenarioOutcome'] = 'incomplete'
             yield verified, inventory
-            # A scenario pass never bypasses current-context/original-artifact preservation.
             with stage('producer-preservation'):
                 verify_ordinary(repo, bundle, source, inventory, scratch)
             decision['freshScenarioOutcome'] = 'completed; consult scenario receipt for assertions'
         except BaseException as error:
-            # A fresh failed oracle on a verified hit is not a cache miss or an old pass.
             decision['freshScenarioOutcome'] = 'failed or incomplete'
             decision['failure'] = (
                 type(error).__name__ + ': inspect retained verification/scenario evidence'
@@ -418,8 +409,6 @@ def windows_producer_inventory(repo, bundle, workspace):
     seven_zip = windows_package.extractor()
     extracted, payload = windows_package.payload(seven_zip, installer, workspace)
     windows_package.check_payload(payload, bundle, resources_of(bundle))
-    # Audit the program files that actually ship: the extracted installer
-    # payload (Cargo's build directory hard-links its uplifted binary).
     inventory = audit(extracted / windows_package.BINARY, extra=extracted / 'resources')
     inventory['installer:' + installer.name] = windows_package.digest(installer)
     return inventory
@@ -438,7 +427,6 @@ def build_ordinary(repo, platform_id=None):
         context = captured_context['key']
         with stage('build-resources'):
             if platform_id == platform_target.WINDOWS:
-                # npm/tauri are .cmd shims on Windows; named explicitly, no shell.
                 run_build(['npm.cmd', 'run', 'desktop:resources'], cwd=repo)
             else:
                 run_build(['npm', 'run', 'desktop:resources'], cwd=repo)
@@ -489,7 +477,6 @@ def build_ordinary(repo, platform_id=None):
             or value['buildSourceFingerprint'] != before['buildSource']
             or value['buildContext'] != context
         ):
-            # Component hashes aid bounded diagnosis without recording env values/keys.
             print(
                 json.dumps(
                     {

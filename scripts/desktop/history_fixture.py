@@ -23,8 +23,6 @@ import urllib.parse
 import zlib
 
 SYNTHETIC_KEY = 'synthetic-history-personal-api-key'
-# Long enough that explicit discovery needs several range batches (cancel and
-# Continue are observable) yet finite: earlier dates are source-empty.
 DATA_START_DAYS = 300
 PRESETS = frozenset(('known', 'partial-today', 'new-activity', 'rejected-key', 'rate-limited'))
 ENDPOINTS = frozenset(
@@ -46,8 +44,6 @@ ENDPOINTS = frozenset(
 )
 TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token'
 CALL_LIMIT = 2000
-# Matches the retired authored connector's per-call latency so actual Sync
-# progress/cancel windows stay observable; not Garmin latency.
 LATENCY_SECONDS = 0.4
 
 
@@ -102,7 +98,6 @@ def summary_row(day, preset):
         else None,
         'heartRate': {'restingValue': 54} if covered else None,
         'intensityMinutes': {'moderate': 20, 'vigorous': 5} if covered else None,
-        # Authored stress buckets (ms) and Body Battery day/events (T0352).
         'stress': {
             'avgLevel': 28,
             'maxLevel': 85,
@@ -144,8 +139,6 @@ def weigh_ins():
     ]
 
 
-# Pre-existing summary-only identities in the shared authored recipe. They are
-# not listed as remote history, but Sync may read one for effort/baseline refresh.
 AUTHORED_SUMMARY_IDS = frozenset(
     [f'synthetic-{index}' for index in range(8)]
     + ['synthetic-run', 'synthetic-snow']
@@ -194,7 +187,6 @@ def activity_row(garmin_id, day, sport):
     }
 
 
-# ---- Minimal FIT + single-entry ZIP builder (authored records only) ----
 def _crc16(data):
     table = [
         0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401,
@@ -273,7 +265,6 @@ def fit_file(sport_code):
             (6, 0x02, '6B', (100, 120, 140, 155, 170, 190)),
         ],
     )
-    # One lap-referenced zone message (seven buckets incl. below/above).
     lap_zones = tuple(seconds * 1000 for seconds in (10, 50, 300, 900, 420, 100, 20))
     body += _message(
         6,
@@ -369,13 +360,11 @@ class Fixture:
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def log_message(self, *_args):
-                pass  # No request text, key or path ever reaches logs.
+                pass
 
             def do_POST(self):
                 fixture.handle(self, 'POST')
 
-        # http.server dispatches do_<METHOD>; the token exchange is POST and every
-        # read is GET, both through the same closed owner.
         setattr(Handler, 'do_GET', lambda handler: fixture.handle(handler, 'GET'))
 
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
@@ -422,7 +411,7 @@ class Fixture:
                 return self._send(handler, 503)
             self.total += 1
             preset = self.preset
-        time.sleep(LATENCY_SECONDS)  # Authored latency: keeps actual UI windows observable.
+        time.sleep(LATENCY_SECONDS)
         try:
             endpoint, reply = self.route(method, url.path, query, handler.headers, preset)
         except (ValueError, KeyError):
@@ -514,7 +503,6 @@ class Fixture:
             )
         if path.startswith('/metrics-service/metrics/maxmet/daily/'):
             _, _, _, _, _, start, end = path.split('/')
-            # Sparse authored VO2: one walking reading every 30th covered day.
             return 'vo2-max', ok(
                 [
                     {

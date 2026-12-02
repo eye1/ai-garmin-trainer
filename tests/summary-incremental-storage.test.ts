@@ -24,7 +24,6 @@ beforeEach(() => {
   storage.configure(true, "gpt-6-luna", 6000);
 });
 afterEach(() => db.close());
-// Entirely fictional; neither excerpts nor paraphrases of operator history.
 const prior = Array.from(
   { length: 100 },
   (_, n) =>
@@ -173,7 +172,6 @@ describe("ordinary continuity on real SQLite (supplied output, not model quality
       generatedSummary: expected,
       manualPreferences: prefs.map((p) => p.text),
     });
-    // A source edit is independent erasure authority, never a preservation fallback.
     db.prepare(
       "update message set content='Revised authored source' where id=?",
     ).run(second.userRecord.id);
@@ -291,8 +289,6 @@ describe("ordinary continuity on real SQLite (supplied output, not model quality
         };
       });
       expect(storage.inspect().text).toBe(
-        // Approved deletion-only exception: delete keeps the saved publication,
-        // but its late candidate computed from deleted sources is refused.
         ["clear", "source-edit"].includes(change)
           ? ""
           : change === "summary"

@@ -12,7 +12,6 @@ import {
 } from "../src/lib/db/migrations";
 
 function scratch() {
-  // macOS /var aliases /private/var: exact canonical root is required.
   const root = mkdtempSync(join(tmpdir(), "ci-seed-test-"));
   chmodSync(root, 0o700);
   return root;

@@ -119,7 +119,6 @@ class OpenTests(unittest.TestCase):
             self.assertEqual(settings['fields']['DATABASE_PATH'], str(run.database))
             self.assertEqual(settings['fields']['OLLAMA_BASE_URL'], 'http://127.0.0.1:5555/v1')
             self.assertEqual(settings['keys'], {})
-            # The built file is untouched: it is an input, never edited.
             self.assertEqual(
                 json.loads(Path(output['settings']).read_text())['fields']['DATABASE_PATH'],
                 '/built/app.sqlite',

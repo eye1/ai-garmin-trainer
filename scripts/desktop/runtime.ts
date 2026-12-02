@@ -28,8 +28,6 @@ import { createAutoSyncSchedule } from "../../src/lib/garmin/auto-sync-lifetime"
 
 const protocol = process.stdout.write.bind(process.stdout);
 const report = (value: object) => protocol(`${JSON.stringify(value)}\n`);
-// Framework/provider errors can contain private data. Only the allowlisted
-// protocol reaches the native host; no raw runtime logs become UI/evidence.
 console.log = console.info = console.warn = console.error = () => {};
 let stage = "configuration";
 
@@ -40,19 +38,10 @@ async function main(): Promise<void> {
   delete process.env.TRAINER_DESKTOP_NONCE;
   let parentLost = false;
   let onParentLost: () => void = () => process.exit(1);
-  // Native retains an otherwise-unused stdin pipe. EOF is reliable parent-death
-  // evidence (process.ppid is a cached value in Node, not a liveness probe).
-  // On Windows, EOF is also native's graceful quit request (no signals). The
-  // native host shares its kill-on-close Job Object with this process, so this
-  // process exiting after settlement ends every owned descendant.
   const windows = process.platform === "win32";
   process.stdin.once("end", () => {
     parentLost = !windows;
     setTimeout(() => {
-      // SIGKILL cannot run Node exit hooks. Settle only this live process's exact
-      // leases synchronously, then stop the owned group in the same callback.
-      // No JS work can resume between release and kill; macOS open-file admission
-      // independently prevents a competing writer during the bounded transition.
       try {
         releaseDatabaseWritersForProcessExit();
       } finally {
@@ -84,8 +73,6 @@ async function main(): Promise<void> {
   const required = JSON.parse(
     readFileSync(join(root, ".next/required-server-files.json"), "utf8"),
   ) as { config: Record<string, unknown> };
-  // Next custom-server mode keeps normal request/after semantics. The production
-  // standalone dependency tree is assembled explicitly, not a source bootstrap.
   const app = next({
     dev: false,
     dir: root,
@@ -144,8 +131,6 @@ async function main(): Promise<void> {
         response.writeHead(404).end();
         return;
       }
-      // Fixed metadata-only route in the same production composition. No caller
-      // URL, private list, probe or generic native HTTP bridge.
       fetch(`${origin}/api/cross-chat-summary?view=native`, {
         signal: AbortSignal.timeout(2000),
       })
@@ -197,7 +182,6 @@ async function main(): Promise<void> {
         !status.reason
       );
     } catch {
-      /* Status remains honest; never infer success or replay paid work. */
       return false;
     }
   });
@@ -217,8 +201,6 @@ async function main(): Promise<void> {
     autoSyncSchedule.stop();
     summarySchedule.stop();
     stopSummaryLifetime();
-    // Drain HTTP and Next after() for at most 5s; native kills the owned group
-    // after 8s. Interrupted provider/import writes are not rolled back/retried.
     const deadline = setTimeout(() => {
       if (!parentLost) process.exit(0);
     }, 5000);
@@ -249,8 +231,6 @@ async function main(): Promise<void> {
   process.env.NEXT_PUBLIC_APP_URL = origin;
   initializeLiveConfiguration(nonce);
   stage = "database-ownership";
-  // Exercise the real production composition/DB owner before readiness. This
-  // acquires the shared source/desktop lease and catches late admission races.
   const summary = await fetch(`${origin}/api/summary`, {
     signal: AbortSignal.timeout(15000),
   });
@@ -261,8 +241,6 @@ async function main(): Promise<void> {
   ) as { pid?: number; version?: number };
   if (lease.pid !== process.pid || lease.version !== 1)
     throw new Error("Selected database writer ownership was not established.");
-  // Install source eligibility before admitting chat. This fixed private route
-  // owns no answer work and never creates a second launcher/daemon.
   await summarySchedule.run();
   stage = "ready";
   ready = true;
@@ -270,7 +248,6 @@ async function main(): Promise<void> {
   autoSyncSchedule.run().catch(() => undefined);
 }
 
-// Consume exactly one bounded line; leave stdin open as the ownership pipe.
 function readPrivateFrame(): Promise<unknown> {
   return new Promise((resolve, reject) => {
     let bytes = Buffer.alloc(0);

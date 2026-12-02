@@ -1,5 +1,3 @@
-// `npm run demo:build`: builds a ready Outbeat database plus keyless settings
-// from a reviewable fixture dataset. Developer-only; nothing here is packaged.
 import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,12 +27,10 @@ export type BuildResult = {
   database: string;
   settings: string;
   provenance: string;
-  /** The chat script with activity references resolved to the numeric ids. */
   script: string;
   coverage: DemoCoverage;
 };
 
-/** Keyless settings that point Ollama at the replay endpoint and select the demo entry. */
 export function demoSettings(
   database: string,
   modelId: string,
@@ -60,14 +56,10 @@ export function demoSettings(
       AI_PROVIDER: "ollama",
       OLLAMA_MODEL: modelId,
       OLLAMA_BASE_URL: replayBaseUrl,
-      // Memory is shown from the fixture rows with no network: deterministic
-      // local embeddings, and no model call to extract new memories.
       MEMORY_ENABLED: "true",
       MEMORY_EMBEDDING_PROVIDER: "deterministic",
       MEMORY_EMBEDDING_DIMS: "64",
       MEMORY_EXTRACTION_MODE: "off",
-      // The Memory sheet shows the saved summary only while the summary feature
-      // is configured; its model is the same scripted entry (never called here).
       SUMMARY_ENABLED: "true",
       SUMMARY_MODEL: JSON.stringify({
         version: 1,
@@ -83,7 +75,6 @@ export function demoSettings(
   };
 }
 
-/** Builds the in-memory database from a loaded dataset and verifies it. */
 export function buildDatabase(loaded: LoadedDataset) {
   const anchorMs = loaded.dataset.anchor
     ? Date.parse(`${loaded.dataset.anchor}T12:00:00Z`)
@@ -110,11 +101,8 @@ export function build(options: {
   repositoryRoot: string;
   dataset: string;
   scratch: string;
-  /** Relative datasets only: the day offset 0 refers to (default: the dataset's own). */
   anchor?: string;
-  /** Overlay files (`--overlay`), applied in order after the scene's own overlay. */
   overlays?: string[];
-  /** A scene file whose `overlay` (inline or file) applies before `overlays`. */
   sceneFile?: string;
 }): BuildResult {
   requirePrivateScratch(
@@ -131,7 +119,6 @@ export function build(options: {
     options.anchor,
     overlays,
   );
-  // The chat script must parse too, so a broken script never ships in a "ready" build.
   const { script, origins } = loadScriptWithOverlays(
     options.repositoryRoot,
     loaded,
@@ -177,7 +164,6 @@ export function build(options: {
         chatScript: script.name,
         fixtureFiles: loaded.files,
         coverage,
-        // Only with an overlay, so a plain build's provenance is unchanged.
         ...(loaded.overlays.length ? { overlays: loaded.overlays } : {}),
         keyless: true,
         realServices: "none",
@@ -196,7 +182,6 @@ export function build(options: {
   };
 }
 
-/** Values of a flag that may repeat, in order; every flag takes one value. */
 function values(args: string[], name: string): string[] {
   const found: string[] = [];
   for (let index = 0; index < args.length; index += 2) {

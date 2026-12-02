@@ -38,7 +38,6 @@ const source: WeeklyRecord = {
     planRevision: "plan-doc",
   },
 };
-/** Authored legacy shape: one 100-point pool across count and duration. */
 function legacyState(): WeeklyKpis {
   const state = authoredWeeklyKpis(now);
   state.latestId = state.originalId;
@@ -77,7 +76,6 @@ function approved(): ReviewedKpiPointMapping {
     newRevision: "mapped-rev",
   };
 }
-/** A valid approved mapping for the separate authored week. */
 function approvedOther(): ReviewedKpiPointMapping {
   const mapping = approved();
   mapping.source = { ...source, weekStart: other, revision: "other" };
@@ -132,7 +130,6 @@ it("refuses changed narrative/structured sources, newer writes and identity chan
   const store = createWeeklyStore(() => db);
   const before = fingerprint(week);
   const otherBefore = fingerprint(other);
-  // Sanity: the companion mapping alone is valid.
   expect(() =>
     db.transaction(() => {
       mapKpiPoints(store, [approvedOther()], now);
@@ -171,14 +168,12 @@ it("refuses changed narrative/structured sources, newer writes and identity chan
   for (const [reason, mutate] of cases) {
     const mapping = approved();
     mutate(mapping);
-    // A valid earlier mapping in the same batch must also roll back.
     expect(() => mapKpiPoints(store, [approvedOther(), mapping], now)).toThrow(
       reason,
     );
     expect(fingerprint(other)).toBe(otherBefore);
     expect(fingerprint(week)).toBe(before);
   }
-  // A newer user write after the inventory refuses rather than overwriting it.
   const newer = structuredClone(source);
   newer.latest!.contentMarkdown += " User edit after inventory.";
   store.save(newer);
@@ -241,7 +236,6 @@ it("runs as an explicit owner-private hash-bound CLI on a real SQLite file", () 
       },
     );
   const before = read();
-  // A wrong narrative hash refuses before any mutation.
   writeManifest("0".repeat(64), sha(before.state));
   expect(run().status).not.toBe(0);
   expect(read()).toEqual(before);
@@ -251,7 +245,6 @@ it("runs as an explicit owner-private hash-bound CLI on a real SQLite file", () 
   expect(JSON.parse(first.stdout)).toMatchObject({ ok: true, applied: 1 });
   expect(JSON.parse(read().state)).toEqual(approved().replacement.state);
   expect(JSON.parse(read().narrative)).toEqual(approved().replacement.record);
-  // An identical rerun reconciles even though source hashes no longer match.
   const second = run();
   expect(second.status, second.stderr).toBe(0);
   expect(JSON.parse(second.stdout)).toMatchObject({
