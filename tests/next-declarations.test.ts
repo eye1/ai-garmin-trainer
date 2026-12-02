@@ -12,6 +12,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  integrationChildTimeoutMs,
+  integrationTimeoutMs,
+} from "./test-timeouts";
 
 const source = fileURLToPath(new URL("../", import.meta.url));
 const roots: string[] = [];
@@ -31,7 +35,7 @@ function checkout() {
 function git(root: string, args: string[]) {
   const result = spawnSync("git", ["-C", root, ...args], {
     encoding: "utf8",
-    timeout: 10_000,
+    timeout: integrationChildTimeoutMs,
   });
   expect(result.error).toBeUndefined();
   expect(result.status, result.stderr).toBe(0);
@@ -67,7 +71,7 @@ printf 'tsc %s\\n' "$*" >> calls
       const result = spawnSync("npm", ["run", "typecheck"], {
         cwd: root,
         encoding: "utf8",
-        timeout: 15_000,
+        timeout: integrationChildTimeoutMs,
         env: { ...process.env, SCENARIO: scenario },
       });
       expect(result.error).toBeUndefined();
@@ -80,30 +84,35 @@ printf 'tsc %s\\n' "$*" >> calls
           : "next typegen\ntsc --noEmit\n",
       );
     },
+    integrationTimeoutMs,
   );
 
-  it("keeps repeated generated mode changes out of Git without ignoring source declarations", () => {
-    expect(git(source, ["ls-files", "--", "next-env.d.ts"])).toBe("");
-    const root = checkout();
-    git(root, ["init", "--quiet"]);
-    git(root, ["add", "package.json", ".gitignore"]);
-    const baseline = git(root, ["status", "--porcelain"]);
-    for (const mode of ["types", "dev/types", "types", "dev/types"]) {
-      mkdirSync(join(root, ".next", mode), { recursive: true });
-      writeFileSync(join(root, ".next", mode, "routes.d.ts"), "export {};\n");
-      writeFileSync(
-        join(root, "next-env.d.ts"),
-        `/// <reference types="next" />\n/// <reference types="next/image-types/global" />\nimport "./.next/${mode}/routes.d.ts";\n`,
-      );
-      expect(git(root, ["check-ignore", "next-env.d.ts"])).toBe(
-        "next-env.d.ts",
-      );
-      expect(git(root, ["status", "--porcelain"])).toBe(baseline);
-    }
-    mkdirSync(join(root, "src"));
-    writeFileSync(join(root, "src", "next-env.d.ts"), "export {};\n");
-    expect(
-      git(root, ["status", "--porcelain", "--untracked-files=all"]),
-    ).toContain("?? src/next-env.d.ts");
-  });
+  it(
+    "keeps repeated generated mode changes out of Git without ignoring source declarations",
+    () => {
+      expect(git(source, ["ls-files", "--", "next-env.d.ts"])).toBe("");
+      const root = checkout();
+      git(root, ["init", "--quiet"]);
+      git(root, ["add", "package.json", ".gitignore"]);
+      const baseline = git(root, ["status", "--porcelain"]);
+      for (const mode of ["types", "dev/types", "types", "dev/types"]) {
+        mkdirSync(join(root, ".next", mode), { recursive: true });
+        writeFileSync(join(root, ".next", mode, "routes.d.ts"), "export {};\n");
+        writeFileSync(
+          join(root, "next-env.d.ts"),
+          `/// <reference types="next" />\n/// <reference types="next/image-types/global" />\nimport "./.next/${mode}/routes.d.ts";\n`,
+        );
+        expect(git(root, ["check-ignore", "next-env.d.ts"])).toBe(
+          "next-env.d.ts",
+        );
+        expect(git(root, ["status", "--porcelain"])).toBe(baseline);
+      }
+      mkdirSync(join(root, "src"));
+      writeFileSync(join(root, "src", "next-env.d.ts"), "export {};\n");
+      expect(
+        git(root, ["status", "--porcelain", "--untracked-files=all"]),
+      ).toContain("?? src/next-env.d.ts");
+    },
+    integrationTimeoutMs,
+  );
 });

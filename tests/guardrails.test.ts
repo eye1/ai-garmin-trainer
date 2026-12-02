@@ -2,6 +2,7 @@ import { ESLint } from "eslint";
 import { mkdirSync, writeFileSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { integrationTimeoutMs } from "./test-timeouts";
 
 const probeFiles = [
   "src/app/guardrail-probe.tsx",
@@ -43,7 +44,7 @@ const boundary = "architecture/boundaries";
 beforeAll(async () => {
   vi.stubEnv("CI", "true");
   expect(await rules("export {};", clientFile)).toEqual([]);
-}, 30_000);
+}, integrationTimeoutMs);
 
 describe("direct architecture boundaries", () => {
   it.each([

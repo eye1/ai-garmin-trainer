@@ -1,6 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import {
+  integrationChildTimeoutMs,
+  integrationTimeoutMs,
+} from "./test-timeouts";
 
 const script = fileURLToPath(
   new URL("../scripts/smoke-help.mjs", import.meta.url),
@@ -11,77 +15,95 @@ function discover(...args) {
   const result = spawnSync(process.execPath, [script, ...args], {
     cwd: otherCwd,
     encoding: "utf8",
-    timeout: 10_000,
+    timeout: integrationChildTimeoutMs,
   });
   expect(result.error).toBeUndefined();
   return result;
 }
 
 describe("read-only smoke command discovery", () => {
-  it("shows help without building or launching from an unrelated cwd", () => {
-    const result = discover();
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain(
-      "Never prepares, builds or runs a scenario",
-    );
-    expect(discover("--help").stdout).toBe(result.stdout);
-    expect(discover("-h").stdout).toBe(result.stdout);
-  });
+  it(
+    "shows help without building or launching from an unrelated cwd",
+    () => {
+      const result = discover();
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "Never prepares, builds or runs a scenario",
+      );
+      expect(discover("--help").stdout).toBe(result.stdout);
+      expect(discover("-h").stdout).toBe(result.stdout);
+    },
+    integrationTimeoutMs,
+  );
 
-  it("lists unique IDs and shows each complete entry without its neighbor", () => {
-    const result = discover("list");
-    expect(result.status).toBe(0);
-    const rows = result.stdout.trim().split("\n");
-    const ids = rows.map((row) => row.split(" — ")[0]);
-    expect(ids.length).toBeGreaterThan(20);
-    expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ids) {
-      const shown = discover("show", id);
-      expect(shown.status).toBe(0);
-      expect(shown.stdout).toContain(`## ${id} — `);
-      expect(shown.stdout.match(/^## /gm)).toHaveLength(1);
-      expect(shown.stdout).toContain("docs/smoke-commands.md");
-      expect(shown.stdout).toContain("Shared setup/safety: docs/dev-bridge.md");
-    }
-    expect(result.stdout).toContain(
-      "summary-native-copy — Opt-in real native responder; replaces system clipboard",
-    );
-    expect(result.stdout).toContain(
-      "real-provider — Restricted task-bound paid/private recipes",
-    );
-  });
+  it(
+    "lists unique IDs and shows each complete entry without its neighbor",
+    () => {
+      const result = discover("list");
+      expect(result.status).toBe(0);
+      const rows = result.stdout.trim().split("\n");
+      const ids = rows.map((row) => row.split(" — ")[0]);
+      expect(ids.length).toBeGreaterThan(20);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const id of ids) {
+        const shown = discover("show", id);
+        expect(shown.status).toBe(0);
+        expect(shown.stdout).toContain(`## ${id} — `);
+        expect(shown.stdout.match(/^## /gm)).toHaveLength(1);
+        expect(shown.stdout).toContain("docs/smoke-commands.md");
+        expect(shown.stdout).toContain(
+          "Shared setup/safety: docs/dev-bridge.md",
+        );
+      }
+      expect(result.stdout).toContain(
+        "summary-native-copy — Opt-in real native responder; replaces system clipboard",
+      );
+      expect(result.stdout).toContain(
+        "real-provider — Restricted task-bound paid/private recipes",
+      );
+    },
+    integrationTimeoutMs,
+  );
 
-  it("finds relevant modes with literal case-insensitive AND terms", () => {
-    const sync = discover("search", "SyNc", "import");
-    expect(sync.status).toBe(0);
-    expect(sync.stdout).toContain("synthetic-sync —");
-    expect(sync.stdout).not.toContain("tables —");
-    expect(discover("search", "  settings   keyless  ").stdout).toBe(
-      discover("search", "settings", "keyless").stdout,
-    );
-    expect(discover("search", "onboarding", "blank").stdout).toContain(
-      "history-setup —",
-    );
-    expect(discover("search", "chat", "authored").stdout).toContain("chat —");
-    expect(discover("search", "paid").stdout).toContain(
-      "real-provider — Restricted",
-    );
-  });
+  it(
+    "finds relevant modes with literal case-insensitive AND terms",
+    () => {
+      const sync = discover("search", "SyNc", "import");
+      expect(sync.status).toBe(0);
+      expect(sync.stdout).toContain("synthetic-sync —");
+      expect(sync.stdout).not.toContain("tables —");
+      expect(discover("search", "  settings   keyless  ").stdout).toBe(
+        discover("search", "settings", "keyless").stdout,
+      );
+      expect(discover("search", "onboarding", "blank").stdout).toContain(
+        "history-setup —",
+      );
+      expect(discover("search", "chat", "authored").stdout).toContain("chat —");
+      expect(discover("search", "paid").stdout).toContain(
+        "real-provider — Restricted",
+      );
+    },
+    integrationTimeoutMs,
+  );
 
-  it("shows limits, refusal and effects rather than granting scenario authority", () => {
-    expect(discover("show", "synthetic-sync").stdout).toContain(
-      "No private key, Garmin or provider",
-    );
-    expect(discover("show", "history-setup").stdout).toContain(
-      "unavailable and refuse before private input access",
-    );
-    expect(discover("show", "summary-native-copy").stdout).toContain(
-      "never reads/restores previous contents",
-    );
-    expect(discover("show", "real-provider").stdout).toContain(
-      "not new-task consent",
-    );
-  });
+  it(
+    "shows limits, refusal and effects rather than granting scenario authority",
+    () => {
+      expect(discover("show", "synthetic-sync").stdout).toContain(
+        "No private key, Garmin or provider",
+      );
+      expect(discover("show", "history-setup").stdout).toContain(
+        "unavailable and refuse before private input access",
+      );
+      expect(discover("show", "summary-native-copy").stdout).toContain(
+        "never reads/restores previous contents",
+      );
+      expect(discover("show", "real-provider").stdout).toContain(
+        "not new-task consent",
+      );
+    },
+    integrationTimeoutMs,
+  );
 
   it.each(["no-such-scenario", ".*", "$(touch discovery-must-not-execute)"])(
     "treats an unmatched query literally: %s",
@@ -91,6 +113,7 @@ describe("read-only smoke command discovery", () => {
       expect(result.stdout).toContain("No matching smoke commands");
       expect(result.stderr).toBe("");
     },
+    integrationTimeoutMs,
   );
 
   it.each([
@@ -103,12 +126,16 @@ describe("read-only smoke command discovery", () => {
     ["search", " "],
     ["search", "sync", ""],
     ["--help", "extra"],
-  ])("refuses invalid commands/arguments: %j", (...args) => {
-    const result = discover(...args);
-    expect(result.status).toBe(2);
-    expect(result.stderr).toMatch(
-      /Invalid discovery command|Unknown smoke entry/,
-    );
-    expect(result.stdout).toBe("");
-  });
+  ])(
+    "refuses invalid commands/arguments: %j",
+    (...args) => {
+      const result = discover(...args);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toMatch(
+        /Invalid discovery command|Unknown smoke entry/,
+      );
+      expect(result.stdout).toBe("");
+    },
+    integrationTimeoutMs,
+  );
 });
