@@ -1,20 +1,27 @@
 type HeartRateZoneSetDto =
   import("../src/lib/garmin/types").GarminAthleteBaselineDto["values"]["heartRateZones"];
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { normalizeActivityDetail } from "../src/lib/garmin/detail-normalize";
 import type { NormalizedActivityDetail } from "../src/lib/garmin/detail-types";
 import type { GarminAthleteBaselineSnapshot } from "../src/lib/garmin/types";
 
-const dbDir = join(tmpdir(), "ai-garmin-activity-dashboard-tests");
+let dbDir: string | undefined;
 
 beforeEach(() => {
-  rmSync(dbDir, { recursive: true, force: true });
-  mkdirSync(dbDir, { recursive: true });
+  dbDir = mkdtempSync(join(tmpdir(), "ai-garmin-activity-dashboard-tests-"));
   process.env.DATABASE_PATH = join(dbDir, `${crypto.randomUUID()}.sqlite`);
   vi.resetModules();
+});
+
+afterEach(async () => {
+  if (!dbDir) return;
+  const { getDatabase } = await import("../src/lib/db/connection");
+  getDatabase().close();
+  rmSync(dbDir, { recursive: true, force: true });
+  dbDir = undefined;
 });
 
 function baselineSnapshot(

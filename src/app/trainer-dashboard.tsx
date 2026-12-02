@@ -27,6 +27,7 @@ import { useChatFeature } from "./dashboard/use-chat";
 import { useDataControlsFeature } from "./dashboard/use-data-controls";
 import { useHealthFeature } from "./dashboard/use-health";
 import { useMemoryFeature } from "./dashboard/use-memory";
+import { memoryPausedAfterProviderFailure } from "./dashboard/memory-presentation";
 import { useProfileFeature } from "./dashboard/use-profile";
 import { useSyncFeature } from "./dashboard/use-sync";
 import { useTrainingPlanFeature } from "./dashboard/use-training-plan";
@@ -194,6 +195,8 @@ export function TrainerDashboard() {
     selectConversation,
     startConversationRename,
     deleteConversationById,
+    generateConversationTitle,
+    titleGeneration,
     saveConversationRename,
     renameTitle,
     renameError,
@@ -457,6 +460,13 @@ export function TrainerDashboard() {
     openMemoryView();
   }
 
+  const memoryPaused = memoryPausedAfterProviderFailure(memoryFeature.memory);
+  const [memoryNoticeDismissed, setMemoryNoticeDismissed] = useState(false);
+  if (!memoryPaused && memoryNoticeDismissed) setMemoryNoticeDismissed(false);
+  const memoryAttention = memoryPaused
+    ? { "aria-describedby": "memory-attention-description" }
+    : {};
+
   function openHealthDashboardFromNavigation() {
     setIsMainMenuOpen(false);
     openHealthDashboard();
@@ -672,6 +682,11 @@ export function TrainerDashboard() {
       !syncOpen &&
       !healthDashboardOpen ? (
         <header className="app-topbar">
+          {memoryPaused ? (
+            <span id="memory-attention-description" hidden>
+              Memory updates are paused after a provider failure.
+            </span>
+          ) : null}
           <div className="app-brand">
             <h1 className="app-title" title="Outbeat">
               Out<span className="app-title-beat">beat</span>
@@ -724,9 +739,13 @@ export function TrainerDashboard() {
               onClick={openMemoryFromNavigation}
               ref={memoryButtonRef}
               aria-label="Memory"
+              {...memoryAttention}
               aria-expanded={memoryOpen}
             >
               Memory
+              {memoryPaused ? (
+                <span className="attention-dot" aria-hidden="true" />
+              ) : null}
             </button>
             <button
               type="button"
@@ -747,8 +766,12 @@ export function TrainerDashboard() {
               aria-haspopup="dialog"
               aria-expanded={isMainMenuOpen}
               aria-controls="app-main-menu"
+              {...memoryAttention}
             >
               Menu
+              {memoryPaused ? (
+                <span className="attention-dot" aria-hidden="true" />
+              ) : null}
             </button>
             <MobileNavigationSheet
               open={isMainMenuOpen}
@@ -794,8 +817,12 @@ export function TrainerDashboard() {
                 className="app-menu-item"
                 onClick={openMemoryFromNavigation}
                 aria-label="Memory"
+                {...memoryAttention}
               >
                 Memory
+                {memoryPaused ? (
+                  <span className="attention-dot" aria-hidden="true" />
+                ) : null}
               </button>
               <button
                 type="button"
@@ -1018,6 +1045,25 @@ export function TrainerDashboard() {
           lastFailedMessage={lastFailedMessage}
           submitChat={submitChat}
           cancelChat={cancelChat}
+          generateConversationTitle={generateConversationTitle}
+          titleGeneration={titleGeneration}
+          memoryNotice={
+            memoryPaused && !memoryNoticeDismissed
+              ? {
+                  message:
+                    "Memory updates are paused after a provider failure.",
+                  retry: () =>
+                    runInBackground(
+                      memoryFeature.changeMemory({ action: "retry" }),
+                    ),
+                  openMemory: openMemoryFromNavigation,
+                  dismiss: () => setMemoryNoticeDismissed(true),
+                  disabled:
+                    memoryFeature.isMemoryLoading ||
+                    memoryFeature.isMemoryReadUnavailable,
+                }
+              : null
+          }
         />
       ) : null}
 

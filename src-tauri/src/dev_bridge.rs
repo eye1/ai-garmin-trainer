@@ -76,6 +76,7 @@ impl Config {
             | Command::Terrain { .. }
             | Command::SnowRuns { .. }
             | Command::ActivityLabels { .. }
+            | Command::TitleMemory { .. }
             | Command::WeeklyKpis { .. } => self.ordinary.is_some(),
             Command::Input { value, .. } | Command::Assert { value, .. }
                 if self.ordinary.is_some() =>
@@ -213,6 +214,9 @@ pub enum Command {
     ActivityLabels {
         action: String,
     },
+    TitleMemory {
+        action: String,
+    },
     WeeklyKpis {
         action: String,
     },
@@ -315,6 +319,7 @@ impl Command {
                     "composer",
                     "conversation",
                     "ordinary-chat",
+                    "chat-header",
                     "memory",
                     "tables",
                     "terrain",
@@ -349,6 +354,9 @@ impl Command {
                 "observe", "strength", "gravel", "hiking", "list", "collapse", "expand",
             ]
             .contains(&action.as_str()),
+            Self::TitleMemory { action } => {
+                ["observe", "generate-title", "memory-retry"].contains(&action.as_str())
+            }
             Self::SnowRuns { action } => [
                 "observe",
                 "populated",
@@ -1227,6 +1235,25 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
                         .as_f64()
                         .is_some_and(|v| v.is_finite() && (-100000.0..=100000.0).contains(&v))
                 })
+        }
+        Command::TitleMemory { action } => {
+            let booleans = [
+                "titleAction",
+                "titleRunning",
+                "titleFailed",
+                "authoredExcerpt",
+                "noticeVisible",
+                "noticeRetryEnabled",
+                "attention",
+                "contained",
+            ];
+            let mut keys = vec!["ok", "action", "trustedInput"];
+            keys.extend(booleans);
+            ordinary
+                && exact_keys(value, &keys)
+                && value["action"].as_str() == Some(action)
+                && value["trustedInput"] == false
+                && booleans.iter().all(|key| value[*key].is_boolean())
         }
         Command::ActivityLabels { action } => {
             let booleans = ["choicesReady", "ready", "contained"];
@@ -2584,6 +2611,47 @@ mod tests {
         assert!(Command::CaptureView {
             view: "activityLabels".into(),
             preset: "narrow".into()
+        }
+        .valid());
+    }
+    #[test]
+    fn title_memory_header_is_closed_ordinary_boolean_only() {
+        for action in ["observe", "generate-title", "memory-retry"] {
+            let command = Command::TitleMemory {
+                action: action.into(),
+            };
+            assert!(command.valid());
+            assert!(!config().permits(&command));
+            let result = json!({"ok":true,"action":action,"trustedInput":false,"titleAction":true,"titleRunning":false,"titleFailed":false,"authoredExcerpt":true,"noticeVisible":true,"noticeRetryEnabled":true,"attention":true,"contained":true});
+            assert!(super::safe_result(&command, &result, true));
+            assert!(!safe_result(&command, &result));
+            for (key, value) in [
+                ("title", json!("private")),
+                ("noticeVisible", json!("text")),
+                ("action", json!("rename")),
+                ("trustedInput", json!(true)),
+            ] {
+                let mut invalid = result.clone();
+                invalid[key] = value;
+                assert!(!super::safe_result(&command, &invalid, true));
+            }
+        }
+        assert!(!Command::TitleMemory {
+            action: "rename".into()
+        }
+        .valid());
+        assert!(serde_json::from_value::<Command>(
+            json!({"type":"titleMemory","action":"generate-title","conversationId":"x"})
+        )
+        .is_err());
+        assert!(Command::CaptureView {
+            view: "chat-header".into(),
+            preset: "narrow".into()
+        }
+        .valid());
+        assert!(!Command::CaptureView {
+            view: "chat-header".into(),
+            preset: "wide-short".into()
         }
         .valid());
     }

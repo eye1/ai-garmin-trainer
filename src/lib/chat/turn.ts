@@ -388,8 +388,12 @@ export function createChatTurns(ports: ChatTurnPorts) {
     if (!input.titleAdmitted) return;
     let title: string | null = null;
     try {
+      const pending = ports.conversationTitlePending;
       title =
-        (await ports.generateConversationTitle?.(input.latestMessage)) ?? null;
+        (await ports.generateConversationTitle?.(
+          input.latestMessage,
+          pending ? { retry: () => pending(input.userRecord) } : undefined,
+        )) ?? null;
     } finally {
       ports.finishConversationTitle?.(input.userRecord, title);
     }

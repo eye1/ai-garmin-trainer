@@ -155,6 +155,17 @@ export function memoryCoverageNote(memory: SummaryInspection) {
     : null;
 }
 
+export function memoryPausedAfterProviderFailure(
+  memory: SummaryInspection | null,
+): boolean {
+  return Boolean(
+    memory &&
+    memory.processing?.state === "parked" &&
+    memory.reason === "summary_provider_failure" &&
+    canRetrySummary(memory),
+  );
+}
+
 export function canRetrySummary(memory: SummaryInspection) {
   return (
     memory.enabled &&

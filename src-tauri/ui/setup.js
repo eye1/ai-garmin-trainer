@@ -993,6 +993,7 @@ function renderStep() {
   byId("memory-section").hidden = wizard && step !== 3;
   byId("auto-sync-options").hidden = wizard && step !== 3;
   byId("history-options").hidden = wizard && step !== 3;
+  byId("diagnostics-section").hidden = wizard;
   renderMemory();
   renderHistory();
   byId("review-summary").textContent =
@@ -1576,6 +1577,14 @@ byId("garmin-key-link").addEventListener("click", async (event) => {
   } catch {
     status.textContent =
       "Garmin key page could not open. Visit connect.garmin.com → Settings → Personal API key in your browser.";
+  }
+});
+byId("reveal-diagnostics").addEventListener("click", async () => {
+  const result = byId("diagnostics-status");
+  try {
+    result.textContent = await invoke("reveal_diagnostics");
+  } catch {
+    result.textContent = "Diagnostics folder could not open.";
   }
 });
 initialize().catch(() => {

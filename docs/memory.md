@@ -39,7 +39,9 @@ Each turn freezes latest usable memory/preferences or null; ordinary publication
 
 ### Paused summary recovery
 
-Paused/provider failure differs from pending/running/timed retry. Retry summary processing schedules eligible work and may cost usage; it guarantees neither repair nor immediate completion. Panel open/disclosure/refresh/restart does not unpark/replay. Off/history-update precedence remains.
+Paused/provider failure differs from pending/running/timed retry. A routine summary batch that fails transiently (network, timeout, HTTP 408/429/5xx, an interrupted or incomplete stream, or an unclassified provider failure) retries automatically after about 1, 5 and 30 minutes (plus up to 15 s jitter) while the app runs; the fourth consecutive failure parks. Credential, quota, other 4xx, invalid output, privacy and interruption failures park at once. A success or explicit Retry starts a fresh budget. Retry summary processing schedules eligible work and may cost usage; it guarantees neither repair nor immediate completion. Panel open/disclosure/refresh/restart does not unpark/replay. Off/history-update precedence remains.
+
+While memory is parked after a provider failure and Retry is allowed, the chat shows "Memory updates are paused after a provider failure." with **Retry** and **Open Memory**, and the Memory (or narrow Menu) button carries an attention dot described to assistive technology. Dismissing the notice lasts for that pause in this app session. Both come from the existing passive memory read; timed backoff shows no alarm, and neither surface starts provider work.
 
 Provider failure details starts collapsed and exposes validated categories/stages/available timing/status/correlation/receipt observations only, not raw errors/traces. Observations are not root causes; historical missing details say not recorded. Only current relevant failure is shown; Retry/new outcome removes it from current view while historical metadata remains. Passive refresh preserves disclosure/drafts/focus/scroll.
 
@@ -53,7 +55,9 @@ Review full retained pool, not sidebar page; choose all/selected conversations a
 
 ## First-prompt chat titles
 
-Independent summary/title model runs even with Summary Off. Missing/unselected/unsupported capability retains prompt excerpt. Existing first-message/manual-title/deletion tombstones and Next after() apply; no historical retitle/retry queue. Title-only legacy privacy guard, including weekly-review limitation, is independent of memory eligibility. Input≤2000 characters, deadline 3000ms, no tools/retries. No token/output/price/daily-spend gate; capture config across awaits, respect title authority, record usage once and preserve old reservations. Unknown usage is not zero cost.
+Independent summary/title model runs even with Summary Off. Missing/unselected/unsupported capability retains prompt excerpt. Existing first-message/manual-title/deletion tombstones and Next after() apply; no historical retitle or background queue. Title-only legacy privacy guard, including weekly-review limitation, is independent of memory eligibility. Input≤2000 characters, no tools. Titles use the lowest documented reasoning effort of known OpenAI-family models (`none` for gpt-6-luna and gpt-6.1-terra, `low` for gpt-6-astra and gpt-6.1-sol; other models send none). The deadline is 15 s on ChatGPT plan and low-effort routes and 3 s elsewhere; the title still runs after the answer and never delays it. A transient failure (as for memory, plus the deadline) gets one automatic retry 2 s later, only while that attempt still owns the title. No token/output/price/daily-spend gate; capture config across awaits, respect title authority, record usage once per request and preserve old reservations. Unknown usage is not zero cost.
+
+A chat that is not manually titled and still shows its first-message excerpt, with no title request running in this app session, offers **Generate title** beside the title above the transcript and in the conversation menu, provided a title model is configured. It sends one guarded request with the same deadline and no automatic retry; success replaces only that unchanged excerpt, failure keeps it and shows a short note, and a manual rename always wins.
 
 ## Backup, restore, and reset
 

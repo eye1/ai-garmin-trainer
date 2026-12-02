@@ -25,6 +25,7 @@ import {
 } from "../../src/lib/memory/summary-lifetime";
 import { SUMMARY_DEADLINE_MS } from "../../src/lib/memory/summary-policy";
 import { createAutoSyncSchedule } from "../../src/lib/garmin/auto-sync-lifetime";
+import { pruneProviderFailureLog } from "../../src/lib/diagnostics/failure-log";
 
 const protocol = process.stdout.write.bind(process.stdout);
 const report = (value: object) => protocol(`${JSON.stringify(value)}\n`);
@@ -65,6 +66,7 @@ async function main(): Promise<void> {
   adoptConfiguration(snapshot);
   if (snapshot && typeof snapshot === "object" && "chatgpt" in snapshot)
     initializeChatgptOwner(snapshot.chatgpt);
+  pruneProviderFailureLog();
   stage = "database";
   const adoptedDatabase = process.env.DATABASE_PATH!;
   assertDesktopDatabase(adoptedDatabase);

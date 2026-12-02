@@ -60,6 +60,9 @@ export function ChatView({
   lastFailedMessage,
   submitChat,
   cancelChat,
+  generateConversationTitle,
+  titleGeneration,
+  memoryNotice,
 }: {
   modelSettings: ReturnType<typeof useModelSettings>;
   conversationSelectorExpanded: boolean;
@@ -114,7 +117,30 @@ export function ChatView({
   lastFailedMessage: string;
   submitChat: (text: string) => Promise<void>;
   cancelChat: () => void;
+  generateConversationTitle: (id: string) => Promise<void>;
+  titleGeneration: {
+    id: string;
+    state: "running" | "failed";
+    message?: string;
+  } | null;
+  memoryNotice: {
+    message: string;
+    retry: () => void;
+    openMemory: () => void;
+    dismiss: () => void;
+    disabled: boolean;
+  } | null;
 }) {
+  const titleEligible = (
+    item: ConversationSummary | { id: string; title: string; updatedAt: null },
+  ) =>
+    "titleExcerpt" in item && item.titleExcerpt === true && !item.titlePending;
+  const activeRow = conversationRows.find((item) => item.id === conversationId);
+  const activeTitleEligible =
+    activeRow !== undefined && titleEligible(activeRow) && !isChatLoading;
+  const titleRunning =
+    titleGeneration?.state === "running" &&
+    titleGeneration.id === conversationId;
   const conversationSelectorLabel = conversationSelectorExpanded
     ? "Collapse conversation selector"
     : "Expand conversation selector";
@@ -246,6 +272,21 @@ export function ChatView({
           >
             Rename
           </button>
+          {titleEligible(openConversationMenuItem) ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                closeConversationMenu();
+                runInBackground(
+                  generateConversationTitle(openConversationMenuItem.id),
+                );
+              }}
+              disabled={titleGeneration?.state === "running"}
+            >
+              Generate title
+            </button>
+          ) : null}
           <button
             type="button"
             role="menuitem"
@@ -327,21 +368,79 @@ export function ChatView({
       ) : null}
 
       <section className="trainer-card" aria-label="Trainer chat">
-        {selectionError ? (
-          <div role="alert">
-            <p>{selectionError}</p>
-            <button
-              type="button"
-              onClick={() => runInBackground(retryConversationSelection())}
+        <div className="chat-header-notices">
+          {activeRow && (activeTitleEligible || titleRunning) ? (
+            <div className="chat-title-bar">
+              <span className="chat-title-text" title={activeRow.title}>
+                {activeRow.title}
+              </span>
+              <button
+                type="button"
+                className="secondary-button chat-title-action"
+                onClick={() =>
+                  runInBackground(generateConversationTitle(activeRow.id))
+                }
+                disabled={titleGeneration?.state === "running"}
+              >
+                {titleRunning ? "Generating title…" : "Generate title"}
+              </button>
+              {titleGeneration?.state === "failed" &&
+              titleGeneration.id === activeRow.id ? (
+                <span className="chat-title-error" role="status">
+                  {titleGeneration.message}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          {memoryNotice ? (
+            <div
+              className="memory-paused-notice"
+              role="status"
+              aria-label="Memory updates paused"
             >
-              Retry selection
-            </button>
-          </div>
-        ) : conversationId === undefined ? (
-          <p role="status">Loading conversation selection…</p>
-        ) : conversationId === null ? (
-          <p>No saved conversation. Choose New chat to begin.</p>
-        ) : null}
+              <span>{memoryNotice.message}</span>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={memoryNotice.retry}
+                disabled={memoryNotice.disabled}
+                aria-label="Retry memory updates"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={memoryNotice.openMemory}
+              >
+                Open Memory
+              </button>
+              <button
+                type="button"
+                className="memory-paused-dismiss"
+                onClick={memoryNotice.dismiss}
+                aria-label="Dismiss memory notice"
+              >
+                ×
+              </button>
+            </div>
+          ) : null}
+          {selectionError ? (
+            <div role="alert">
+              <p>{selectionError}</p>
+              <button
+                type="button"
+                onClick={() => runInBackground(retryConversationSelection())}
+              >
+                Retry selection
+              </button>
+            </div>
+          ) : conversationId === undefined ? (
+            <p role="status">Loading conversation selection…</p>
+          ) : conversationId === null ? (
+            <p>No saved conversation. Choose New chat to begin.</p>
+          ) : null}
+        </div>
         <div
           className="transcript"
           ref={transcriptRef}

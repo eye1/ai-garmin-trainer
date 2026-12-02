@@ -203,9 +203,9 @@ export type SummaryStorage = {
     job: SummaryBatch,
     reason: string,
     now: number,
-    retryDelay?: number,
+    retryDelay?: number | ((attempt: number) => number | undefined),
     providerFailure?: ProviderFailureDiagnostic,
-  ): void;
+  ): number;
   control(action: "clear" | "disable" | "enable" | "retry", now: number): void;
 };
 export function summaryCap(value: number): number {
