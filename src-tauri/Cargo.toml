@@ -49,11 +49,6 @@ windows-sys = { version = "=0.61.2", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
-# Preserve proc-macro metadata on the supported Homebrew Rust/macOS toolchain.
-# Release stripping causes E0463; a controlled no-strip build restores loading.
-[profile.release]
-strip = "none"
-
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
