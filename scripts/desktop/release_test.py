@@ -219,8 +219,6 @@ class MetadataTests(unittest.TestCase):
             ancestry.assert_called_once()
 
 
-# macOS DMG/.app payload (modes, xattrs, hdiutil/ditto/lipo): macOS-only by
-# nature. Windows installer payload counterparts live in windows_release_test.
 @unittest.skipIf(
     sys.platform == 'win32',
     'macOS DMG/.app payload contract; Windows counterpart is windows_release_test',
@@ -445,8 +443,8 @@ class PayloadTests(unittest.TestCase):
             ) as selected:
                 self.assertEqual(selected[0], self.root / 'mounted' / artifact.APP_NAME)
                 self.assertEqual(selected[2:], (verified, inventory, record))
-                selected[1]()  # First boot.
-                selected[1]()  # Restart.
+                selected[1]()
+                selected[1]()
             self.assertEqual(recheck.call_count, 3)
         with (
             patch.object(artifact, 'ordinary_preparation', side_effect=preparation),
@@ -670,7 +668,7 @@ class PayloadTests(unittest.TestCase):
 
         def copy(args, **kwargs):
             shutil.copytree(args[-2], args[-1], dirs_exist_ok=True)
-            Path(args[-1]).chmod(0o700)  # Actual ditto retains an existing destination's root mode.
+            Path(args[-1]).chmod(0o700)
 
         with patch('smoke_resources.subprocess.run', side_effect=copy) as run:
             smoke_resources.copy_tree(self.app, destination, macos_metadata=True)
@@ -1028,7 +1026,7 @@ class TimingTests(unittest.TestCase):
         )
         self.assertNotIn('approved', json.dumps(value).replace('not approval', ''))
         self.assertEqual(json.loads(output.getvalue())['outcome'], 'completed')
-        if sys.platform != 'win32':  # POSIX mode bits; Windows privacy is ACL-based.
+        if sys.platform != 'win32':
             self.assertEqual(
                 next(self.root.glob('release-timing-*.json')).stat().st_mode & 0o777, 0o600
             )
@@ -1060,7 +1058,6 @@ class TimingTests(unittest.TestCase):
                 with timing.recording('draft'):
                     timing.attach(self.root)
                     with timing.stage('remote-draft'):
-                        # What a hard kill here would leave behind on disk.
                         during = self.saved()
                         raise KeyboardInterrupt()
         self.assertEqual(
@@ -1133,7 +1130,6 @@ class TimingTests(unittest.TestCase):
     def test_no_scratch_actions_keep_output_and_write_no_timing(self):
         import release
 
-        # main() deliberately tightens the process umask; keep that out of later tests.
         self.addCleanup(os.umask, os.umask(0o022))
         for arguments, expected in [
             (['release.py'], 'no release effects'),
@@ -1152,7 +1148,6 @@ class HandoffTests(unittest.TestCase):
 
     def setUp(self):
         RemoteTests.setUp(self)
-        # The identity fields a real packaged record carries beside the remote fixture's subset.
         self.record.update(
             {
                 'notesSha256': hashlib.sha256(b'reviewed public notes').hexdigest(),
@@ -1200,7 +1195,6 @@ class HandoffTests(unittest.TestCase):
             other.selected_tuple()['bodySha256'], self.operation.selected_tuple()['bodySha256']
         )
         self.assertFalse(other.selected_tuple()['latest'])
-        # A stale summary cannot stand in for qualification: observation still decides.
         self.operation.act('draft', execute=True)
         self.gh.assets[0]['digest'] = 'sha256:' + '0' * 64
         self.operation.selected_tuple()

@@ -86,27 +86,18 @@ impl Service {
             .env("TRAINER_DESKTOP_NONCE", &nonce)
             .env("NODE_ENV", "production")
             .env("NEXT_TELEMETRY_DISABLED", "1")
-            // System directories only: the product needs no Homebrew/user tool
-            // (no Python, uv or uvx); bundled Node runs the backend in-process.
             .env("PATH", process_tree::search_path("/usr/bin:/bin"))
-            // Retain the write end as an ownership/liveness pipe. EOF lets the
-            // backend fail closed even if the native host dies without callbacks.
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         process_tree::user_environment(&mut command);
         let mut child = Tree::spawn(&mut command)
             .map_err(|_| "Bundled Node/resources missing or not executable.")?;
-        // Host loss: the backend settles its exact DB leases on stdin EOF, then
-        // its own exit ends the owned tree (no orphaned descendants).
         if child.share_ownership_with_child().is_err() {
             child.kill();
             let _ = child.wait();
             return Err("Backend ownership could not be established.");
         }
-        // One bounded activation frame, then retain stdin for parent liveness.
-        // Provider keys never enter argv, inherited environment or an activation file.
-        // The native owner-private settings document is their sole disk authority.
         let sent = child
             .stdin
             .as_mut()
@@ -121,7 +112,6 @@ impl Service {
         let stdout = child.stdout.take().ok_or("Backend protocol unavailable.")?;
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            // Bound protocol input, not arbitrary framework logs.
             let mut reader = BufReader::new(stdout);
             for line in Read::by_ref(&mut reader)
                 .take(64 * 1024)
@@ -134,8 +124,6 @@ impl Service {
                     break;
                 }
             }
-            // Keep the pipe drained without retaining/exposing private logs.
-            // Closing it after readiness could turn incidental writes into EPIPE.
             let _ = std::io::copy(&mut reader, &mut std::io::sink());
         });
         let mut service = Self {
@@ -281,11 +269,8 @@ impl Service {
             return;
         }
         self.stopped = true;
-        // Only this exact owned tree. No name/port kills.
         #[cfg(unix)]
         self.child.terminate();
-        // Windows has no SIGTERM: closing the liveness pipe is the graceful
-        // request (the backend drains, settles leases and exits).
         #[cfg(windows)]
         drop(self.child.stdin.take());
         let deadline = Instant::now() + Duration::from_secs(8);
@@ -295,7 +280,6 @@ impl Service {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        // Include any remaining connector/FIT descendants, even after Node exits.
         self.child.kill();
         let _ = self.child.wait();
         eprintln!("desktop: owned backend group stopped");

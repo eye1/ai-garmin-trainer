@@ -8,7 +8,6 @@ import type { RetrievedMemory } from "../memory/types";
 import type { TrainerRecoveryDay } from "../local-data/grounding-contracts";
 import type { TrainingPlanStatus } from "../training-plan/contracts";
 import { trainingPlanReviewTiming } from "../training-plan/policy";
-// Context consumes a preview of the feature-owned document contract.
 export type TrainingPlanContext = TrainingPlanStatus;
 export { TRAINER_SYSTEM_PROMPT } from "./trainer-instructions";
 

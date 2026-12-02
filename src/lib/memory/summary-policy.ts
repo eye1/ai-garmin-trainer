@@ -2,7 +2,6 @@ import { summarySelection } from "../model-settings/summary-selection";
 import type { TrainerProfile } from "../profile/contracts";
 import type { ProviderFailureDiagnostic } from "../ai/debug-types";
 
-// Historical observations, not current paid-test admission or output-token caps.
 export const SUMMARY_MODEL_CONTEXT = 1_050_000;
 const SUMMARY_MODEL_OUTPUT = 128_000;
 export const SUMMARY_PRICE_BASIS =
@@ -33,7 +32,6 @@ export function summaryPolicyIdentity(raw: string): string {
 export const SUMMARY_DEADLINE_MS = 300_000;
 export const SUMMARY_DEBOUNCE_MS = 2000;
 export const SUMMARY_CATCHUP_MS = 8000;
-/** Historical allocation helper only. This does not bound a real provider effect. */
 export function summaryLimits(cap: number) {
   const output = 4 * summaryCap(cap) + 32768;
   const input = 2 * output + 32768;
@@ -53,9 +51,7 @@ export type SummarySource = {
   eligible: boolean;
   user: string | null;
   referent: string | null;
-  /** Native identities only; never serialized to the model. */
   identity?: { messageId: string; contextUserMessageId: string | null };
-  /** Original message storage times, Unix milliseconds; never admission time. */
   createdAt?: number;
   referentCreatedAt?: number;
   original?: {
@@ -74,10 +70,8 @@ export type SummarySource = {
     } | null;
   };
 };
-/** Generated memory has no item identities, citations or source ancestry. */
 export type SummaryValue = { version: 2; text: string };
 export type ManualPreference = { id: string; text: string };
-// Preserve historical closed rejection codes for decoding existing observations.
 export const SUMMARY_PATCH_REJECTIONS = [
   "shape",
   "prior_item",
@@ -94,9 +88,7 @@ export const SUMMARY_PATCH_REJECTIONS = [
 export type SummaryPatchRejection = (typeof SUMMARY_PATCH_REJECTIONS)[number];
 export type SummaryBatch = {
   jobId: string;
-  /** Explicit summary-only rewrite; never a history-source admission. */
   manualRewrite?: true;
-  /** Captured manual-call accounting identity; never shared configuration. */
   manualModel?: string;
   import?: { id: string; position: number };
   rebuild?: { id: string; position: number; upperCompletion: number };
@@ -108,7 +100,6 @@ export type SummaryBatch = {
   upper: number;
   cap: number;
   previous: SummaryValue;
-  /** Fresh context, not a newly learned source or authored-preference input. */
   profile?: TrainerProfile;
   sources: SummarySource[];
 };
@@ -136,7 +127,6 @@ export type SummaryStatus = {
     | "stale";
   reason: string | null;
   failureDetail?: string;
-  /** Passive scheduling observation; never export the parked retry sentinel. */
   processing?: {
     state: "inactive" | "running" | "parked" | "delayed" | "eligible";
     retryAt?: number;
@@ -150,8 +140,6 @@ export type SummaryStatus = {
   cap: number;
   publishedAt: number | null;
   enabled: boolean;
-  /** Durable: a genuine revocation erased saved history coverage; new-only
-   * updates do not restore it. Cleared by Clear or a completed history update. */
   coverageLost: boolean;
   model: string;
   usedByChat: false;
@@ -231,7 +219,7 @@ export function scalarText(value: string): string {
   return value.replace(/\r\n/g, "\n");
 }
 export function characters(value: string): number {
-  scalarText(value); // Validate without normalizing or undercounting stored output.
+  scalarText(value);
   return [...value].length;
 }
 export function minimizeSummarySource(
@@ -340,7 +328,6 @@ function summaryValueDiagnostic(value: unknown): SummaryValueDiagnostic | null {
 export function validSummaryValue(value: unknown): value is SummaryValue {
   return summaryValueDiagnostic(value) === null;
 }
-/** A complete candidate, never a patch. Processing coverage is application-owned. */
 export function validateSummaryReplacement(
   raw: unknown,
   batch: SummaryBatch,

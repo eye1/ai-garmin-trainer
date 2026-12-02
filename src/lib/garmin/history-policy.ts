@@ -6,7 +6,6 @@ export const SYNC_LIMITS = {
   milliseconds: 180_000,
   operationMs: 30_000,
 };
-// Representation constraint only, never a discovered remote lower bound.
 const CALENDAR_FLOOR = "0001-01-01";
 export type HistoryFamily = {
   unit: "date" | "window";
@@ -17,13 +16,9 @@ export type HistoryFamily = {
   oldestImported: string | null;
 };
 export type GarminHistoryState = {
-  // Version 2 exists only while a frozen activity window keeps the lower bound
-  // of its original date-limited query. Prior builds refuse it instead of
-  // re-paging a widened window; it returns to version 1 when that window ends.
   version: 1 | 2;
   limit: string | null;
   remoteLowerBound: null;
-  // Earlier finite limit this progress explicitly expanded from (provenance).
   expandedFrom?: string;
   health: HistoryFamily;
   body: HistoryFamily;
@@ -52,8 +47,6 @@ export function historyFailureClass(
   error: unknown,
 ): NonNullable<GarminHistoryState["failureClass"]> {
   const message = error instanceof Error ? error.message : "";
-  // Protective vocabulary mentions credentials even for generic failures.
-  // Do not reinterpret that safe message as authentication evidence.
   if (
     message.includes(
       "upstream details are withheld to protect credentials and local paths",
@@ -127,7 +120,6 @@ function validFamily(
     family.checksWithMetrics <= family.checks,
   );
 }
-/** Validate saved bytes against their own scope; never resets. */
 export function savedHistoryState(raw: string): GarminHistoryState {
   const saved = JSON.parse(raw) as GarminHistoryState | null;
   return historyState(raw, saved?.limit ?? null, "0001-01-01");
@@ -139,7 +131,6 @@ export function historyState(
 ): GarminHistoryState {
   if (raw) {
     const saved = JSON.parse(raw) as GarminHistoryState;
-    // Corrupt/unknown state is a recovery error, not permission to reset it.
     if (
       !saved ||
       ![1, 2].includes(saved.version) ||

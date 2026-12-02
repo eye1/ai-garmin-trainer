@@ -36,8 +36,6 @@ export async function POST(request: Request) {
       id?: string;
       title?: string;
     };
-    // Memory failure must not prevent a local conversation. Pin adoption records
-    // unavailable/null honestly; late global work never replaces it.
     await catchUpCrossChatSummary().catch(() => undefined);
     const conversation = conversations.createConversation(body);
     return NextResponse.json({

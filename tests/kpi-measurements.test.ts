@@ -99,7 +99,6 @@ it("verifies over two periods before accepting, then publishes the verified curr
     saved: [{ conceptId: "authored-sessions", version: 1 }],
   });
   expect(runs.map((r) => r.weekStart)).toEqual([week, "2026-11-02"]);
-  // Reviewed assessments, points and track registry are unchanged.
   expect(db.prepare("select * from weekly_kpi").all()).toEqual(before);
   const { weekly } = setup();
   const read: KpiRead = weekly.readKpis(week);
@@ -110,11 +109,9 @@ it("verifies over two periods before accepting, then publishes the verified curr
     value: 6,
     stale: false,
   });
-  // Reviewed points/score and the assessment's recorded actual stay independent.
   expect(latestKpiScore(read).total).toBe(
     latestKpiScore({ ...read, measured: null }).total,
   );
-  // The same stored values reach the progress read used by charts and tools.
   const progress = weekly.progress(week, week, 12);
   expect(progress.weeks[0].kpis.measured).toEqual(read.measured);
   expect(progress.recipes?.map((r) => r.version)).toEqual([1]);
@@ -194,7 +191,6 @@ it("keeps useful prior values with stale failure facts, never zeroes them, and r
     value: 6,
     stale: true,
   });
-  // Imported data changes during every execution: publication is refused.
   outcome = (conceptId) => ({
     conceptId,
     status: "measured",
@@ -208,7 +204,6 @@ it("keeps useful prior values with stale failure facts, never zeroes them, and r
     weekly.readKpis(week).measured!.concepts["authored-sessions"].success
       ?.values,
   ).toEqual({ count: 6, duration: 240 });
-  // Basis changed once: a single bounded retry publishes the coherent result.
   let once = true;
   during = () => {
     if (once) basis = "b3";

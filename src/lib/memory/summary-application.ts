@@ -13,7 +13,6 @@ import type { ProviderFailureDiagnostic } from "../ai/debug-types";
 import { noteLocalFailure } from "../diagnostics/local-failure";
 
 export type SummaryGeneration = {
-  /** Adapter-owned projection; engine policy never inspects SDK errors. */
   failure?(error: unknown): ProviderFailureDiagnostic | undefined;
   generate(
     system: string,
@@ -96,7 +95,6 @@ export function createSummaryEngine(ports: {
         });
         let candidate: SummaryCandidate | null;
         if (!inputs.length) {
-          // Hard-ineligible/empty events retain native dispositions.
           candidate = validateSummaryReplacement(
             { summary: job.previous.text, exclude: [] },
             job,
@@ -107,8 +105,6 @@ export function createSummaryEngine(ports: {
           if (!ports.generation) throw new Error("summary_missing_key");
           if (!storage.reserve(job, ports.now()))
             throw new Error("summary_budget_unavailable");
-          // Capacity/refusal cannot shrink/retry a source interval. The size
-          // target guides this single draft, never another inference effect.
           const admitted = inputs;
           const inputPositions = new Map(
             admitted.map((input, index) => [input.sourceId, index]),
@@ -183,8 +179,6 @@ export function createSummaryEngine(ports: {
               diagnostic = detail;
             },
           );
-          // Account only for the actual request. Never persist the private draft
-          // or arbitrary provider error, or manufacture a secondary effect.
           operation = "Record summary generation usage";
           storage.usage(job, output.usage, rejection, diagnostic);
           operation = "Validate summary draft";
@@ -203,7 +197,6 @@ export function createSummaryEngine(ports: {
             : error instanceof Error && ENGINE_FAILURES.has(error.message)
               ? error.message
               : "summary_provider_failure";
-          // Only evidence-backed transient transport failures receive a later attempt.
           const transient =
             !signal.aborted &&
             typeof error === "object" &&

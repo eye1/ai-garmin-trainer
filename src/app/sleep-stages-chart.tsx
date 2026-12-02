@@ -17,14 +17,12 @@ export type SleepStagePoint = {
   rem: number | null;
   deep: number | null;
   light: number | null;
-  /** Source-recorded total; independent of the stage values and never a segment. */
   recordedDuration: number | null;
 };
 
 const finite = (value: number | null) =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
 
-// Recharts stacks the first Bar at the bottom: REM, then Deep, then Light.
 const STAGES = [
   { field: "rem", label: "REM", color: "#c98aa0", className: "rem" },
   { field: "deep", label: "Deep", color: "#7a68b0", className: "deep" },
@@ -43,10 +41,6 @@ function compactPeriod(key: string) {
       });
 }
 
-/**
- * Sleep-stage composition presentation for Daily dates or rollup periods.
- * Aggregation stays with the dashboard; this component never infers a value.
- */
 export function SleepStagesChart({
   points,
   presentation,
@@ -79,7 +73,6 @@ export function SleepStagesChart({
       deep,
       light,
       recordedDuration,
-      // Omit all three segments of an incomplete point: null is never zero.
       stackRem: complete ? rem : null,
       stackDeep: complete ? deep : null,
       stackLight: complete ? light : null,

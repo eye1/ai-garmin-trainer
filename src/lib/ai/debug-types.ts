@@ -1,7 +1,3 @@
-/**
- * Closed structural comparison of the locked-SDK output against the validated
- * terminal receipt. Never carries text, arguments, IDs or hashes.
- */
 export type ReceiptMismatchDiagnostic =
   | { receipt: "absent" }
   | {
@@ -15,7 +11,6 @@ export type ReceiptMismatchDiagnostic =
       calls: "match" | "mismatch";
       observedCalls: number;
       receiptCalls: number;
-      /** Canonical order; present only for a call mismatch. */
       callDifferences?: Array<"count" | "order" | "id" | "name" | "arguments">;
     };
 
@@ -36,7 +31,6 @@ export type ProviderFailureDiagnostic = {
   status?: number;
   requestId?: string;
   receipt?: ReceiptMismatchDiagnostic;
-  /** Actual locked-SDK fallback outcomes, in canonical fixed-kind order. */
   dropped?: Array<{
     kind:
       | "response.output_item.added"
@@ -51,7 +45,6 @@ export type TrainerTokenUsage = {
   inputTokens?: number;
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
-  /** Ordinary input, excluding both reads and reported writes. */
   uncachedInputTokens?: number;
   outputTokens?: number;
 };
@@ -62,7 +55,6 @@ export type LlmDebugProviderCallPurpose =
 export type LlmDebugProviderCall = {
   index: number;
   purpose: LlmDebugProviderCallPurpose;
-  /** Monotonic elapsed time around this actual generation attempt; legacy unknown stays absent. */
   elapsedMs?: number;
   outcome?: "returned" | "failed";
   tokenUsage?: TrainerTokenUsage;
@@ -85,11 +77,8 @@ export type LlmDebugTrace = {
     index: number;
     tool: string;
     status: "succeeded" | "rejected" | "failed";
-    /** Full admitted input of a rejected/failed mutation, bounded only by the mutation caps. */
     validatedInput?: unknown;
-    /** Provider input that failed schema validation. */
     rawInput?: unknown;
-    /** Structured path/rule, schema issues or exception class of a rejected/failed step. */
     detail?: unknown;
     result?: unknown;
     summary?: string;

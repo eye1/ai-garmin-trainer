@@ -1,4 +1,3 @@
-// Finite synthetic H scenario, exclusively on an already-created ordinary run copy.
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import Database from "better-sqlite3";
@@ -57,7 +56,7 @@ export function seed(root: string, action: "initial" | "append") {
   }
   process.env.DATABASE_PATH = path;
   ensureConversation(conversationId, "T0269 authored continuity");
-  renameConversation(conversationId, "T0269 authored continuity"); // No background title calls.
+  renameConversation(conversationId, "T0269 authored continuity");
   const count = action === "initial" ? 64 : 20;
   for (let index = 0; index < count; index++) {
     const admitted = conversationHistory.admit(

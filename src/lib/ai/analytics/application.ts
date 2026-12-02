@@ -29,7 +29,6 @@ export function createSqlAnalysis(
 
       const maxRows = clampRows(input.maxRows);
       const sql = input.sql.trim().replace(/;$/, "");
-      // Keep initialization/open and the first clock read outside the catch/finally.
       const session = execution.openQuery();
       const start = now();
       try {

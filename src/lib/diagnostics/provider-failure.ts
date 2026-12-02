@@ -3,8 +3,6 @@ import type {
   ReceiptMismatchDiagnostic,
 } from "../ai/debug-types";
 
-// Shared pure trust boundary for adapters, stored metadata and presentation.
-// Closed semantic values: syntactically harmless provider text can still be private.
 const categories = new Set([
   "request_failed",
   "unsupported_request",
@@ -67,7 +65,6 @@ const receiptTextStates = new Set([
   "observed_prefix",
   "different",
 ]);
-/** Canonical order; also the closed set of call mismatch dimensions. */
 export const RECEIPT_CALL_DIFFERENCES = [
   "count",
   "order",
@@ -75,7 +72,6 @@ export const RECEIPT_CALL_DIFFERENCES = [
   "name",
   "arguments",
 ] as const;
-/** The stream is capped at 4 MiB; each function_call exceeds 128 serialized bytes. */
 const MAX_RECEIPT_CALLS = 32768;
 const callCount = (value: unknown): value is number =>
   Number.isSafeInteger(value) &&
@@ -83,7 +79,6 @@ const callCount = (value: unknown): value is number =>
   (value as number) <= MAX_RECEIPT_CALLS;
 const exactKeys = (value: object, allowed: string[]) =>
   Object.keys(value).every((key) => allowed.includes(key));
-/** Validate the whole closed receipt value; anything else is omitted whole. */
 function safeReceiptDiagnostic(
   value: unknown,
 ): ReceiptMismatchDiagnostic | undefined {
@@ -175,8 +170,6 @@ function safeDropped(value: unknown): ProviderFailureDiagnostic["dropped"] {
     )
       return undefined;
     const index = SDK_DROPPED_KINDS.indexOf(item.kind);
-    // Even the shortest invalid known-type event exceeds 32 serialized bytes
-    // in the 4 MiB stream; count actual outcomes without saturation.
     if (
       index <= previous ||
       !Number.isSafeInteger(item.count) ||
@@ -189,9 +182,6 @@ function safeDropped(value: unknown): ProviderFailureDiagnostic["dropped"] {
   }
   return result;
 }
-/** Supported subset demonstrated by OpenAI's public Responses cookbook example.
- * Omit other formats whole; this is correlation, not authentication or a cause.
- */
 function safeResponseCorrelation(
   value: unknown,
 ): ProviderFailureDiagnostic["responseCorrelation"] {
@@ -205,7 +195,6 @@ function safeResponseCorrelation(
     ? { source: "response.created", id: v.id }
     : undefined;
 }
-/** Copy only the finite diagnostic contract, never an error/cause or arbitrary detail. */
 export function safeFailureDiagnostic(
   value: unknown,
 ): ProviderFailureDiagnostic | undefined {

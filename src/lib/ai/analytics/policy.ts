@@ -419,17 +419,9 @@ export function interpretSqlRows(
   };
 }
 
-/** Server-bound parameters of a saved weekly measurement recipe. */
 const RECIPE_PARAMETERS = ["week_start_ms", "week_end_ms"] as const;
 const RECIPE_MAX_SQL_BYTES = 2000;
 
-/**
- * Admission for saved, unattended measurement SQL, applied before every
- * execution (saved SQL is never trusted). Adds to validateSql: a smaller size,
- * exactly the two named window parameters, no quoted identifiers, schema
- * qualifiers or SQLite internals, and no parameterized virtual table. Column
- * admission is enforced by the executor's allowlisted views, not by parsing.
- */
 export function validateRecipeSql(sql: string): SqlValidationResult {
   if (new TextEncoder().encode(sql).length > RECIPE_MAX_SQL_BYTES)
     return { ok: false, reason: "oversized_sql" };

@@ -19,11 +19,6 @@ export type CoachingScenario = {
   severity: "critical" | "high" | "medium";
 };
 
-/**
- * Provider-neutral review cases. These are behavior contracts for deterministic
- * prompt/orchestrator tests and future configured-provider evaluation; they do
- * not prescribe fixed answers or training formulas.
- */
 export const COACHING_SCENARIOS: CoachingScenario[] = [
   {
     id: "PLAN-REVIEW-60-DAYS",

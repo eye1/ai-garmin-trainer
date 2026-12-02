@@ -57,7 +57,6 @@ describe("health supplement read", () => {
       "insert into daily_stress (date, rest_seconds, fetched_at) values ('2026-09-01', 5, 1)",
     ).run();
     const window = read.getHealthSupplements(2)!;
-    // Newest two daily rows bound the window; the older stress row is outside it.
     expect([window.from, window.to]).toEqual(["2026-10-02", "2026-10-03"]);
     expect(window.days).toEqual([]);
   });
@@ -82,7 +81,6 @@ describe("health supplement read", () => {
       balancedUpperMs: 52,
       feedbackCode: "BALANCED",
     });
-    // One missing endpoint and a reversed band both leave no band at all.
     expect(days.get("2026-10-02")!.hrv).toMatchObject({
       balancedLowMs: null,
       balancedUpperMs: null,
@@ -92,7 +90,6 @@ describe("health supplement read", () => {
       balancedUpperMs: null,
       feedbackCode: null,
     });
-    // No row for 2026-10-04: absent, not a carried-forward band.
     expect(days.has("2026-10-04")).toBe(false);
   });
 
@@ -142,7 +139,6 @@ describe("health supplement read", () => {
       charged: 0,
       drained: null,
     });
-    // Levels never leak into charged/drained.
     expect(days.get("2026-10-02")!.bodyBattery).toEqual({
       charged: 55,
       drained: 61,
@@ -191,7 +187,6 @@ describe("health supplement read", () => {
       status: "failed",
       reason: "http_429",
     });
-    // Free text reasons are dropped; only closed short codes survive.
     expect(day.coverage.body_battery).toEqual({
       status: "unavailable",
       reason: null,
@@ -200,7 +195,6 @@ describe("health supplement read", () => {
       status: "not_imported",
       reason: null,
     });
-    // Coverage alone does not imply a field: populated sleep without a row has no sleep object.
     expect(day.sleep).toBeNull();
   });
 
@@ -259,7 +253,6 @@ describe("activity supplement read", () => {
       maxSpm: 171,
       strideLengthCm: 104.5,
     });
-    // FIT cadence stays fractional cycles/min, never doubled into steps/min.
     expect(result.fitCadence).toEqual({ avgCpm: 79.5, stepLengthM: 1.04 });
   });
 
@@ -281,7 +274,6 @@ describe("activity supplement read", () => {
     zone.run(id, 1, 6, "above", null, 33, 190, null);
     zone.run(id, 3, 2, "zone", 2, 61, 116, 134);
     zone.run(other, 1, 1, "zone", 1, 999, 100, 115);
-    // Lap 2 has no zone rows: unknown, not a copy of a neighbour or session total.
     const result = read.getActivitySupplement(id);
     expect(result.lapZones.map((l) => l.lapNumber)).toEqual([1, 3]);
     expect(
@@ -341,11 +333,9 @@ describe("activity supplement read", () => {
     expect(result.snowRuns.entries.map((row) => row.splitKey)).toEqual(
       Array.from({ length: 125 }, (_, i) => `index:${i * 2}`),
     );
-    // The individual list never carries locations.
     expect(JSON.stringify(result.snowRuns)).not.toMatch(
       /"(start|end)?(Lat|Lon)[A-Za-z]*"|46\.5|7\.5/i,
     );
-    // Totals (70) are never added to or confused with individual run entries (125).
     expect(result.snowRuns.total).not.toBe(result.snowTotals[0].count);
   });
 
@@ -405,7 +395,6 @@ describe("activity supplement read", () => {
       descentMeters: 0,
       avgSpeedMps: null,
       maxSpeedMps: 0,
-      // Fixture splits carry no measured window: HR is unavailable, not zero.
       heartRate: {
         avgHeartRate: null,
         supportSeconds: null,
@@ -509,7 +498,6 @@ describe("activity dashboard route projection", () => {
     );
     expect(body.supplement.bodyBatteryDelta).toBe(4);
     expect(body.supplement.coverage.running_dynamics.status).toBe("populated");
-    // Running-dynamics fields outside the request and all coordinates stay unexposed.
     const text = JSON.stringify(body.supplement);
     expect(text).not.toMatch(/\b245\b|groundContact|46\.1|7\.65/);
     expect(text).not.toMatch(/"(start|end)?(Lat|Lon|lat|lon)[A-Za-z]*"/);

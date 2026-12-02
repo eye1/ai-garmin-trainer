@@ -62,8 +62,6 @@ class OrdinaryRun(Run):
         macos_metadata=False,
         demo_replay_port=None,
     ):
-        # Account for partial preparation before any allocation; no partial object
-        # can launch. Existing direct callers need not supply an enrollment owner.
         self.child, self.root = None, None
         self.pids, self.rejected_pids, self.capture_results = [], [], []
         self.launches = 0
@@ -72,8 +70,6 @@ class OrdinaryRun(Run):
             enroll(self)
         if history_setup not in (None, 'create-new', 'use-existing'):
             raise ValueError('Finite history setup scope required')
-        # The main runner retains the lock for the entire scenario. Direct callers
-        # keep their full-source admission and lock the verification/copy boundary.
         with (
             contextlib.nullcontext() if verified else preparation_lock(preparation_directory(REPO))
         ):
@@ -165,7 +161,6 @@ class OrdinaryRun(Run):
         )
 
     def prepare_composer(self, eligibility=None):
-        # Run-owned keyless configuration only; original DB/settings are never edited.
         base = json.loads((self.root / 'config/settings-v2.json').read_text())
         catalog = {
             'version': 1,
@@ -211,7 +206,6 @@ class OrdinaryRun(Run):
         )
         self.composer_eligibility = eligibility
         if eligibility:
-            # Before boot, only the exclusive writable run copy; never seed the selected original.
             import sqlite3
 
             with contextlib.closing(sqlite3.connect(self.database)) as database:
@@ -231,7 +225,7 @@ class OrdinaryRun(Run):
             observed = self.command({'type': 'composer', 'action': 'observe'})
             if predicate(observed):
                 return observed
-            time.sleep(0.1)  # Bounded read-only rendered readiness, never mutation retry.
+            time.sleep(0.1)
         private_json(
             self.root / ('composer-failure-' + str(uuid.uuid4()) + '.json'),
             {'assertion': label, 'observation': observed},
@@ -451,7 +445,6 @@ class OrdinaryRun(Run):
         )
 
     def conversation_state(self):
-        # Only bounded booleans/counts leave the run-owned disposable DB.
         with contextlib.closing(readonly(self.database)) as database:
             rows = database.execute('select id,title from conversation').fetchall()
             saved = database.execute(
@@ -482,7 +475,7 @@ class OrdinaryRun(Run):
             state = self.conversation_state()
             if predicate(observed, state):
                 return observed
-            time.sleep(0.1)  # Read-only bounded observation; never retry a mutation.
+            time.sleep(0.1)
         private_json(
             self.root / ('conversation-failure-' + str(uuid.uuid4()) + '.json'),
             {'assertion': label, 'observation': observed, 'state': state},
@@ -649,8 +642,6 @@ class OrdinaryRun(Run):
         )
 
     def renew_capability(self):
-        # Pin our original private root and hold its lifetime namespace lease while
-        # exclusively staging/atomically replacing only our known descriptor.
         fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         temporary = '.launch-' + str(uuid.uuid4())
         created = False
@@ -701,7 +692,7 @@ class OrdinaryRun(Run):
                 if created:
                     os.unlink(temporary, dir_fd=fd)
             finally:
-                os.close(fd)  # Releases only this descriptor's acquired lease.
+                os.close(fd)
 
     def launch_prefix(self):
         """Closed launcher wrapper for the owned app; none by default."""
@@ -718,9 +709,7 @@ class OrdinaryRun(Run):
             'TMPDIR': str(self.root / 'tmp'),
         }
         if 'HOME' in os.environ:
-            env['HOME'] = os.environ[
-                'HOME'
-            ]  # Retain, never replace or inspect normal HOME contents.
+            env['HOME'] = os.environ['HOME']
         with open(log, 'xb', opener=lambda p, flags: os.open(p, flags, 0o600)) as output:
             return subprocess.Popen(
                 [
@@ -785,15 +774,13 @@ class OrdinaryRun(Run):
             if key not in self.image_selection['available']:
                 raise ValueError('Undeclared capture opportunity: ' + key)
             if key not in self.image_selection['requested']:
-                # Preserve the exact native mask/layout checks and restoration too;
-                # only rasterization/publication is omitted, not state prerequisites.
                 inspected = super().command({**command, 'type': 'inspectView'})
                 return {'omitted': True, 'imageKey': key, 'inspection': inspected}
             if key in self.captured_keys:
                 raise ValueError('Capture opportunity repeated: ' + key)
         result = super().command(command)
         if selecting:
-            self.captured_keys.append(key)  # Only after successful native capture/restoration.
+            self.captured_keys.append(key)
         if command['type'] == 'captureView':
             self.capture_results.append(
                 {
@@ -810,7 +797,6 @@ class OrdinaryRun(Run):
         return result
 
     def scenario(self):
-        # Feature captures can leave a narrow viewport; use visible desktop nav.
         self.command({'type': 'setViewport', 'preset': 'wide'})
         self.wait(lambda value: value['view'] == 'Trainer', 'Trainer')
         for view in ['Activities', 'Health', 'Plan', 'Sync']:
@@ -840,7 +826,6 @@ class OrdinaryRun(Run):
             ('sync', 'Sync'),
             ('profile', 'Profile & data'),
         ]:
-            # Choose destinations using their real visible desktop navigation; never click hidden mobile controls.
             self.command({'type': 'setViewport', 'preset': 'wide'})
             if view == 'sync':
                 self.command({'type': 'click', 'target': 'Sync'})
@@ -854,7 +839,6 @@ class OrdinaryRun(Run):
                     if preset == 'narrow':
                         self.command({'type': 'setViewport', 'preset': preset})
                 except Exception:
-                    # Fixed schema-validated non-secret geometry diagnostics; never DOM/field dumps.
                     identity = self.http('/identity')
                     private_json(
                         self.root / ('viewport-failure-' + str(uuid.uuid4()) + '.json'),
@@ -865,8 +849,6 @@ class OrdinaryRun(Run):
                         },
                     )
                     raise
-                # Finite Snow HR review: still exercise every view/viewport;
-                # retain one baseline native capture per isolated instance.
                 if getattr(self, 'snow_hr_compact_captures', False) and (view, preset) != (
                     'trainer',
                     'wide',
@@ -931,9 +913,9 @@ class OrdinaryRun(Run):
         if child is None or child.poll() is not None:
             raise ValueError('Live owned native required for parent-death scenario')
         boot = self.boot
-        child.kill()  # Deliberate abrupt failure of this retained live child only, never an occupant PID.
+        child.kill()
         child.wait(timeout=5)
-        self.stop()  # Existing bounded endpoint/DB/run-lease settlement must pass without stale-PID cleanup.
+        self.stop()
         self.start(self.binary)
         self.http(
             '/identity', extra={'Authorization': 'Bearer ' + self.previous_token}, expected=403
@@ -960,7 +942,6 @@ class OrdinaryRun(Run):
         )
 
     def verify_run_lease_settled(self):
-        # Read-only verification, never unlink/steal a lease or signal a recorded PID.
         fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -978,7 +959,7 @@ class OrdinaryRun(Run):
                 raise RuntimeError(
                     'Partial preparation unexpectedly owns a child; preserve and reconcile'
                 )
-            return  # No start occurs before complete preparation; ledger retains partial copies.
+            return
         super().stop()
         self.verify_run_lease_settled()
 
@@ -1177,7 +1158,6 @@ def image_plan(plan, requests=(), basis='Behavior-only; no visual pass claimed',
         validate_capture_points(points)
         for instance in range(1, plan['instances'] + 1):
             for state, view, preset in points:
-                # Empty eligibility configuration deliberately never chooses a replacement.
                 if group == 'model-eligibility' and instance == 2 and state == 'replacement':
                     continue
                 available.append(capture_key(group, state, view, preset, instance))
@@ -1398,7 +1378,7 @@ class Scenario:
     expected: tuple
     evidence: str
     dependencies: tuple = ()
-    capture_points: tuple = ()  # Finite state/view/preset triples; not native permissions.
+    capture_points: tuple = ()
 
 
 def scenario_identity(scenario):
@@ -1461,8 +1441,7 @@ def scenario_identity(scenario):
             }
         )
         if path == paths[0]:
-            # Compare loaded executable code with the actual current file, not just
-            # a label or a newly hashed file alongside an old imported function.
+
             def codes(code):
                 yield code
                 for constant in code.co_consts:
@@ -1519,7 +1498,6 @@ def composition_plan(scenarios, impact, basis, full):
         summary_part='presentation',
         summary_family=['densify'],
     )
-    # CLI flags do not define independent compositions; only reuse its broad plan.
     baseline = selection_plan(
         SimpleNamespace(
             **{
@@ -1571,7 +1549,7 @@ def composition_lifetime(timeout):
     def expired(_signal, _frame):
         raise TimeoutError('Composition lifetime expired; effects unknown, never replay')
 
-    signal.signal(signal.SIGTERM, cancelled)  # Non-main-thread callers refuse before allocation.
+    signal.signal(signal.SIGTERM, cancelled)
     previous_mask = os.umask(0o077)
     try:
         signal.signal(signal.SIGALRM, expired)
@@ -1629,7 +1607,6 @@ def run_scenarios(
         scratch = private_directory(resources.configure(canonical(scratch)))
         from smoke_input import prepare
 
-        # Only the existing authored recipe; private/paid direct callers stay separate.
         args.input_file = args.grant_file = args.provenance_file = None
         args.task_id = (
             task_id or Path(os.environ.get('PIVAN_TASK_PATH', 'local')).name.split('-')[0]
@@ -2137,8 +2114,6 @@ def execute_ordinary(
                 for key in ('inputUnchanged', 'currentDriverUnchanged', 'fixtureBytesUnchanged')
             )
             receipt['scenarioPassed'] = receipt['assertionsPassed'] and preserved and not errors
-            # No successful aggregate receipt can precede required finalization.
-            # If writing itself fails, invocation retains resources and the primary error.
             private_json(scratch / ('ordinary-receipt-' + str(uuid.uuid4()) + '.json'), receipt)
             if errors or not preserved:
                 raise RuntimeError(

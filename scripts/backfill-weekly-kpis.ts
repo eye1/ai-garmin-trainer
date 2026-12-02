@@ -1,4 +1,3 @@
-// Explicit finite reviewed mapping application. No extraction/provider/startup path.
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";

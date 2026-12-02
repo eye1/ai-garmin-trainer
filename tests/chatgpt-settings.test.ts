@@ -296,7 +296,6 @@ it("distinguishes saved membership from new and removed drafts through actual Sa
     "Saved in catalog",
   );
   expect(choices()[1].closest("label")?.textContent).toBe("Second model");
-  // Removing then re-adding the same tuple creates a new identity, still unsaved.
   fireEvent.click(document.querySelector("#catalog-chatgpt-rows button")!);
   choose("exact-model");
   add();

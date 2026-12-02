@@ -1,4 +1,3 @@
-//! Closed transport, installed only by explicit native debug or ordinary-run admission.
 use crate::isolated_run::Admission;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -117,7 +116,6 @@ pub enum HealthAction {
     CaptureWide,
     CaptureNarrow,
 }
-/// Finite authored additional-Garmin evidence scenario (debug synthetic input only).
 #[cfg(debug_assertions)]
 #[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -178,7 +176,6 @@ pub enum Command {
     Demo {
         step: demo_scene::Step,
     },
-    /// Explicit operator-authorized native naming presentation; no default-launch route.
     PresentNaming {},
     WindowGeometry {
         action: GeometryAction,
@@ -190,7 +187,6 @@ pub enum Command {
         view: String,
         preset: String,
     },
-    /// Run the identical finite mask/layout checks and restoration without rasterizing a PNG.
     InspectView {
         view: String,
         preset: String,
@@ -816,7 +812,6 @@ fn viewport_size(diagnostic: &Value, preset: &str) -> Option<tauri::LogicalSize<
 fn sized_viewport(diagnostic: &Value, width: f64, height: f64) -> Option<tauri::LogicalSize<f64>> {
     let dx = diagnostic["nativeWidth"].as_f64()? - diagnostic["width"].as_f64()?;
     let dy = diagnostic["nativeHeight"].as_f64()? - diagnostic["height"].as_f64()?;
-    // Account only for bounded native content insets. Never change requested WebView geometry.
     if !(0.0..=64.0).contains(&dx) || !(0.0..=64.0).contains(&dy) {
         return None;
     }
@@ -1008,7 +1003,7 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
                     })
                     .unwrap_or(false)
         }
-        Command::About { .. } | Command::HistorySettings { .. } => false, // Native-local typed completion only.
+        Command::About { .. } | Command::HistorySettings { .. } => false,
         Command::Sync { .. } => {
             let keys = [
                 "ok",
@@ -1050,7 +1045,7 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
                 && value["readyForNativeKey"] == true
         }
         #[cfg(debug_assertions)]
-        Command::Settings { .. } => false, // Native-only local completion, never the trainer callback.
+        Command::Settings { .. } => false,
         #[cfg(debug_assertions)]
         Command::Health { action } => {
             !ordinary
@@ -1293,8 +1288,6 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
                     .iter()
                     .all(|key| value[*key].as_u64().is_some_and(|n| n <= 100_000))
         }
-        // Geometry results originate only in the native main-thread handler;
-        // renderer callbacks may never supply or spoof them.
         Command::WindowGeometry { .. } => false,
         Command::PresentNaming {} => ordinary && exact_keys(value, &["ok"]),
         Command::Demo { step } => ordinary && step.safe_result(value),
@@ -1405,8 +1398,6 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
     };
     #[cfg(target_os = "macos")]
     if matches!(request.command, Command::PresentNaming {}) {
-        // The authenticated current ordinary run remains the sole state/window owner.
-        // Presentation is opt-in, never called by quiet smoke or default launches.
         let (tx, rx) = mpsc::sync_channel(1);
         let handle = app.clone();
         if app
@@ -1518,7 +1509,6 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
     }
     let (tx, rx) = mpsc::sync_channel(1);
     *state.pending.lock().unwrap() = Some((request.request_id.clone(), tx));
-    // The only evaluated code is this fixed call and a serialized closed DTO.
     let script = format!(
         "window.__trainerSmoke && window.__trainerSmoke({})",
         serde_json::to_string(&request).unwrap()
@@ -1596,7 +1586,6 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
             )
         }
     };
-    // Restore on dispatch, callback, schema, timeout and snapshot failure as well as success.
     if capturing || inspecting {
         let restored = window
             .eval("window.__trainerSmokeRestore && window.__trainerSmokeRestore()")
@@ -1878,7 +1867,6 @@ mod tests {
             };
             assert!(super::safe_result(&command, &result, false));
             assert!(!super::safe_result(&command, &result, true));
-            // Extra keys (a private value channel) and a wrong action echo are refused.
             let mut leaked = result.clone();
             leaked["value"] = json!("private");
             assert!(!super::safe_result(&command, &leaked, false));

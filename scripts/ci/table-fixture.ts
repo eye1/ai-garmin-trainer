@@ -1,4 +1,3 @@
-// Fixed synthetic presentation inputs only; never read operator state.
 const tableProse =
   "Synthetic evidence describes duration and partial credit with explicit limitations; descriptive prose should wrap at word boundaries.";
 const tableToken = `https://example.test/${"unbroken".repeat(50)}`;

@@ -55,7 +55,7 @@ class SummaryLiveTests(unittest.TestCase):
             self.assertEqual((resumed.root / 'effect-0.json').read_bytes(), original)
             self.assertEqual(resumed.total, 28)
             with self.assertRaises(ValueError):
-                live.Envelope(root, path)  # Old snapshot never claims fewer effects.
+                live.Envelope(root, path)
             proof['claims'] = resumed.claims
             proof['reservedCents'] = 28
             proof['allOwnedProcessesSettled'] = False

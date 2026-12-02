@@ -329,7 +329,6 @@ class T0284Tests(unittest.TestCase):
         epic.mkdir()
         task = epic / live.TASK
         task.mkdir()
-        # Structural stand-in, NOT genuine operator consent or a callable real grant.
         (task / 'plan.md').write_text(
             'authored test only: actual Garmin Trainer SQLite database; direct OpenAI `gpt-6-luna` ONLY; USD50 TOTAL; approved.. $50; whole batch of messages must succeed'
         )

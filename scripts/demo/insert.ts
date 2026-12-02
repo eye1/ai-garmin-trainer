@@ -1,12 +1,9 @@
-// Inserts a validated demo dataset with prepared statements shaped like the
-// repositories' own rows. No fixture value is concatenated into SQL.
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { LoadedDataset, Refuse } from "./load";
 import { garminIdFor } from "./ids";
 import type { ActivityFixture, StreamFixture } from "./schema";
 
-/** The one chat catalog entry the demo settings define; also the saved explicit choice. */
 export const DEMO_ENTRY_ID = "entry_demo_scripted";
 
 const STREAM_COLUMN_SQL: Record<string, string> = {
@@ -93,7 +90,6 @@ function insertStream(
         "elapsedSec must be a whole number that strictly increases",
       );
     previous = elapsed;
-    // The stored clock is the activity start plus elapsed seconds, as the importer writes it.
     insert.run(
       garminId,
       storedTime(activity.startedAt + elapsed * 1000),
@@ -261,8 +257,6 @@ export function insertDataset(
       loaded.profile.updatedAt,
     );
 
-    // The app never selects a model implicitly, so a ready demo saves the choice
-    // exactly as the Trainer selector does (version 1, selected, entry id).
     db.prepare(
       "insert into app_metadata (key, value, updated_at) values ('ai.chat_model.choice', ?, ?)",
     ).run(
@@ -479,7 +473,6 @@ function insertConversations(db: Database.Database, loaded: LoadedDataset) {
           "duplicate message id",
         );
       ids.add(turn.id);
-      // The app orders by time, then id: equal times would reorder a reply.
       if (index > 0 && turn.at <= last)
         loaded.refuse(
           "conversations",
@@ -515,7 +508,6 @@ function insertMemory(db: Database.Database, loaded: LoadedDataset) {
      values (?, 'local-default', ?, ?, 'active', ?, ?, ?, '[]', ?, ?, ?, ?)`,
   );
   for (const item of loaded.memories) {
-    // A fixed, derived vector keeps rows well-formed; demo memory is shown, not searched.
     const digest = createHash("sha256").update(item.text).digest();
     const vector = Array.from(
       digest.subarray(0, 8),
@@ -545,7 +537,6 @@ function insertSummary(db: Database.Database, loaded: LoadedDataset) {
   };
   const revision = row.revision + 1;
   const payload = JSON.stringify({ version: 2, text: loaded.summary.text });
-  // Same checksum recipe the app verifies on read (summary-storage `hash`).
   const checksum = createHash("sha256")
     .update(
       JSON.stringify([revision, row.frontier, row.privacy_generation, payload]),

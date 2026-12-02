@@ -1,28 +1,5 @@
-/**
- * Read-time, time-weighted heart rate for one measured snow run or lift.
- *
- * Pure policy: stored HR samples and a split's own measured window go in, a
- * derived Avg HR and zone time (or a closed unavailable reason) come out. Nothing
- * here reads storage, links splits to Garmin laps, or allocates lap/session
- * totals. One implementation serves the run table and the trainer evidence.
- *
- * Conventions (each is a deliberate, tested boundary):
- * - Split instants are explicit-zone ISO. Stored zone-less sample times are
- *   UTC only with an exact activity-local first-row/start anchor; no host zone.
- * - Only samples inside [start, end] supply HR for the split. A sample supports
- *   the half-open span [its time, next sample time) clipped to the end, so a
- *   shared boundary can never acquire time twice and nothing is held past `end`.
- * - A sample is held for at most MAX_HOLD_SECONDS (same bridge as the existing
- *   file-boundary zone estimate). Missing/invalid HR, or a longer span, is
- *   unsupported time, never zero or interpolated.
- * - Total support under MIN_SUPPORT_FRACTION makes the result unavailable.
- *   Otherwise averages and zones describe supported time only; duration coverage
- *   and a long-gap warning disclose missing time without filling it.
- */
-
 const MAX_HOLD_SECONDS = 30;
 const MIN_SUPPORT_FRACTION = 0.8;
-/** Plausible measured range; anything else is missing support, not a value. */
 const MIN_HEART_RATE_BPM = 1;
 const MAX_HEART_RATE_BPM = 300;
 
@@ -42,7 +19,6 @@ type SplitZoneReason =
   | "heart-rate-unavailable";
 
 type SplitZoneBucket = {
-  /** 0 below zone 1, 1–5 zones. */
   bucket: number;
   kind: "below" | "zone";
   zone: number | null;
@@ -53,10 +29,8 @@ type SplitZoneBucket = {
 
 export type SplitHeartRate = {
   avgHeartRate: number | null;
-  /** Seconds of the window that stored samples support; null when unavailable. */
   supportSeconds: number | null;
   windowSeconds: number | null;
-  /** Unknown until window, clock and minimum measurements are admitted. */
   hasLongGap: boolean | null;
   unavailableReason: SplitHeartRateReason | null;
   zones: {
@@ -72,7 +46,6 @@ const ZONED_ISO =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const STORED_UTC = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,3})?$/;
 
-/** Validate the written calendar before Date.parse can normalize a bad day. */
 function validCalendar(value: string): boolean {
   const year = Number(value.slice(0, 4));
   const month = Number(value.slice(5, 7));
@@ -107,7 +80,6 @@ export type PreparedHeartRateSamples = {
   unavailableReason: ClockReason | null;
 };
 
-/** Epoch milliseconds for an explicitly zoned ISO instant; otherwise null. */
 function zonedInstantMs(value: string | null | undefined): number | null {
   if (
     typeof value !== "string" ||
@@ -119,14 +91,6 @@ function zonedInstantMs(value: string | null | undefined): number | null {
   return Number.isFinite(at) ? at : null;
 }
 
-/**
- * Rows arrive in canonical storage order, before any timestamp/HR filtering.
- * Only a valid zone-less first timestamp exactly equal to this activity's start
- * proves the legacy UTC clock. The anchor need not have HR or lie in a split.
- * Any rejected time conservatively refuses the activity rather than bridging
- * through erased evidence. Explicit-zone-only streams need no anchor.
- * Invalid HR ends the preceding hold; duplicate instants keep the first.
- */
 export function prepareHeartRateSamples(
   rows: Array<{ timestamp: string | null; heartRate: number | null }>,
   activityStartMs: number | null = null,
@@ -142,7 +106,6 @@ export function prepareHeartRateSamples(
     const legacyAt = storedUtcMs(row.timestamp);
     const at = zonedInstantMs(row.timestamp) ?? (provenUtc ? legacyAt : null);
     if (at === null) {
-      // Timezone ambiguity outranks malformed/absent time if both occur.
       if (legacyAt !== null) unavailableReason = "unproven-sample-timezone";
       else unavailableReason ??= "invalid-sample-time";
       continue;
@@ -191,7 +154,6 @@ const unavailable = (
   zones: { buckets: null, unavailableReason: "heart-rate-unavailable" },
 });
 
-/** Strictly ascending positive lower bounds for zones 1–5, else null. */
 type ZoneLowerBounds = [number, number, number, number, number];
 
 function zoneBuckets(
@@ -208,7 +170,6 @@ function zoneBuckets(
   }));
 }
 
-/** Zone N starts at its lower bound (inclusive); under zone 1 is its own bucket. */
 function bucketFor(heartRate: number, lowers: ZoneLowerBounds): number {
   let bucket = 0;
   while (bucket < 5 && heartRate >= lowers[bucket]) bucket += 1;
@@ -314,17 +275,8 @@ function strictlyAscending(values: number[]): values is ZoneLowerBounds {
   );
 }
 
-/**
- * Activity-specific historical zone lower bounds. Candidates are the file
- * boundaries stored with the session zone time and the per-lap file boundaries;
- * each source must be complete and consistent, and two sources must agree.
- * Using the same file's boundaries never links a lap to a split. No current
- * athlete baseline is ever a fallback.
- */
 export function resolveZoneBoundaries(input: {
-  /** Five source lower bounds from file-derived session zone rows, or null. */
   session: Array<number | null> | null;
-  /** Per-lap zone 1–5 lower bounds, one entry per lap that has zone rows. */
   laps: Array<Array<number | null>>;
 }): ZoneBoundaryEvidence {
   const candidates: ZoneLowerBounds[] = [];
@@ -357,8 +309,6 @@ export function resolveZoneBoundaries(input: {
   if (!candidates.length)
     return { status: "unavailable", reason: "missing-zone-boundaries" };
   const [head, ...rest] = candidates;
-  // Incomplete lap sets cannot establish floors, but known contradictory floors
-  // cannot be discarded merely because the rest of that lap is unavailable.
   const knownLapsAgree = input.laps.every(
     (lap) =>
       lap.length === 5 &&
@@ -370,10 +320,6 @@ export function resolveZoneBoundaries(input: {
     : { status: "unavailable", reason: "conflicting-zone-boundaries" };
 }
 
-/**
- * Explicit allowlist for UI and trainer transport: derived values and closed
- * reasons only. No timestamps, samples or database rows are carried.
- */
 export function projectSplitHeartRate(value: SplitHeartRate): SplitHeartRate {
   const finite = (n: number | null) =>
     typeof n === "number" && Number.isFinite(n) ? n : null;

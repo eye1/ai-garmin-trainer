@@ -6,7 +6,6 @@ import {
   type SplitHeartRate,
 } from "../local-data/split-heart-rate";
 
-/** One measured split with its read-time derived heart rate; no locations. */
 export type DerivedSplit = {
   splitKey: string;
   splitType: "run" | "lift";
@@ -21,11 +20,6 @@ const FILE_BOUNDARY_SESSION_SOURCES = [
   "garmin_official_estimate",
 ];
 
-/**
- * Activity-specific historical zone lower bounds from rows already stored for
- * this activity. Reading a lap row's boundaries never associates the lap with a
- * split; the current athlete baseline is never consulted.
- */
 function storedZoneBoundaries(db: Database.Database, garminId: string) {
   const sessionRows = db
     .prepare(
@@ -64,12 +58,6 @@ function storedZoneBoundaries(db: Database.Database, garminId: string) {
   return resolveZoneBoundaries({ session, laps: [...byLap.values()] });
 }
 
-/**
- * The single read-time route for split heart rate: one parameterized read of the
- * activity's splits, its stored HR samples and its own zone boundaries, then the
- * pure derivation per split. Never writes and never fetches per split. Rows are
- * in display order: start time (unknown last), message index, split key.
- */
 export function deriveActivitySplitHeartRates(
   db: Database.Database,
   garminId: string,
@@ -92,9 +80,6 @@ export function deriveActivitySplitHeartRates(
     descentMeters: number | null;
   }>;
   if (!splits.length) return [];
-  // The raw activity repository writes Date.getTime() milliseconds (despite the
-  // Drizzle timestamp annotation). Preserve that convention, never guess units.
-  // Read only this activity; no later/foreign anchor.
   const activity = db
     .prepare("select started_at as startedAt from activity where garmin_id = ?")
     .get(garminId) as { startedAt: number } | undefined;

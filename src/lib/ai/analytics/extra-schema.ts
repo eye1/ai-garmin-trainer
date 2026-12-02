@@ -3,11 +3,6 @@ import type {
   SchemaTableDescriptor,
 } from "./contracts";
 
-/**
- * Allowlisted descriptors for the additional normalized Garmin evidence
- * relations. Feedback values are Garmin enum codes, not sentences; ranges are
- * Garmin-reported evidence, not app-authored thresholds.
- */
 type Descriptor = Omit<SchemaTableDescriptor, "rowCount" | "dateRange">;
 
 const date: AnalysisColumnDescriptor = {
@@ -394,7 +389,6 @@ export const EXTRA_ANALYTICAL_SCHEMA: Record<string, Descriptor> = {
   },
 };
 
-/** Activity-lap FIT dynamics columns appended to the existing lap descriptor. */
 export const LAP_DYNAMICS_COLUMNS: AnalysisColumnDescriptor[] = [
   value(
     "fit_avg_cadence_cpm",
@@ -408,7 +402,6 @@ export const LAP_DYNAMICS_COLUMNS: AnalysisColumnDescriptor[] = [
   value("fit_avg_step_length_m", "m"),
 ];
 
-/** Bounded examples, one per group, appended to the schema discovery. */
 export const EXTRA_EXAMPLES = [
   "select garmin_id, split_type, count(*) as measured_splits, sum(distance_meters) as meters, sum(timer_seconds) as timer_seconds, sum(descent_meters) as descent_meters from activity_snow_split group by garmin_id, split_type order by garmin_id, split_type limit 40",
   "select split_key, elapsed_seconds, timer_seconds, moving_seconds, avg_speed_mps, max_speed_mps, descent_meters from activity_snow_split where garmin_id = 'ACTIVITY_ID' and split_type = 'run' order by start_time, message_index limit 20",

@@ -6,7 +6,6 @@ import type {
 } from "../local-data/contracts";
 import { deriveActivitySplitHeartRates } from "./split-heart-rate-repository";
 
-/** Per-type rows in the trainer overview; matches its optional-row bound. */
 const SPLIT_HEART_RATE_ROW_LIMIT = 20;
 
 const SPLIT_HEART_RATE_MEANING =
@@ -55,7 +54,6 @@ function splitHeartRateEvidence(
   };
 }
 
-/** No locations or source identifiers enter the ordinary activity summary. */
 export function snowActivityEvidence(
   db: Database.Database,
   garminId: string,
@@ -109,7 +107,6 @@ const COLUMNS: Array<[string, keyof SnowSplit]> = [
   ["end_lon", "endLon"],
 ];
 
-/** Split-only writer, also used by maintenance: no lap/dynamics/normal Sync writes. */
 export function upsertSnowSplits(
   db: Database.Database,
   garminId: string,
@@ -140,8 +137,6 @@ export function upsertSnowSplits(
         and split_key not in (select value from json_each(?))`,
       ).run(garminId, JSON.stringify(keys));
     }
-    // Empty/missing/error evidence never deletes useful rows. Latest attempt is
-    // visible even when prior rows survive; it must not masquerade as complete.
     db.prepare(
       `insert into garmin_data_coverage (data_group, subject_type, subject_id, status, reason, updated_at)
       values ('snow_run_lift_splits','activity',?,?,?,?)

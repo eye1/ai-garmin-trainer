@@ -62,8 +62,6 @@ export type SqlAnalysisInput = {
   resultName?: string;
 };
 
-// Consumer-owned capabilities: no Database or Statement crosses this boundary.
-// A session belongs to one admitted query and is closed by the application.
 type AnalyticalQuerySession = {
   readRows(sql: string): Array<Record<string, unknown>>;
   readColumnNames(): string[];

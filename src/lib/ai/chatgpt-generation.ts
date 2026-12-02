@@ -7,7 +7,6 @@ import {
 } from "./chatgpt-transport";
 import type { TrainerGenerationRequest } from "./orchestration-ports";
 
-/** The locked SDK supports namespaces, but only this route opts into them. */
 const tools = Object.fromEntries(
   Object.entries(trainerToolDefinitions).map(([name, definition]) => [
     name,
@@ -40,17 +39,14 @@ export async function chatgptText(options: Record<string, unknown>): Promise<{
         store: false,
         forceReasoning: false,
         systemMessageMode: "developer",
-        // Multiple calls are planning output only; the app still executes serially.
         parallelToolCalls: Boolean(options.tools),
       },
     },
   } as unknown as Parameters<typeof streamText>[0]);
-  // Explicit consumption surfaces stream errors, not just HTTP200/first text/EOF.
   try {
     for await (const event of result.fullStream) {
       if (event.type === "error") throw chatgptGenerationFailure(event.error);
     }
-    // SDK cancellation may settle without an error event; never accept it as completion.
     if ((options.abortSignal as AbortSignal | undefined)?.aborted)
       throw new ChatgptRequestError("request_aborted", undefined, undefined, {
         stage: "aborted",

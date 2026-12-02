@@ -2,7 +2,6 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { applyChatgptConnections } from "../../src/lib/env";
 import { chatgptOwnerInitialized } from "../../src/lib/ai/chatgpt-connection";
 
-/** Fixed native-owned metadata projection, not renderer auth or a generic proxy. */
 export async function serveChatgptConnections(
   request: IncomingMessage,
   response: ServerResponse,

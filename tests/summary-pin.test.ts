@@ -39,8 +39,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// A deterministic producer publication fixture; the production producer's
-// lineage/CAS is independently tested in summary-storage. No live service.
 function publish(
   revision: number,
   text = "Short weekdays chosen for time; long weekdays rejected.",
@@ -244,7 +242,6 @@ it("serializes immutable in-flight memory then automatically adopts latest on ne
   expect(calls[1].body.input).toEqual(calls[3].body.input);
   replay = history.read(admission);
   history.abandon(admission);
-  // No Refresh or segment maintenance: admission alone adopts the latest.
   const fresh = history.admit("sdk-chat", "What remains unresolved?");
   const freshReplay = history.read(fresh.admission);
   const freshPin = { ...freshReplay.segment.pinnedSummary!, tokens: 100 };

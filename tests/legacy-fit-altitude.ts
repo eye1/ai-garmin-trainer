@@ -1,5 +1,3 @@
-// Test-only legacy MCP detail supplement merge (retired product path). No process launch.
-
 const ALTITUDE_RECORD_KEYS = [
   "altitude_m",
   "altitude",

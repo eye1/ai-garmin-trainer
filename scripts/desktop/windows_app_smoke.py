@@ -65,7 +65,6 @@ def startup_diagnostic(root, launch, exit_code):
         'owner-pipe',
         'state-binding',
     }
-    # Exact source-owned launch errors -> finite public enums. Unknown text is never forwarded.
     runtime_errors = {
         b'Isolated ordinary-run admission refused; no normal-state fallback.': 'isolation-integrity',
         b'Bundle resources unavailable.': 'resource-location',
@@ -256,7 +255,6 @@ def registration():
 
 
 def shortcuts():
-    # /NS promises no shortcut creation; check these exact product paths only.
     programs = Path(os.environ['APPDATA']) / 'Microsoft/Windows/Start Menu/Programs'
     link = PRODUCT + '.lnk'
     return [
@@ -316,7 +314,6 @@ def assert_preserved(database, before, config, settings, appdata, markers):
 
 @timing.stage('installer-process-tree')
 def execute_installer(executable, arguments, *, cwd, timeout=120):
-    # Direct executable, no shell/elevation. NSIS /D= is the last argument.
     code = process.execute(executable, arguments, cwd=cwd, timeout=timeout)
     if code:
         raise ValueError('Installer/uninstaller returned nonzero: ' + str(code))
@@ -324,9 +321,6 @@ def execute_installer(executable, arguments, *, cwd, timeout=120):
 
 
 def webview_processes(profile):
-    # Read-only ownership observation, never PID/name-based shutdown. The fixed
-    # profile path is passed as private process environment, never interpolated JS
-    # or shell source; no process command lines are retained.
     script = "$ErrorActionPreference='Stop'; @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -and $_.CommandLine.IndexOf($env:OWNED_WEBVIEW_PROFILE, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count"
     executable = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
     result = subprocess.run(
@@ -341,8 +335,6 @@ def webview_processes(profile):
 
 class InstalledRun(Run):
     def __init__(self, scratch, program, verified, installed, verify_current):
-        # Reuse the existing finite app interaction/HTTP readiness owner, but no
-        # macOS Run constructor, HOME replacement, bundle copy or signal-group use.
         self.id = str(uuid.uuid4())
         self.root = state.mkdir(scratch / ('ordinary-' + self.id))
         self.pin = state.PinnedRoot(self.root)
@@ -457,8 +449,6 @@ class InstalledRun(Run):
             os.replace(staged, self.descriptor_path)
             self.descriptor_bytes = state.read_file(self.descriptor_path, 16 * 1024)
         self.previous_boot, self.boot = self.boot, None
-        # Preserve HOME/USERPROFILE. Explicit native roots own settings/app-data,
-        # WebView and tmp. No ambient smoke/credential environment is inherited.
         keys = [
             'SystemRoot',
             'SystemDrive',
@@ -521,7 +511,7 @@ class InstalledRun(Run):
         if self.child is not None:
             child = self.child
             if child.poll() is None:
-                child.stdin.close()  # Native ownership pipe, never taskkill/name/PID cleanup.
+                child.stdin.close()
             try:
                 child.wait(timeout=30)
             except subprocess.TimeoutExpired:
@@ -537,7 +527,6 @@ class InstalledRun(Run):
                 not listening(self.config['port'])
                 and not listening(backend_port)
                 and not Path(str(self.database) + '.trainer-writer').exists()
-                # Include the hidden setup-profile WebView as well as trainer.
                 and webview_processes(self.root) == 0
                 and all(handle.settled() for handle in self.backend_handles)
             ):
@@ -565,8 +554,6 @@ class InstalledRun(Run):
         ]:
             self.http('/identity', extra=extra, expected=403)
         request = self.request({'type': 'observe'}, str(uuid.uuid4()))
-        # Boot/run mismatch is the existing native closed-request 400, distinct
-        # from header/bearer authorization 403 (same contract as ordinary_smoke).
         self.http('/command', {**request, 'expectedBoot': str(uuid.uuid4())}, expected=400)
         if self.previous_boot:
             self.http(
@@ -674,7 +661,6 @@ def scenario(args):
             ) as (installer, verify_current, record):
                 expected = windows_package.expected(args.producer, args.producer / 'resources')
                 program = scratch / 'program'
-                # Refresh fresh ownership after potentially expensive producer verification.
                 if (
                     registration()
                     or os.path.lexists(program)
@@ -739,9 +725,6 @@ def scenario(args):
                 )
                 run.check_current()
                 completed('sameVersionProgramReplacement', 'programReplacement')
-                # No _?= override: NSIS copies itself to runner TEMP and can remove
-                # its installed uninstaller. The invocation-owned job waits for
-                # that forwarded child too, not merely the exiting parent.
                 execute_installer(program / 'uninstall.exe', ['/S'], cwd=scratch)
                 deadline = time.monotonic() + 60
                 while time.monotonic() < deadline and (
@@ -773,7 +756,6 @@ def scenario(args):
                     marker_inventory,
                 )
                 completed('dataPreservation', 'dataPreservation')
-                # Literal/finite public claims only. No private receipt/log bag.
                 manifest = {
                     'schemaVersion': 2,
                     'sourceSha': source,

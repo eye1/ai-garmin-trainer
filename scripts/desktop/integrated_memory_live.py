@@ -73,8 +73,6 @@ BUDGET_100 = {
 
 
 def read_receipt(path, expected_hash=None, *, allow_success=False):
-    # Cumulative per-round usage is larger than a settings/grant document. Keep
-    # that existing 8KiB boundary unchanged; only this fixed evidence accepts64KiB.
     path, data, _ = private_file(path, 64 * 1024)
     digest = hashlib.sha256(data).hexdigest()
     if expected_hash is not None and digest != expected_hash:
@@ -114,7 +112,7 @@ QUESTION = (
     'remain undecided. Do not infer an equipment preference or fitness measurement. Reply in English '
     'in at most 120 words. No tools, saves or Garmin connection. '
 )
-SEED_COMPLETIONS = 184  # 4 meaning-bearing + 180 explicitly authored neutral sources.
+SEED_COMPLETIONS = 184
 ANSWER_ROUNDS = (1, 5, 10)
 
 
@@ -171,7 +169,6 @@ class Envelope:
         if approved_reallocation and continuation is None:
             raise ValueError('Additive approval must chain an exact retained receipt')
         if continuation is None:
-            # Never recreate or automatically reopen a prior/unknown envelope.
             self.root.mkdir(mode=0o700)
             self.approval = {**APPROVAL, **self.binding}
             durable_claim(self.root / 'approval.json', self.approval)
@@ -244,7 +241,6 @@ class Envelope:
                 raise ValueError('Changed USD100 authority/claim chain')
         self.verify()
         if approved_reallocation and self.amendment is None:
-            # The old inventory must validate BEFORE exclusive amendment publication.
             self.amendment = self.amendment_record(path, receipt, digest)
             durable_claim(amendment_path, self.amendment)
             self.verify()
@@ -428,7 +424,6 @@ class Envelope:
             raise ValueError('Approved cumulative reservation capacity exhausted')
         if kind == 'chat' and not any(claim['kind'] == 'boot' for claim in self.claims):
             raise ValueError('No reserved provider boot')
-        # Every chat reserves a possible first-prompt title, even if manual/no title.
         parts = {'boot': 200} if kind == 'boot' else {'chat': 80, 'title': 1}
         reserve = sum(parts.values())
         if self.total + reserve > self.limits['maximumMilliUsd']:
@@ -529,9 +524,7 @@ class RetainedLineage:
             'reseeded': False,
         }
         self.verify_current()
-        resources.guard(
-            self.verify_current
-        )  # Borrowed recovery input is never enrolled for deletion.
+        resources.guard(self.verify_current)
 
     def verify_current(self):
         if (
@@ -614,8 +607,6 @@ def configure(run, *, seed=True, scenario='lineage'):
 
 @contextlib.contextmanager
 def request_deadline(seconds):
-    # Socket timeouts alone allow a slow trickle to run forever. This runner is
-    # single-threaded; a wall-clock alarm bounds the entire admitted response.
     previous = signal.getsignal(signal.SIGALRM)
     if signal.getitimer(signal.ITIMER_REAL) != (0.0, 0.0):
         raise ValueError('Existing process alarm; refuse competing timer owner')
@@ -659,7 +650,7 @@ def api(run, method, path, body=None, envelope=None):
     if path == '/api/chat':
         if envelope is None or method != 'POST':
             raise ValueError('Unreserved chat refused')
-        envelope.claim('chat')  # Both chat and possible title, before opening socket.
+        envelope.claim('chat')
     connection = http.client.HTTPConnection(
         '127.0.0.1', int(run.origin.rsplit(':', 1)[1]), timeout=60 if path == '/api/chat' else 5
     )
@@ -715,7 +706,7 @@ def wait_summary(run, frontier):
             return {**observed, 'observedWaitSeconds': round(time.monotonic() - started, 3)}
         if meta.get('reason') not in (None, 'summary_invalidated', 'summary_correction_pending'):
             raise ValueError('Summary generation unavailable: ' + str(meta['reason']))
-        time.sleep(0.25)  # Bounded observation only, no provider/mutation retry.
+        time.sleep(0.25)
     raise TimeoutError('Summary publication deadline')
 
 
@@ -724,9 +715,6 @@ def answer_observation(status, body, seconds):
     text = assistant.get('content', '')
     trace = (assistant.get('grounding') or {}).get('debugTrace') or {}
     lower = text.lower().replace('\u2019', "'")
-    # One reviewed authored approach is a long hyphenated English phrase, not
-    # an opaque identifier. Normalize only that exact phrase before screening;
-    # unknown long tokens, keys, URLs, emails and private paths still withhold.
     excerpt = text[:1000].replace(
         'short-weekday-walks-and-weekend-hiking', 'short weekday walks and weekend hiking'
     )
@@ -863,7 +851,6 @@ def assert_off_title(observed):
 
 
 def original_controls_messages(run):
-    # Fixed authored seed conversations only, never a private/history scan.
     with contextlib.closing(readonly(run.database)) as db:
         rows = db.execute(
             'select id,role,content from message where conversation_id in (?,?) order by id',
@@ -982,12 +969,10 @@ def run_controls(run, envelope, receipt):
         evidence['offTitle'] = title_observation(run, conversation)
         if evidence['offTitle']['titleSettled'] or time.monotonic() >= title_deadline:
             break
-        time.sleep(0.1)  # Observation only; title has its own unchanged3s bound.
+        time.sleep(0.1)
     assert_off_title(evidence['offTitle'])
     evidence['stage'] = 'enable-drain-ineligible'
     summary_command(run, 'enable')
-    # Off completions are dispositioned, never silently imported. Finish that
-    # routine bookkeeping before measuring the independent import frontier.
     routine = wait_summary(run, 5)
     if routine['itemCount'] != 0:
         raise ValueError('Off history was silently summarized')
@@ -1171,8 +1156,6 @@ def run_correction(run, envelope, receipt):
     evidence['oldPinRevokedAtCorrection'] = revoked_pin(run, a)
     if not evidence['oldPinRevokedAtCorrection']:
         raise ValueError('Correction failed to revoke older consumed pin')
-    # Two real completions follow the four authored sources; normal scheduling
-    # and low-volume debounce remain unchanged, no artificial tick or clock.
     evidence['stage'] = 'corrected-publication'
     corrected = evidence['correctedSummary'] = wait_summary(run, 6)
     evidence['correctedSummaryText'] = current_summary_text(run)

@@ -8,7 +8,6 @@ const DASHBOARD_LAP_SOURCE_LIMIT = 100;
 const label = (text: string | null) =>
   text !== null && text.length > 200 ? `${text.slice(0, 199)}…` : text;
 
-/** Finite numerical allowlist: never spread raw activity, lap or stream rows. */
 export function projectDashboardOverview(
   dashboard: ActivityDashboardDetail,
   terrain: TerrainAnalysis,
@@ -22,7 +21,6 @@ export function projectDashboardOverview(
   const { sections, ...terrainMetadata } = terrain;
   return {
     tool: "getActivityDashboard" as const,
-    // Critical measurements precede optional rows in both native and legacy evidence.
     activity: {
       ...activity,
       name: label(activity.name),
@@ -100,7 +98,6 @@ export function projectDashboardOverview(
       returnedCount: rows.length,
       sourceReturnedCount: sourceRows,
       sourceLimit: DASHBOARD_LAP_SOURCE_LIMIT,
-      // Reaching the dashboard cap cannot establish the exact stored total.
       availableCount:
         sourceRows < DASHBOARD_LAP_SOURCE_LIMIT ? sourceRows : null,
       sourceMayBeTruncated: sourceRows >= DASHBOARD_LAP_SOURCE_LIMIT,

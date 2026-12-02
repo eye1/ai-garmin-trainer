@@ -108,7 +108,6 @@ function sse(values: unknown[]) {
     .map((event) => `data: ${JSON.stringify(event)}\n\n`)
     .join("");
   const bytes = new TextEncoder().encode(content);
-  // Exercise arbitrary UTF8/SSE chunk boundaries, not one event per read.
   return new Response(
     new ReadableStream({
       start(controller) {
@@ -788,7 +787,6 @@ it.each([false, true])(
       rejectPoll(Error(privateMarker));
       await vi.advanceTimersByTimeAsync(0);
       const error = await result;
-      // The SDK can settle caller cancellation without an error event; still fail closed.
       expect(projected(error).failure?.stage).toBe(
         callerFirst ? "aborted" : "native_poll",
       );

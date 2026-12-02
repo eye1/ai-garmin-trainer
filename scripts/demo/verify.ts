@@ -1,5 +1,3 @@
-// Coverage verification for a built demo database: every screen the dataset
-// declares in `requires` must have rows to render, with finite values only.
 import type Database from "better-sqlite3";
 import { FixtureError, type LoadedDataset } from "./load";
 
@@ -8,7 +6,6 @@ export type DemoCoverage = Record<string, number>;
 const one = (db: Database.Database, sql: string) =>
   (db.prepare(sql).get() as { n: number }).n;
 
-/** Table → count, for each declared requirement. */
 const REQUIREMENT_QUERIES: Record<string, string> = {
   profile: "select count(*) as n from trainer_profile",
   activities: "select count(*) as n from activity",
@@ -33,7 +30,6 @@ const REQUIREMENT_QUERIES: Record<string, string> = {
     "select count(*) as n from summary_state where published_at is not null",
 };
 
-/** Tables whose numeric columns must all be finite, with no stored NaN or infinity. */
 const NUMERIC_TABLES = [
   "activity",
   "activity_stream_point",

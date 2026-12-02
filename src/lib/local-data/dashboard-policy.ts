@@ -1,6 +1,5 @@
 import type { ActivityDashboardDetail } from "./contracts";
 
-/** Interpret selected chart/lap evidence, without reading or broadening storage. */
 export function buildDashboardDetail(
   activity: ActivityDashboardDetail["activity"],
   availability:

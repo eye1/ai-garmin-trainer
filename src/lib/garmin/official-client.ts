@@ -1,40 +1,30 @@
 import { OfficialApiError } from "./official-error";
 
-/** Fixed documented origin. Never configurable: no override, no `.cn`, no redirects. */
 const OFFICIAL_ORIGIN = "https://personal.connectapi.garmin.com";
 const TOKEN_PATH =
   "/personalapitoken-service/personal-api/personal-api-key/token";
 
 const OFFICIAL_LIMITS = {
-  /** Raw-text bearer token; real tokens are far smaller. */
   tokenBytes: 8_192,
   jsonBytes: 16 * 1024 * 1024,
-  /** Zipped original files measured at 17–112 KB. */
   binaryBytes: 4 * 1024 * 1024,
-  /** Documented lifetime is 24 h; reacquire conservatively before that. */
   tokenFallbackMs: 3_600_000,
   tokenMaxMs: 23 * 3_600_000,
   tokenSkewMs: 300_000,
 } as const;
 
-/** The caller owns pacing, budget and cancellation; the client asks once per HTTP request. */
 type OfficialRequestGate = {
-  /** Admit exactly one actual request (token exchange included). */
   admit(): Promise<{ timeoutMs: number }>;
-  /** Aborted when the owning reader closes or cancels. */
   signal: AbortSignal;
 };
 
 export type OfficialClientDeps = {
-  /** Explicit key capability; never read from process state or logged. */
   apiKey: () => string | Promise<string>;
-  /** `fetch`-compatible transport, injected so tests and callers choose it. */
   fetch: typeof fetch;
   gate: OfficialRequestGate;
   clock?: () => number;
 };
 
-/** Fixed vocabulary only: no URL, query, header, key, token or body ever appears. */
 export type OfficialEndpoint =
   | "token"
   | "activity-list"
@@ -114,7 +104,6 @@ async function readBounded(
   return out;
 }
 
-/** Bearer `exp` (seconds) when a plain three-part token carries one. */
 function tokenExpiryMs(token: string): number | null {
   const payload = token.split(".")[1];
   if (!payload) return null;
@@ -208,7 +197,6 @@ export function createOfficialClient(deps: OfficialClientDeps) {
     if (response.status !== 200) {
       await response.body?.cancel().catch(() => undefined);
       const failure = statusFailure(response.status, "token");
-      // A rejected key stays rejected for this client; never loop on it.
       if (failure.kind === "key-rejected") keyRejected = true;
       throw failure;
     }
@@ -227,7 +215,6 @@ export function createOfficialClient(deps: OfficialClientDeps) {
         "token: response was not valid UTF-8.",
       );
     }
-    // Raw text, never JSON: refuse anything not shaped like a compact token.
     if (!/^[A-Za-z0-9._~+/=-]{16,}$/.test(text))
       throw new OfficialApiError(
         "protocol",
@@ -252,7 +239,6 @@ export function createOfficialClient(deps: OfficialClientDeps) {
     return bearer && bearer.expiresAt > now() ? bearer.value : acquire();
   }
 
-  /** One GET; on a rejected bearer reacquire at most once, then stop. */
   async function get(
     path: string,
     query: Query | undefined,
@@ -282,7 +268,6 @@ export function createOfficialClient(deps: OfficialClientDeps) {
   }
 
   return {
-    /** JSON read. `null` means the source reported emptiness (204, empty or null body). */
     async json(
       path: string,
       query: Query | undefined,
@@ -316,7 +301,6 @@ export function createOfficialClient(deps: OfficialClientDeps) {
         );
       }
     },
-    /** Binary read (zipped original file); an empty reply is a protocol failure. */
     async binary(
       path: string,
       endpoint: OfficialEndpoint,

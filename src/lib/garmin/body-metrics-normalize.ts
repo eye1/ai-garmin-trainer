@@ -141,8 +141,6 @@ function weighInRowsFromPayload(
     if (!item) continue;
     const date =
       normalizeDate(item.date) ?? dateFromTimestamp(item.timestamp_gmt);
-    // get_weigh_ins reports weight_kg directly (and weight_grams alongside).
-    // Prefer weight_kg; derive from grams only when kg is absent.
     const weightKg =
       item.weight_kg !== undefined
         ? boundedNumber(item.weight_kg, 25, 350)
@@ -166,7 +164,6 @@ function mergeHistoryRows(
   const byDate = new Map<string, GarminBodyWeightHistoryRow>();
   let hasWeighIn = false;
   let hasBodyComposition = false;
-  // Operator-approved priority: weigh-in (self-reported) wins on date overlap.
   for (const row of weighInRows) {
     byDate.set(row.date, row);
     hasWeighIn = true;
@@ -195,10 +192,6 @@ function currentWeightFromRows(
   weighInRows: GarminBodyWeightHistoryRow[],
   profileWeightKg: number | null,
 ): { weightKg: number | null; source: GarminCurrentWeightSource } {
-  // Operator-approved semantics: the latest valid weigh-in is the current
-  // weight whenever weigh-in data exists (weigh-in wins over both the profile
-  // weight field and body-composition rows). Body-composition rows alone do
-  // not change current-weight semantics; they only populate history.
   if (weighInRows.length > 0) {
     return {
       weightKg: weighInRows[weighInRows.length - 1]?.weightKg ?? null,

@@ -305,7 +305,7 @@ describe("actual SQLite completion journal, segments and privacy", () => {
     const observe = vi.fn();
     const work = compactConversation(history, replay, late, observe);
     await vi.advanceTimersByTimeAsync(5001);
-    expect(observe).not.toHaveBeenCalled(); // The former 5s threshold no longer aborts valid work.
+    expect(observe).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(COMPACTION_TIMEOUT_MS - 5000);
     expect(await work).toBe(false);
     expect(observe).toHaveBeenCalledTimes(1);

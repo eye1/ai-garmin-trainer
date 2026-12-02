@@ -1,11 +1,7 @@
-// Zod schemas for the editable demo fixture files (see docs/demo-fixtures.md).
-// One module owns the format: unknown keys refuse, numbers are finite, and every
-// date is an ISO string or, in a relative dataset, an offset from its anchor.
 import { z } from "zod";
 import { validTimeZone } from "../../src/lib/weekly/calendar";
 
 const SCHEMA_VERSION = 1;
-/** Per-activity cap for stream (and therefore route) points. */
 export const STREAM_POINT_CAP = 1500;
 const DAY_MS = 86_400_000;
 
@@ -17,7 +13,6 @@ export const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, {
 const text = (limit = 20_000) => z.string().min(1).max(limit);
 const count = z.number().int().min(0);
 const measure = z.number().min(0);
-// A heart rate of 0 is a missing reading, never a measurement: use null/omit.
 const heartRate = z
   .number()
   .int()
@@ -57,10 +52,6 @@ const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, {
 });
 const dayOffsetValue = z.number().int().min(-3650).max(3650);
 
-/**
- * Builds the schemas for one dataset. Dates resolve while parsing, so a date
- * written in the wrong mode is refused at the exact field.
- */
 export function createSchemas(mode: DateMode, anchorDay: string) {
   const anchorMs = Date.parse(`${anchorDay}T00:00:00Z`);
   const wrongMode = (ctx: z.RefinementCtx, written: string) => {
@@ -74,7 +65,6 @@ export function createSchemas(mode: DateMode, anchorDay: string) {
     });
     return z.NEVER;
   };
-  /** Epoch milliseconds. */
   const when = z
     .union([
       isoInstant,
@@ -93,7 +83,6 @@ export function createSchemas(mode: DateMode, anchorDay: string) {
         ((Number(h) * 60 + Number(m)) * 60 + Number(s)) * 1000
       );
     });
-  /** Civil date, YYYY-MM-DD. */
   const day = z
     .union([isoDate, z.strictObject({ dayOffset: dayOffsetValue })])
     .transform((value, ctx) => {
@@ -104,7 +93,6 @@ export function createSchemas(mode: DateMode, anchorDay: string) {
         .toISOString()
         .slice(0, 10);
     });
-  /** Monday of a week, by ISO date or, in a relative dataset, weeks from the anchor week. */
   const week = z
     .union([
       isoDate,
@@ -145,7 +133,6 @@ export function createSchemas(mode: DateMode, anchorDay: string) {
       .refine(validTimeZone, { message: "must be an IANA time zone" }),
     model: z.strictObject({
       modelId: text(256),
-      /** Demo-renderer label for the model picker (default "Outbeat coach"). */
       label: z
         .string()
         .regex(/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/)
@@ -516,7 +503,6 @@ export function createSchemas(mode: DateMode, anchorDay: string) {
   const summary = file({
     text: text(6000),
     publishedAt: when,
-    // The user's own saved preferences, shown beside the generated summary.
     preferences: z.array(text(300)).max(10).optional(),
   });
 
@@ -545,8 +531,6 @@ export type WeeklyPlanFixture = z.infer<Schemas["weeklyPlan"]>;
 export type ConversationFixture = z.infer<Schemas["conversation"]>;
 export type MemoryFixture = z.infer<Schemas["memory"]>;
 export type SummaryFixture = z.infer<Schemas["summary"]>;
-
-// ---- Chat scripts (replay + recorder) ----
 
 const delay = z.number().int().min(0).max(30_000);
 export const chatTurnSchema = z.strictObject({

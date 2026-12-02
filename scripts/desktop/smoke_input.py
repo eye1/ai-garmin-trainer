@@ -60,7 +60,6 @@ def private_file(path, limit, allow_empty=False):
 
 
 def database_state(path):
-    # SQLite may consult sidecars implicitly: authorize their safety before opening it.
     database, data, info = private_file(path, 16 * 1024 * 1024)
     state = {'database': (info, hashlib.sha256(data).hexdigest())}
     for suffix in ['-wal', '-shm', '-journal']:
@@ -69,7 +68,6 @@ def database_state(path):
             _, content, sidecar_info = private_file(sidecar, 16 * 1024 * 1024, allow_empty=True)
             if suffix == '-journal':
                 raise ValueError('Selected input has rollback journal; no recovery/adoption')
-            # SHM lock/read marks are transient; validate ownership but do not claim immutable bytes.
             if suffix == '-wal':
                 state[suffix] = (sidecar_info, hashlib.sha256(content).hexdigest())
     return database, state
@@ -199,7 +197,6 @@ def authorize(path, task, scenario, now=None):
 
 
 def recipe_command(arguments):
-    # Closed argument list; subprocess output is private, bounded and never forwarded on refusal.
     result = subprocess.run(
         [
             str(REPO / 'node_modules/.bin/tsx'),
@@ -268,7 +265,6 @@ def prepare(
     root = scratch / ('prepared-' + str(uuid.uuid4()))
     grant_check = None
     if args.input_file:
-        # Authority is established before opening any selection values, provenance or DB.
         grant_path, grant, grant_hash = authorize(args.grant_file, args.task_id, scenario)
         if args.anchor or not args.provenance_file:
             raise ValueError('Private input needs exact provenance, not synthetic anchor')
@@ -408,8 +404,6 @@ def prepare(
         'publication': 'exclusive 0700/0600',
         'cleanup': 'Standalone/prepare-only outputs retained; actual owning invocation disposition records copy removal or retention; no primary copy-back',
     }
-    # Managed input DBs are disposable; retain compact preparation facts separately.
-    # Standalone/borrowed/prepare-only ownership and immediate-disposal promises stay unchanged.
     if not root.is_relative_to(scratch):
         private_json(scratch / ('preparation-' + root.name + '.json'), provenance)
     return PreparedInput(prepared, root, original, grant_check or (lambda: None), provenance)
@@ -429,7 +423,6 @@ def main():
     arguments(parser)
     args = parser.parse_args()
     os.umask(0o077)
-    # CLI outputs are handed to another invocation, never disposed on successful preparation.
     resources.retain('Standalone preparation outputs retained; scheduled expiry unchanged')
     scratch = resources.configure(canonical(args.scratch))
     prepared = prepare(scratch, args, 'native')

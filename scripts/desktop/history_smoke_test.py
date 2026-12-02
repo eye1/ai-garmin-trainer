@@ -324,7 +324,6 @@ class HistoryTokenContracts(unittest.TestCase):
             )
             self.assertEqual(prepared['fields']['GARMIN_MCP_COMMAND'], 'uvx')
             self.assertTrue(all(run.legacy_before['retainedFields'].values()))
-            # Only tables Sync does not own are fingerprinted for preservation.
             self.assertEqual(list(run.unrelated_before), ['conversation'])
             self.assertEqual(run.unrelated_before['conversation'][0], 1)
             fixture = run.descriptor['garminFixture']
@@ -1040,7 +1039,6 @@ class NoExternalToolsLaunch(unittest.TestCase):
         self.assertEqual(HistoryRun.launch_prefix(run), [])
         run.no_external_tools = True
         if not SANDBOX_EXEC.is_file():
-            # Off macOS the proof refuses rather than silently running unrestricted.
             with self.assertRaisesRegex(ValueError, 'sandbox-exec required'):
                 HistoryRun.launch_prefix(run)
             self.skipTest('macOS sandbox-exec unavailable')

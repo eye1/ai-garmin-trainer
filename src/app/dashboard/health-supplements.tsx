@@ -39,7 +39,6 @@ const COMPONENT_LABEL: Record<string, string> = {
 };
 const COMPONENT_ORDER = Object.keys(COMPONENT_LABEL);
 
-/** Closed source codes read as plain words; unknown codes get the same neutral form. */
 function readableCode(code: string | null): string | null {
   if (!code) return null;
   const words = code
@@ -53,7 +52,6 @@ const number = (value: number, digits = 0) =>
   value.toLocaleString(undefined, { maximumFractionDigits: digits });
 const minutes = (seconds: number) => `${number(seconds / 60, 1)} min`;
 
-/** Truthful wording for a missing value given its group's source coverage. */
 function gapLabel(coverage: SupplementCoverage | undefined): string {
   switch (coverage?.status) {
     case "populated":
@@ -98,7 +96,6 @@ export function sleepScoreDetail(
 
 type CardState = "available" | "unavailable";
 
-/** Shared card shell: heading, optional legend, plot, readout and keyboard value buttons. */
 function DailyEvidenceCard({
   title,
   subtitle,
@@ -272,7 +269,6 @@ export function StressBreakdownCard({
   const rows = slots.map((slot) => {
     const day = index.get(slot.key);
     const stress = day?.stress ?? null;
-    // Stack only when every stress bucket is present; a gap is never a zero.
     const complete =
       stress !== null && STRESS_BUCKETS.every(([key]) => stress[key] !== null);
     return {
@@ -438,7 +434,6 @@ export function Vo2Card({
     bySlot.set(reading.date, [...(bySlot.get(reading.date) ?? []), reading]);
   const text = (key: string) => {
     const points = bySlot.get(key) ?? [];
-    // Fixed branch order, independent of storage order.
     const ordered = VO2_BRANCHES.flatMap(([branch]) =>
       points.filter((point) => point.branch === branch),
     );
@@ -452,7 +447,6 @@ export function Vo2Card({
           .join(" · ")
       : "No reading stored for this date";
   };
-  // Points only: each branch gets its own series and no line joins them.
   const data = slots.map((slot) => {
     const valueFor = (branch: Vo2Point["branch"]) => {
       const point = bySlot.get(slot.key)?.find((p) => p.branch === branch);
@@ -509,7 +503,6 @@ export function Vo2Card({
   );
 }
 
-/** Concise per-date sleep-score qualifiers; qualifier-only parts carry no number. */
 export function SleepDetailDisclosure({
   slots,
   index,
@@ -558,7 +551,6 @@ const STATUS_LABEL: Record<SupplementCoverage["status"], string> = {
   not_imported: "not imported",
 };
 
-/** Per-date, per-group coverage: absent rows read as unknown, never as empty or zero. */
 export function SupplementCoverageDisclosure({
   slots,
   index,

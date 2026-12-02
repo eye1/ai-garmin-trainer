@@ -1,5 +1,3 @@
-//! Main-thread COM callbacks for this Tauri-owned WebView2 only. No screen,
-//! debugger port, OS input or caller-authored script is exposed.
 use std::{sync::mpsc, time::Duration};
 use tauri::WebviewWindow;
 use webview2_com::{
@@ -146,7 +144,6 @@ mod tests {
     }
     #[test]
     fn memory_stream_is_exact_and_bounded_before_allocation() {
-        // Actual COM memory stream, not a renderer/capture-success claim.
         unsafe {
             let stream = CreateStreamOnHGlobal(HGLOBAL::default(), true).unwrap();
             assert!(stream_png(&stream).is_err());

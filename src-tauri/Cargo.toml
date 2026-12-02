@@ -24,8 +24,6 @@ ctrlc = { version = "3", features = ["termination"] }
 objc2 = "=0.6.5"
 block2 = "=0.6.2"
 
-# Windows private-state, owned-process-tree and URL-opening mechanisms. Already in
-# the locked Tauri closure; features select only the reviewed OS APIs.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "=0.39.1"
 windows = { version = "=0.62.2", features = ["Win32_System_Com", "Win32_System_Com_StructuredStorage"] }
@@ -52,5 +50,4 @@ windows-sys = { version = "=0.61.2", features = [
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
-# Launch-only isolated denial instrumentation; never enabled by desktop:build.
 release-probe = []

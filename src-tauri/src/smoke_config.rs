@@ -1,5 +1,3 @@
-//! Launch-only isolation shared by debug smoke and the explicit release denial probe.
-//! The ordinary release build does not compile this module.
 use serde::Deserialize;
 use std::{
     fs,
@@ -154,15 +152,11 @@ impl Config {
         catalog: &crate::chat_catalog::Catalog,
         fields: &std::collections::BTreeMap<String, String>,
     ) -> bool {
-        // Closed legacy/cleared, empty or authored grouped UI states only.
-        // Added identities, model/name/order/providers are exact, not caller text.
         let legacy = crate::chat_catalog::legacy(fields, &Default::default());
         let cleared = crate::chat_catalog::Catalog {
             default_entry_id: None,
             ..legacy.clone()
         };
-        // Fixed old named documents prove compatibility without authoring names
-        // through the current form. No arbitrary legacy metadata is admitted.
         let mut named = legacy.clone();
         for entry in &mut named.entries {
             entry.display_name = Some("Synthetic model".into());
@@ -199,7 +193,6 @@ impl Config {
                 return true;
             }
         }
-        // Preserve delivered grouped-provider evidence and its exact UUID/content bounds.
         if catalog.validate().is_err()
             || catalog.entries.len() != 8
             || catalog.default_entry_id.is_some()
@@ -228,7 +221,6 @@ impl Config {
             })
     }
     pub fn accepts_save(&self, input: &crate::settings::SaveInput) -> bool {
-        // Debug smoke never stores or clears a Garmin key.
         matches!(input.garmin_key, crate::settings::KeyUpdate::Unchanged)
             && self.accepts_fields(&input.fields)
             && self.accepts_catalog(&input.chat_catalog, &input.fields)
@@ -281,8 +273,6 @@ impl Config {
         crate::settings::load(&self.settings())
             .map(|saved| saved.keys == initial_keys())
             .unwrap_or(false)
-            // Older peers send the original three slots; the Anthropic slot may
-            // only be present as an unchanged intent.
             && matches!(input.keys.len(), 3 | 4)
             && matches!(
                 input.keys.get("ANTHROPIC_API_KEY"),
@@ -509,7 +499,6 @@ mod tests {
             .insert("MEMORY_EMBEDDING_BASE_URL".into(), String::new());
         assert!(config.accepts_save(&input));
         for (key, value) in [
-            // Retired connector fields are refused outright, empty or not.
             ("GARMIN_MCP_TOKEN_DIR", ""),
             ("GARMIN_MCP_TOKEN_DIR", "/not-a-run-token-store"),
             ("GARMIN_MCP_COMMAND", "/unsafe-override"),

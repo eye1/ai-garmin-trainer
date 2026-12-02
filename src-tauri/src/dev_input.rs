@@ -1,4 +1,3 @@
-//! Fixed keys delivered only to this admitted non-key WKWebView. Never post OS events.
 #[cfg(target_os = "macos")]
 pub fn disclosure_key(window: &tauri::WebviewWindow, key: &str) -> Result<(), String> {
     use objc2::{

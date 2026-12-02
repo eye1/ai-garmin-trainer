@@ -1,13 +1,7 @@
-// Seeded generators for demo data: activities and health days from a few
-// parameters. They return raw fixture records (the same shape as authored
-// files), which the caller validates with the ordinary schemas. Output is
-// deterministic: the same spec and anchor always produce the same records.
-// Everything generated is fictional; nothing reads or derives real data.
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
 const DAY_MS = 86_400_000;
-/** Longest date range one generator covers, so a typo cannot create a flood. */
 const MAX_SPAN_DAYS = 400;
 
 const int = (min: number, max: number) => z.number().int().min(min).max(max);
@@ -17,18 +11,14 @@ const range = z
   .refine(([low, high]) => low <= high, {
     message: "must be [low, high] with low not above high",
   });
-/** A day written as an offset from the dataset anchor or as an ISO date. */
 const dayRef = z.union([int(-3650, 3650), isoDate]);
 
 const sportSpec = z.strictObject({
   sport: z.string().regex(/^[a-z_]{2,40}$/, {
     message: "must be a Garmin-style sport key such as hiking",
   }),
-  /** Relative chance of this sport; default 1. */
   weight: z.number().positive().max(1000).optional(),
-  /** Neutral display name; default is the capitalised sport. */
   name: z.string().min(1).max(80).optional(),
-  /** Whole hour of the day the session may start in, [from, to]; default [8, 18]. */
   hours: z.tuple([int(0, 23), int(0, 23)]).optional(),
   durationMin: range,
   distanceKm: range.optional(),
@@ -40,9 +30,7 @@ export const activityGeneratorSchema = z
     seed: int(0, 1_000_000),
     from: dayRef,
     to: dayRef,
-    /** Sessions in each calendar week (on distinct days), picked by the seed. */
     perWeek: int(1, 7).optional(),
-    /** Or sessions on these weekdays (0 = Monday … 6 = Sunday). */
     weekdays: z.array(int(0, 6)).min(1).max(7).optional(),
     sports: z.array(sportSpec).min(1).max(8),
   })
@@ -66,7 +54,6 @@ export const healthGeneratorSchema = z.strictObject({
   steps: range.optional(),
 });
 
-/** Committed or overlay generator section: any mix of the generators. */
 export const generatorsSchema = z.strictObject({
   activities: z.array(activityGeneratorSchema).max(20).optional(),
   health: z.array(healthGeneratorSchema).max(10).optional(),
@@ -75,7 +62,6 @@ export const generatorsSchema = z.strictObject({
 export type ActivityGenerator = z.infer<typeof activityGeneratorSchema>;
 export type HealthGenerator = z.infer<typeof healthGeneratorSchema>;
 
-/** How a generator turns day references into dates, and dates into records. */
 export type DateContext =
   { mode: "relative"; anchorDay: string } | { mode: "absolute" };
 
@@ -88,7 +74,6 @@ export class GeneratorError extends Error {
   }
 }
 
-/** Deterministic number in [0, 1) from the seed and a key. */
 function unit(seed: number, ...key: (string | number)[]) {
   const digest = createHash("sha256")
     .update(`${seed}:${key.join(":")}`)
@@ -116,7 +101,6 @@ function isoOf(ref: number | string, context: DateContext, field: string) {
     .slice(0, 10);
 }
 
-/** ISO dates from `from` to `to`, inclusive. */
 function days(
   spec: { from: number | string; to: number | string },
   context: DateContext,
@@ -141,7 +125,6 @@ function days(
   );
 }
 
-/** The date in the dataset's own form: `{ dayOffset }` (relative) or ISO. */
 function dayField(iso: string, context: DateContext) {
   if (context.mode === "absolute") return iso;
   return {
@@ -165,7 +148,6 @@ const mondayOf = (iso: string) =>
     .toISOString()
     .slice(0, 10);
 
-/** Dates that get a session: the weekday pattern, or `perWeek` seeded picks. */
 function sessionDays(spec: ActivityGenerator, dates: string[]) {
   if (spec.weekdays) {
     const wanted = new Set(spec.weekdays);
@@ -188,11 +170,6 @@ function sessionDays(spec: ActivityGenerator, dates: string[]) {
   );
 }
 
-/**
- * Summary-only activities (no route or stream) with neutral names. `index` is
- * the generator's position, giving ids `gen-<index>-<serial>` that never meet
- * an authored fixture id.
- */
 export function generateActivities(
   spec: ActivityGenerator,
   index: string,
@@ -253,7 +230,6 @@ const qualifier = (score: number) =>
         ? "FAIR"
         : "POOR";
 
-/** One complete health day, with a plausible sleep night, per date in the range. */
 export function generateHealth(spec: HealthGenerator, context: DateContext) {
   const hours = spec.sleepHours ?? [6, 8.5];
   const resting = spec.restingHeartRate ?? [52, 62];

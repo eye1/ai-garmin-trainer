@@ -17,7 +17,6 @@ import {
   currentSchemaVersion,
 } from "../../src/lib/db/migrations";
 
-// One finite authored preparation, exclusively on an existing stopped run copy.
 const root = process.argv[2];
 const diagnostics = process.argv[3] === "diagnostics";
 const integrated = process.argv[3] === "integrated";
@@ -75,9 +74,6 @@ try {
 process.env.DATABASE_PATH = path;
 summaryStorage.configure(true, "gpt-6-luna", capacity ? 20000 : 6000);
 if (capacity) {
-  // Deliberately dense authored multilingual prior, through the manual owner.
-  // Live inference must maintain it and consume its measured >2048-token pin;
-  // this is not a claim that the provider generated all of these manual facts.
   const detail =
     "架空の練習日誌では公園の平坦な周回路を静かに歩き、案内板の色で区間を区別する。持ち物は紙の地図と小さなノートに限り、終了後は短い見出しを付ける。雨の日の候補は屋内の廊下で、週ごとの記録には距離ではなく選んだ道の色を書く。";
   for (let index = 0; index < 18; index++) {
@@ -170,8 +166,6 @@ for (let index = 0; index < (capacity ? 1 : 4); index++) {
       .run(conversationId);
 }
 if (compaction) {
-  // Real H history, explicitly completed while S is Off. Only the four sources
-  // above may enter routine S; no historical export or inferred role pairs.
   summaryStorage.control("disable", Date.now());
   const conversationId = `${task}-${runId}-long`;
   for (let index = 0; index < 64; index++) {
@@ -195,9 +189,6 @@ if (compaction) {
   summaryStorage.control("enable", Date.now());
 }
 if (integrated) {
-  // Ten real S batches, without spending a paid chat to manufacture each batch.
-  // These are explicit authored linked completions on the stopped new copy,
-  // not inferred historical role pairs or writes into a running native DB.
   for (let index = 0; index < 180; index++) {
     const conversationId = `${task}-${runId}-neutral-${index}`;
     const turn = conversationHistory.admit(
@@ -217,10 +208,8 @@ conversationHistory.admit(
   `${task}-${runId}-incomplete`,
   "Pre-clear incomplete source must not be promoted or resurrected.",
 );
-summaryStorage.admit(Date.now(), `prepare-${runId}`); // Only records actual backlog discovery; no clock override/provider.
+summaryStorage.admit(Date.now(), `prepare-${runId}`);
 if (diagnostics) {
-  // Finite authored failed attempt, not fabricated provider/service evidence.
-  // Wait the real existing debounce; no app clock or scheduler bypass.
   Atomics.wait(
     new Int32Array(new SharedArrayBuffer(4)),
     0,

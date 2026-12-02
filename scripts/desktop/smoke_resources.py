@@ -19,7 +19,6 @@ import sys
 import uuid
 
 _CURRENT = contextvars.ContextVar('smoke_disposables', default=None)
-# Unix descriptor-relative traversal; this ledger is not used by Windows builds.
 _DIRECTORY = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0) | getattr(os, 'O_NOFOLLOW', 0)
 
 
@@ -200,7 +199,6 @@ class Disposables:
         if identity(info) != entry['identity'] or entry['inventory'] is None:
             raise ValueError('Replaced or incomplete disposable allocation')
         if entry['fd'] is None:
-            # Mutable SQLite is never held open while native writer admission runs.
             entry['fd'] = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent)
             if identity(os.fstat(entry['fd'])) != entry['identity']:
                 raise ValueError('Disposable changed while reopening after settlement')
@@ -209,7 +207,6 @@ class Disposables:
             != entry['inventory']
         ):
             raise ValueError('Mixed, replaced or changed immutable disposable inventory')
-        # Unknown sidecars/leases are not adopted and must remain available for diagnosis.
         if not entry['tree'] and entry['path'].suffix == '.sqlite':
             for suffix in ('-wal', '-shm', '-journal', '.trainer-writer'):
                 try:
@@ -219,8 +216,6 @@ class Disposables:
                 raise ValueError('Unsettled or unregistered SQLite sidecar/lease; retain database')
 
     def remove_tree(self, fd, expected, prefix=''):
-        # The object is quarantined and its complete immutable inventory already verified.
-        # Recheck each opened object; never traverse links or chmod a borrowed path.
         for name in sorted(os.listdir(fd)):
             relative = prefix + name
             info = os.stat(name, dir_fd=fd, follow_symlinks=False)
@@ -232,7 +227,7 @@ class Disposables:
                 try:
                     if identity(os.fstat(child)) != identity(info):
                         raise ValueError('Disposable directory changed during removal')
-                    os.fchmod(child, 0o700)  # Only our verified read-only probe-copy directory.
+                    os.fchmod(child, 0o700)
                     self.remove_tree(child, expected, relative + '/')
                 finally:
                     os.close(child)
@@ -242,7 +237,7 @@ class Disposables:
 
     def dispose(self, entry):
         if entry['status'] == 'removed':
-            return  # Never adopt a later replacement at an already-disposed name.
+            return
         path = entry['path']
         parent = self.roots[path.parent][0]
         self.verify(entry, parent, path.name)
@@ -250,7 +245,6 @@ class Disposables:
         os.mkdir(quarantine, mode=0o700, dir_fd=parent)
         staging = os.open(quarantine, _DIRECTORY, dir_fd=parent)
         try:
-            # Atomic move first, then reverify what actually moved before destructive work.
             os.rename(path.name, 'object', src_dir_fd=parent, dst_dir_fd=staging)
             entry['quarantine'] = str(path.parent / quarantine / 'object')
             self.verify(entry, staging, 'object')
@@ -283,7 +277,7 @@ class Disposables:
                 reason = type(error).__name__ + ': ' + str(error)
         try:
             if self.categories:
-                self.categories.archive(self)  # Evidence before owned bulk disposal.
+                self.categories.archive(self)
         except Exception as error:
             reason = type(error).__name__ + ': ' + str(error)
         for entry in self.items:
@@ -300,7 +294,7 @@ class Disposables:
                         if identity(info) == entry['identity']:
                             entry['bytes'] = info.st_size
                     except OSError:
-                        pass  # Missing/replaced failed allocations remain a truthful retained deferral.
+                        pass
         receipt = self.receipt
 
         def report():
@@ -323,7 +317,6 @@ class Disposables:
                 ],
             }
 
-        # Evidence must be writable before deletion; exclusive manifest survives partial disposal.
         self.check_root(receipt.parent)
         parent = self.roots[receipt.parent][0]
         with os.fdopen(
@@ -432,7 +425,6 @@ def invocation(main):
             except BaseException:
                 if not failed:
                     raise
-                # Never replace an original scenario/cancellation/preservation/receipt failure.
                 print(
                     'Resource-disposition write/verification failed; unremoved allocations remain subject to unchanged retention. Select necessary reproduction evidence before closure.',
                     file=sys.stderr,
@@ -447,8 +439,6 @@ def invocation(main):
 def configure(scratch):
     ledger = _CURRENT.get()
     if ledger and sys.platform == 'win32':
-        # The descriptor-relative disposal ledger is Unix-only. Windows release
-        # actions never dispose: they retain every owned output for inspection.
         scratch = Path(scratch)
         if (
             not scratch.is_absolute()
@@ -492,9 +482,9 @@ def guard(check):
 
 
 def directory(path):
-    path.mkdir(mode=0o700)  # Exclusive: a UUID/name is not itself ownership proof.
+    path.mkdir(mode=0o700)
     if sys.platform == 'win32':
-        return path  # Inherits the job/user scratch DACL; no Unix ledger.
+        return path
     ledger = _CURRENT.get()
     if ledger:
         ledger.pin(path)
@@ -505,9 +495,8 @@ def file_created(path):
     ledger = _CURRENT.get()
     if ledger:
         entry = ledger.register(path)
-        ledger.seal(entry)  # Writable files pin inode/type only, never require unchanged DB bytes.
+        ledger.seal(entry)
         if path.suffix == '.sqlite':
-            # An open runner descriptor would correctly fail native lsof writer admission.
             os.close(entry['fd'])
             entry['fd'] = None
 
@@ -519,9 +508,7 @@ def copy_file(source, destination):
     with open(
         destination, 'xb', opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW, 0o600)
     ) as output:
-        entry = (
-            ledger.register(destination) if ledger else None
-        )  # Pin before a partial copy can fail.
+        entry = ledger.register(destination) if ledger else None
         with source.open('rb') as input_file:
             shutil.copyfileobj(input_file, output)
     shutil.copymode(source, destination, follow_symlinks=False)
@@ -534,8 +521,6 @@ def copy_tree(source, destination, prepare=None, *, macos_metadata=False):
     ledger = _CURRENT.get()
     entry = ledger.register(destination, tree=True) if ledger else None
     if macos_metadata:
-        # Finite final-DMG copy: CPython/macOS copy2 does not preserve xattrs.
-        # Enrollment precedes this potentially partial effect; sealing follows it.
         subprocess.run(
             ['/usr/bin/ditto', '--rsrc', '--extattr', str(source), str(destination)],
             check=True,
@@ -543,12 +528,10 @@ def copy_tree(source, destination, prepare=None, *, macos_metadata=False):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
-        # ditto preserves an already-existing destination directory's root mode.
-        # Restore the source root metadata as part of this initial copy, before sealing.
         shutil.copystat(source, destination, follow_symlinks=False)
     else:
         shutil.copytree(source, destination, dirs_exist_ok=True, symlinks=True)
     if prepare:
         prepare(destination)
     if ledger:
-        ledger.seal(entry)  # Exact prelaunch inventory; unexpected later content refuses removal.
+        ledger.seal(entry)

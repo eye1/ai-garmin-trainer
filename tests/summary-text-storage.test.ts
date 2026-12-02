@@ -107,7 +107,6 @@ describe("complete-text real SQLite lifecycle", () => {
       limit: 6000,
     });
     storage.fail(job, "summary_invalid_output", now);
-    // Authored legacy observation, never a new provider effect or spend claim.
     db.prepare(
       "insert into summary_attempt(job_id,started_at,outcome,reserved,reserved_usd,usage_json,source_ids_json,upper_event,prior_revision,privacy_generation,control_generation) select 'historical:condense',started_at,outcome,1,0.25,usage_json,source_ids_json,upper_event,prior_revision,privacy_generation,control_generation from summary_attempt where job_id='historical'",
     ).run();
@@ -734,8 +733,6 @@ function schema23() {
     schema23Snapshot = legacy.serialize();
     legacy.close();
   }
-  // Independent byte-identical legacy input per case, not repeated historical
-  // DDL in a single5s test on a contended CI runner. Real migration24 still runs.
   db = new Database(Buffer.from(schema23Snapshot));
   expect(
     db

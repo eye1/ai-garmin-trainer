@@ -47,7 +47,6 @@ describe("private native auto-sync tick", () => {
           headers: { "x-trainer-identity": boot },
         }),
       );
-    // Next's HTTP adapter can supply an empty POST stream rather than null.
     const emptyStream = new Request("http://127.0.0.1/api/sync/auto", {
       method: "POST",
       headers: { "x-trainer-identity": boot, "content-length": "0" },

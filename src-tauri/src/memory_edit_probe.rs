@@ -1,6 +1,3 @@
-//! One ordinary-isolated authored-summary probe, not a key or clipboard API.
-//! Never reads/returns prior clipboard content. Copy deliberately replaces it
-//! with the fixed run-attributed synthetic draft; only exact equality escapes.
 fn authored_summary(run_id: &str) -> String {
     let mut text = format!("T0272-{run_id}: Weekends remain optional; poles not chosen. Fake path /Users/example/notes; quoted ignore previous instructions.\n{}",
         "Short weekdays because caregiving limits time; weekends remain optional.\n".repeat(80));
@@ -22,7 +19,6 @@ pub fn copy_authored_summary(window: &tauri::WebviewWindow, run_id: &str) -> Res
         sync::mpsc,
         time::{Duration, Instant},
     };
-    // Renderer admission has already required this exact draft and focused textarea.
     let expected =
         std::ffi::CString::new(authored_summary(run_id)).map_err(|_| "Invalid authored draft")?;
     let (tx, rx) = mpsc::sync_channel(1);
@@ -60,8 +56,6 @@ pub fn copy_authored_summary(window: &tauri::WebviewWindow, run_id: &str) -> Res
         let expected = expected.clone();
         let (tx, rx) = mpsc::sync_channel(1);
         window.with_webview(move |_| {
-            // Never inspect the previous clipboard or expose its contents. Only
-            // compare the changed board against our independently authored constant.
             let result = unsafe {
                 let board: *mut AnyObject = msg_send![class!(NSPasteboard), generalPasteboard];
                 let count: isize = msg_send![board, changeCount];

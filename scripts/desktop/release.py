@@ -94,7 +94,6 @@ def main():
     args = parser.parse_args()
     if hasattr(os, 'umask'):
         os.umask(0o077)
-    # Timing is private observation for scratch-backed actions; it selects, approves and retries nothing.
     with timing.recording(
         args.action,
         report=args.platform == platform_target.WINDOWS and args.action in ('package', 'verify'),
@@ -143,8 +142,6 @@ def run(parser, args):
         print(json.dumps(result))
         return
     if args.action == 'release-set':
-        # Portable digest assembly of already-verified per-platform records; it
-        # never re-admits a foreign host's producer or performs remote effects.
         from release_set import assemble
 
         if args.scratch is None or not args.platform_record:
@@ -176,7 +173,6 @@ def run(parser, args):
             parser.error('prepare requires an explicitly selected future --version')
         version_value(args.version)
         reviewed = args.notes.read_text() if args.notes else ''
-        # Validate and plan before any effect, for both the dry run and --execute.
         body, consumed = promotion(ROOT, reviewed)
         if args.platform == platform_target.WINDOWS and args.preflight_context is None:
             parser.error('Windows preparation requires --preflight-context')
@@ -189,7 +185,6 @@ def run(parser, args):
             if args.platform == platform_target.WINDOWS and args.platform not in value['platforms']:
                 raise ValueError('Windows preparation context omits Windows')
         if args.execute:
-            # Preparation also refuses unexplained dirty input before generating a diff.
             from release_metadata import git
 
             if git(ROOT, 'status', '--porcelain', '--untracked-files=all'):
@@ -340,7 +335,6 @@ def run(parser, args):
                 with timing.stage('remote-' + args.action):
                     result = operation.act(args.action, execute=args.execute)
                 before_effect()
-            # Restates inputs this invocation just requalified, for the human approval handoff.
             print(json.dumps({'selectedTuple': operation.selected_tuple()}))
             print(json.dumps(result))
 

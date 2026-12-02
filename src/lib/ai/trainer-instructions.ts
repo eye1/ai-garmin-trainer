@@ -5,7 +5,6 @@ import {
   type TrainerExecutionBudget,
 } from "@/lib/ai/execution-budget";
 
-/** Policy is invariant; context is rebuilt for every turn/call, never cached locally. */
 export type TrainerSystemPrompt = string | { policy: string; context: string };
 
 export function appendTrainerContext(

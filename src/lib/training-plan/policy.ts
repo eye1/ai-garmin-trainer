@@ -26,7 +26,6 @@ export function planStatus(
   const stale = Number.isFinite(revisedAt)
     ? now - revisedAt > TRAINING_PLAN_REVIEW_AFTER_DAYS * 24 * 60 * 60 * 1000
     : true;
-  // Legacy wire names represent advisory review timing, never plan validity.
   return { plan, stale, staleAfterDays: TRAINING_PLAN_REVIEW_AFTER_DAYS };
 }
 

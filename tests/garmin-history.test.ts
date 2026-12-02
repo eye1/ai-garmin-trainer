@@ -73,8 +73,6 @@ vi.mock("../src/lib/garmin/official-reader", async () =>
               : { activities: [], has_more: false },
           );
         if (name === "get_weekly_steps") {
-          // Default: long history (one positive week per read). Tests that set
-          // remote.stepsStart model an account whose data begins there.
           const data: { week_start: string; days_with_data: number }[] = [];
           if (!remote.stepsStart)
             data.push({ week_start: String(args.end_date), days_with_data: 1 });
@@ -449,7 +447,6 @@ describe("bounded discovery through the real HTTP/composition/reader/SQLite seam
     const rows = repo.dataCounts().healthDays;
     vi.stubEnv("GARMIN_HISTORY_START_DATE", "");
     remote.calls = [];
-    // Only the explicit discover action may continue limited progress.
     await expect(app.runGarminSync()).rejects.toThrow("not actionable");
     vi.stubEnv("GARMIN_HISTORY_START_DATE", "2026-09-10");
     await expect(app.runGarminSync()).rejects.toThrow("not actionable");
@@ -756,7 +753,6 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
         : [],
     };
   }
-  // Authored populated copy: settled pair limited to 2026-09-07, automatic now.
   async function seedSettledPair() {
     const repo = await import("./storage-fixture");
     const { getDatabase } = await import("../src/lib/db/connection");
@@ -860,7 +856,6 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
     const result = discover.events.at(-1);
     expect(result.type).toBe("result");
     expect(["completed", "budget-limited"]).toContain(result.status);
-    // Older-than-limit progress, without a recent-first history reset.
     const older = healthDates().filter((date) => date < "2026-09-07");
     expect(older[0]).toBe("2026-09-06");
     expect(
@@ -898,7 +893,6 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
     const reload = await (await summary.GET()).json();
     expect(reload.sync).toEqual(result.sync);
     expect(reload.sync.historical.action).not.toBe("discover");
-    // Idempotent: the transition happened once; discover is no longer admitted.
     const transitioned = pair();
     remote.calls = [];
     expect((await post("discover")).status).toBe(409);
@@ -924,7 +918,6 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
         call.args.end_date,
         call.args.page,
       ]);
-    // Same (start, end, page) identity as the original limited query.
     expect(windows).toContainEqual(["2026-09-07", "2026-09-07", 0]);
     expect(windows).toContainEqual(["2026-09-07", "2026-09-07", 1]);
     expect(
@@ -932,7 +925,6 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
         ([start, end]) => end === "2026-09-07" && start !== "2026-09-07",
       ),
     ).toBe(false);
-    // After that window completes, older windows are opened without the limit.
     expect(windows).toContainEqual(["2026-08-08", "2026-09-06", 0]);
     const saved = JSON.parse(repo.getCheckpoint(HISTORY_CHECKPOINT)!);
     expect(saved.version).toBe(1);
@@ -941,7 +933,6 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
   it("stops at the oldest data instead of crawling an empty year, and says so", async () => {
     vi.useFakeTimers();
     const { repo } = await seedSettledPair();
-    // Account data starts in late July 2026; nothing before.
     remote.stepsStart = "2026-07-20";
     const result = (await post("discover")).events.at(-1);
     expect(result.status).toBe("completed");
@@ -953,10 +944,8 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
       "2025-09-07",
     ]);
     const discovery = JSON.parse(repo.getCheckpoint(DISCOVERY_CHECKPOINT)!);
-    // Oldest positive week found by the first read, not a day-by-day walk.
     expect(discovery.noDataBefore).toBe(discovery.oldestPositive);
     expect(discovery.nextHintEnd).toBeNull();
-    // No health/activity/body reads before the discovered start.
     expect(healthDates().every((date) => date >= discovery.noDataBefore)).toBe(
       true,
     );
@@ -982,8 +971,6 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
   it("stops at the oldest imported data even when the saved empty-year stop is far older", async () => {
     vi.useFakeTimers();
     const { repo } = await seedSettledPair();
-    // Shape of a real stuck run: discovery recorded an empty-year stop decades
-    // back while history is already automatic and crawling empty days.
     const history = JSON.parse(repo.getCheckpoint(HISTORY_CHECKPOINT)!);
     Object.assign(history, {
       limit: null,
@@ -1087,7 +1074,6 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
     expect(saved.health.checks).toBeGreaterThanOrEqual(14);
     expect(JSON.parse(pair()[1]!).limit).toBeNull();
     expect(pair()).not.toEqual(before.pair);
-    // Relaunch equivalent: fresh modules read the committed automatic pair.
     vi.resetModules();
     const summary = await import("../src/app/api/summary/route");
     const after = (await (await summary.GET()).json()).sync.historical;
@@ -1103,7 +1089,6 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
     const resumed = (await post("history")).events.at(-1);
     expect(["completed", "budget-limited"]).toContain(resumed.status);
     const continued = JSON.parse(pair()[0]!);
-    // Never a reset to the recent-first fresh cursor (today - 14).
     expect(continued.health.nextDate < saved.health.nextDate).toBe(true);
     expect(continued.health.checks).toBeGreaterThan(saved.health.checks);
     expect(continued.expandedFrom).toBe("2026-09-07");

@@ -11,10 +11,6 @@ import {
   newAccount,
 } from "./official-api-fixture";
 
-/**
- * Composed proof: official reader → real import application → real SQLite file.
- * Only the HTTP transport is authored; storage, policy and application are real.
- */
 const NOW = new Date("2026-09-21T12:00:00Z");
 let directory: string;
 
@@ -116,7 +112,6 @@ async function harness(
   };
 }
 function populate(account: Account) {
-  // Three weeks of whole days, one ZIP-wrapped file per activity.
   for (let i = 0; i < 21; i += 1)
     account.days.set(addDays("2026-08-31", i), { hours: 24, steps: 5000 + i });
   account.activities.push(
@@ -155,7 +150,7 @@ describe("official reader composed with import and SQLite", () => {
       intent: "latest",
       interactive: true,
     });
-    expect(await h.imports.runAutoSync()).toBeNull(); // Latest is not history completion.
+    expect(await h.imports.runAutoSync()).toBeNull();
     const history = await h.imports.runGarminSync(undefined, {
       intent: "history",
       interactive: true,
@@ -177,7 +172,7 @@ describe("official reader composed with import and SQLite", () => {
     const count = h.api.requests.length;
     expect(await h.imports.runAutoSync()).toBeNull();
     expect(h.api.requests).toHaveLength(count);
-    vi.setSystemTime(new Date(NOW.getTime() + 8 * 3_600_000)); // Wake: only one overdue operation.
+    vi.setSystemTime(new Date(NOW.getTime() + 8 * 3_600_000));
     const active = h.imports.runAutoSync();
     expect(h.imports.requestCancel()).toBe(true);
     expect(await active).toMatchObject({ status: "cancelled" });
@@ -185,7 +180,6 @@ describe("official reader composed with import and SQLite", () => {
     vi.setSystemTime(new Date(NOW.getTime() + 24 * 3_600_000));
     expect(await h.imports.runAutoSync()).toBeNull();
     expect(h.api.requests).toHaveLength(cancelledCount);
-    // An explicit successful latest is recovery, not an automatic cancellation retry.
     await h.imports.runGarminSync(undefined, {
       intent: "latest",
       interactive: true,
@@ -238,7 +232,6 @@ describe("official reader composed with import and SQLite", () => {
       sleep: 450,
       hrv: 55,
     });
-    // Exact FIT zones for 9001; list buckets are only the fallback, FIT estimate for 9002 has no zones in file.
     const zones = h.db
       .prepare(
         "select garmin_id as id, zone, seconds, source from activity_hr_zone_time order by garmin_id, zone",
@@ -269,7 +262,6 @@ describe("official reader composed with import and SQLite", () => {
     expect(
       h.archived.every((entry) => entry.sourceTool.startsWith("official_")),
     ).toBe(true);
-    // No token exchange, key, bearer or ZIP/FIT binary is archived.
     const stored = JSON.stringify(
       h.db
         .prepare("select payload_json, payload_text from garmin_raw_payload")
@@ -306,15 +298,12 @@ describe("official reader composed with import and SQLite", () => {
     ).length;
     await h.imports.runGarminSync(undefined, { intent: "latest" });
     const second = h.api.requests.slice(before);
-    // Only mutable days are read again; settled days cost no daily range requests.
     const summaryRanges = second.filter((r) =>
       r.path.endsWith("dailysummaries"),
     );
     expect(summaryRanges.length).toBeGreaterThan(0);
     for (const { query } of summaryRanges)
       expect(query.startDate >= "2026-09-19").toBe(true);
-    // Details are drained once. The only repeat download is the existing rule that
-    // retries the FIT baseline for the newest activity until it yields a target.
     const repeated = second.filter((r) => r.path.includes("download-service"));
     expect(repeated.map((r) => r.path)).toEqual([
       "/download-service/files/activity/9002",
@@ -380,7 +369,6 @@ describe("official reader composed with import and SQLite", () => {
     const account = newAccount();
     populate(account);
     const h = await harness(account, { limit: "2026-09-01" });
-    // MCP-era state: stored days, upload-based finals, an unrelated profile row and chat data.
     h.repo.upsertDailyHealth([
       h.normalizeDailyHealth("2026-09-02", { stats: { total_steps: 1111 } }),
       h.normalizeDailyHealth("2026-09-18", { stats: { total_steps: 2222 } }),
@@ -494,7 +482,6 @@ describe("official reader composed with import and SQLite", () => {
 
   it("runs history through ranges: one request per range, finite progress, no per-day network loop", async () => {
     const account = newAccount();
-    // A full year of whole days plus activities spread across two windows.
     for (let i = 0; i < 400; i += 1)
       account.days.set(addDays("2025-08-18", i), {
         hours: 24,
@@ -517,7 +504,6 @@ describe("official reader composed with import and SQLite", () => {
     const history = h.api.requests.slice(requestsAfterLatest);
     const stats = h.readers.at(-1)!.requestStats();
     expect(stats.total).toBe(history.length);
-    // Daily health cost is bounded by ranges, not by the number of days covered.
     const dailyDays = h.db
       .prepare("select count(*) as n from daily_health")
       .get() as { n: number };
@@ -527,7 +513,6 @@ describe("official reader composed with import and SQLite", () => {
       ),
     );
     expect(dailyDays.n).toBeGreaterThan(14);
-    // 4 range families per ≤31 dates, so well under one request per two days.
     expect(dailyRequests.length).toBeLessThanOrEqual(dailyDays.n / 2);
     for (const request of history.filter((r) =>
       r.path.includes("dailySleepSummariesByDate"),
@@ -541,7 +526,6 @@ describe("official reader composed with import and SQLite", () => {
     expect(h.db.prepare("select count(*) as n from activity").get()).toEqual({
       n: 2,
     });
-    // Selected limit is honoured: nothing older than the floor was requested.
     expect(
       history.filter(
         (r) => r.query.startDate && r.query.startDate < "2026-06-01",
@@ -573,9 +557,7 @@ describe("official reader composed with import and SQLite", () => {
     const offsets = h.api.requests
       .filter((r) => r.path.includes("activitylist"))
       .map((r) => r.query.start);
-    // A saved MCP page 1 is read as offset 100 under the same 100-row page identity.
     expect(offsets).toContain("100");
-    // Head refresh (0), the saved page (100) and its successor (200): no row is lost or duplicated.
     expect(
       ["0", "100", "200"].every((offset) => offsets.includes(offset)),
     ).toBe(true);

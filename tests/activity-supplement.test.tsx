@@ -212,11 +212,9 @@ describe("Activity additional Garmin evidence", () => {
     );
     const text = stats();
     expect(text).toContain("Body Battery change−12 points");
-    // Foot sport: list steps/min is primary; the FIT cycle reads as strides, not doubled.
     expect(text).toContain("Cadence158 steps/min79.5 strides/min");
     expect(text.match(/Cadence/g)).toHaveLength(1);
     expect(text).toContain("Stride length104.5 cm");
-    // The list maximum stays stored but is never presented.
     expect(text).not.toMatch(/max cadence|171\.5|Garmin list/i);
     expect(text).toContain("Step length1.04 m");
     expect(text).not.toMatch(/FIT|cycles\/min|159/);
@@ -353,7 +351,6 @@ describe("Activity additional Garmin evidence", () => {
       view(
         payload({
           supplement: supplement({
-            // Lap 2 has no recorded zone data: unknown, not copied from another lap.
             lapZones: [
               zones(1, [12, 0, 90, 300, 150, 30, 18]),
               zones(3, [0, 0, 0, 0, 0, 0, 0]),
@@ -382,11 +379,8 @@ describe("Activity additional Garmin evidence", () => {
         .getAttribute("aria-label"),
     ).toContain("Above zone 5: 18s");
     expect(zoneCell(rows[1]).textContent).toBe("");
-    // A recorded all-zero lap is stated as such, not hidden.
     expect(zoneCell(rows[2]).textContent).toContain("All zero");
-    // Every row keeps the same cell count so columns stay aligned.
     expect(new Set(rows.map((r) => r.children.length)).size).toBe(1);
-    // Method and source boundary detail is reachable without leaving the row.
     fireEvent.click(
       within(zoneCell(rows[0]) as HTMLElement).getByText("Times"),
     );
@@ -430,8 +424,6 @@ describe("Activity additional Garmin evidence", () => {
       ),
     );
     const section = screen.getByLabelText("Run and lift summary");
-    // One source-labelled compact line replaces the aggregate table; runs
-    // precede lifts regardless of read order, from stored per-type totals.
     const line = section.querySelector(".snow-summary-line")!;
     expect(line.textContent).toBe(
       "Garmin totalsRuns 10 · 1h 7m · 51 km|Lifts 9 · 50m · 12 km",
@@ -476,7 +468,6 @@ describe("Activity additional Garmin evidence", () => {
         }),
       ]),
     ).toBe("Garmin totalsRuns — · — · —");
-    // Other stored per-type rows never appear; with none of the two, no section.
     expect(lineFor([row("ASCENT_SPLIT", { count: 3 })])).toBeNull();
     expect(lineFor([])).toBeNull();
   });
@@ -523,12 +514,10 @@ describe("Activity additional Garmin evidence", () => {
       name: /Snow runs — showing the first 2 of 75/,
     });
     const rows = Array.from(list.querySelectorAll("tbody tr"));
-    // Ascent is removed; Avg HR is the derived time-weighted value.
     expect(rows[0].children[6].textContent).toBe("144");
     expect(
       [...rows[0].children].slice(0, 6).map((cell) => cell.textContent),
     ).toEqual(["1", "1m 35s", "1.25 km", "210 m", "36 km/h", "72 km/h"]);
-    // Missing metrics are dashes, and a measured zero descent stays zero.
     expect(
       [...rows[1].children].slice(0, 7).map((cell) => cell.textContent),
     ).toEqual(["2", "—", "—", "0 m", "—", "—", "—"]);
@@ -549,7 +538,6 @@ describe("Activity additional Garmin evidence", () => {
       "Avg HR (bpm)",
       "HR zones",
     ]);
-    // Visible derived provenance; never the lap-recorded wording.
     const section = screen.getByLabelText("Run and lift summary");
     expect(section.textContent).toMatch(/derived from HR samples/i);
     expect(section.textContent).toMatch(
@@ -601,7 +589,6 @@ describe("Activity additional Garmin evidence", () => {
         expect(withoutDisclosure.textContent).not.toMatch(
           /Runs and lifts|Snow runs|per-type totals|not been imported|coverage unknown/i,
         );
-        // The separate disclosure still reports the truthful coverage.
         expect(
           document.querySelector(".activity-supplement-coverage"),
         ).toBeTruthy();
@@ -756,7 +743,6 @@ describe("Activity additional Garmin evidence", () => {
           ),
         ),
       );
-      // Runs-only: no empty per-type totals heading or helper.
       expect(
         screen.queryByRole("heading", { name: "Runs and lifts" }),
       ).toBeNull();
@@ -818,7 +804,6 @@ describe("Activity additional Garmin evidence", () => {
         ),
       );
     const { rerender } = render(populated("resort_skiing"));
-    // Both parts render; a lifts-only aggregate with zero values is real data.
     expect(document.querySelector(".snow-summary-line")).toBeTruthy();
     expect(screen.getByRole("table", { name: "Snow runs" })).toBeTruthy();
     for (const sport of [
@@ -831,7 +816,6 @@ describe("Activity additional Garmin evidence", () => {
       rerender(populated(sport));
       expect(screen.queryByLabelText("Run and lift summary")).toBeNull();
     }
-    // A snow-looking title does not admit an unrecognized sport.
     rerender(populated("hiking", "Powder day snowboard"));
     expect(screen.queryByLabelText("Run and lift summary")).toBeNull();
     rerender(populated("backcountry_snowboarding"));
@@ -909,7 +893,6 @@ describe("Activity additional Garmin evidence", () => {
     expect(zones(0).textContent).not.toContain("Recorded per lap");
     expect(hr(1)).toBe("—");
     expect(zones(1).textContent).toBe("HR coverage too low");
-    // Avg HR can survive when only the zone limits are unavailable.
     expect(hr(2)).toBe("120");
     expect(zones(2).textContent).toContain("Activity zone limits unavailable");
     for (const i of [0, 2]) {
@@ -926,7 +909,6 @@ describe("Activity additional Garmin evidence", () => {
     );
     expect(hr(3)).toBe("—");
     expect(zones(3).textContent).toBe("Unavailable");
-    // A supported all-zero derivation is a labelled bucket set, not a reason.
     cleanup();
     render(
       view(

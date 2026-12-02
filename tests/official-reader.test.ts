@@ -69,7 +69,6 @@ describe("official daily health", () => {
       calendarDate: date,
       sleepTimeSeconds: 1,
     });
-    // Shape observed from the Personal API: calendarDate null, nap metadata only.
     const napOnly = {
       calendarDate: null,
       napTimeSeconds: 1200,
@@ -118,8 +117,6 @@ describe("official daily health", () => {
     const { reader, api } = readerFor(account);
     reader.planDailyHealth!(dates);
     for (const date of dates) await reader.dailyHealthEvidence!(date);
-    // 10 days cost 5 range reads (VO2 shares the block) plus 1 token exchange,
-    // not per-day calls.
     expect(api.requests).toHaveLength(6);
     expect(reader.requestStats()).toMatchObject({
       total: 6,

@@ -12,13 +12,6 @@ import {
   type Vo2Point,
 } from "./supplement-contracts";
 
-/**
- * Interprets independently read child sets into the Health/Activity supplement
- * shapes. No storage, vendor or UI dependency. Rules enforced here: an absent
- * coverage row is `not_imported` (unknown); a populated group never implies every
- * field exists; nothing is zero-filled, forward-filled or averaged.
- */
-
 const NOT_IMPORTED: SupplementCoverage = {
   status: "not_imported",
   reason: null,
@@ -94,7 +87,6 @@ export function interpretHealthSupplements(input: {
       hrv: hrvRow
         ? {
             weeklyAvgMs: hrvRow.weeklyAvgMs,
-            // A band needs both endpoints in order; otherwise it is not drawn.
             balancedLowMs:
               hrvRow.balancedLowMs !== null &&
               hrvRow.balancedUpperMs !== null &&
@@ -173,8 +165,6 @@ export function interpretActivitySupplement(input: {
   const known = new Set(input.lapNumbers);
   const laps = new Map<number, LapZoneEvidence>();
   for (const row of input.zones) {
-    // Zone rows are keyed by lap identity; a row for an unlisted lap is ignored,
-    // never attached to a neighbouring lap.
     if (!known.has(row.lapNumber)) continue;
     const lap = laps.get(row.lapNumber) ?? {
       lapNumber: row.lapNumber,

@@ -23,8 +23,6 @@ import {
   kpiActualStatus,
 } from "./weekly-kpi-scorecard";
 
-// Exact values stay chart-local and available on keyboard focus without another
-// visible values panel or saved-week navigation. The SVG is the visual equivalent.
 function ProgressChart({
   label,
   values,
@@ -80,8 +78,6 @@ export function WeeklyKpiProgress({
             ? `${item.label} · ${kpiTrackLabel(track, tracks)}${kpiTrackLabel(track, tracks) === track.unit ? "" : ` (${track.unit})`}`
             : `${item.label} (${track.unit})`,
         measurements: weeks.map(({ weekStart, kpis }) => {
-          // Each week's own latest-set track, joined by identity (concept, key,
-          // kind, unit); its own meaning binds that week's target and actual.
           const set = latestKpiScore(kpis).set;
           const weekTrack = set?.items
             .find((value) => value.conceptId === item.conceptId)

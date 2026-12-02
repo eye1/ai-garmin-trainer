@@ -453,9 +453,6 @@ export function runDoctor(
       : "Semantic memory is disabled; embedded SQLite vector storage will be used when enabled.",
   );
 
-  // The official Personal API key lives only in native private Settings and
-  // reaches the owned backend as a startup capability; this source CLI never
-  // reads it, contacts Garmin or needs Python/uv/uvx for Garmin access.
   check(
     checks,
     "pass",

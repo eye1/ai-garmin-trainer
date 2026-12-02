@@ -53,7 +53,6 @@ type StoredConversationRow = {
   titlePending?: number;
 };
 
-/** Revalidate just the closed failure contract; full debug context remains private. */
 function projectFailures(grounding: ChatGrounding): ChatGrounding {
   if (!Array.isArray(grounding?.debugTrace?.providerCalls)) return grounding;
   return {
@@ -108,7 +107,6 @@ function compactGroundingForStorage(grounding: ChatGrounding): ChatGrounding {
             userRequest: undefined,
             finalAnswer:
               "Omitted under storage pressure; see assistant message.",
-            // Keep the chronological measurement spine, not just the first few calls.
             providerCalls: trace.providerCalls.slice(0, 30).map((call) => ({
               index: call.index,
               purpose: call.purpose,
@@ -137,8 +135,6 @@ function compactGroundingForStorage(grounding: ChatGrounding): ChatGrounding {
               ...(call.failure ? { failure: call.failure } : {}),
               truncated: true,
             })),
-            // A failed mutation keeps its structured detail and input even
-            // under storage pressure: it is the reproduction of the failure.
             toolSteps: trace.toolSteps
               .filter(
                 (step, position) =>
@@ -178,7 +174,6 @@ function groundingJsonForStorage(
   const compact = compactGroundingForStorage(candidate);
   const compactJson = JSON.stringify(compact);
   if (compactJson.length <= MAX_GROUNDING_JSON_CHARS) return compactJson;
-  // Oversized non-debug grounding must not evict long-turn timing/usage.
   const minimal = {
     conversationContext: compact.conversationContext,
     debugTrace: compact.debugTrace,
@@ -352,8 +347,6 @@ function retitleInitialConversationIfNeeded(
     .run(conversationId, conversationId);
 }
 
-// A durable reservation is created only by the first generic-title fallback.
-// Claiming it once prevents retries/overlapping requests from scheduling twice.
 export function claimConversationTitle(message: StoredChatMessage): boolean {
   return (
     getDatabase()

@@ -3,7 +3,6 @@ import {
   type TerrainTuning,
 } from "../analytics/terrain-tuning";
 
-// Next route bundles can load separate module instances in the same backend.
 const tuningKey = Symbol.for("ai-garmin-trainer.terrain-tuning.v1");
 const backend = globalThis as typeof globalThis & {
   [tuningKey]?: TerrainTuning;

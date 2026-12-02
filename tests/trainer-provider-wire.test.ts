@@ -87,7 +87,6 @@ it.each([
     );
     expect(bodies[0].parallel_tool_calls).toBe(true);
     expect(bodies[1].tools).toEqual(bodies[0].tools);
-    // Chat Completions combines policy/context; stable policy remains the prefix.
     expect(bodies[0].messages[0].content.split("\n\ndate A")[0]).toBe(
       TRAINER_SYSTEM_PROMPT,
     );

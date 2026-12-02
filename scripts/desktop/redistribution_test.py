@@ -196,7 +196,6 @@ class RedistributionTests(unittest.TestCase):
             packages, texts = notices.native_sources(
                 self.root, destination, 'x86_64-pc-windows-msvc'
             )
-            # The closure is the selected platform's, never another target's.
             self.assertEqual(metadata_call.call_args.args[0][-1], 'x86_64-pc-windows-msvc')
             self.assertNotIn('/private/', json.dumps(packages))
             self.assertEqual(texts, [('component-1.0.0/LICENSE', data.decode())])

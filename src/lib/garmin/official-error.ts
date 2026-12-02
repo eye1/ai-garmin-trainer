@@ -1,11 +1,5 @@
 import { GarminSafeFailure } from "./failure";
 
-/**
- * Closed failure vocabulary for the official Personal API reader. Messages are
- * fixed text (never vendor bodies, headers, keys or tokens) and deliberately use
- * the words `historyFailureClass`/`classifyDetailError` already recognise, so the
- * existing sync failure policy classifies them without a second taxonomy.
- */
 type OfficialFailure =
   | "key-rejected"
   | "token-rejected"
@@ -44,7 +38,6 @@ export class OfficialApiError extends GarminSafeFailure {
   }
 }
 
-/** A malformed official reply the normalizers refuse; coverage must not advance. */
 export function officialProtocol(detail: string): OfficialApiError {
   return new OfficialApiError("protocol", undefined, detail);
 }

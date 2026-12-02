@@ -2,7 +2,6 @@ import { SCHEMA_MIGRATIONS } from "./historical-schema-fixture";
 import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 
-/** Reconstruct exactly schema28 on an exclusive authored fixture. */
 export function removeGarminExtraFixtureSchema(db: Database.Database): void {
   db.exec("drop table if exists activity_snow_split");
   if (
@@ -37,7 +36,6 @@ export function removeGarminExtraFixtureSchema(db: Database.Database): void {
   db.exec("update app_metadata set value='28' where key='schema_version'");
 }
 
-/** Reconstruct exactly schema27 on an exclusive authored fixture. */
 function removeMeasurementFixtureSchema(db: Database.Database): void {
   removeGarminExtraFixtureSchema(db);
   if (
@@ -51,8 +49,6 @@ function removeMeasurementFixtureSchema(db: Database.Database): void {
   );
 }
 
-/** Reconstruct exactly schema26 on an exclusive authored fixture: restore the
- * shared deletion/revocation triggers and remove schema27 additions. */
 export function removeDeletionContinuityFixtureSchema(
   db: Database.Database,
 ): void {
@@ -97,11 +93,8 @@ export function removeDeletionContinuityFixtureSchema(
   })();
 }
 
-/** Authored fixture reconstruction only, never a product downgrade or actual-data operation. */
 function removeWholeSummaryFixtureSchema(db: Database.Database): void {
   removeDeletionContinuityFixtureSchema(db);
-  // Schema26 is independent of H/S but must be removed before relabelling an
-  // exclusively authored current fixture as an earlier schema.
   db.exec(
     "drop table if exists weekly_kpi; drop table if exists weekly_kpi_track",
   );
@@ -112,7 +105,6 @@ function removeWholeSummaryFixtureSchema(db: Database.Database): void {
   )
     return;
   db.transaction(() => {
-    // Reconstruct the effective pre25 Profile triggers as well as schema24.
     for (const statement of SCHEMA_MIGRATIONS.find((m) => m.version === 18)!
       .statements)
       if (statement.startsWith("create trigger conversation_profile_"))
@@ -200,10 +192,6 @@ function removeWholeSummaryFixtureSchema(db: Database.Database): void {
   })();
 }
 
-/** Only for exclusively owned synthetic migration fixtures, never app recovery.
- * Relabelling today's full schema as an older version is not a valid fixture:
- * remove the exact H/S-owned additions before rehearsing their creation again.
- */
 export function removeConversationHistoryFixtureSchema(
   db: Database.Database,
 ): void {
@@ -235,7 +223,6 @@ export function removeConversationHistoryFixtureSchema(
   })();
 }
 
-/** Reconstruct schema21 on an exclusively owned authored fixture. */
 export function removeRebuildFixtureSchema(db: Database.Database): void {
   removeWholeSummaryFixtureSchema(db);
   db.transaction(() => {
@@ -245,7 +232,6 @@ export function removeRebuildFixtureSchema(db: Database.Database): void {
   })();
 }
 
-/** Remove schema21+ additions on an exclusive authored schema20 fixture. */
 export function removeSizeAwareSummaryFixtureSchema(
   db: Database.Database,
 ): void {
@@ -256,7 +242,6 @@ export function removeSizeAwareSummaryFixtureSchema(
   })();
 }
 
-/** Reconstruct exactly schema19 on an exclusive synthetic fixture. */
 export function removeIntegratedSummaryFixtureSchema(
   db: Database.Database,
 ): void {
@@ -281,7 +266,6 @@ export function removeIntegratedSummaryFixtureSchema(
   })();
 }
 
-/** Reconstruct exactly the pre-S/schema18 shape on an exclusive synthetic fixture. */
 export function removeGlobalSummaryFixtureSchema(db: Database.Database): void {
   removeIntegratedSummaryFixtureSchema(db);
   db.transaction(() => {

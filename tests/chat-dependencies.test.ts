@@ -3,8 +3,6 @@ import path from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
 
-// The runtime graph deliberately erases types. This feature check also follows
-// erased contracts, so a type-only import cannot reintroduce storage/SDK ownership.
 function references(text: string): string[] {
   const source = ts.createSourceFile(
     "module.ts",
@@ -65,12 +63,9 @@ const allowed = new Set([
   "chat/contracts.ts",
   "chat/conversations.ts",
   "chat/conversation-policy.ts",
-  // H-owned pure replay contracts and supplied-port compaction; no adapter/SDK.
   "chat/conversation-replay.ts",
-  // Neutral sealed-pin shape/projection and pure S policy; no SQL/SDK edges.
   "chat/summary-pin.ts",
   "memory/summary-policy.ts",
-  // Reviewed pure exact-selection/catalog validation; no env/SDK/storage edges.
   "model-settings/summary-selection.ts",
   "model-settings/catalog.ts",
   "model-settings/contracts.ts",
@@ -88,7 +83,6 @@ const allowed = new Set([
   "analytics/activity-label.ts",
   "analytics/terrain-tuning.ts",
   "garmin/types.ts",
-  // Narrow normalized grounding DTOs only, not the UI dashboard/storage contract.
   "local-data/grounding-contracts.ts",
   "garmin/extra-types.ts",
   "memory/types.ts",
@@ -96,7 +90,6 @@ const allowed = new Set([
   "memory/legacy-contracts.ts",
   "profile/contracts.ts",
   "training-plan/contracts.ts",
-  // Reviewed pure age/title policy and its numeric bounds; no storage/SDK edges.
   "training-plan/policy.ts",
   "training-plan/limits.ts",
   "weekly/contracts.ts",

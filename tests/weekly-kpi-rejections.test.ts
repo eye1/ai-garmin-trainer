@@ -14,8 +14,6 @@ import type {
 import type { WeeklyTurn } from "../src/lib/weekly/contracts";
 import type { TrainerToolCall } from "../src/lib/ai/tool-types";
 
-// Authored synthetic incident shape: Monday 2026-11-30, previous week 2026-11-23
-// with a planned original and an adaptation of nine items, no assessment, no review.
 const now = new Date("2026-11-30T12:00:00Z");
 const previousWeek = "2026-11-23";
 const currentWeek = "2026-11-30";
@@ -162,7 +160,6 @@ it("rescores the previous week through saveWeeklyDocuments.kpiChanges and refuse
   ]);
   expect(app.readKpis(previousWeek).availableSets).toHaveLength(3);
 
-  // Reviewed: the narrative review closes the week to adaptation.
   const reviewed = "2026-11-16";
   seed(reviewed);
   createWeeklyStore(() => db).save({
@@ -229,8 +226,6 @@ it("names the code, path and rule of a partial assessment rejection", async () =
   expect(result.text).not.toContain("safety guardrails");
 });
 
-// ---- Model feedback and the one corrected retry --------------------------------
-
 function assessmentFor(items: number[]): KpiChange {
   return {
     weekStart: currentWeek,
@@ -269,11 +264,9 @@ it("shows the rejection to the model and accepts exactly one corrected save", as
     ["saveWeeklyKpis", "rejected", "invalid_kpi_content"],
     ["saveWeeklyKpis", "succeeded", undefined],
   ]);
-  // The model's next planning pass carries the exact path and rule.
   const afterRejection = systems[2];
   expect(afterRejection).toContain("assessments[0].items");
   expect(afterRejection).toContain("all 9 set items");
-  // The retry used the pre-rejection read: no fresh read was needed or run.
   expect(app.readKpis(currentWeek).assessments).toHaveLength(1);
   expect(result.text).toBe("Done.");
 });
@@ -305,8 +298,6 @@ it("discards the dependent batch tail after a rejection", async () => {
     [save(assessmentFor(all9))],
   ]);
   const saves = result.toolSteps.filter((s) => s.tool === "saveWeeklyKpis");
-  // The same-batch tail never ran: its save is the one from the next pass,
-  // after the model saw the rejection. Read, batch, correction, final answer.
   expect(saves.map((s) => s.status)).toEqual(["rejected", "succeeded"]);
   expect(result.toolSteps.map((s) => s.index)).toEqual([1, 2, 3]);
   expect(result.providerCalls).toBe(4);
@@ -413,8 +404,6 @@ it("answers with the exact reason when the model ends in prose after a rejection
   expect(result.text).toContain("Nothing was saved");
 });
 
-// ---- Local debug trace -----------------------------------------------------------
-
 it("keeps a rejected save beyond the step cap with its full input and detail", async () => {
   seed(currentWeek);
   const filler: TrainerToolCall[][] = Array.from({ length: 5 }, () => [
@@ -431,7 +420,6 @@ it("keeps a rejected save beyond the step cap with its full input and detail", a
   expect(kept.validatedInput).toEqual(bad);
   expect(kept.detail).toMatchObject({ path: "assessments[0].items" });
   expect(trace.truncated).toBe(true);
-  // Reads beyond the cap stay dropped.
   expect(
     trace.toolSteps.filter((s) => s.tool === "getWeeklyKpis"),
   ).toHaveLength(4);

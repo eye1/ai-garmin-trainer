@@ -1,4 +1,3 @@
-//! Native-only ChatGPT credential ownership. No renderer receives a token or URL.
 use crate::private_fs::FileId;
 use crate::process_tree::{self, Killer, Tree};
 use serde::{Deserialize, Serialize};
@@ -109,8 +108,6 @@ fn ui_current(scope: Option<(&AtomicU64, u64)>) -> bool {
         .map(|(generation, expected)| generation.load(Ordering::SeqCst) == expected)
         .unwrap_or(true)
 }
-// Caller serializes this with reservation/close. A cancelled queued request
-// cannot start later, and a stale Cancel cannot invalidate a newer reservation.
 pub fn cancel_ui_generation(generation: &AtomicU64, base: u64) -> bool {
     let current = generation.load(Ordering::SeqCst);
     if base > 9_007_199_254_740_989 || (current != base && current != base + 1) {
@@ -138,15 +135,8 @@ fn active_id(document: &Document) -> Option<&str> {
         document.active_registration_id.as_deref()
     }
 }
-/// Bounded helper output. A sign-in helper on Windows may first send one
-/// `{"type":"browser","url":...}` line over this private pipe; the native host
-/// re-validates the single official route and opens it in-process. Any other
-/// leading frame, or a frame on macOS (whose helper opens the browser itself),
-/// fails closed. The final document follows unchanged.
 fn read_helper(stdout: impl Read, open: impl FnOnce(&str) -> bool) -> Option<Vec<u8>> {
     use std::io::BufRead;
-    // One bound across the frame and the document; the helper is still running
-    // (awaiting the browser callback) while its frame is handled.
     let mut reader = std::io::BufReader::new(stdout.take(128 * 1024 + 1));
     let mut first = Vec::new();
     reader.read_until(b'\n', &mut first).ok()?;
@@ -171,7 +161,6 @@ fn read_helper(stdout: impl Read, open: impl FnOnce(&str) -> bool) -> Option<Vec
     let opened = frame.kind == "browser"
         && crate::system_open::authorization_url(&frame.url)
         && open(&frame.url);
-    // Clear the token-hint-bearing URL from memory regardless of outcome.
     unsafe { frame.url.as_bytes_mut().fill(0) };
     if !opened {
         return None;
@@ -253,8 +242,6 @@ impl Owner {
         } else {
             path.clone()
         };
-        // Newest presence is authoritative, including unsafe/unsupported objects.
-        // Legacy reads never migrate; the first explicit write exclusively publishes v2.
         if !present(&source_path)? {
             let initial = Document {
                 version: 2,
@@ -273,7 +260,7 @@ impl Owner {
             }
         }
         let mut pinned = crate::private_store::PinnedDirectory::open(&root)?;
-        pinned.lock_exclusive()?; // Cross-process refresh exclusion; no lock stealing.
+        pinned.lock_exclusive()?;
         let records = crate::private_store::PinnedDirectory::open(path.parent().ok_or(ERROR)?)?;
         let (identity, bytes) = crate::private_store::capture(&source_path)?;
         records.verify()?;
@@ -350,7 +337,6 @@ impl Owner {
         let active = active_id(&store.document);
         Value::Array(store.document.registrations.iter().enumerate().filter(|(_, r)| active.map(|id| id == r.id).unwrap_or(true)).map(|(index,r)| json!({"id":r.id,"epoch":r.epoch,"label":if active.is_some() {r.email.clone()} else {format!("{} · {}",r.email,index+1)},"state":if current && active.is_some() {r.state.as_str()} else {"unavailable"},"planEnabled":current && active.is_some() && plan(r),"models":r.models,"disclosed":r.disclosed})).collect())
     }
-    /// Settings-only switch choices; never used for broker availability.
     pub fn switch_choices(&self) -> Result<Value, &'static str> {
         let store = self.store.lock().map_err(|_| ERROR)?;
         self.verify_store(&store)?;
@@ -400,7 +386,6 @@ impl Owner {
         ) {
             Ok(confirmed) => confirmed,
             Err(error) => {
-                // Failed precommit mutation must not become in-memory authority.
                 store.document = serde_json::from_slice(&store.bytes).map_err(|_| ERROR)?;
                 return Err(error);
             }
@@ -430,7 +415,6 @@ impl Owner {
         if active_id(&store.document) == Some(id) {
             return Ok(false);
         }
-        // Fence every prior admission, including ambiguous legacy registrations.
         if store
             .document
             .registrations
@@ -530,8 +514,6 @@ impl Owner {
             let parsed = serde_json::from_slice::<Value>(&output);
             output.fill(0);
             let value = parsed.map_err(|_| ERROR)?;
-            // Recovery metadata is not credential activation. Preserve a known
-            // issued client even when the attempt later fails or is cancelled.
             if auth_epoch.is_some() && input["registration"].is_null() {
                 if let Some(client) = value["pendingClientId"].as_str().or_else(|| {
                     (value["ok"] == true)
@@ -595,8 +577,6 @@ impl Owner {
             }
             Ok(value["result"].clone())
         })();
-        // Serialize cancellation and reaping so a sampled PID cannot outlive
-        // its owned child and be reused by an unrelated process before kill.
         let _settlement = self
             .attempt_gate
             .lock()
@@ -732,8 +712,6 @@ impl Owner {
             .as_ref()
             .map(|r| r.id.clone())
             .unwrap_or_else(|| format!("registration_{}", uuid::Uuid::new_v4()));
-        // The issued client is chosen before authorization. Subject/email
-        // cannot identify a workspace or merge a newly registered client.
         let mut value = result;
         value["id"] = json!(id);
         value["epoch"] = json!(registration.as_ref().map(|r| r.epoch + 1).unwrap_or(1));
@@ -866,7 +844,7 @@ impl Owner {
                     self.publish(store)?;
                     return Err("ChatGPT session ended; reconnect the saved registration.");
                 }
-                Err(error) => return Err(error), // Transient failures never erase tokens.
+                Err(error) => return Err(error),
             }
         }
         if registration.expires_at <= now() || !plan(&registration) {
@@ -975,7 +953,6 @@ impl Owner {
             old
         };
         after_local();
-        // Local disconnect is already committed even if remote revocation fails.
         Ok(old.refresh_token.is_some()
             && self
                 .helper(json!({"operation":"revoke","registration":old}), None, None)
@@ -1158,8 +1135,6 @@ mod tests {
     }
     fn stop_and_drop_owner(mut owner: Arc<Owner>) {
         owner.stop();
-        // Listener and request threads may still hold the owner after stop.
-        // Take sole ownership before dropping it, so lease release is synchronous.
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             match Arc::try_unwrap(owner) {
@@ -1276,7 +1251,7 @@ mod tests {
         let mut extra = body;
         extra["url"] = json!("https://foreign.invalid");
         assert!(request(&owner, &valid, extra).starts_with("HTTP/1.1 409"));
-        assert!(!owner.disconnect(&r.id, || {}, None).unwrap()); // No helper resources: remote proof unavailable, local clearing still commits.
+        assert!(!owner.disconnect(&r.id, || {}, None).unwrap());
         let current = request(
             &owner,
             &valid,
@@ -1293,11 +1268,9 @@ mod tests {
         assert_eq!(saved.client_id, r.client_id);
         assert_eq!(saved.epoch, 2);
     }
-    /// A JSON string literal, safe to embed in the JS fake helper.
     fn shell_quote(value: &str) -> String {
         Value::String(value.into()).to_string()
     }
-    /// The test host's own Node (synthetic helper only; never the bundled runtime).
     fn host_node() -> PathBuf {
         let name = if cfg!(windows) { "node.exe" } else { "node" };
         std::env::split_paths(&std::env::var_os("PATH").unwrap())
@@ -1305,7 +1278,6 @@ mod tests {
             .find(|path| path.is_file())
             .expect("Node on PATH for synthetic helper tests")
     }
-    /// Install an authored helper: drain stdin, run `before` (JS), print `result`.
     fn fake_helper(fixture: &Fixture, result: Value, before: &str) {
         let node = process_tree::node(&fixture.0);
         if !node.exists() {
@@ -1508,7 +1480,6 @@ mod tests {
             .unwrap_err()
             .contains("unknown remote effects"));
         assert_eq!(crate::private_store::read(&reopened.path).unwrap(), before);
-        // Pending first-registration recovery cannot block a retained client.
         fake_helper(
             &fixture,
             json!({"ok":true,"result":prior}),
@@ -1973,7 +1944,6 @@ mod tests {
         });
         assert_eq!(rest.as_deref(), Some(br#"{"ok":true}"#.as_slice()));
         assert_eq!(seen.as_deref(), Some(url));
-        // Refused opener, foreign route, extra fields and unterminated frames fail closed.
         assert!(read_helper(frame.as_bytes(), |_| false).is_none());
         for bad in [
             format!(
@@ -1986,7 +1956,6 @@ mod tests {
         ] {
             assert!(read_helper(bad.as_bytes(), |_| panic!("opened {bad}")).is_none());
         }
-        // Ordinary documents pass unchanged; oversize output is bounded.
         assert_eq!(
             read_helper(&b"{\"ok\":false}"[..], |_| unreachable!()).unwrap(),
             b"{\"ok\":false}"
@@ -2025,7 +1994,7 @@ mod tests {
         let generation = AtomicU64::new(0);
         let epoch = owner.reserve_sign_in().unwrap();
         generation.store(1, Ordering::SeqCst);
-        assert!(cancel_ui_generation(&generation, 0)); // Cancellation can precede the queued worker.
+        assert!(cancel_ui_generation(&generation, 0));
         assert!(owner
             .sign_in(Some(r.id.clone()), false, epoch, Some((&generation, 1)))
             .is_err());
@@ -2033,7 +2002,7 @@ mod tests {
         assert_eq!(before, crate::private_store::read(&owner.path).unwrap());
         assert!(!cancel_ui_generation(&generation, 0));
         generation.store(3, Ordering::SeqCst);
-        assert!(!cancel_ui_generation(&generation, 0)); // Newer reservation is untouched.
+        assert!(!cancel_ui_generation(&generation, 0));
         assert_eq!(generation.load(Ordering::SeqCst), 3);
         let stale = Some((&generation, 2));
         assert!(owner.discover_models(&r.id, stale).is_err());
@@ -2056,7 +2025,6 @@ mod tests {
             let owner = Owner::start(&fixture.0, &fixture.0).unwrap();
             let r = connected(&owner);
             let before = crate::private_store::read(&owner.path).unwrap();
-            // The authored helper blocks until the test releases it.
             let fifo = fixture.0.join("release");
             fake_helper(
                 &fixture,
@@ -2074,8 +2042,6 @@ mod tests {
             let store = owner.store.lock().unwrap();
             std::fs::write(&fifo, b"release authored result").unwrap();
             if returning {
-                // Returning helpers need no recovery-journal write: retain the
-                // stronger already-reaped/queued-success cancellation case.
                 wait_until(|| owner.auth_pid.load(Ordering::SeqCst) == 0);
             }
             owner.cancel();
@@ -2251,8 +2217,6 @@ mod tests {
         let owner = Owner::start(&fixture.0, &fixture.0).unwrap();
         let r = connected(&owner);
         let original = crate::private_store::read(&owner.path).unwrap();
-        // Simulate a separate owner changing the pinned document while this form
-        // retains its original revision. Refusal must not overwrite either truth.
         let mut changed: Value = serde_json::from_slice(&original).unwrap();
         changed["registrations"][0]["disclosed"] = json!(true);
         let external = serde_json::to_vec(&changed).unwrap();

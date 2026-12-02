@@ -129,7 +129,6 @@ describe("curated primary upload", () => {
         (parseCuratedDeviceJson(text) as { user_device_id: unknown })
           .user_device_id,
       ).toBeNaN();
-    // Other numeric fields are unaffected.
     expect(parseCuratedDeviceJson('{"battery":1.5}')).toEqual({ battery: 1.5 });
   });
 });

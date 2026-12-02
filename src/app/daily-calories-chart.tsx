@@ -26,7 +26,6 @@ const kcal = (value: number | null) =>
     ? "Unavailable"
     : `${value.toLocaleString(undefined, { maximumFractionDigits: 20 })} kcal`;
 
-/** Daily source presentation only. Totals are never inferred from components. */
 export function DailyCaloriesChart({ days }: { days: CalorieDay[] }) {
   const readoutId = useId();
   const [activeKey, setActiveKey] = useState<string | null>(null);
@@ -46,7 +45,6 @@ export function DailyCaloriesChart({ days }: { days: CalorieDay[] }) {
       resting,
       active,
       recordedTotal,
-      // Omit both segments of an incomplete date: null is never semantic zero.
       stackResting: complete ? resting : null,
       stackActive: complete ? active : null,
       complete,

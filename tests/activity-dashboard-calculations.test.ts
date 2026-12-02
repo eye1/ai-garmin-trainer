@@ -165,8 +165,6 @@ describe("pure activity dashboard charts", () => {
       null,
       null,
     ]);
-    // The original grade window stops at the first matching endpoint; the duplicate
-    // outside that window does not invalidate its grade calculation.
     expect(charts.points.map((point) => point.gradePct)).toEqual([
       expect.closeTo(5),
       expect.closeTo(5),
@@ -377,7 +375,6 @@ describe("pure activity dashboard routes", () => {
       const points = Array.from({ length: count }, (_, index) =>
         routePoint(index),
       );
-      // At 401 points index 200 is unsampled; bounds must still include it.
       points[200] = { ...points[200], lat: 80, lon: -80, altitudeMeters: -500 };
       const before = structuredClone(points);
       points.forEach(Object.freeze);

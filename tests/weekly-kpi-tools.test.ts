@@ -382,8 +382,6 @@ it("does not turn rejection/discovery metadata alone into write authority", asyn
       },
     },
   );
-  // Both the save and its one allowed correction are refused for the missing
-  // complete prior read; nothing is ever written from discovery metadata.
   expect(
     result.toolSteps.map((step) => [step.tool, step.status, step.reason]),
   ).toEqual([
@@ -600,7 +598,6 @@ it.each(["saveWeeklyKpis", "saveWeeklyDocuments"] as const)(
       [{ weekStart, commitment: omitted }],
       [app.readKpis(weekStart)],
     );
-    // Omission remains visible: never silently copy server-side agreement.
     expect(
       app.readKpis(weekStart).sets.at(-1)!.items[0].tracks[0].pointsRule,
     ).toBeUndefined();
@@ -662,7 +659,6 @@ it("discovers latest canonical identities outside the chart range and reuses the
     db.prepare("select count(*) as n from weekly_kpi_track").get(),
   ).toEqual({ n: 2 });
   expect(app.context(turn).latestPlanWeek).toBe(future);
-  // Same kind and unit keeps the identity: a changed selection is an edit.
   const redefined = structuredClone(canonical.items);
   redefined[0].tracks[0].meaning = "Genuinely different qualifying selection";
   app.saveKpis(
@@ -678,11 +674,9 @@ it("discovers latest canonical identities outside the chart range and reuses the
     [app.readKpis(future)],
   );
   expect(app.readKpis(future).sets).toHaveLength(2);
-  // The stored signature keeps its first meaning as history, unrewritten.
   expect(
     db.prepare("select count(*) as n from weekly_kpi_track").get(),
   ).toEqual({ n: 2 });
-  // A unit change on the same key is still a different measurement.
   const incompatible = structuredClone(redefined);
   incompatible[0].tracks[0].unit = "km";
   expect(() =>
@@ -851,7 +845,6 @@ it.each(["saveWeeklyKpis", "saveWeeklyDocuments"] as const)(
           },
         ],
       ]);
-    // Legacy rich parsed input remains supported and is not normalized away.
     expect((await save(change)).result.toolSteps.at(-1)?.status).toBe(
       "succeeded",
     );
@@ -968,7 +961,6 @@ it.each(["saveWeeklyKpis", "saveWeeklyDocuments"] as const)(
     ]);
     expect(result.result.toolSteps.at(-1)?.status).toBe("rejected");
     expect(app.readKpis(weekStart).revision).toBeNull();
-    // Item-level awarded points are likewise refused on a per-track set.
     const awarded = structuredClone(change);
     Object.assign(awarded.assessments[0].items[0], { awardedPoints: 100 });
     const second = await run([
@@ -986,7 +978,6 @@ it("advertises per-measurement points only and no shared allocation", () => {
       trainerToolContracts[toolName].inputSchema,
     ) as Record<string, unknown>;
     const text = JSON.stringify(schema);
-    // Exactly the track allocation and the actual award carry points.
     expect(text.match(/"availablePoints":/g)).toHaveLength(1);
     expect(text.match(/"awardedPoints":/g)).toHaveLength(1);
     expect(text).toContain("This numeric measurement's own agreed points");
@@ -1088,7 +1079,6 @@ it("saves verified recipes through real orchestration with prior-pass reads, sha
             : executeWeeklyTool(input, app),
       },
     );
-  // Same-pass read is not prior-pass authority.
   const samePass = await go([
     [{ toolName: "getWeeklyKpis", input: { weekStart } }, save],
   ]);
@@ -1098,7 +1088,6 @@ it("saves verified recipes through real orchestration with prior-pass reads, sha
     status: "rejected",
     reason: "prior_complete_kpi_read_required",
   });
-  // Failed verification is refused and saves nothing.
   fail = true;
   const refused = await go([
     [{ toolName: "getWeeklyKpis", input: { weekStart } }],
@@ -1131,7 +1120,6 @@ it("saves verified recipes through real orchestration with prior-pass reads, sha
       ?.values,
   ).toEqual({ count: 2 });
   expect(JSON.stringify(store.readKpis(weekStart))).toBe(before);
-  // Refresh is a measurement-only read/write, not a save attempt.
   store.saveKpis("2026-11-02", structuredClone(fixture));
   const refreshed = await go([
     [{ toolName: "refreshKpiMeasurements", input: {} }],

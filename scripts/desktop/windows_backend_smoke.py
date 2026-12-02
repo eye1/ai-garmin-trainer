@@ -90,7 +90,6 @@ def main():
     parser.add_argument('--resources', type=Path, required=True)
     args = parser.parse_args()
     resources = args.resources.resolve(strict=True)
-    # The same packaged-runtime contract on either target (bundled node[.exe]).
     node = resources / ('node.exe' if os.name == 'nt' else 'node')
     runtime = resources / 'runtime'
     outcome = {
@@ -142,7 +141,6 @@ def main():
             if refused.get('type') == 'ready' or second_code == 0:
                 raise AssertionError('Second writer admitted while the lease was held')
             outcome['checks']['secondWriterRefused'] = refused.get('code', 'refused')
-            # Native graceful stop on Windows: close the liveness pipe.
             child.stdin.close()
             code = child.wait(timeout=TIMEOUT)
             if lease.exists():

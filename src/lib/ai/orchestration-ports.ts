@@ -19,8 +19,6 @@ export type TrainerGenerationRequest = {
   exchanges?: TrainerNativeExchange[];
 };
 
-// Raw call aliases and malformed inputs remain application-validated. Do not
-// normalize/filter SDK results here: synthesis rejects even unrecognized calls.
 export type TrainerGenerationResult = {
   text?: string;
   toolCalls?: unknown[];

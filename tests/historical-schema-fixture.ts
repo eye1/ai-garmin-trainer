@@ -1,5 +1,3 @@
-// Frozen pre-cleanup migration inputs for historical-upgrade tests.
-// Production migration behavior is exercised through migrateDatabase.
 export const SCHEMA_MIGRATIONS = [
   {
     version: 1,

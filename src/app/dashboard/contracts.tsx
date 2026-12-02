@@ -281,7 +281,6 @@ export type HealthDashboardMode = "daily" | "weekly" | "monthly";
 export type HealthDashboardPayload = {
   days: HealthDashboardDay[];
   latestDate: string | null;
-  /** Dated additional Garmin evidence; null when there are no daily rows. */
   supplements?: HealthSupplements | null;
 };
 
@@ -411,7 +410,6 @@ export type ActivityDashboardPayload = {
     };
     points: Array<{
       elapsedSec: number;
-      // Original stored coordinate, independent of displayed chart timing.
       sourceElapsedSec?: number;
       heartRate: number | null;
       altitudeMeters: number | null;

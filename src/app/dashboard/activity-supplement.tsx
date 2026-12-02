@@ -34,10 +34,6 @@ const finite = (value: number | null | undefined): value is number =>
 const n = (value: number, digits = 0) =>
   value.toLocaleString(undefined, { maximumFractionDigits: digits });
 
-/**
- * Explicit Garmin activity type keys whose FIT cadence cycle is one stride
- * (two steps) or one crank revolution. Unlisted sports never guess a unit.
- */
 const FOOT_SPORTS: ReadonlySet<string> = new Set([
   "running",
   "trail_running",
@@ -75,14 +71,9 @@ export type SummaryField = {
   label: string;
   value: string;
   available: boolean;
-  /** Optional secondary line under the value, e.g. the FIT stride rate. */
   detail?: string;
 };
 
-/**
- * One Cadence tile in familiar units. Storage keeps list steps/min and FIT
- * cycles/min apart; only this display converts, and only for known sports.
- */
 function cadenceField(
   { listCadence, fitCadence }: ActivitySupplement,
   sport: string | null | undefined,
@@ -98,7 +89,6 @@ function cadenceField(
     ...(detail ? { detail } : {}),
   });
   if (cycling && cpm !== null) return cadence(`${n(cpm, 1)} rpm`);
-  // FIT secondary line for foot (strides) and unknown (raw cycles) sports.
   const fitRate =
     cpm === null || cycling
       ? undefined
@@ -106,15 +96,11 @@ function cadenceField(
   if (spm !== null) return cadence(`${n(spm, 1)} steps/min`, fitRate);
   if (cpm === null)
     return { label: "Cadence", value: "Unavailable", available: false };
-  // FIT-only: a foot stride is two steps (labelled approximate); others stay raw.
   return foot
     ? cadence(`≈ ${n(Math.round(cpm * 2))} steps/min`, fitRate)
     : cadence(`${n(cpm, 1)} cycles/min`);
 }
 
-/**
- * Summary fields for the existing stat grid. Each is available only when stored.
- */
 export function supplementSummary(
   supplement: ActivitySupplement | undefined,
   sport: string | null | undefined,
@@ -171,7 +157,6 @@ const bucketRange = (bucket: ZoneBucket) =>
     ? ` (${finite(bucket.lowerBpm) ? n(bucket.lowerBpm) : "…"}–${finite(bucket.upperBpm) ? n(bucket.upperBpm) : "max"} bpm)`
     : "";
 
-/** Exact times, in bucket order; used for tooltip and screen readers. */
 function zoneText(buckets: ZoneBucket[]): string {
   return buckets
     .map(
@@ -181,11 +166,6 @@ function zoneText(buckets: ZoneBucket[]): string {
     .join(" · ");
 }
 
-/**
- * Presentation-only proportional bar with a native, keyboard-reachable Times
- * disclosure. It knows nothing about where the buckets came from; the caller
- * supplies the label and the provenance line.
- */
 function ZoneBarCell({
   buckets,
   label,
@@ -246,7 +226,6 @@ function ZoneBarCell({
   );
 }
 
-/** One compact proportional bar per lap; bucket times are exact in the text. */
 export function LapZoneCell({ lap }: { lap: LapZoneEvidence | undefined }) {
   if (!lap || !lap.buckets.length) return null;
   const provenance = `Recorded per lap${
@@ -289,7 +268,6 @@ const ZONE_REASON_TEXT: Record<
   "heart-rate-unavailable": "Unavailable",
 };
 
-/** Derived Avg HR cell; unavailable is a dash, never a zero. */
 function RunAvgHeartRate({
   heartRate,
 }: {
@@ -299,7 +277,6 @@ function RunAvgHeartRate({
   return <>{n(heartRate.avgHeartRate)}</>;
 }
 
-/** Visible duration coverage remains beside zones even when file limits are absent. */
 function RunZoneCell({ heartRate }: { heartRate: SplitHeartRate | undefined }) {
   return (
     <div className="snow-hr-result" role="group" aria-label="Run HR support">
@@ -322,7 +299,6 @@ function RunZoneCell({ heartRate }: { heartRate: SplitHeartRate | undefined }) {
   );
 }
 
-/** Derived zone cell: bar/Times when supported, else the specific reason. */
 function RunZoneValues({
   heartRate,
 }: {
@@ -346,7 +322,6 @@ function RunZoneValues({
   return <span className="snow-hr-unavailable">{reason}</span>;
 }
 
-/** Only runs and lifts appear in the compact summary; other stored types stay trainer-accessible. */
 const SUMMARY_PARTS = [
   { splitType: "SKI_RUN_SPLIT", label: "Runs" },
   { splitType: "SKI_LIFT_SPLIT", label: "Lifts" },
@@ -359,7 +334,6 @@ const distance = (meters: number | null) =>
       : `${n(meters)} m`
     : "—";
 
-/** Whole minutes, carrying into hours; sub-minute totals keep seconds. */
 function compactDuration(seconds: number | null) {
   if (!finite(seconds) || seconds < 0) return "—";
   if (seconds < 60) return `${Math.round(seconds)}s`;
@@ -368,7 +342,6 @@ function compactDuration(seconds: number | null) {
   return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
 }
 
-/** Round once before decomposition, retaining tenths and carrying into minutes/hours. */
 function runTimer(seconds: number | null) {
   if (!finite(seconds) || seconds < 0) return "—";
   const tenths = Math.round(seconds * 10);
@@ -382,7 +355,6 @@ function runTimer(seconds: number | null) {
       : `${rest}s`;
 }
 
-/** Freshness warning for preserved runs when the latest individual-run read is not a populated one. */
 function preservedRunsWarning(coverage: SupplementCoverage) {
   const cause =
     coverage.status === "unavailable" && coverage.reason === "unsupported-sport"
@@ -400,12 +372,6 @@ function preservedRunsWarning(coverage: SupplementCoverage) {
 const isSnowSport = (sport: string | null | undefined) =>
   SNOW_ACTIVITY_SPORTS.some((snowSport) => snowSport === sport);
 
-/**
- * Lap details are redundant only for a normalized snow sport whose individual
- * runs are actually stored and shown (not totals, relevance or coverage), so
- * preserved rows qualify even when the latest read failed. Everything else,
- * including snow without runs, keeps its lap table.
- */
 export function hidesRedundantSnowLaps(
   supplement: ActivitySupplement | undefined,
   sport: string | null | undefined,
@@ -413,13 +379,6 @@ export function hidesRedundantSnowLaps(
   return isSnowSport(sport) && (supplement?.snowRuns.entries.length ?? 0) > 0;
 }
 
-/**
- * Snow activities only, and only the parts with stored rows. One source-labelled
- * line carries the stored Garmin per-type Runs and Lifts totals (never sums of
- * the displayed run rows); the run table shows individual measured runs with
- * HR derived from stored samples. Absent parts render nothing, and the
- * coverage disclosure owns "none/unknown".
- */
 export function SnowSection({
   supplement,
   sport,
@@ -540,7 +499,6 @@ export function SnowSection({
   );
 }
 
-/** Per-group coverage for the selected activity. Absent rows read as unknown, not empty. */
 export function ActivitySupplementCoverage({
   supplement,
 }: {

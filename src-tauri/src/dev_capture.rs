@@ -1,4 +1,3 @@
-//! Only this instance's actual WKWebView/WebView2, after an admitted fixed privacy mask.
 use std::{
     fs,
     io::Write,
@@ -22,15 +21,12 @@ pub fn publish(parent: &Path, id: &str, bytes: &[u8]) -> Result<PathBuf, String>
     let tmp = parent.join(format!(".capture-{id}.tmp"));
     let mut file =
         crate::private_fs::create_private_file(&tmp).map_err(|_| "Exclusive capture temporary")?;
-    // Only an exclusive-open success owns this temporary and permits its cleanup.
     let staged = tmp.clone();
     let result = (move || {
         file.write_all(bytes)
             .and_then(|_| file.sync_all())
             .map_err(|_| "Complete capture write")?;
-        // Close before unlinking: Windows refuses deleting an open file.
         drop(file);
-        // Exclusive hard-link publication is atomic and cannot replace an existing destination.
         fs::hard_link(&staged, &path).map_err(|_| "Exclusive atomic capture publication")?;
         fs::remove_file(&staged).map_err(|_| "Capture temporary cleanup")?;
         Ok(path)
@@ -66,9 +62,6 @@ pub fn png(window: &WebviewWindow) -> Result<Vec<u8>, String> {
         // WebKit copies the completion block for its asynchronous snapshot.
         unsafe {
             let view = webview.inner().cast::<AnyObject>();
-            // Invalidate/display this owned non-key view before asking WebKit
-            // for post-update pixels; layout acknowledgment alone can leave an
-            // old scroll/visibility frame. No activation or screen API is used.
             let _: () = msg_send![view, setNeedsDisplay: true];
             let _: () = msg_send![view, displayIfNeeded];
             let configuration: *mut AnyObject = msg_send![class!(WKSnapshotConfiguration), new];
@@ -96,7 +89,6 @@ mod tests {
     fn publication_is_private_atomic_exclusive_and_confined() {
         let parent = crate::private_fs::testing::private_root("capture-test");
         let id = uuid::Uuid::new_v4().to_string();
-        // Bounded header/end framing fixture only, not visual screenshot evidence.
         let mut bytes = vec![0; 45];
         bytes[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
         bytes[12..16].copy_from_slice(b"IHDR");

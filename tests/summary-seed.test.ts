@@ -15,9 +15,6 @@ import { randomUUID } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { afterEach, expect, it } from "vitest";
 import { populate, verify } from "../scripts/desktop/smoke_recipe";
-// Two real tsx processes plus SQLite setup/readback are an integration check,
-// not a 5s unit operation (the hosted integrated case completed in 6.15s).
-// Bound each child independently and leave 5s for fixture/assertion overhead.
 const childTimeoutMs = 10000;
 const scenarioTimeoutMs = childTimeoutMs * 2 + 5000;
 const roots: string[] = [];
@@ -180,7 +177,7 @@ it.each([
         configuredCharacters: 20000,
       });
       expect(result.manualCharacters).toBeGreaterThan(12000);
-      expect(result.renderedCharacters).toBe(0); // Preferences do not consume generated allowance.
+      expect(result.renderedCharacters).toBe(0);
       expect(seeded.prepare("select cap from summary_control").get()).toEqual({
         cap: 20000,
       });

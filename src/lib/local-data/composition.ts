@@ -21,8 +21,6 @@ export const analyzeActivityTerrain = createTerrainAnalysis(
   readTerrainTuning,
 );
 
-// Bind lazily: no SQLite, clock, environment or singleton work at import time.
-// SQL/row decoding stays in the existing adapter; no generic persistence port.
 export const {
   listActivitiesForDashboard,
   listTrainerRecoveryPreview,

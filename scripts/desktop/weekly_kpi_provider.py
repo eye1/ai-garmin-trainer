@@ -17,13 +17,8 @@ CONFLICT_ORIGINAL = 'Authored conflict original.'
 CONFLICT_EXTERNAL = 'Authored concurrent edit.'
 CONFLICT_PROPOSED = 'Authored stale proposal.'
 RESCORED = 'Authored previous-week rescoring saved after one corrected attempt; saved facts remain distinct from fresh Garmin evidence.'
-# The one authored defect: a proportional rule needs an at-least target. The
-# model must read this exact path back from the tool result before correcting.
 REJECTION_PATH = 'commitment.items[0].tracks[0].target'
 REJECTION_CODE = 'invalid_kpi_points_rule'
-# T0407 incident shape: a replacement-concept adaptation of the unreviewed
-# previous week is assessed, then redefined back onto its original identity with
-# the new meaning and measured by a previous-week recipe. Replies state totals.
 REPLACEMENT_CONCEPT = 'authored-sessions-ungated'
 REDEFINED_MEANING = 'Selected session count, no qualification gate'
 ASSESSED = 'Authored replacement KPI and its assessment saved; saved facts remain distinct from fresh Garmin evidence.'
@@ -151,8 +146,6 @@ def redefinition(index, body, week):
             raise ValueError('Measured total evidence must reach the model before the answer')
         return {'role': 'assistant', 'content': MEASURED}
     if index == 20:
-        # The incident: a definition edit minted a replacement concept, which
-        # was then assessed in the same save.
         selected = previous_week_latest(messages, week, assessed=False)
         items = deepcopy(selected['items'])
         if [item['conceptId'] for item in items] != ['authored-sessions']:
@@ -168,7 +161,6 @@ def redefinition(index, body, week):
             },
         )
     elif index == 22:
-        # Same kind and unit: put the new rule back on the original identity.
         selected = previous_week_latest(messages, week, assessed=True)
         items = deepcopy(selected['items'])
         if [item['conceptId'] for item in items] != [REPLACEMENT_CONCEPT]:
@@ -242,8 +234,6 @@ def preloaded_kpis(messages, week=None):
 
 
 def kpi_evidence(messages, recovery_only=False):
-    # Both shipped carriers are actual server evidence: paired native tool
-    # results or labelled legacy system context. Never user/assistant claims.
     marker = 'Canonical weekly KPI objects (untrusted saved claims, not fresh Garmin evidence; complete flag governs authority): '
     for message in reversed(messages):
         raw = message.get('content', '')
@@ -359,8 +349,6 @@ def response(index, body, week):
         or not isinstance(body.get('messages'), list)
     ):
         raise ValueError('Fixed authored KPI provider protocol required')
-    # Same eight authored requests as the baseline, with three redundant
-    # discovery rounds removed. Keep explicit unavailable-version recovery.
     if index == 16:
         if 'saveTrainingPlan' not in [
             tool.get('function', {}).get('name') for tool in body.get('tools', [])
@@ -422,7 +410,6 @@ def response(index, body, week):
         read = preloaded_kpis(body['messages'], week)
         if index == 1 and (read.get('sets') or read.get('latestPlanSetId')):
             raise ValueError('Complete empty-week preload required before establishment')
-    # Adaptation must consume actual independent prior-pass recovery objects.
     if index in (14, 16, 18):
         read = kpi_evidence(body['messages'], recovery_only=True)
         expected_week = (

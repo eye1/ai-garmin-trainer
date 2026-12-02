@@ -251,7 +251,6 @@ it("non-active deletion preserves selection/history after list hydration", async
       );
   });
   await screen.findByText("Transcript a");
-  // Populate the initial sidebar, then delete a non-active row.
   await act(async () => oldList.resolve(json({ conversations: rows })));
   await remove("b");
   await waitFor(() =>

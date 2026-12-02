@@ -60,7 +60,6 @@ SIGNING = 'unsigned-or-linker-adhoc; not notarized; no verified publisher'
 def run(args, *, timeout=120, check=True):
     result = subprocess.run([str(arg) for arg in args], capture_output=True, timeout=timeout)
     if check and result.returncode:
-        # Vendor output may contain paths; bounded generic diagnostic, retain owned stage.
         raise RuntimeError(
             str(args[0])
             + ' failed with exit '
@@ -83,7 +82,6 @@ def regular(path):
 
 
 def stable_file(info):
-    # Reading may update atime (not content identity), notably on freshly created DMGs.
     return (
         info.st_dev,
         info.st_ino,
@@ -98,7 +96,6 @@ def stable_file(info):
 
 def digest(path):
     if platform_files.WINDOWS:
-        # Path and handle stat APIs differ on Windows: compare handle stats only.
         regular(path)
         return _digest_windows(path)
     before = stable_file(regular(path))
@@ -136,14 +133,12 @@ def xattrs(path):
             name: hashlib.sha256(os.getxattr(path, name, follow_symlinks=False)).hexdigest()
             for name in sorted(os.listxattr(path, follow_symlinks=False))
         }
-    # CPython exposes xattr helpers only on Linux. Use Darwin's no-follow API,
-    # not one subprocess per packaged file and not a new dependency.
     import ctypes
 
     libc = ctypes.CDLL(None, use_errno=True)
     libc.listxattr.restype = libc.getxattr.restype = ctypes.c_ssize_t
     encoded = os.fsencode(path)
-    size = libc.listxattr(encoded, None, 0, 1)  # XATTR_NOFOLLOW
+    size = libc.listxattr(encoded, None, 0, 1)
     if size < 0 or size > 65536:
         raise OSError(ctypes.get_errno(), 'Cannot inspect bounded payload xattrs')
     names = ctypes.create_string_buffer(size)
@@ -249,7 +244,6 @@ def payload_checks(app, version):
         raise ValueError('Required native SQLite missing')
     if regular(root / 'runtime/node_modules/@resvg/resvg-wasm/index_bg.wasm').st_size == 0:
         raise ValueError('Required activity image rasterizer missing')
-    # Excluded groups ship neither code nor their (removed) source corpus.
     if any(os.path.lexists(root / 'runtime' / path) for path in EXCLUDED_RUNTIME):
         raise ValueError('Excluded runtime content present in payload')
     binaries = [app / 'Contents/MacOS/garmin-trainer-desktop', root / 'node', sqlite[0]]
@@ -287,7 +281,6 @@ def mounted(dmg, workspace):
 
     save()
     try:
-        # -plist retains an exact mount observation; an unknown attach outcome is not retried.
         with stage('image-attach'):
             result = run(
                 [
@@ -328,12 +321,8 @@ def mounted(dmg, workspace):
                     'Owned DMG detach also failed; original failure preserved; inspect mount receipt before recovery',
                     flush=True,
                 )
-        # On attach timeout the OS may still own the mount: preserve it, never blind retry/delete.
 
 
-# Operator-accepted ARM64 DMG budget (T0333): 132,262,024 bytes measured plus
-# headroom. Exceeding it stops packaging before a record exists; raise it only
-# by a reviewed change with the new measured breakdown.
 DMG_BUDGET_BYTES = 140_000_000
 SIZE_GROUPS = {
     'node': 'node',
@@ -427,14 +416,12 @@ def package(repo, bundle, source, verified, inventory, scratch):
     with stage('package-staging'):
         verify_ordinary(repo, bundle, source, inventory)
         identity = payload_checks(bundle, version)
-        # ditto preserves macOS modes/xattrs without changing the legitimate producer.
         run(['/usr/bin/ditto', '--rsrc', '--extattr', bundle, staging / APP_NAME])
         if payload_checks(staging / APP_NAME, version) != identity:
             raise ValueError('Staging did not preserve payload metadata')
     dmg = workspace / ('Outbeat-' + version + '-macos-arm64.dmg')
     if os.path.lexists(dmg):
         raise ValueError('Artifact output exists; never overwrite')
-    # No -ov; exclusive workspace pins output namespace, no privileged destination.
     with stage('package-image-create'):
         run(
             [

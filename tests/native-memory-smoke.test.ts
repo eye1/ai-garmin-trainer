@@ -202,7 +202,6 @@ it("returns closed booleans, uses only fixed run draft and preserves exact confi
 it("uses only the finite6578-scalar summary draft above target and refuses altered editor values", async () => {
   const panel = document.querySelector(".memory-root-card")!;
   panel.setAttribute("aria-label", "Edit generated summary");
-  // The real editor's accessible section is inside the Memory root.
   const section = document.createElement("section");
   section.setAttribute("aria-label", "Edit generated summary");
   panel.append(section);
@@ -238,7 +237,7 @@ it("admits the native-copy probe only for the exact focused authored summary; no
   const result = await command({ type: "memory", action: "native-copy" });
   expect(result.ok).toBe(true);
   expect(JSON.stringify(result)).not.toContain(input.value);
-  expect(result.trustedInput).toBe(false); // Renderer admission alone is NOT native evidence.
+  expect(result.trustedInput).toBe(false);
   for (const extra of [
     { key: "a" },
     { text: "private" },
@@ -511,7 +510,6 @@ it.each([
     await act(() => vi.advanceTimersByTimeAsync(6000));
     expect(fetcher).not.toHaveBeenCalled();
     expect(original).not.toHaveBeenCalled();
-    // Ordinary expiry uses the same unconditional reset owner, never a new timer.
     await act(() => vi.advanceTimersByTimeAsync(120000));
     expect(fetch).toBe(original);
   },
@@ -560,8 +558,6 @@ it("binds the finite progressive response sequence to actual production hook obs
   expect(
     screen.queryByRole("button", { name: "Review and update" }),
   ).toBeNull();
-  // A failed read now intentionally retains the last projection. Reset must
-  // observe its asynchronous replacement, not reject that known transitional DOM.
   fireEvent.click(screen.getByRole("button", { name: "Back to memory" }));
   await act(async () => {
     await command({ type: "memory", action: "fixture-unknown" });
@@ -899,8 +895,6 @@ it("exercises only supplied Densify presentation through the actual hook, refuse
       (await command({ type: "memory", action: "densify-cancel" })).ok,
     ).toBe(true);
   });
-  // This fixed presentation adapter settles cancellation as discarded;
-  // actual cancellation/late-response semantics live in summary-memory-ui.
   await screen.findByText(/Candidate discarded/);
   expect(screen.queryByText("Densifying…")).toBeNull();
   await act(async () => {

@@ -70,9 +70,9 @@ it("admits one small completed activity after two seconds and separates observed
   storage.usage(batch, { input: 1000, output: 2000, cached: null });
   storage.fail(batch, "summary_invalid_output", now + 2001);
   const status = storage.status(now);
-  expect(status.reservedUsdToday).toBe(0); // no fabricated reservation
-  expect(status.unpricedAttempts).toBe(0); // known Luna usage has a published estimate
-  expect(status.estimatedUsdToday).toBeCloseTo(0.0011); // standard undiscounted estimate, not invoice
+  expect(status.reservedUsdToday).toBe(0);
+  expect(status.unpricedAttempts).toBe(0);
+  expect(status.estimatedUsdToday).toBeCloseTo(0.0011);
   expect(status.unknownReservedUsd).toBe(0);
   expect(storage.admit(now + 100000, "no-blind-retry")).toBeNull();
 });
@@ -121,7 +121,6 @@ it("rehearses20→24 preserving old attempts/spend/unknown effects while explici
     expect(copy.prepare("select * from summary_spend").get()).toEqual(spend);
     const after = copy.serialize();
     migrateDatabase(copy);
-    // Compare SQLite bytes directly, not each Buffer entry via generic deep equality.
     expect(copy.serialize().equals(after)).toBe(true);
     expect(copy.pragma("integrity_check", { simple: true })).toBe("ok");
     const reopened = new Database(path);

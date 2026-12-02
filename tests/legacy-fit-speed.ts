@@ -1,5 +1,3 @@
-// Test-only legacy MCP detail supplement merge (retired product path). No process launch.
-
 const SPEED_RECORD_KEYS = ["speed_mps", "enhanced_speed", "speed"] as const;
 
 type PlainRecord = Record<string, unknown>;

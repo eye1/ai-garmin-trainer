@@ -28,7 +28,6 @@ function captureRead<T>(
   }
 }
 
-/** Foreground reads only, after admission. No tool attempts, writes or cross-turn cache. */
 export function readPlanningPreload(
   ports: {
     now(): Date;
@@ -54,7 +53,6 @@ export function readPlanningPreload(
         (value) => value.weekStart === weekStart && value.complete,
       );
       const week = { weekStart, document, kpis };
-      // Preserve complete objects or explicit unavailability, never clipped bodies.
       return JSON.stringify(week).length <= 60000
         ? week
         : {
@@ -67,9 +65,6 @@ export function readPlanningPreload(
   return { source: "foreground_preload", trainingPlan, weeks };
 }
 
-// Even an uncertain effect may have committed. Require fresh reads afterward.
-// A typed pre-write rejection committed nothing, so earlier reads stay valid for
-// the one corrected attempt; the domain still re-checks revision and completeness.
 export function invalidatesWeeklyEvidence(step: TrainerToolStep): boolean {
   if (isCorrectableWeeklyRejection(step)) return false;
   return [
@@ -92,11 +87,9 @@ function supersedesWeek(
   const result = step.result as
     { weekStart?: string; canonical?: { weekStart?: string } } | undefined;
   const target = result?.weekStart ?? result?.canonical?.weekStart;
-  // A failed read with no returned target must not leave apparently complete context.
   return target ? target === weekStart : step.status !== "succeeded";
 }
 
-/** Remove superseded carriers independently: a KPI read does not hide a still-current document. */
 export function currentPlanningPreload(
   preload: PlanningPreload | undefined,
   steps: TrainerToolStep[],

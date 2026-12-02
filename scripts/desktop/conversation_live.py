@@ -46,7 +46,6 @@ class PaidEnvelope:
         prior_effects = 0
         expected = original_approval()
         if zero_effect_receipt is None and reserved_effect_receipt is None:
-            # Refuse any pre-existing/unknown claim; never renew approval by rerunning.
             self.root.mkdir(mode=0o700)
             private_json(self.root / 'approval.json', expected)
         else:
@@ -118,7 +117,7 @@ class PaidEnvelope:
 class DollarEnvelope(PaidEnvelope):
     """Additive explicit USD1 approval; original exhausted ledger remains immutable."""
 
-    maximum_effects = 12  # 12 * 0.08 = 0.96 total, INCLUDING the prior three claims.
+    maximum_effects = 12
 
     def __init__(self, evidence, prior_receipt, continuation=None):
         old = private_directory(evidence / 't0269-luna-approved-025')
@@ -176,7 +175,7 @@ class DollarEnvelope(PaidEnvelope):
         self.root = evidence / 't0269-luna-approved-100'
         self.effects = 3
         if continuation is None:
-            self.root.mkdir(mode=0o700)  # Existing/unknown scope never renews by replay.
+            self.root.mkdir(mode=0o700)
             private_json(self.root / 'approval.json', expected)
         else:
             private_directory(self.root)
@@ -236,7 +235,7 @@ def api(run, method, path, body=None, *, paid=None):
         ):
             raise ValueError('Unreserved chat requires verified credential-free lifecycle scope')
     if paid is not None:
-        paid.claim()  # Durable reserve before opening the request socket.
+        paid.claim()
     connection = http.client.HTTPConnection(
         '127.0.0.1', int(run.origin.rsplit(':', 1)[1]), timeout=240
     )
@@ -263,7 +262,6 @@ def api(run, method, path, body=None, *, paid=None):
 
 
 def prepare_luna_config(run):
-    # Both scopes persist no credentials. Only the separate closed descriptor may borrow one.
     (run.root / 'tokens').mkdir(mode=0o700)
     private_json(
         run.root / 'config/settings-v3.json',
@@ -494,14 +492,11 @@ def main():
             raise ValueError('Credential source changed before provider shutdown')
         run.stop()
         provider_stopped = True
-        # Lifecycle needs no model authority: clone the stopped actual compact state into normal keyless scope.
         run = OrdinaryRun(evidence, provider_run.database, source, bundle, inventory)
         runs.append(run)
         run.before_start = prepared.verify_current
         run.observer = observer
-        prepare_luna_config(
-            run
-        )  # No providerSmoke descriptor, keys, fallback model or source lookup.
+        prepare_luna_config(run)
         run.start(run.binary)
         status, models = api(run, 'GET', '/api/model-settings')
         options = models.get('options', [])
@@ -522,7 +517,6 @@ def main():
             'eligibleModels': 0,
             'providerEffectClaims': 0,
         }
-        # Authored Unicode storage overflow rejects with no eligible provider, not a canned provider result.
         status, _ = api(
             run, 'POST', '/api/chat', {'conversationId': conversation, 'message': '界' * 12001}
         )
@@ -593,7 +587,6 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        # No traceback/vendor payload/private path or config/credential output.
         print(
             'Finite live provider scenario failed: '
             + type(error).__name__

@@ -73,7 +73,6 @@ const mathOperationSchema = z.enum([
 const kpiId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/);
 const kpiText = z.string().min(1).max(800);
 const kpiPoints = z.number().finite().nonnegative().nullable();
-// Legacy calls may still say null; a numeric item-level pool is refused.
 const legacyNoPool = z
   .null()
   .optional()
@@ -256,8 +255,6 @@ const kpiChangeSchema = z
   })
   .strict();
 
-// Parsing accepts rich legacy calls without stripping their saved bytes. Model
-// generation omits obsolete UI-only prose, deriving from the same strict schema.
 const commitmentSchema = kpiChangeSchema.shape.commitment.unwrap();
 const assessmentSchema = kpiChangeSchema.shape.assessments.unwrap().element;
 const kpiGenerationSchema = kpiChangeSchema.extend({
@@ -578,7 +575,6 @@ export type ValidatedTrainerToolCall = {
 
 const MAX_SCHEMA_ISSUES = 5;
 
-/** Readable `a.b[2].c` form of a Zod issue path. */
 function issuePath(path: ReadonlyArray<PropertyKey>): string {
   return path.reduce<string>(
     (text, part) =>
@@ -589,7 +585,6 @@ function issuePath(path: ReadonlyArray<PropertyKey>): string {
   );
 }
 
-/** The first few schema failures with their own paths, bounded for the model. */
 function schemaIssues(error: z.ZodError): TrainerToolSchemaIssue[] {
   return error.issues.slice(0, MAX_SCHEMA_ISSUES).map((issue) => {
     const keys = issue.code === "unrecognized_keys" ? issue.keys : undefined;
@@ -629,7 +624,6 @@ export function validateTrainerToolCall(call: TrainerToolCall):
       reason: "malformed_input",
       issues: schemaIssues(parsed.error),
     };
-  // Schema lookup and discriminant use the same validated key.
   return { ok: true, toolName, input: parsed.data } as {
     ok: true;
   } & ValidatedTrainerToolCall;

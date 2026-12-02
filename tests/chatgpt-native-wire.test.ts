@@ -24,8 +24,6 @@ async function broker(
   delete owner.__trainerChatgptOwnerV1;
   accepted = 0;
   server = createServer((request, response) => {
-    // Same browser/capability refusal as the native owner. Real fetch injects
-    // sec-fetch-mode; a mock transport cannot expose that wire incompatibility.
     if (
       request.headers["x-chatgpt-owner"] !== capability ||
       request.headers.origin !== undefined ||
@@ -115,8 +113,6 @@ it("actual private Node wire succeeds without weakening native browser-header re
   expect(accepted).toBe(2);
 });
 it("the actual private wire retains response bounds and cancellation before admission", async () => {
-  // Valid JSON/closed shape after legal whitespace: removing the byte bound
-  // would incorrectly succeed, rather than fail later on malformed JSON.
   await broker(" ".repeat(128 * 1024) + JSON.stringify({ current: true }));
   await expect(
     nativeChatgptCredential(

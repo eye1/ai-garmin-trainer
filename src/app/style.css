@@ -214,7 +214,6 @@ body::before {
   position: fixed;
   inset: 0;
   z-index: -1;
-  /* Contour texture from CSS gradients only: no external or data: image fetch under the CSP. */
   background:
     repeating-radial-gradient(
       ellipse 90% 70% at 82% 8%,
@@ -719,7 +718,6 @@ th {
   grid-column: 1 / -1;
 }
 
-/* Keep closed diagnostics out of layout even on WebKit details implementations. */
 .sync-action-card details:not([open]) > :not(summary) {
   display: none;
 }
@@ -1972,7 +1970,6 @@ th {
   height: 14px;
 }
 
-/* Narrow chart cards: keep the title and the button on one row, the range below. */
 .activity-chart figcaption:has(> .activity-widget-enlarge) {
   flex-wrap: wrap;
 }
@@ -2065,7 +2062,6 @@ th {
   min-height: 240px;
 }
 
-/* The dialog header already names the widget; keep card chrome that is not a title. */
 .activity-widget-body .activity-chart figcaption strong,
 .activity-widget-body .route-map-card-header h2,
 .activity-widget-body .hr-zone-card-header {
@@ -2080,7 +2076,6 @@ th {
   justify-content: flex-end;
 }
 
-/* The chart SVG stretches each axis separately; keep the dashes a constant width. */
 .activity-widget-body .activity-chart-average-line {
   vector-effect: non-scaling-stroke;
 }
@@ -2123,7 +2118,6 @@ th {
 }
 
 @media (max-width: 640px) {
-  /* Label and duration share the first row; the bar takes the full second row. */
   .activity-widget-body .hr-zone-row {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px 12px;
@@ -2730,7 +2724,6 @@ h2 {
   border-bottom: 1px solid rgba(255, 238, 224, 0.1);
   text-align: left;
   vertical-align: top;
-  /* Preserve word-sized intrinsic minimums; cap long tokens without clipping. */
   max-width: 32rem;
   overflow-wrap: break-word;
   word-break: normal;
@@ -3516,7 +3509,6 @@ label {
   white-space: normal;
 }
 
-/* Override the shared button padding without shrinking other activity controls. */
 .terrain-table
   button.terrain-section-select:not(.conversation-select):not(
     .settings-backdrop
@@ -3699,8 +3691,6 @@ label {
   min-width: 150px;
 }
 
-/* Keep open Times/provenance readable at the right edge of the local scroller.
-   Inherited table nowrap otherwise makes this cell wider than a narrow viewport. */
 .snow-runs .lap-zone-cell {
   width: 260px;
   white-space: normal;

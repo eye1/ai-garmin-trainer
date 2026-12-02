@@ -20,7 +20,6 @@ export function createDetailImports(
     recordActivityDetailAttempt,
     upsertActivityDetail,
   } = store;
-  /** Extras never decide the detail outcome; their failure keeps prior facts. */
   function storeFitExtras(
     garminId: string,
     extras: Parameters<NonNullable<DetailStore["upsertFitActivityExtras"]>>[1],
@@ -111,9 +110,6 @@ export function createDetailImports(
       return true;
     } catch (error) {
       report("Read or store activity heart-rate zones", error);
-      // Garmin activity HR-zone totals are an additive dashboard source. Preserve
-      // existing FIT detail behavior and any previous usable HR-zone rows when the
-      // connector endpoint is unavailable or returns an unrecognized shape.
       return false;
     }
   }
@@ -163,7 +159,6 @@ export function createDetailImports(
       }
       const unsupported = fetched.detail;
       upsertActivityDetail(unsupported);
-      // No original file: lap zones cannot be sourced, which is not emptiness.
       store.recordExtraCoverage?.([
         {
           group: "lap_hr_zones",

@@ -181,8 +181,6 @@ it("keeps null awards eligible for fallback and exact-set extras counted once in
     label: "Other",
     tracks: [{ ...read.sets[0].items[0].tracks[0], pointsRule: undefined }],
   });
-  // A track without any usable amount makes the total Partial: known amounts
-  // sum, the unknown counts as 0 and the denominator stays the full 20.
   expect(latestKpiScore(read)).toMatchObject({
     total: 7,
     available: 20,
@@ -196,7 +194,7 @@ it("keeps null awards eligible for fallback and exact-set extras counted once in
   });
   expect(latestKpiScore(read).total).toBe(7);
   read.measured!.concepts.c.success!.values.volume = 8;
-  expect(latestKpiScore(read).total).toBe(10); // midweek review freezes only other/volume
+  expect(latestKpiScore(read).total).toBe(10);
 });
 it("shows a complete empty measurement as a zero actual with zero points", () => {
   const read = fixture({ kind: "proportional" }, null);

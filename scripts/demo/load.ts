@@ -1,5 +1,3 @@
-// Reads a demo dataset folder and validates every file. Each refusal names the
-// file and the field, so an agent can fix the exact line it edited.
 import { lstatSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { z } from "zod";
@@ -52,7 +50,6 @@ export { FixtureError, parseFile };
 
 export type LoadedDataset = {
   root: string;
-  /** Repository-relative dataset folder, the prefix of every refusal's file. */
   folder: string;
   dataset: Dataset;
   profile: Profile;
@@ -63,19 +60,13 @@ export type LoadedDataset = {
   conversations: ConversationFixture[];
   memories: MemoryFixture[];
   summary: SummaryFixture | null;
-  /** Fixture files read, as repository-relative paths, in a stable order. */
   files: string[];
-  /** Overlays applied, in order (empty without `--overlay` or a scene overlay). */
   overlays: OverlayRecord[];
-  /** True when an overlay started from no dataset (`base: null`). */
   emptyBase: boolean;
-  /** Where `requires` is declared, for a refusal about missing coverage. */
   requiresAt: { file: string; field: string };
-  /** Throws a refusal naming the file (fixture or overlay) and field of one item. */
   refuse: Refuse;
 };
 
-/** Refuses about one item (`collection`/`id`), naming where it was written. */
 export type Refuse = (
   collection: string,
   id: string,
@@ -135,8 +126,6 @@ function resolveAnchor(
       );
     head.anchor = override;
   }
-  // A relative dataset follows the build day unless it or --anchor pins one,
-  // so "this week" always looks current; the resolved anchor is in provenance.
   if (head.dates === "relative" && !head.anchor)
     head.anchor = new Date().toISOString().slice(0, 10);
   if (head.dates === "absolute" && head.anchor)
@@ -149,7 +138,6 @@ function resolveAnchor(
 
 const LISTED_LAST = new Set(["general-plan.json", "summary.json"]);
 
-/** Raw committed records of one dataset folder, by collection. */
 function readRaw(
   root: string,
   shown: (...parts: string[]) => string,
@@ -157,7 +145,6 @@ function readRaw(
   files: string[],
 ): RawDataset {
   const entry = (...parts: string[]): Entry => {
-    // The plan and summary are listed last, after any generated records.
     if (parts.length > 1 || !LISTED_LAST.has(parts[0]!))
       files.push(shown(...parts));
     const path = shown(...parts);
@@ -209,7 +196,6 @@ function readRaw(
   return data;
 }
 
-/** Weekly records from `weekly-series.json` and activity/health from `generated.json`, never over an authored item. */
 function addCommittedGenerators(
   root: string,
   shown: (...parts: string[]) => string,
@@ -254,7 +240,6 @@ function addCommittedGenerators(
         "week",
         context,
       )!;
-      // An authored week wins.
       if (!data.weekly.has(key))
         data.weekly.set(key, {
           raw: record as Record<string, unknown>,
@@ -317,7 +302,6 @@ export function loadDataset(
 ): LoadedDataset {
   if (!slug.safeParse(name).success)
     throw new FixtureError("--dataset", "", `"${name}" is not a dataset slug`);
-  // Only the first overlay names a base; the rest patch what it produced.
   overlays.slice(1).forEach((overlay, index) => {
     if (overlay.value.base !== undefined)
       throw new FixtureError(
@@ -347,7 +331,6 @@ export function loadDataset(
         "dataset folder does not exist",
       );
     }
-  // The dataset file fixes the date mode and anchor before any date resolves.
   const baseHeader: Record<string, unknown> = emptyBase
     ? { ...EMPTY_DATASET, name }
     : (() => {
@@ -407,7 +390,6 @@ export function loadDataset(
   }
   const requiresSource = applyOverlays(data, overlays, context, !emptyBase);
 
-  // ---- Validate the merged records with the ordinary schemas ----
   const origins = new Map<string, { file: string; prefix: string }>();
   const validate = <T extends z.ZodType>(
     schema: T,
@@ -578,15 +560,8 @@ export function loadDataset(
   };
 }
 
-/** Where one script turn was written, when it did not come from the committed script. */
 export type TurnOrigin = { file: string; prefix: string } | null;
 
-/**
- * A copy of the script whose symbolic `garminId` arguments (`demo-<fixture id>`)
- * are replaced by the dataset's numeric ids. Scripts never hold numeric ids: a
- * hard-coded or unknown reference refuses, naming the script field (or, for an
- * overlay turn, the overlay file and field).
- */
 export function resolveScriptReferences(
   script: ChatScript,
   shown: string,

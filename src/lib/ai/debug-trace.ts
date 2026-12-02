@@ -20,11 +20,6 @@ const LLM_DEBUG_TRACE_CAPS = {
   toolSteps: 4,
 } as const;
 
-/**
- * A rejected or failed mutation is the evidence of a failure, so it is kept
- * whatever its position, with its full admitted input. Depth is wider than the
- * general cap because a KPI commitment nests deeper than ordinary results.
- */
 const MUTATION_INPUT_DEPTH = 12;
 
 type BoundedResult = { value: unknown; truncated: boolean };
@@ -115,7 +110,6 @@ export function debugProviderCall(input: {
     : null;
   const toolCalls = input.toolCalls?.map((call) => {
     const bounded = boundedDebugValue(
-      // An obsolete or unexpected certificate must not leak answer/claim content.
       call.toolName === "completeTrainerTurn"
         ? { historicalResponseContent: "omitted" }
         : [

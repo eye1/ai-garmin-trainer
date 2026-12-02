@@ -1,4 +1,3 @@
-// Local developer helper; no display filter, input, activation or audio capture.
 import AppKit
 import AVFoundation
 import CoreGraphics
@@ -226,7 +225,6 @@ private enum Main {
                 try selfTest()
                 return
             }
-            // Lifetime belongs to the Python runner's pipe, never a saved PID.
             DispatchQueue.global().async {
                 _ = try? FileHandle.standardInput.read(upToCount: 1)
                 exit(1)

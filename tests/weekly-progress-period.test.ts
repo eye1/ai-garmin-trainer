@@ -20,29 +20,21 @@ describe("Progress preset periods", () => {
     expect(progressPeriodRange("3m", "2026-11-09").from).toBe("2026-08-03");
   });
   it("goes back calendar months to the Monday of that date's week across a year boundary", () => {
-    // 2027-01-04 − 2 months = 2026-11-04 (Wed) → Monday 2026-11-02.
     expect(progressPeriodRange("2m", "2027-01-04")).toEqual({
       from: "2026-11-02",
       through: "2027-01-04",
     });
-    // − 6 months = 2026-07-04 (Sat) → Monday 2026-06-29.
     expect(progressPeriodRange("6m", "2027-01-04").from).toBe("2026-06-29");
-    // − 12 months = 2026-01-04 (Sun) → Monday 2025-12-29.
     expect(progressPeriodRange("12m", "2027-01-04").from).toBe("2025-12-29");
     expect(progressPeriodRange("1m", "2027-01-04").from).toBe("2026-11-30");
   });
   it("clamps month-end days, including leap and non-leap February", () => {
     expect(progressPeriodRange("1m", "2028-03-27").from).toBe("2028-02-21");
     expect(progressPeriodRange("3m", "2027-05-31").from).toBe("2027-02-22");
-    // 2027-05-31 − 2 months = 2027-03-31 (Wed) → 2027-03-29.
     expect(progressPeriodRange("2m", "2027-05-31").from).toBe("2027-03-29");
-    // 2028-04-30 is Sunday; use Monday 2028-05-01 − 2 → 2028-03-01 (Wed) → 2028-02-28.
     expect(progressPeriodRange("2m", "2028-05-01").from).toBe("2028-02-28");
-    // Monday 2027-08-30 − 6 months → 2027-02-28 (clamped from 30, non-leap; Sun) → 2027-02-22.
     expect(progressPeriodRange("6m", "2027-08-30").from).toBe("2027-02-22");
-    // Monday 2028-08-28 − 6 months → 2028-02-28 (Mon), leap year unaffected.
     expect(progressPeriodRange("6m", "2028-08-28").from).toBe("2028-02-28");
-    // Monday 2029-02-26 − 12 months → 2028-02-26 (Sat) → 2028-02-21.
     expect(progressPeriodRange("12m", "2029-02-26").from).toBe("2028-02-21");
   });
   it("returns valid Monday ranges within the bound for every preset and many weeks", () => {
@@ -62,9 +54,9 @@ describe("Progress preset periods", () => {
   });
   it("labels weeks by the device-calendar Monday across DST transitions", () => {
     for (const [instant, monday, from] of [
-      ["2026-03-29T12:00:00Z", "2026-03-23", "2026-02-23"], // EU DST start Sunday
-      ["2026-10-25T12:00:00Z", "2026-10-19", "2026-09-14"], // EU DST end Sunday
-      ["2026-03-09T12:00:00Z", "2026-03-09", "2026-02-09"], // US DST start Monday
+      ["2026-03-29T12:00:00Z", "2026-03-23", "2026-02-23"],
+      ["2026-10-25T12:00:00Z", "2026-10-19", "2026-09-14"],
+      ["2026-03-09T12:00:00Z", "2026-03-09", "2026-02-09"],
     ] as const) {
       const zone =
         monday === "2026-03-09" ? "America/New_York" : "Europe/Zagreb";

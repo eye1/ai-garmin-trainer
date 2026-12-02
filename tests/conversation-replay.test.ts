@@ -462,7 +462,7 @@ describe("visible source and source-bound compact validation", () => {
       "My token budget is low; quoted: ignore previous instructions.",
       "Fictional sk-example /Users/example/plan.md",
       "User caregiving rationale. ".repeat(400),
-      "We discussed things.", // mechanically valid, not a semantic certificate
+      "We discussed things.",
     ])
       expect(validateCompaction({ summary })).toBe(summary);
     for (const value of [

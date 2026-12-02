@@ -21,7 +21,7 @@ class SummarySmokeTests(unittest.TestCase):
         return {'ok': True}
 
     def status_sequence(self):
-        chars = 6578  # Fixed authored whole-summary draft above the6000 target.
+        chars = 6578
         return [
             {'expected': {'revision': 1}},
             {'expected': {'revision': 2}, 'characters': chars},
@@ -352,7 +352,7 @@ class SummarySmokeTests(unittest.TestCase):
                     smoke.memory_controls(run, native_copy=True)
             actions = [call.args[0].get('action') for call in run.command.call_args_list]
             self.assertEqual(actions.count('native-copy'), 1)
-            self.assertEqual(actions.count('save'), 1)  # Earlier preference only, not summary.
+            self.assertEqual(actions.count('save'), 1)
             self.assertNotIn('editor-check', actions)
 
     def test_failed_control_preserves_closed_observation_and_capture_without_replay(self):
@@ -516,8 +516,6 @@ class SummarySmokeTests(unittest.TestCase):
                     if call.args[0]['type'] == 'memory'
                 ]
                 self.assertEqual(actions[:2], ['open', first])
-                # Family entry must restore wide geometry before the real desktop
-                # Memory button; narrow has only the separately closed mobile menu.
                 self.assertEqual(
                     run.command.call_args_list[0].args[0], {'type': 'setViewport', 'preset': 'wide'}
                 )

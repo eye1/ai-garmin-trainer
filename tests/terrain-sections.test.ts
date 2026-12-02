@@ -238,8 +238,6 @@ describe("shared terrain analysis", () => {
     expect(
       Math.abs(a.sections[1].endDistanceMeters - 1425),
     ).toBeLessThanOrEqual(50);
-    // This profile happens to land at 700/1400 after smoothing. Moving its
-    // actual terrain changes 25m must move the boundaries, not snap to bins.
     const shifted = analyze(
       profile(
         (d) => (d <= 700 ? d * 0.12 : d <= 1450 ? 84 : 84 - (d - 1450) * 0.1),
@@ -380,7 +378,6 @@ describe("shared terrain analysis", () => {
   });
   it("absorbs sub300m initial/tail features and excludes short disconnected runs without padding", () => {
     for (const cut of [50, 175, 275]) {
-      // Test trend classification independently of the later grade partition.
       const prefix = analyzeTuned(
         profile((d) => (d <= cut ? 0 : (d - cut) * 0.1), 1500, 5),
         noGradeSplit,

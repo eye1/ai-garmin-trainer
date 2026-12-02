@@ -1,4 +1,3 @@
-// Native-installed in the admitted debug setup window only. No IPC or general input API.
 (() => {
   const empty = () => ({
     ok: true,
@@ -169,7 +168,6 @@
       )
     )
       throw Error("Not exact legacy catalog");
-    // Actual app controls only. No application-state injection or caller input.
     for (const provider of providers) {
       edit(model(rows(provider)[0]), `synthetic/${provider}:Case`);
       click(byId(`catalog-${provider}-add`));
@@ -314,8 +312,6 @@
         "Settings changed since this form was loaded.",
       ) === true;
     value.formVisible = visible(byId("garmin-key-section"));
-    // Retired sign-in/technical controls are absent, and the private key control
-    // never holds a value in any observed or captured state.
     value.manualControlsAbsent =
       [
         "GARMIN_MCP_TOKEN_DIR",
@@ -342,7 +338,6 @@
     value.pendingRestart =
       value.saved && feedback.includes("pending explicit quit/reopen");
     value.restartVisible = byId("restart-required")?.open === true;
-    // One notice dialog: restart copy, a fixed native warning, or both.
     value.restartCopyVisible =
       value.restartVisible && byId("restart-description")?.hidden === false;
     value.warningVisible =
@@ -353,8 +348,6 @@
     value.saveFocused = document.activeElement === byId("save");
     return value;
   }
-  // Fixed native save-warning sentences (settings::save_result); any other
-  // dialog text is unreviewed and refuses capture.
   const fixedWarnings = [
     "Saved; live fields not applied",
     "Saved; live outcome unknown/unconfirmed.",
@@ -437,8 +430,6 @@
         throw Error("Unexpected key control");
       reveal.push(label, input, state);
     }
-    // No layout mutation/repositioning: scroll a real section into the viewport.
-    // Reveal only individually verified nodes; unknown descendants remain masked.
     scrollPosition = [window.scrollX, window.scrollY];
     window.scrollTo(0, window.scrollY + root.getBoundingClientRect().top - 16);
     for (const el of document.body.querySelectorAll("*"))
@@ -450,8 +441,6 @@
           el instanceof HTMLElement &&
           !reveal.includes(el) &&
           getComputedStyle(el).visibility !== "hidden" &&
-          // WebKit can cache visibility inside non-rendered hidden subtrees.
-          // As with live-feedback masking, any rendered leak still refuses.
           el.getClientRects().length > 0,
       )
     )
@@ -730,7 +719,6 @@
         const warning = byId("save-warning");
         const button = byId("restart-dismiss");
         const seen = observe();
-        // Restart copy, a fixed native warning (exact allowlisted text) or both.
         const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
         const warned = seen.warningVisible;
         const reveal = [dialog, heading, button];
@@ -795,8 +783,6 @@
       } else if (
         ["liveCatalog", "liveRotate", "liveClear", "liveEmpty"].includes(action)
       ) {
-        // Finite authored presets, actual semantic form events, never arbitrary
-        // values/selectors, private readback, state injection or provider requests.
         if (byId("save").disabled) throw Error("Settings busy");
         const change = (element, value) => {
           if (!element || element.disabled) throw Error("Preset unavailable");
@@ -856,15 +842,12 @@
         restore();
         const feedback = byId("status");
         const outcome = observe();
-        // Reveal only an exact allowlisted fixed message, never arbitrary status
-        // text or draft fields. Unknown/vendor/private text fails closed.
         const allowed = [
           "Settings committed. Live fields applied for subsequent operations; captured work is unchanged.",
           "Settings committed. Live fields applied for subsequent operations; captured work is unchanged. Other saved settings are pending explicit quit/reopen.",
           "Settings committed. Live fields applied for subsequent operations; captured work is unchanged. Catalog migration committed; original v2 retained unchanged.",
         ];
         const message = feedback.textContent;
-        // Migration suffix precedes the live result in native commit reporting.
         const migrated =
           "Settings committed. Catalog migration committed; original v2 retained unchanged. Live fields applied for subsequent operations; captured work is unchanged.";
         if (
@@ -877,9 +860,6 @@
           ].includes(message)
         )
           throw Error("Unreviewed live feedback");
-        // The background WebView may otherwise scroll its retained Save focus
-        // back into view after we position the feedback. Focus-return evidence
-        // was already observed before this separate masked capture.
         if (document.activeElement === byId("save")) byId("save").blur();
         scrollPosition = [window.scrollX, window.scrollY];
         window.scrollTo(
@@ -906,9 +886,6 @@
               el instanceof HTMLElement &&
               el !== feedback &&
               getComputedStyle(el).visibility !== "hidden" &&
-              // WebKit can retain computed visibility on the just-closed dialog
-              // subtree until layout. Non-rendered nodes cannot leak into PNGs;
-              // every rendered node other than reviewed feedback must be hidden.
               el.getClientRects().length > 0,
           )
         )
@@ -1053,7 +1030,6 @@
           )
         )
           throw Error("Unexpected introduction");
-        // The removed prose must be absent, not hidden/moved elsewhere.
         if (
           [
             "Settings and API keys are saved locally without encryption.",
@@ -1066,7 +1042,6 @@
           throw Error("Removed copy remains");
         scrollPosition = [window.scrollX, window.scrollY];
         window.scrollTo(0, 0);
-        // Reveal only verified static text at its actual geometry, never status/form values.
         for (const el of document.body.querySelectorAll("*"))
           if (el instanceof HTMLElement) style(el, "visibility", "hidden");
         for (const el of intro) style(el, "visibility", "visible");
@@ -1103,7 +1078,6 @@
         if (visible(byId("connect-later")) !== observe().formVisible)
           throw Error("Unexpected back action visibility");
         const root = byId("garmin-fields");
-        // Fixed static allowlist only. Never reveal arbitrary subtree text or input values.
         const approved = new Map([
           [root.querySelector("legend"), "Garmin connection"],
           [
@@ -1164,8 +1138,6 @@
           )
             throw Error("Unexpected Garmin text");
         }
-        // The key label caption plus its empty masked input; its live status
-        // span stays hidden (not reviewed text).
         const label = byId("garmin-key-label");
         const caption = label?.firstChild;
         if (

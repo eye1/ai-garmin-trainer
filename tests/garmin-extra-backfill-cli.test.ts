@@ -8,7 +8,6 @@ import { migrateDatabase } from "../src/lib/db/migrations";
 import { acquireDatabaseWriter } from "../src/lib/db/writer-ownership";
 import { removeGarminExtraFixtureSchema } from "./conversation-migration-fixture";
 
-/** CLI gates that never reach the network; the key is synthetic. */
 const root = process.cwd();
 const directories: string[] = [];
 afterEach(() => {
@@ -59,8 +58,6 @@ function database(path: string, schema28 = false) {
 }
 const bounds = ["--from", "2026-01-01", "--to", "2026-01-31"];
 
-// Each independent refusal gets the default deadline, not eight cumulative
-// subprocess startups competing with the rest of the suite on hosted runners.
 it.each(["missing", "relative", "nonexistent"] as const)(
   "refuses a %s target before any read",
   (kind) => {

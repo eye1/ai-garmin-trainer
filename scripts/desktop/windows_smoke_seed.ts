@@ -1,5 +1,3 @@
-// Finite in-memory adapter to the existing authored recipe. No filesystem input,
-// private selection, production migration or general fixture endpoint.
 import Database from "better-sqlite3";
 import { pathToFileURL } from "node:url";
 import { populate, verify } from "./smoke_recipe";

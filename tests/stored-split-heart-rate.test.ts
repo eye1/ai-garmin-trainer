@@ -45,7 +45,6 @@ function seed() {
   const point = db.prepare(
     "insert into activity_stream_point(garmin_id,elapsed_sec,timestamp,heart_rate) values('a',?,?,?)",
   );
-  // Intentionally insert out of order: the anchor is elapsed 0, not insertion order.
   for (const second of [20, 10, 0, 2, 15, 100, 160])
     point.run(second, stored(second), second < 10 ? 100 : 170);
   const split = db.prepare(
@@ -200,7 +199,7 @@ describe("schema-30 stored snow history", () => {
       "update activity_snow_split set start_time=? where split_key='run'",
     ).run(at(2));
     expect(first(db).avgHeartRate).toBe(100);
-    db.prepare("update activity set started_at=?").run(start / 1000); // seconds are not the repository's stored milliseconds
+    db.prepare("update activity set started_at=?").run(start / 1000);
     expect(first(db).unavailableReason).toBe("unproven-sample-timezone");
   });
 

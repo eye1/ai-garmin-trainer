@@ -4,8 +4,6 @@ import {
   trainerToolInputSchemas,
 } from "./tool-contracts";
 
-// Advertise minimal new inputs while SDK parsing still accepts strict rich
-// legacy calls. Dispatch uses that same parser, not a second compatibility rule.
 function weeklyTool(name: "saveWeeklyKpis" | "saveWeeklyDocuments") {
   return tool({
     description: contracts[name].description,
@@ -21,7 +19,6 @@ function weeklyTool(name: "saveWeeklyKpis" | "saveWeeklyDocuments") {
   });
 }
 
-/** SDK wrapping belongs to the provider adapter, never selection or validation. */
 export const trainerToolDefinitions = {
   getWeeklyKpis: tool(contracts.getWeeklyKpis),
   saveWeeklyKpis: weeklyTool("saveWeeklyKpis"),

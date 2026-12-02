@@ -1,8 +1,3 @@
-/**
- * Test-only normalizers for the retired MCP connector payloads. Product code
- * reads only the official Personal API (official-normalize.ts); these remain so
- * policy suites and legacy-row fixtures can author MCP-era data.
- */
 import type { NormalizedDailyHealth } from "../src/lib/garmin/types";
 import type { NormalizedActivityHrZoneTime } from "../src/lib/garmin/activity-hr-zone-time";
 import type { PrimaryUpload } from "../src/lib/garmin/primary-upload";
@@ -13,7 +8,6 @@ import {
   type StepsHint,
 } from "../src/lib/garmin/discovery-policy";
 
-// ---- normalize ----
 function numberOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -253,11 +247,8 @@ export function normalizeDailyHealth(
   };
 }
 
-// ---- primary ----
 type UnknownReason = Extract<PrimaryUpload, { kind: "unknown" }>["reason"];
 
-/** Internal selection result: a validated selected identity survives an
- * unusable direct upload, so only that case may consult last-used evidence. */
 type PrimarySelection =
   | { kind: "unselected"; reason: UnknownReason }
   | { kind: "selected"; primaryId: string; upload: PrimaryUpload };
@@ -269,8 +260,6 @@ const unknown = (reason: UnknownReason): PrimaryUpload => ({
   reason,
 });
 
-/** Parses curated device replies, keeping numeric identifiers only when their
- * exact JSON spelling is a canonical safe integer (no 1.0, 1e3, rounding). */
 export function parseCuratedDeviceJson(text: string): unknown {
   return JSON.parse(
     text,
@@ -285,8 +274,6 @@ export function parseCuratedDeviceJson(text: string): unknown {
   );
 }
 
-/** Lossless canonical identity: positive safe integer or bounded token text.
- * Cross-type equality is exact text equality of these canonical forms. */
 function deviceId(id: unknown): string | null {
   if (typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id)) return id;
   if (typeof id === "number" && Number.isSafeInteger(id) && id > 0)
@@ -305,7 +292,6 @@ function validCalendar(date: string): boolean {
 function directUpload(raw: unknown, observedAt: Date): number {
   let milliseconds = NaN;
   if (typeof raw === "number" && Number.isFinite(raw)) {
-    // Disjoint modern epoch ranges: no guessing numeric strings or small values.
     milliseconds =
       raw >= 946684800 && raw < 10000000000
         ? raw * 1000
@@ -317,7 +303,6 @@ function directUpload(raw: unknown, observedAt: Date): number {
     /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)$/.test(
       raw,
     ) &&
-    // Reject normalized impossible calendar dates (Date.parse accepts Feb 30).
     validCalendar(raw.slice(0, 10))
   )
     milliseconds = Date.parse(raw);
@@ -328,7 +313,6 @@ function directUpload(raw: unknown, observedAt: Date): number {
     : NaN;
 }
 
-/** The pinned get_devices curated wire shape. Never retain names/serials. */
 export function selectPrimary(
   payload: unknown,
   observedAt: Date,
@@ -378,13 +362,6 @@ export function selectPrimary(
   };
 }
 
-/**
- * Pinned get_device_last_used curated reply, read only from the dedicated
- * connector process whose local zone is fixed to UTC. Upstream renders the
- * source epoch with `fromtimestamp(...).strftime("%Y-%m-%d %H:%M:%S")`, so the
- * text names a whole UTC second: the upload lies in [second, second + 999 ms].
- * The entire interval must precede observation; never parse it host-locally.
- */
 export function lastUsedUpload(
   payload: unknown,
   primaryId: string,
@@ -419,7 +396,6 @@ export function lastUsedUpload(
   };
 }
 
-// ---- zones ----
 type ActivityHrZoneNumber = 1 | 2 | 3 | 4 | 5;
 type NormalizedActivityHrZoneTimeBucket =
   NormalizedActivityHrZoneTime["buckets"][number];
@@ -502,8 +478,6 @@ export function normalizeActivityHrZoneTime(
   };
 }
 
-// ---- steps ----
-/** Validate the reviewed curated wrapper, never arbitrary vendor metadata. */
 export function weeklyStepsHint(
   payload: unknown,
   endDate: string,
@@ -579,7 +553,6 @@ export function weeklyStepsHint(
       (!Number.isInteger(row.days_with_data) || Number(row.days_with_data) > 7)
     )
       throw invalid();
-    // A positive aggregate is only a candidate, not daily or other-family coverage.
     if (Number(row.days_with_data ?? row.total_steps ?? 0) > 0) {
       weeksWithData += 1;
       for (let index = 0; index < 7; index += 1) {

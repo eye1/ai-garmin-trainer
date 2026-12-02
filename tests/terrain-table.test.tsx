@@ -123,7 +123,6 @@ it("exposes labelled, keyboard-focusable native ranges and defaults for legacy p
   gradeSlider().focus();
   expect(document.activeElement).toBe(gradeSlider());
   expect(fireEvent.keyDown(gradeSlider(), { key: "ArrowRight" })).toBe(true);
-  // jsdom does not implement the keyboard default action; deliver its input change.
   fireEvent.change(gradeSlider(), { target: { value: "5.5" } });
   expect(gradeSlider().getAttribute("aria-valuetext")).toBe(
     "At least 5.5 grade percentage points",
@@ -410,7 +409,6 @@ describe("terrain section presentation", () => {
     expect(capped.truncated).toBe(true);
     expect(capped.sections).toEqual(full.sections.slice(0, 1));
     expect(capped.ascentMeters).toBe(full.ascentMeters);
-    // The cap boolean must remain meaningful even without its redundant quality code.
     capped.quality = capped.quality.filter(
       (code) => code !== "section_rows_truncated",
     );

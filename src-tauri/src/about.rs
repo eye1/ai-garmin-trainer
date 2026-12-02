@@ -1,4 +1,3 @@
-//! Read-only local About surface, independent of Settings and backend state.
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[derive(serde::Serialize, Debug, PartialEq)]
@@ -52,8 +51,6 @@ pub(crate) fn bundle_metadata(app: &tauri::AppHandle) -> Result<Metadata, String
             .map(str::to_owned)
             .map_err(|_| "App bundle metadata unavailable.".into())
     }
-    // The assembler already records the Git revision/dirty state alongside
-    // the actual bundled resources. Never query Git or the launch checkout.
     let build = crate::resources(app)
         .ok()
         .and_then(|root| std::fs::read(root.join("provenance.json")).ok())
@@ -81,8 +78,6 @@ pub(crate) fn document(url: &tauri::Url) -> bool {
         && url.fragment().is_none()
 }
 
-/// Main-thread AppKit state; isolated quiet runs are Accessory, while the
-/// explicitly operator-presented route is Regular (0). No ambient OS input.
 #[cfg(target_os = "macos")]
 pub(crate) fn activation_policy() -> isize {
     use objc2::{class, msg_send, runtime::AnyObject};
@@ -130,8 +125,6 @@ pub fn about_metadata(window: tauri::WebviewWindow) -> Result<Metadata, String> 
 #[tauri::command]
 pub fn about_link(window: tauri::WebviewWindow, destination: String) -> Result<(), String> {
     local(&window)?;
-    // Fixed explicit local UI action, also usable in an operator-presented copy.
-    // Quiet automation observes the links without activating the browser.
     crate::system_open::project_page(&destination)
         .map_err(|_| "Project link could not open in your browser.".into())
 }

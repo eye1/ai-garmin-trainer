@@ -1,15 +1,8 @@
 import { inflateRawSync } from "node:zlib";
 
-/**
- * Bounded admission of the one original FIT file Garmin returns inside a ZIP.
- * Deliberately not an archive subsystem: exactly one `.fit` entry, a plain
- * filename that is never used as a path, no encryption/zip64/multi-disk, and
- * hard compressed, expanded and ratio bounds. Bytes only; nothing touches disk.
- */
 const FIT_ADMISSION_LIMITS = {
   compressedBytes: 4 * 1024 * 1024,
   expandedBytes: 8 * 1024 * 1024,
-  /** Measured originals expand about 1.5–3×; this still bounds a zip bomb. */
   maxRatio: 100,
 } as const;
 
@@ -43,7 +36,6 @@ function refuse(reason: string): never {
   throw new FitAdmissionError(reason);
 }
 
-/** `.FIT` marker in a raw FIT header (bytes 8–11). */
 function isRawFit(bytes: Uint8Array): boolean {
   return (
     bytes.length >= 14 &&
@@ -63,7 +55,6 @@ export function admitFitBytes(input: Uint8Array): Uint8Array {
   if (input.byteLength < 22 || view.getUint32(0, true) !== LOCAL)
     refuse("not-a-zip");
 
-  // End-of-central-directory: the comment must account for every remaining byte.
   let eocd = -1;
   for (
     let at = input.byteLength - 22;
@@ -123,7 +114,6 @@ export function admitFitBytes(input: Uint8Array): Uint8Array {
   if (expanded === 0 || expanded > Math.max(1, compressed) * limits.maxRatio)
     refuse("ratio");
 
-  // The name is only a label: it must be a plain `.fit` filename, never a path.
   const nameBytes = input.subarray(cdOffset + 46, cdOffset + 46 + nameLength);
   let name: string;
   try {

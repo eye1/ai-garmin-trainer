@@ -1,5 +1,3 @@
-// These labels are authored by the calling component, never copied from an
-// exception or request. A private cause may exist but is not a wire field.
 export class LocalFailure extends Error {
   constructor(
     readonly code: string,
@@ -84,7 +82,6 @@ function safeCode(error: object): string | undefined {
     : undefined;
 }
 
-/** Never stringify arbitrary exceptions, including their messages or stacks. */
 export function localException(error: unknown): {
   errorClass: string;
   code?: string;

@@ -4,8 +4,6 @@ import {
   liveConfigurationStatus,
 } from "../../src/lib/env";
 
-// Only the native owner knows this boot identity. Browser requests (including
-// same-origin trainer fetches) have no authority to read or replace live state.
 export async function serveLiveSettings(
   request: IncomingMessage,
   response: ServerResponse,
@@ -99,7 +97,6 @@ export async function serveLiveSettings(
       })
       .end(body);
   } catch {
-    // Refusal never includes input, parser/provider errors, paths or credentials.
     if (!response.headersSent) response.writeHead(409);
     response.end();
   }

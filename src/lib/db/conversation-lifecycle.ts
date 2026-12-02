@@ -13,7 +13,6 @@ export function deleteConversation(id = DEFAULT_CONVERSATION_ID): boolean {
   const db = getDatabase();
   const changes = db.transaction(() => {
     beginConversationDeletion(conversationId);
-    // Keep a small tombstone: clearing/deleting history must not re-admit titles.
     db.prepare(
       `insert into conversation_title_attempt (conversation_id) values (?)
       on conflict(conversation_id) do update set pending = 0, claimed = 1`,
@@ -24,7 +23,6 @@ export function deleteConversation(id = DEFAULT_CONVERSATION_ID): boolean {
     db.prepare("delete from message where conversation_id = ?").run(
       conversationId,
     );
-    // Retained memory stays global; do not keep a frozen copy for a removed chat.
     db.prepare(
       "delete from conversation_summary_pin where conversation_id = ?",
     ).run(conversationId);

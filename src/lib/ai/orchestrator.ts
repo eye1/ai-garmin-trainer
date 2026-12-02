@@ -259,13 +259,7 @@ function synthesisEvidenceForSteps(steps: TrainerToolStep[]): string {
           /^Tool step \d+: [^(]+ \([^)]*\)\.\s*/,
           `Evidence step ${step.index}: ${step.tool} ${step.status}. `,
         );
-      // The overview is already a finite numerical projection (20 optional rows
-      // per section). Never clip critical zone values or silently cut row metadata.
       if (step.tool === "getActivityDashboard") return evidence;
-      // Schema is bounded public capability metadata, not activity data. Its
-      // complete current contract (tables, units, meanings, examples) is ~19k
-      // characters; a smaller cap hid later tables and their caveats from
-      // every fresh call.
       const limit =
         step.tool === "describeGarminDatabase"
           ? 24000
@@ -279,8 +273,6 @@ function synthesisEvidenceForSteps(steps: TrainerToolStep[]): string {
     .join("\n\n");
 }
 
-// Every dispatched step on an envelope route has a paired native result.
-// Selection diagnostics are not dispatched and must remain in fresh context.
 function requestEvidence(
   steps: TrainerToolStep[],
   nativeResults: boolean,
@@ -396,11 +388,6 @@ function genericToolLimitationText(steps: TrainerToolStep[]): string | null {
   return `I couldn't complete the local ${failed.tool} request.${reason}${detail} ${failed.summary}`;
 }
 
-/**
- * The last weekly/KPI/recipe save of the turn when it ended refused and no save
- * of that group succeeded. A model's prose cannot then claim the save happened:
- * the reply is the deterministic code, path and rule.
- */
 function unrecoveredWeeklySave(steps: TrainerToolStep[]) {
   const saves = steps.filter((step) => WEEKLY_SAVE_GROUP.includes(step.tool));
   const last = saves.at(-1);
@@ -411,7 +398,6 @@ function unrecoveredWeeklySave(steps: TrainerToolStep[]) {
     : null;
 }
 
-/** Plain-words outcome of a weekly/KPI/recipe save: code, field, rule and whether anything was saved. */
 function weeklySaveLimitationText(
   failed: TrainerToolStep,
   steps: TrainerToolStep[],
@@ -581,7 +567,6 @@ async function synthesizeFinalAnswer(
       tokenUsage: result.tokenUsage,
     }),
   );
-  // Synthesis is action-disabled. Never dispatch even an unexpected raw call.
   if ((result.toolCalls?.length ?? 0) !== 0) return null;
   return text || null;
 }
@@ -604,11 +589,6 @@ const WEEKLY_SAVE_GROUP: readonly string[] = [
   "saveKpiRecipes",
 ];
 
-/**
- * One attempt per target, with a single exception: a weekly or KPI save refused
- * before any write may be followed by exactly one corrected weekly save. A save
- * after success, failure or uncertainty, or a second rejection, stays refused.
- */
 function priorSaveBlocks(steps: TrainerToolStep[], tool: string): boolean {
   if (tool === "saveTrainingPlan")
     return steps.some((step) => step.tool === "saveTrainingPlan");
@@ -682,7 +662,6 @@ async function orchestrateTurn(
     };
   };
 
-  // Only genuine budget wrap-up and post-evidence failures use the reserve.
   const synthesize = async (budgetStopped = false) => {
     if (budget().remaining <= 0) return null;
     providerCalls += 1;
@@ -785,8 +764,6 @@ async function orchestrateTurn(
         }),
       );
       if (steps.length) {
-        // Exploration failed, but the reserved action-disabled completion can
-        // still explain verified facts and gaps. This never retries actions.
         const synthesized = await synthesize();
         return finish(
           {
@@ -910,7 +887,6 @@ async function orchestrateTurn(
       );
     }
 
-    // Only a complete read already shown to this planner pass can support a revision.
     const priorPlanRead = [...steps]
       .reverse()
       .find((step) => step.tool === "getTrainingPlan");
@@ -950,8 +926,6 @@ async function orchestrateTurn(
     const kpiSnapshots = [
       ...preloadedKpis,
       ...freshWeeklySteps.flatMap((step) => {
-        // Only actual independent objects, shown in an earlier planner pass.
-        // The rejected exact ID and discovery headers never become snapshots.
         if (
           step.tool === "getWeeklyKpis" &&
           step.status === "rejected" &&
@@ -1051,7 +1025,6 @@ async function orchestrateTurn(
           output: JSON.stringify({
             status: step.status,
             stepIndex: step.index,
-            // The model must see exactly what failed to correct or report it.
             ...(step.status !== "succeeded" && step.reason
               ? { reason: step.reason }
               : {}),
@@ -1065,7 +1038,6 @@ async function orchestrateTurn(
           images: context.activityImages.get(stepIndex),
         });
       if (selected.metadata) step.selection = selected.metadata;
-      // Local debug evidence only: the exact admitted input of a failed mutation.
       if (step.status !== "succeeded" && retainsFailedInput(step.tool))
         step.validatedInput = accepted.input;
       steps.push(step);
@@ -1085,9 +1057,6 @@ async function orchestrateTurn(
           steps.filter((value) => WEEKLY_SAVE_GROUP.includes(value.tool))
             .length === 1
         ) {
-          // Nothing was written and the exact path and rule are in the step.
-          // Show them to the model in a fresh pass for one corrected save and
-          // discard any dependent batch tail, as with an unavailable KPI read.
           skippedForTurnBudget = 0;
           break;
         }
@@ -1097,9 +1066,6 @@ async function orchestrateTurn(
           !kpiReadCorrectionOffered
         ) {
           kpiReadCorrectionOffered = true;
-          // Canonical evidence is already recovered by the tool, independently
-          // of the rejected target. Discard the dependent batch tail; a save
-          // still needs complete evidence shown in a prior planner pass.
           skippedForTurnBudget = 0;
           break;
         }
@@ -1110,8 +1076,6 @@ async function orchestrateTurn(
           const fingerprint = JSON.stringify(accepted.input);
           if (!failedMathCorrections.has(fingerprint)) {
             failedMathCorrections.add(fingerprint);
-            // A correction needs fresh arguments: never run a stale dependent
-            // batch tail, even if a prior successful handle has the same name.
             skippedForTurnBudget = 0;
             break;
           }

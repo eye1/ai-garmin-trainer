@@ -102,7 +102,6 @@ class InputTests(unittest.TestCase):
         return path, grant, database, original
 
     def replace_grant(self, path, grant):
-        # Simulate the owner publishing a current revision; never alter real input.
         staged = self.root / ('revision-' + str(uuid.uuid4()))
         private_json(staged, grant)
         staged.replace(path)
@@ -370,7 +369,7 @@ class InputTests(unittest.TestCase):
         wal.symlink_to(target)
         with self.assertRaises(ValueError):
             database_state(database)
-        wal.unlink()  # Test-owned alias only, never owner/real artifact cleanup.
+        wal.unlink()
         wal.write_bytes(b'')
         wal.chmod(0o644)
         with self.assertRaises(ValueError):

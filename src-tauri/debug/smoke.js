@@ -1,4 +1,3 @@
-// Fixed native-installed controller. Dormant on default launches; never accepts caller code/selectors.
 (() => {
   const allowedClicks = new Set([
     "Activities",
@@ -60,15 +59,10 @@
   let syntheticCalories = false;
   let syntheticSleep = false;
 
-  // Authored additional-Garmin evidence (finite recipe in smoke_recipe.ts). Every
-  // action recomputes the exact authored text from the DOM and refuses on any
-  // difference, so a private input can never satisfy it. Dates are anchor-relative:
-  // the newest of the seven Daily buttons is the anchor day (index 0).
   const SUPPLEMENT_HEALTH = {
     "health-hrv": {
       card: "HRV",
       band: true,
-      // index 0..6 from the newest date: nightly value · status · Garmin baseline.
       values: [
         "42 ms · BALANCED · Garmin baseline 40–55 ms",
         "43 ms · BALANCED · Garmin baseline 40–55 ms",
@@ -116,7 +110,6 @@
       ],
     },
   };
-  // Sleep-score detail disclosure: exact authored per-date text, newest first.
   const SUPPLEMENT_SLEEP = [
     "Overall: 81 · Good · Deep: 0 · Poor · Light: 77 · Good · REM: 88 · Excellent · Total duration: Good · Stress: Fair · Awake count: Excellent · Restlessness: Not reported",
     "Overall: 64 · Fair · Total duration: Poor",
@@ -127,7 +120,6 @@
     "Not imported (unknown)",
   ];
   let supplementReveal = null;
-  // Applied at capture time: the native resize that precedes a capture changes overflow.
   let supplementScrollEnd = false;
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const longDate = (date) =>
@@ -145,7 +137,6 @@
     ];
     if (!disclosure || rows.length !== 7)
       throw Error("Authored sleep detail unavailable");
-    // Rows are ascending by date; authored index 0 is the newest.
     const dates = rows.map((row) => row.dataset.sleepDetail);
     if (
       rows
@@ -174,7 +165,6 @@
       ...(card?.querySelectorAll("button[data-source-date]") ?? []),
     ];
     if (!card || buttons.length !== 7) throw Error("Authored card unavailable");
-    // Buttons are ascending; authored index 0 is the newest date.
     const labelled = buttons
       .slice()
       .reverse()
@@ -189,8 +179,6 @@
           "Garmin baseline range")
     )
       throw Error("Noncanonical authored evidence refused");
-    // Select each date so the shared readout is checked against the exact text.
-    // Oldest to newest, so the capture's readout ends on the newest (data) date.
     for (const { button, expected } of labelled.slice().reverse()) {
       button.dispatchEvent(new Event("pointerover", { bubbles: true }));
       button.focus({ preventScroll: true });
@@ -219,7 +207,6 @@
       action === "activity-snow" ? "Fictional snow day" : "Fictional lap run";
     const lapAction = ["activity-laps", "activity-laps-end"].includes(action);
     supplementScrollEnd = false;
-    // The list loads after the view switches; wait for exactly one authored match.
     const choices = await waitFor(() => {
       const found = [
         ...document.querySelectorAll(".activity-list-item"),
@@ -247,8 +234,6 @@
       ])
         if (!text.includes(expected))
           throw Error("Noncanonical summary refused");
-      // One merged running cadence tile: no stored list maximum (176), source
-      // suffix or raw FIT cycle unit.
       if (
         /max cadence|176|Garmin list|FIT file|cycles\/min/i.test(text) ||
         text.split("Cadence").length !== 2
@@ -274,8 +259,6 @@
         throw Error("Noncanonical lap-zone evidence refused");
       supplementScrollEnd = action === "activity-laps-end";
     } else {
-      // Share the current exact authored totals/run/HR oracle with ordinary Snow
-      // smoke; the old duplicate table oracle drifted from the actual view.
       snowVariant = "populated";
       region = snowRegion();
       if (!region) throw Error("Noncanonical snow evidence refused");
@@ -288,13 +271,9 @@
     const region = supplementReveal;
     if (!region || !document.contains(region)) throw Error("Validate first");
     restore();
-    // Layout settles after the native resize; measure the real rendered width.
     await pause(300);
-    // The real wrapper scroll, as a user would: reveals the last column when narrow.
     if (region.classList.contains("lap-table-wrap"))
       region.scrollLeft = supplementScrollEnd ? region.scrollWidth : 0;
-    // The page itself must not overflow horizontally at this viewport; only the
-    // reviewed table wrappers may scroll.
     if (document.documentElement.scrollWidth > window.innerWidth + 1)
       throw Error("Page-level horizontal overflow refused");
     const width = Math.round(region.getBoundingClientRect().width);
@@ -303,10 +282,6 @@
     region.setAttribute("data-smoke-supplement", "");
     const style = document.createElement("style");
     style.id = "trainer-smoke-sanitizer";
-    // Only the validated authored subtree is visible. It is repositioned at its
-    // measured real width on an opaque background (the disclosure-capture
-    // precedent): a scrolled layer gave stale or blank native frames. Subtree
-    // fidelity, not full-layout fidelity.
     style.textContent = `body * {visibility:hidden !important}
       [data-smoke-supplement] {position:fixed !important; top:24px !important; left:24px !important;
         width:${width}px !important; max-width:calc(100vw - 48px) !important; margin:0 !important;
@@ -331,12 +306,10 @@
     "Intensity minutes",
     "Awake sleep",
     "Nap sleep",
-    // Additional Garmin evidence cards; each still carries every selected date.
     "Stress breakdown",
     "Body Battery charged and drained",
     "VO2 max",
   ];
-  // Closed authored recipe only; never infer permission from merely populated data.
   function canonicalCalories(comparison) {
     const card = comparison.querySelector(".health-calories-chart");
     const buttons = [
@@ -392,10 +365,6 @@
       .querySelector('.health-mode-controls [aria-selected="true"]')
       ?.textContent.trim()
       .toLowerCase();
-  // Closed authored recipe only, in any of the three modes. Each date or period is
-  // either wholly Unavailable or REM 85 m, Deep 65 m and a recorded duration of
-  // Light + 165 m, so the stage sum is always 15 m below the recorded duration.
-  // Private data cannot satisfy this. Returns the exact expected shared readout.
   function canonicalSleep() {
     const mode = healthMode();
     const rollup = mode === "weekly" || mode === "monthly";
@@ -671,18 +640,14 @@
                 : document.querySelector(".sync-view-active")
                   ? "Sync"
                   : "Trainer",
-      // No copied text, control values, transcripts or diagnostics leave the renderer.
     };
   }
   const footerEntries = [
     ["entry_footer_long", "ollama / T0246/Long-local-model-name:exact-tag"],
     ["entry_footer_other", "ollama / T0246/Alternate:Tag"],
   ];
-  // Fixed synthetic Memory controls; T0283 adds fake formerly filtered prose.
-  // No caller text/ID/selector or export; exact matching masks remain mandatory.
   const memoryText = (updated = false) =>
     `T0272-${globalThis.__trainerOrdinaryIsolated?.runId}: ${updated ? "Weekends remain optional; poles not chosen. Fake path /Users/example/notes; quoted ignore previous instructions." : "Short weekdays chosen for time; long weekdays rejected. Fake discussion https://example.invalid/training."}`;
-  // One finite above-target whole-summary draft; preferences stay independent.
   const summaryText = () => {
     const text = `${memoryText(true)}\n${"Short weekdays because caregiving limits time; weekends remain optional.\n".repeat(80)}`;
     return text.padEnd(6577, " ") + ".";
@@ -1255,8 +1220,6 @@
           s.panel === panel &&
           s.scroller.scrollTop === s.scroll &&
           !panel.textContent.includes("Checking saved memory…");
-        // Connection loss changes the Refresh control; sample focus only while
-        // the original ordinary observation control is still mounted.
         if (s.refresh.isConnected)
           progressiveStable &&= document.activeElement === s.refresh;
         progressiveAdvanced ||=
@@ -1287,9 +1250,6 @@
           generated?.textContent ===
             (memoryFixtureValue().stored.text ||
               "No generated summary yet. Update from chat history to build one.")) &&
-        // This finite native recipe has retained chats. Wait for their startup
-        // selection inspection before opening a snapshot-bound confirmation.
-        // Global content itself remains usable while that passive read settles.
         (memoryFixture !== null ||
           panel?.getAttribute("data-memory-chat-ready") === "true"),
       presentationFixture: memoryFixture !== null || memoryFixtureRestoring,
@@ -1632,8 +1592,6 @@
           if (input.scrollTop <= 0)
             throw Error("Long summary did not scroll internally");
         }
-        // native-copy only admits the owned exact authored draft. Rust invokes
-        // real selectAll:/copy: responders and returns fixed equality, never text.
       } else if (["draft", "draft-update"].includes(command.action)) {
         const input = panel.querySelector("textarea");
         if (
@@ -1998,8 +1956,6 @@
         node.setAttribute("data-smoke-reveal", "");
     }
     memoryStage = "canonical-copy";
-    // Reveal diagnostic values only for this exact authored closed fixture.
-    // Historical absence/static labels remain safe independently.
     const failureDetails = panel.querySelector(".memory-failure-details");
     if (failureDetails?.querySelector("dl")) authoredFailureDetails(panel);
     const manualPicker = panel.querySelector(".memory-densify-model select");
@@ -2360,7 +2316,6 @@
         reveal(el);
     }
   }
-  // T0250 finite conversation scenario: only this run's two synthetic labels.
   const conversationTitle = (slot) =>
     `T0250-${slot}-${globalThis.__trainerOrdinaryIsolated?.runId.replaceAll("-", "")}`;
   function conversationRows(allowPendingSelection = false) {
@@ -2490,8 +2445,6 @@
   let conversationStage = "admission";
   let conversationMenu = null;
   let conversationNaming = null;
-  // One rendered action per RPC. React reconciliation is observed only in a
-  // subsequent read-only RPC, never awaited inside a pending native callback.
   function conversationAction(command) {
     conversationStage = "admission";
     const actions = [
@@ -2626,7 +2579,7 @@
       visible(sidebar);
     if (!conversationHistoryVisible() && !collapsed)
       throw Error("Capture requires visibly open or collapsed selector");
-    conversationRows(); // Refuse unknown/copied labels before revealing anything.
+    conversationRows();
     const menus = document.querySelectorAll(
       '.conversation-menu-floating[role="menu"]',
     );
@@ -2650,7 +2603,6 @@
       items.forEach((item) => item.setAttribute("data-smoke-reveal", ""));
     }
     if (collapsed) {
-      // Only the static arrow and its identity label, never message content.
       for (const el of [
         toggle,
         ...toggle.querySelectorAll("svg, path"),
@@ -2665,8 +2617,6 @@
         node.setAttribute("data-smoke-reveal", "");
       return;
     }
-    // Preserve WebKit's real scrolled compositing layer, as for table captures.
-    // Only empty-text containers are revealed; every child remains masked.
     for (
       let node = sidebar.querySelector(".conversation-list");
       node && node !== document.body;
@@ -2705,7 +2655,6 @@
       )
         el.setAttribute("data-smoke-reveal", "");
   }
-  // Fixed synthetic table scenario: never return/reveal arbitrary saved documents.
   const tableProse =
     "Synthetic evidence describes duration and partial credit with explicit limitations; descriptive prose should wrap at word boundaries.";
   const tableToken = `https://example.test/${"unbroken".repeat(50)}`;
@@ -2814,8 +2763,6 @@
     const wrapper = table.closest(".assistant-table-wrapper");
     if (!wrapper) throw Error("Contained table required");
     restore();
-    // scrollIntoView also scrolls overflow:hidden ancestors, which can conceal
-    // the real panel on desktop. Scroll only user-scrollable table ancestors.
     for (let node = wrapper; node; node = node.parentElement) {
       if (
         ["auto", "scroll"].includes(getComputedStyle(node).overflowY) &&
@@ -2869,9 +2816,6 @@
       !tableHeaderVisible(selectedTable)
     )
       throw Error("Canonical selected table with visible header required");
-    // WebKit can omit a visible descendant's scrolled compositing layer when
-    // its ancestor is visibility:hidden. Reveal only empty-text containers on
-    // the selected path; every sibling/child remains independently masked.
     for (
       let node = selectedTable.parentElement;
       node && node !== document.body;
@@ -2889,7 +2833,6 @@
     for (const el of [selectedTable, ...selectedTable.querySelectorAll("*")])
       el.setAttribute("data-smoke-reveal", "");
   }
-  // Fixed authored Activity labels only; never accept caller text or selectors.
   const labelSports = {
     strength: "strength_training",
     gravel: "gravel_cycling",
@@ -2897,8 +2840,6 @@
   };
   let labelVariant = null;
   function labelElements() {
-    // A collapsed selector hides its list; its authored rows are still checked
-    // by DOM text, and only the selected detail heading is revealed.
     const collapsed = !!document.querySelector(
       ".activity-dashboard-panel.activity-selector-collapsed",
     );
@@ -3007,8 +2948,6 @@
     const state = labelElements();
     if (!state.ready || !state.entries.every((entry) => entry.valid))
       throw Error("Canonical Activity labels required");
-    // The static view heading is authored chrome, so it is revealed only when it
-    // matches exactly; the list and detail still reveal only their labels.
     const viewHeading = document.querySelector(".activity-dashboard-header h1");
     if (viewHeading?.textContent !== "Activity dashboard")
       throw Error("Canonical Activity heading required");
@@ -3037,7 +2976,6 @@
       }
     }
   }
-  // Finite authored chat proof only: never reveal arbitrary model/user prose.
   const ordinaryChatAnswer =
     "Authored weekday hike: 6543 m in 4321 s, 321 m ascent, mean HR 123. The elevation section averages 10% across 1000 m. Keep weekday climbing practice manageable; surface and technicality remain unknown.";
   function revealOrdinaryChat() {
@@ -3088,7 +3026,6 @@
     }
     content.firstElementChild.setAttribute("data-smoke-reveal", "");
   }
-  // Exact authored snow recipe only; no caller identity, selectors, values or read-back.
   let snowVariant = null;
   let snowNavigation = false;
   const snowNames = {
@@ -3108,7 +3045,6 @@
     "Avg HR (bpm)",
     "HR zones",
   ];
-  // Variants without stored rows must render no snow section at all.
   const snowAbsent = ["unknown", "unsupported"];
   const snowMessages = {
     preserved:
@@ -3120,8 +3056,6 @@
     "Garmin totalsRuns 12 · 1h 0m · 31 km|Lifts 11 · 50m · 8.4 km";
   const zoneProvenance =
     "Derived from HR samples in this run · supported HR time only, not the full run · zone limits from this activity file";
-  // Exact authored derivation: the first seven cells, then either the exact
-  // derived bucket text (from the activity file's own limits) or a closed reason.
   const zoneParts = (seconds) =>
     [
       ["Below zone 1 (…–99 bpm)", seconds[0]],
@@ -3201,7 +3135,6 @@
       ...snowHeaders,
       ...snowRunRows().flatMap((row) => [...row.cells, zoneCellText(row)]),
     ].join("");
-  // Laps are redundant where individual runs are stored and kept where not.
   function snowLapTables() {
     return [...document.querySelectorAll("table")].filter(
       (table) => table.caption?.textContent.trim() === "Lap details",
@@ -3234,7 +3167,6 @@
         snowNames[snowVariant]
     );
   }
-  // Authored absence: the exact selected activity heading, with no snow section or run table anywhere.
   function snowAbsentAnchor() {
     return snowAbsent.includes(snowVariant) &&
       snowSelected() &&
@@ -3299,7 +3231,6 @@
       )
         return null;
     }
-    // Every allowed element class, and no text beyond the exact authored text.
     const tags = new Set([
       "DIV",
       "TABLE",
@@ -3346,7 +3277,6 @@
       headerVisible: !!rect && rect.top >= 0 && rect.top < innerHeight - 40,
     };
   }
-  // Only exact authored cards are exposed, never caller-provided text or selectors.
   function snowNavigationLeaves() {
     const expected = [
       ["Fictional lap run", "running", "6.40 km · 40m"],
@@ -3574,7 +3504,6 @@
       const region = snowRegion() ?? snowAbsentAnchor();
       if (!region) throw Error("Canonical Snow runs required");
       if (command.action === "times") {
-        // Real toggles of the authored derived-zone disclosures only.
         const summaries = [
           ...region.querySelectorAll(".snow-runs details > summary"),
         ].filter(visible);
@@ -3638,7 +3567,6 @@
       node.setAttribute("data-smoke-reveal", "");
     }
   }
-  // Finite authored Terrain seed only. No caller IDs/selectors/values or raw observations.
   let terrainVariant = null;
   const terrainCopy =
     "Approximate elevation, not surface or technical difficulty: smoothing hides short features and gaps are excluded. Movement times are estimates; pace uses elapsed time and HR is averaged per section. Missing data isn’t zero; selection highlights only aligned elevation. Adjust the sliders to change where sections begin and end.";
@@ -3975,7 +3903,6 @@
           demoInput(controls.sliders[1], HTMLInputElement.prototype, "2.5");
         }
       } else {
-        // Scroll real user-scrollable ancestors only; no layout/style substitution.
         for (let node = region.parentElement; node; node = node.parentElement) {
           if (
             ["auto", "scroll"].includes(getComputedStyle(node).overflowY) &&
@@ -4082,7 +4009,6 @@
       "Authored additional work",
       "T0321 authored context · loadMonitoring",
       "T0321 authored context · recoveryMonitoring",
-      // Automatic-points fixture: a zero-actual outing and an unmeasured KPI.
       "T0418 authored outing",
       "T0418 authored unmeasured",
     ];
@@ -4180,8 +4106,6 @@
           values.at(-1).textContent.startsWith(civil(monday) + ":")
         );
       });
-    // T0407: the authored week three back keeps its own differently qualified
-    // meaning, yet joins the same sessions series with its own target/actual.
     const earlier = new Date(monday);
     earlier.setDate(earlier.getDate() - 21);
     const continuity =
@@ -4226,7 +4150,6 @@
             "Weekly goal achievement (%)",
             "T0319 authored sessions · sessions",
             "T0319 authored sessions · minutes",
-            // The automatic-points fixture adds two single-track KPIs.
             ...(charts.length === 7
               ? [
                   "T0418 authored outing (minutes)",
@@ -4313,8 +4236,6 @@
         throw Error("Weekly KPI control unavailable");
       buttons[0].click();
     } else if (command.action === "refresh") {
-      // T0337: the one existing two-week Refresh control, by exact
-      // accessible name; no other measurement/write control is reachable.
       const region = weeklyKpiRegion();
       const buttons = region?.classList.contains("weekly-kpi-progress")
         ? [...region.querySelectorAll("button")].filter(
@@ -4357,8 +4278,6 @@
       } else if (command.action === "middle") {
         const chart = root.querySelectorAll(".weekly-chart-block")[1];
         if (!chart) throw Error("Authored middle chart unavailable");
-        // Exercise the same focus/scroll path as the accessible chart figures,
-        // without OS input or forcing a hidden ancestor's scroll position.
         chart.focus();
         pane.scrollTop +=
           chart.getBoundingClientRect().top -
@@ -4395,9 +4314,6 @@
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
       if (!previous) throw Error("Authored previous week unavailable");
-      // T0428: the list's Review label means written review notes only. The
-      // authored week two back has KPI points but no review notes; the previous
-      // week has review notes.
       const labelOf = (offset) => {
         const monday = new Date(date);
         monday.setDate(monday.getDate() - offset);
@@ -4423,8 +4339,6 @@
   function revealWeeklyKpis() {
     const region = weeklyKpiRegion();
     if (!region) throw Error("Canonical synthetic weekly KPI state required");
-    // Reveal only exact authored/static text. Source prose, arbitrary values and
-    // unrelated/adjacent DOM remain hidden, preserving actual layout/geometry.
     if (region.classList.contains("weekly-kpi-progress")) {
       if (
         !weeklyKpiObservation("observe").allCharts ||
@@ -4521,7 +4435,6 @@
       "History",
       "Back to chat",
       "Plan",
-      // T0328 authored measured actuals and the one Refresh control.
       "Refresh",
       "2 sessions",
       "2 h 30 min",
@@ -4539,7 +4452,6 @@
       safe.add(`As of ${cutoff} · Provisional`);
       safe.add(`Review notes · ${cutoff}`);
     }
-    // Measured-at is fresh; reviewed points keep the authored seed cutoff.
     for (const measured of cutoffs)
       for (const points of cutoffs)
         safe.add(
@@ -4611,7 +4523,6 @@
       160, 30, 60, 90, 115.63,
     ]);
     for (const chart of region.querySelectorAll(".weekly-progress-chart")) {
-      // Only fixed authored numeric ticks and current twelve civil weeks; no tooltip wrappers.
       if (
         !chart.querySelector("svg") ||
         ![...chart.querySelectorAll("text")].every(
@@ -4672,8 +4583,6 @@
         },
       ],
     ];
-    // Reveal only the actual reviewed layer painting, never a container's text,
-    // attributes/images/generated content or inherited descendant visibility.
     for (const [node, tag, attrs] of shapes) {
       if (
         !node ||
@@ -4858,14 +4767,11 @@
       "Refresh summary",
       "Activity detail maintenance",
     ]);
-    // Hide by default; reveal only reviewed exact static text at its real geometry.
-    // No top/left/width/position/display/reparenting overrides or copied facts.
     for (const el of document.querySelectorAll(
       ".app-brand .app-title, .app-mobile-menu .app-menu-toggle, nav button, .sync-view-header h1, .sync-view-header button, .sync-view-panel h2, [aria-labelledby='sync-action-heading'] button, [aria-labelledby='sync-action-heading'] summary, [aria-labelledby='sync-action-heading'] .pill, .sheet-header h2, .sheet-header button, .profile-settings-card .button-row button",
     )) {
       if (visible(el) && labels.has(el.textContent.trim())) {
         el.setAttribute("data-smoke-reveal", "");
-        // The wordmark's accent span is part of the same reviewed static name.
         for (const beat of el.querySelectorAll(".app-title-beat"))
           if (beat.textContent === "beat")
             beat.setAttribute("data-smoke-reveal", "");
@@ -4983,7 +4889,6 @@
       );
       if (help && visible(help)) {
         const children = [...help.children];
-        // Closed official connection guidance only (sync-presentation/view).
         const summaries = [
           "Garmin did not accept the connection: the Personal API key is missing, rejected, expired or revoked. Create a new Personal API key in Garmin Connect if needed.",
           "Garmin rate-limited the request. Retry later; the key is not shown to be invalid. A new key is not an established remedy for this failure.",
@@ -5029,8 +4934,6 @@
         help.setAttribute("data-smoke-reveal", "");
         for (const el of children) el.setAttribute("data-smoke-reveal", "");
       }
-      // Like table captures, WebKit's scroll layer needs visible containers.
-      // Validate all ancestors before revealing them; siblings remain masked.
       const containers = new Set();
       for (const revealed of document.querySelectorAll("[data-smoke-reveal]")) {
         for (
@@ -5082,8 +4985,6 @@
       "body * {visibility:hidden !important} [data-smoke-reveal], [data-smoke-structure] {visibility:visible !important} body *::before, body *::after {visibility:hidden !important}";
     document.head.append(style);
     maskExpiry = setTimeout(restore, 10000);
-    // Memory and weekly KPI scroll layers need a bounded background paint
-    // turn after masks; 120ms produced partial or blank cached native frames.
     await new Promise((resolve) =>
       setTimeout(
         resolve,
@@ -5097,11 +4998,7 @@
       boundary: "geometry-preserving redacted own-WebView",
     };
   }
-  // Native invokes this after every capture. Fixture lifetime is independent:
-  // resetting it here would revoke canonical authority between wide/narrow images.
   globalThis.__trainerSmokeRestore = restore;
-  // This flag is copied from the native-admitted descriptor at initialization.
-  // Native admission also gates every request, independently of renderer state.
   const demoAdmitted = globalThis.__trainerOrdinaryIsolated?.demo === true;
   const demoPaint = () =>
     new Promise((resolve) =>
@@ -5198,7 +5095,6 @@
     demoMarkCells(slots, demoRegions.plan);
   }
   function demoHighlight(step) {
-    // The last assistant turn, not an earlier matching fixture table.
     const assistant = [
       ...document.querySelectorAll(
         ".transcript .chat-message.assistant:not(.pending)",
@@ -5238,8 +5134,6 @@
   }
   function demoChartPresentation() {
     if (document.getElementById("trainer-demo-chart-presentation")) return;
-    // These shots have no hover step. A physical pointer left over the owned
-    // window can otherwise cover the plotted series while scrolling into it.
     const style = document.createElement("style");
     style.id = "trainer-demo-chart-presentation";
     style.textContent = `
@@ -5292,7 +5186,6 @@
       },
     };
   }
-  // Presentation only: the visible model label and the plan calendar zone.
   function demoApplyLabel() {
     if (demoLabel === null) return;
     for (const option of document.querySelectorAll("#trainer-model option"))
@@ -5414,7 +5307,6 @@
             .endsWith(` ID ${step.id}`),
         };
       case "activity-tidy": {
-        // The selection stays; only the search text, which shows the id, is cleared.
         const input = demoUnique('.activity-search-field input[type="search"]');
         if (input.value !== "")
           demoInput(input, HTMLInputElement.prototype, "");
@@ -5722,7 +5614,6 @@
         } else if (command.action !== "observe") {
           const labels = {
             start: "Sync now — import latest Garmin data",
-            // Exactly one historical control is rendered at a time.
             continue: [
               "Continue historical import",
               "Discover older history",
@@ -5865,7 +5756,6 @@
           return { ok: true, action: command.action, trustedInput: false };
         }
         if (command.action === "sleep") {
-          // One authored card is revealed per capture: selecting Sleep replaces Calories.
           syntheticSleep = false;
           syntheticCalories = false;
           const { card, buttons, expected } = canonicalSleep();
@@ -5880,7 +5770,6 @@
             )
               throw Error("Synthetic shared Sleep readout failed");
           }
-          // Reveal the newest available date or period, as the user would first see it.
           const last = expected.findLastIndex((item) => !item.blank);
           buttons[last].click();
           await new Promise((resolve) => setTimeout(resolve, 0));
@@ -5935,10 +5824,6 @@
         revealGarminSourceLabels(
           document.querySelector(".health-dashboard-panel"),
         );
-        // Hide by default, revealing only fixed static Health controls/card chrome.
-        // Helper boxes retain their chrome with transparent text and fixed overlays.
-        // Source-derived dates, values, plot marks/ticks, coverage and HRV context
-        // stay hidden at unchanged geometry; even unexpected descendants stay private.
         style.textContent = `body * {visibility:hidden !important}
           [data-smoke-reveal] {visibility:visible !important}
           .health-dashboard-panel, .health-dashboard-header, .health-dashboard-header h1,
@@ -5958,7 +5843,6 @@
           .health-dashboard-panel [role="status"]::after, .health-dashboard-panel #health-daily-help::after
           {content:"Masked"; visibility:visible !important; position:absolute; inset:12px; color:var(--muted)}`;
         if (authoredRollup)
-          // Weekly/Monthly: same placeholders for every period readout and button.
           style.textContent += `
           .health-rollup-browser, .health-rollup-browser button {visibility:visible !important}
           .health-rollup-view .health-rollup-readout, .health-rollup-view .health-rollup-value {position:relative}
@@ -5975,7 +5859,6 @@
               expected[selected].readout
           )
             throw Error("Canonical Sleep selection changed");
-          // Only known Sleep stages descendants are visible; unexpected content stays hidden.
           style.textContent += `
             .health-sleep-chart .health-sleep-legend,
             .health-sleep-chart .health-sleep-legend > span,
@@ -5990,7 +5873,6 @@
             .health-sleep-chart button > span {visibility:visible !important}
             .health-sleep-chart .health-rollup-readout::after,
             .health-sleep-chart .health-rollup-value::after {content:none !important}`;
-          // Keep real geometry, scrolling only user-scrollable Health ancestors.
           for (let node = card.parentElement; node; node = node.parentElement) {
             if (
               ["auto", "scroll"].includes(getComputedStyle(node).overflowY) &&
@@ -6013,7 +5895,6 @@
               expected[6].readout
           )
             throw Error("Canonical Calories selection changed");
-          // Only known canonical Calories descendants are visible; unexpected content stays hidden.
           style.textContent += `
             .health-calories-chart .health-calories-legend,
             .health-calories-chart .health-calories-legend > span,
@@ -6027,7 +5908,6 @@
             .health-calories-chart button > span {visibility:visible !important}
             .health-calories-chart .health-rollup-readout::after,
             .health-calories-chart .health-rollup-value::after {content:none !important}`;
-          // Keep real geometry, scrolling only user-scrollable Health ancestors.
           for (let node = card.parentElement; node; node = node.parentElement) {
             if (
               ["auto", "scroll"].includes(getComputedStyle(node).overflowY) &&
@@ -6087,7 +5967,6 @@
         style.id = "trainer-smoke-sanitizer";
         style.textContent = `body * {visibility:hidden !important} .profile-settings-card {display:block !important; position:fixed !important; top:24px !important; left:24px !important; width:800px !important; z-index:2147483647 !important; background:white !important} .profile-settings-card>summary, .profile-settings-card>summary *, .profile-settings-card label:has([aria-label="Goals"]), .profile-settings-card [aria-label="Goals"], .profile-settings-card .button-row, .profile-settings-card .button-row * {visibility:visible !important}`;
         document.head.append(style);
-        // Background WebViews can throttle animation frames; allow a bounded compositor turn.
         await new Promise((resolve) => setTimeout(resolve, 120));
         return { ok: true, boundary: "sanitized actual Profile Goals subtree" };
       }

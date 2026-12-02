@@ -4,8 +4,6 @@ import {
   type SummaryBatch,
 } from "@/lib/memory/summary-policy";
 
-// The old patch-output validator is unreachable. Keep replacement-mode coverage
-// through the validator used by production generation.
 const batch: SummaryBatch = {
   jobId: "authored",
   revision: 1,

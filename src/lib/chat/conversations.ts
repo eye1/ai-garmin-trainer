@@ -18,7 +18,6 @@ export type ConversationPorts = {
   ensureConversation(id: string): unknown;
   listRecentChatMessages(id: string, limit: number): StoredChatMessage[];
   listChatMessagePage(input: ChatPageRequest): ChatMessagePage;
-  // One atomic storage operation, including conversation-derived semantic memory.
   deleteConversation(id: string): boolean;
   clearConversationHistory(id: string): void;
   isDebugTraceEnabled(): boolean;

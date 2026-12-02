@@ -217,7 +217,6 @@ describe("demo-admitted scene actions", () => {
     expect(
       (await demo({ action: "enlarge-state", widget: "route" })).ready,
     ).toBe(true);
-    // A different widget title never reads as ready.
     expect(
       (await demo({ action: "enlarge-state", widget: "zones" })).ready,
     ).toBe(false);
@@ -267,7 +266,7 @@ describe("demo-admitted scene actions", () => {
 
   it("lifts tooltip suppression only for an explicit read-out, then restores it", async () => {
     load();
-    await demo({ action: "progress-period", period: "3m" }); // installs the suppression
+    await demo({ action: "progress-period", period: "3m" });
     const root = document.documentElement;
     expect(
       document.getElementById("trainer-demo-chart-presentation")!.textContent,

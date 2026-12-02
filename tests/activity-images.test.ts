@@ -26,7 +26,6 @@ import { createTrainerGeneration } from "../src/lib/ai/provider-generation";
 import { orchestrateTrainerChat } from "../src/lib/ai/orchestrator";
 import type { LocalDataToolPorts } from "../src/lib/ai/tool-ports";
 
-/** Minimal decoder for the renderer's 8-bit RGBA non-interlaced PNG output. */
 function decodePng(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const width = view.getUint32(16);
@@ -166,16 +165,13 @@ it("rasterizes actual shared chart/route owners into bounded readable PNGs witho
     expect(validActivityImage(image)).toBe(true);
     const decoded = decodePng(image.bytes);
     expect([decoded.width, decoded.height]).toEqual([960, 540]);
-    // Title, monospace activity ID and capture line are drawn, not dropped.
     for (const [top, bottom] of [
       [10, 45],
       [55, 78],
       [84, 104],
     ])
       expect(decoded.darkIn(24, top, 400, bottom)).toBeGreaterThan(100);
-    // The decoder distinguishes drawn text from the empty background.
     expect(decoded.darkIn(910, 5, 955, 40)).toBe(0);
-    // Footer evidence/attribution text is drawn too.
     expect(decoded.darkIn(24, 440, 600, 520)).toBeGreaterThan(100);
   }
   const refreshed = await renderActivityImages(

@@ -25,7 +25,6 @@ import { SUMMARY_DEADLINE_MS } from "../src/lib/memory/summary-policy";
 const directories: string[] = [];
 const releases: Array<() => void> = [];
 function directory(): string {
-  // The canonical final-path spelling the desktop validators require.
   const path = realpathSync.native(
     mkdtempSync(join(tmpdir(), "trainer-desktop-")),
   );
@@ -138,7 +137,6 @@ describe("desktop reference boundary", () => {
     const base = directory();
     const database = join(base, "populated.sqlite");
     writeFileSync(database, "test-only-path-validation");
-    // Stray files are never adopted or imported by the desktop boundary.
     const stray = join(base, ".env.local");
     writeFileSync(
       stray,
@@ -183,12 +181,9 @@ describe("desktop reference boundary", () => {
       desktop: "1",
       provider: "openai",
       secretPreserved: true,
-      // No Python/uv control variables: the product launches no such tools.
       python: [],
     });
   });
-  // POSIX creation masks; on Windows the native owner creates private
-  // directories with inheritable owner-only DACLs instead (native tests).
   it.skipIf(process.platform === "win32")(
     "clamps permissive GUI creation masks for backend descendants without adopting existing files",
     () => {

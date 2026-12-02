@@ -178,7 +178,6 @@ it("renders shared automatic points compactly beside reviewed zero, with pending
 it("formats duration fractions and finite display values without changing stored precision", () => {
   expect(kpiValue(74.125, "min")).toBe("1 h 14 min 7.5 s");
   expect(kpiValue(15.25, "sec")).toBe("15.25 s");
-  // Measured minutes keep exact seconds without an ambiguous skipped unit.
   expect(kpiValue(180.7666666667, "min")).toBe("3 h 0 min 46 s");
   expect(kpiValue(180, "min")).toBe("3 h");
   expect(kpiValue(3605, "s")).toBe("1 h 0 min 5 s");
@@ -266,7 +265,6 @@ it("retains condition-only legacy allocations in a concise summary and total, no
   assessment.items[0].actuals = [{ trackKey: "condition", value: true }];
   assessment.items[0].awardedPoints = 100;
   assessment.totalPoints = 100;
-  // Legacy condition-only pool, read-only.
   const original = JSON.stringify(data);
   render(<WeeklyKpiScorecard kpis={data} loadSet={vi.fn()} />);
   const table = screen.getByRole("table") as HTMLTableElement;
@@ -602,7 +600,6 @@ it("shows stored measured actuals in the grid with compact stale/incomplete stat
   expect(document.querySelector(".training-plan-meta")?.textContent).toMatch(
     /^Actuals measured .+ · Points as of .+ · Provisional$/,
   );
-  // A changed track meaning never reuses an older measured value.
   data.sets[0].items[0].tracks[0].meaning = "Different meaning";
   cleanup();
   render(<WeeklyKpiScorecard kpis={data} loadSet={vi.fn()} />);
@@ -678,7 +675,6 @@ function autoWeek(): KpiRead {
       revision: "m",
       concepts: {
         ascent: measure("metres", 5, ascent),
-        // Complete measurement with no qualifying outing.
         outing: measure("minutes", null, outing),
       },
     },
@@ -707,7 +703,6 @@ it("shows a Partial total naming the Unknown KPIs when an actual is genuinely un
   expect(hidden.classList.contains("visually-hidden")).toBe(true);
   expect(hidden.closest("td")?.getAttribute("title")).toBe(unknownNote);
   expect(screen.queryByText("Overall score unavailable")).toBeNull();
-  // Nothing known at all keeps today's unavailable reason, never a Partial.
   read.measured!.concepts.ascent.success!.values.metres = null;
   read.measured!.concepts.ascent.success!.status = "incomplete";
   read.measured!.concepts.ascent.failure = {

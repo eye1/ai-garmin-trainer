@@ -18,7 +18,6 @@ pub struct Entry {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "literal_string"
     )]
-    // Inert legacy metadata, retained on round-trip but never used as a label.
     pub display_name: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -116,8 +115,6 @@ impl Catalog {
         Ok(())
     }
 }
-// Pure projection, never writes settings or reads Keychain. Legacy fields are
-// retained separately as extraction/title compatibility inputs after migration.
 pub fn legacy(fields: &BTreeMap<String, String>, keys: &BTreeMap<String, String>) -> Catalog {
     let models = [
         ("openai", "AI_MODEL", "gpt-6-luna"),
@@ -137,7 +134,6 @@ pub fn legacy(fields: &BTreeMap<String, String>, keys: &BTreeMap<String, String>
             registration_id: None,
             model_id: {
                 let value = fields.get(*key).map(String::as_str).unwrap_or(default);
-                // Only the legacy OpenRouter env schema normalized whitespace.
                 if *provider == "openrouter" {
                     value.trim()
                 } else {

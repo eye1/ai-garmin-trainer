@@ -1,6 +1,3 @@
-// The operator's private home location and the hard route rule built on it.
-// The coordinates live only in an owner-private file outside the repository.
-// Nothing here ever returns, logs or throws them: messages carry counts only.
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, relative } from "node:path";
 import { z } from "zod";
@@ -16,7 +13,6 @@ const homeFile = z.strictObject({
 
 const EARTH_RADIUS_METERS = 6_371_000;
 
-/** Great-circle distance in meters (haversine). */
 function distanceMeters(a: RoutePoint, b: RoutePoint): number {
   const rad = Math.PI / 180;
   const dLat = (b.lat - a.lat) * rad;
@@ -27,11 +23,6 @@ function distanceMeters(a: RoutePoint, b: RoutePoint): number {
   return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/**
- * Reads the private home file. A missing, unreadable, linked, group/world
- * accessible or repository-internal file blocks the import: without a verified
- * home the hard exclusion cannot run.
- */
 export function loadHome(path: string, repositoryRoot: string): Home {
   if (!isAbsolute(path))
     throw new Error("The home file path must be absolute.");
@@ -62,11 +53,9 @@ export type RouteVerdict = {
   hasRoute: boolean;
   startsNearHome: boolean;
   endsNearHome: boolean;
-  /** Some point is near home although the start and end are not (flagged, not excluded). */
   passesNearHome: boolean;
 };
 
-/** Judges a route, in recorded order, against the home radius. */
 export function judgeRoute(
   points: Iterable<RoutePoint>,
   home: Home,
@@ -97,6 +86,5 @@ export function judgeRoute(
   };
 }
 
-/** Hard rule: an activity that starts or ends near home never leaves the machine. */
 export const mustExclude = (verdict: RouteVerdict) =>
   verdict.startsNearHome || verdict.endsNearHome;

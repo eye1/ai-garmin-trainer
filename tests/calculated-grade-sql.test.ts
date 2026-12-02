@@ -27,7 +27,6 @@ beforeEach(async () => {
     activity.run(id, id, 1);
     if (id === "empty") continue;
     for (let i = 0; i <= 24; i += 1) {
-      // Stored elapsed is deliberately an index; actual timestamps establish seconds.
       point.run(
         id,
         i,

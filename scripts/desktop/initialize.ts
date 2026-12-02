@@ -6,8 +6,6 @@ import {
   runIntegrityCheck,
 } from "../../src/lib/db/migrations";
 
-// No selected filesystem path is accepted or opened writable. Native exclusively
-// writes/publishes these fresh bytes; initialization has no disk WAL to hand off.
 export function freshDatabase(input: unknown): Buffer {
   if (
     !input ||

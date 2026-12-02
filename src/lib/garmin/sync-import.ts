@@ -87,7 +87,6 @@ export function createGarminImports({
   const baseline = createBaselineImports(store, clock, reportFailure);
   const details = createDetailImports(store, createReader, reportFailure);
   let running = false;
-  // Explicit server-side cancel; independent of HTTP disconnect propagation.
   let cancelRequested = false;
 
   function repairCandidates(
@@ -146,11 +145,9 @@ export function createGarminImports({
     let discovery: GarminDiscoveryState | null = null;
     let invalid = false;
     try {
-      // Validate against the saved scope first: reads never reset a changed limit.
       if (rawHistory) history = savedHistoryState(rawHistory);
       discovery = discoveryState(
         rawDiscovery,
-        // Absent discovery is "no discovery progress" under the saved scope.
         rawDiscovery
           ? (JSON.parse(rawDiscovery) as GarminDiscoveryState).limit
           : history.limit,
@@ -174,7 +171,6 @@ export function createGarminImports({
       latest = latestSyncState(store.getCheckpoint(LATEST_CHECKPOINT));
     } catch (error) {
       reportFailure("Read saved latest Garmin checkpoint", error);
-      /* Preserve unsupported bytes; no refresh result is claimed. */
     }
     let operation: SyncOperation | null = null;
     let operationInvalid = false;
@@ -183,7 +179,6 @@ export function createGarminImports({
     } catch (error) {
       reportFailure("Read saved Garmin operation checkpoint", error);
       operationInvalid = true;
-      /* Unsupported operation state remains unknown; never rewrite on read. */
     }
     const sync: SyncState = {
       operation,
@@ -252,17 +247,12 @@ export function createGarminImports({
       kind: "unknown",
       reason: "unrecognized-reply",
     };
-    // Unknown versions are preserved and refuse mutation, never silently reset.
     syncOperation(store.getCheckpoint(SYNC_CHECKPOINT));
     if (!historical) latestSyncState(store.getCheckpoint(LATEST_CHECKPOINT));
-    // The transition must commit history and discovery together, which only
-    // the interactive operation owns.
     if (options.intent === "discover" && !options.interactive)
       throw new Error(
         "Discover older history requires the interactive operation.",
       );
-    // Server revalidation: an explicit intent runs only its own current action;
-    // no request ever resets saved progress whose scope differs.
     if (
       historical &&
       !historicalIntentAdmitted(syncSummary().sync.historical, options.intent)
@@ -273,8 +263,6 @@ export function createGarminImports({
     const rawHistory = historical
       ? store.getCheckpoint(HISTORY_CHECKPOINT)
       : null;
-    // The explicit discover action plans the finite -> automatic transition
-    // from validated snapshots; it is committed by the first coherent save.
     const reconciled =
       options.intent === "discover"
         ? reconcileToAutomatic(
@@ -291,7 +279,6 @@ export function createGarminImports({
             })(),
           )
         : null;
-    // Latest work has independent settlement and never writes family/discovery state.
     const state = reconciled
       ? reconciled.history
       : historyState(rawHistory, limit, today);
@@ -323,7 +310,6 @@ export function createGarminImports({
         stopReason: null,
       };
     const localHealth = store.healthHistoryBounds?.();
-    // Local metric evidence describes imported data only, not remote inception.
     if (
       localHealth?.oldestWithMetrics &&
       (!state.health.oldestImported ||
@@ -349,8 +335,6 @@ export function createGarminImports({
         (admitting && operations >= operationLimits.operations)
       )
         throw new SyncPause("budget-limited");
-      // Only a pre-dispatch boundary can renew an internal batch. Never replay
-      // an in-flight timeout or reset cumulative attempts/the operation clock.
       if (
         admitting &&
         (batchOperations >= SYNC_LIMITS.operations ||
@@ -384,7 +368,6 @@ export function createGarminImports({
             DISCOVERY_LIMITS.dispatchIntervalMs -
               (clock().getTime() - lastDispatch),
           );
-          // Short owned waits keep cancellation responsive without detached work.
           for (
             let remaining = delay;
             remaining > 0;
@@ -407,15 +390,11 @@ export function createGarminImports({
     };
     const attempted = (source: "profileDay" | "ftpDay") => {
       if (!freshness) return;
-      // Persist before dispatch: even failure/cancellation consumes today's
-      // attempt, without pretending that it refreshed any normalized facts.
       freshness[source] = localDate(clock());
       store.saveCheckpoints([
         [FRESHNESS_CHECKPOINT, JSON.stringify(freshness)],
       ]);
     };
-    // Common profile/FTP data is immutable for this explicit operation, not a
-    // global cache. In particular a FIT supplement must not refetch them.
     let profile: ReturnType<typeof rawClient.profile> | undefined;
     let ftp: ReturnType<typeof rawClient.cyclingFtp> | undefined;
     const client =
@@ -498,8 +477,6 @@ export function createGarminImports({
           entries.push([DISCOVERY_CHECKPOINT, JSON.stringify(discovery)]);
         }
       }
-      // One transaction: a history/discovery pair (including an explicit
-      // scope transition) is never observable half-written.
       store.saveCheckpoints(entries);
     };
     const progress = (
@@ -530,15 +507,12 @@ export function createGarminImports({
         date,
       );
       try {
-        // A reader with coverage evidence selects coverage finality; otherwise the
-        // MCP primary-upload path is unchanged.
         const read = freshness && client.dailyHealthEvidence;
         const evidence = read ? await read(date) : null;
         const day = evidence ? evidence.day : await client.dailyHealth(date);
         checkStop();
         healthDaysImported += store.upsertDailyHealth([day]);
         if (evidence?.extras) store.upsertDailyExtras?.([evidence.extras]);
-        // Durable normalized data first; a crash before metadata safely replays.
         if (freshness)
           freshness.days[date] = evidence
             ? coveredHealth(
@@ -570,8 +544,6 @@ export function createGarminImports({
           error instanceof UnrecognizedHealthReply ? `, ${error.source}` : "";
         failure = `${reportFailure("Read or store Garmin health", error)} (${state.failureClass}${source}); unresolved dates are retained for bounded retry.`;
         save();
-        // Authentication/rate limiting is not a source-empty result or a reason
-        // to amplify requests. Other failures remain explicit unresolved work.
         if (
           state.failureClass === "auth" ||
           state.failureClass === "rate-limit" ||
@@ -595,8 +567,6 @@ export function createGarminImports({
         operation = historical
           ? "Import Garmin history"
           : "Refresh latest Garmin data";
-        // First coverage-based run over MCP-era state: persist the transition
-        // before any read, so an interruption replays the same idempotent result.
         if (freshness && client.dailyHealthEvidence) {
           const next = transitionToCoverage(freshness, healthToday, clock());
           if (next !== freshness) {
@@ -620,7 +590,6 @@ export function createGarminImports({
               "Primary upload evidence came from the matching last-used device record (whole-second UTC).",
             );
         }
-        // Planning is a no-I/O hint so a range-backed reader can batch reads.
         if (freshness)
           client.planDailyHealth?.(
             latestHealthDates(
@@ -630,8 +599,6 @@ export function createGarminImports({
               limit,
             ),
           );
-        // Latest health has its own local calendar; activity/history UTC ranges
-        // and their existing recent-first ordering remain unchanged.
         for (const date of historical
           ? [today, shiftDate(today, -1)].filter((date) => date >= recentStart)
           : [healthToday].filter((date) => !limit || date >= limit))
@@ -678,10 +645,8 @@ export function createGarminImports({
               .reverse()
               .slice(0, 14);
         for (const date of trailing) await health(date);
-        // Selected limit, or the start automatic discovery found.
         const floor = () =>
           limit ?? (discovery ? automaticFloor(state, discovery) : null);
-        // Runs before family batches so an empty year stops every family.
         async function hintBatch() {
           if (!discovery?.operation) return;
           discovery.operation.phase = "discovery";
@@ -689,8 +654,6 @@ export function createGarminImports({
           if (
             client.weeklySteps &&
             !discovery.noDataBefore &&
-            // Automatic scope probes one year per batch until it finds the
-            // start; a selected limit keeps the queue-first behavior.
             (limit === null || !discovery.positiveDates.length) &&
             historyDateAllowed(end, limit) &&
             end >= "0002-01-01"
@@ -705,23 +668,17 @@ export function createGarminImports({
               weeksWithData: hint.weeksWithData,
               checkedAt: clock().toISOString(),
             };
-            // Queued candidates are prioritization only; keep the current
-            // queue and let the daily cursor cover later probed weeks.
             if (!discovery.positiveDates.length)
               discovery.positiveDates = hint.positiveDates.filter((date) =>
                 historyDateAllowed(date, limit),
               );
             discovery.nextHintEnd = shiftDate(hint.startDate, -1);
-            // A whole empty year under automatic scope ends discovery here
-            // instead of crawling empty days one at a time.
             if (limit === null && hint.positiveDates.length)
               discovery.oldestPositive = [
                 ...hint.positiveDates,
                 ...(discovery.oldestPositive ? [discovery.oldestPositive] : []),
               ].sort()[0];
             if (limit === null && hint.weeksWithData === 0) {
-              // Stop at the oldest week with data; otherwise at the newest
-              // edge of the contiguous empty range (earlier empty hint).
               const emptyFrom =
                 previous?.weeksWithData === 0 &&
                 previous.startDate === shiftDate(hint.endDate, 1)
@@ -756,8 +713,6 @@ export function createGarminImports({
               save();
             }
           }
-          // A range-capable reader batches up to one 31-day sleep range per
-          // family batch; the per-day reader keeps its established quantum of 6.
           const healthQuantum = client.planDailyHealth ? 31 : 6;
           if (client.planDailyHealth && state.health.nextDate) {
             const upcoming: string[] = [];
@@ -786,11 +741,7 @@ export function createGarminImports({
               store
                 .listDailyHealthIntensityRepairCandidateDates(oneDay)
                 .includes(date);
-            // Reconcile existing normalized/evidenced dates without treating the old
-            // forward cursor as a reverse cursor or a remote lower-bound proof.
             if (needsRead) await health(date, true);
-            // This is an exploration position, NOT a successful coverage boundary.
-            // A failed date is separately durable and remains unresolved.
             state.health.nextDate =
               date === "0001-01-01" ? null : shiftDate(date, -1);
             save();
@@ -799,7 +750,6 @@ export function createGarminImports({
         async function activityBatch() {
           if (historyDateAllowed(state.activities.nextDate, floor())) {
             const end = state.activities.windowEnd;
-            // A frozen window keeps its original lower bound while paging.
             const start =
               state.activities.windowStart ?? historyWindowStart(end, floor());
             for (let count = 0; count < 2; count += 1) {
@@ -915,8 +865,6 @@ export function createGarminImports({
             await families[(index + offset) % families.length]();
         }
         async function drainDetails() {
-          // Successful terminal rows leave eligibility. Re-select without offsets
-          // so bounded store pages and newly admitted rows cannot be skipped.
           const attempted = new Set<string>();
           for (;;) {
             const ids = store.listActivityIdsNeedingDetail();
@@ -941,7 +889,6 @@ export function createGarminImports({
               detailsRemaining = store.listActivityIdsNeedingDetail().length;
               save();
               progress("detail", "Activity detail progress saved.");
-              // A resolved helper can still represent failed required work.
               checkStop();
               if (result.status === "failed") {
                 stopReason = "detail-failure";
@@ -1159,8 +1106,6 @@ export function createGarminImports({
   }
   async function runAutoSync(cancelled: () => boolean = () => false) {
     if (running || cancelled()) return null;
-    // Validate even legacy latest bytes; passive summary deliberately tolerates
-    // them for display, but automatic work must preserve/refuse unknown state.
     latestSyncState(store.getCheckpoint(LATEST_CHECKPOINT));
     const attempt = dueAutoSync({
       ...syncSummary(),
@@ -1168,8 +1113,6 @@ export function createGarminImports({
       now: clock().getTime(),
     });
     if (!attempt) return null;
-    // Commit admission before constructing any reader. Even a preflight throw
-    // cannot become a timer/reopen retry of the same successful basis.
     store.saveCheckpoints([[AUTO_SYNC_CHECKPOINT, JSON.stringify(attempt)]]);
     try {
       return await runGarminSync(undefined, {
@@ -1179,8 +1122,6 @@ export function createGarminImports({
       });
     } catch (error) {
       reportFailure("Settle automatic Garmin sync", error);
-      // Reader construction/close can throw outside normal settlement. Preserve
-      // committed progress and expose uncertainty through the existing owner.
       const current = syncOperation(store.getCheckpoint(SYNC_CHECKPOINT));
       if (
         !current ||
@@ -1219,7 +1160,6 @@ export function createGarminImports({
     runAutoSync,
     syncSummary,
     isSyncRunning: () => running,
-    /** Ask the active operation to stop at its next safe point. */
     requestCancel: () => {
       if (running) cancelRequested = true;
       return running;

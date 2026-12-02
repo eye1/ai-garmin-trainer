@@ -35,7 +35,6 @@ class OrdinaryContracts(unittest.TestCase):
         self.temporary.cleanup()
 
     def run_fixture(self):
-        # Identity admission has real filesystem/mutation contracts in ordinary_identity_test.
         verified = {
             'provenance': {
                 'sourceFingerprint': 'a' * 64,
@@ -420,7 +419,7 @@ class OrdinaryContracts(unittest.TestCase):
         self.assertEqual((run.root / 'config/settings-v2.json').read_bytes(), prior)
         self.assertEqual(self.source.read_bytes(), original)
         with self.assertRaises(FileExistsError):
-            run.prepare_composer()  # Never replace/adopt existing config on replay.
+            run.prepare_composer()
 
     def test_eligibility_preparation_is_finite_keyless_copy_only_and_refuses_existing_preferences(
         self,
@@ -601,9 +600,7 @@ class OrdinaryContracts(unittest.TestCase):
         self.assertEqual(
             sum(command == {'type': 'composer', 'action': 'choose'} for command in calls), 1
         )
-        self.assertEqual(
-            sum(command['type'] == 'captureView' for command in calls), 4
-        )  # Initial no-selection captures only.
+        self.assertEqual(sum(command['type'] == 'captureView' for command in calls), 4)
         self.assertFalse((run.root / 'composer-scenario.json').exists())
 
     def test_private_scratch_alias_and_foreign_inventory_denied(self):
@@ -762,7 +759,6 @@ class OrdinaryContracts(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'repeated'):
                 run.command(command)
             self.assertEqual(native.call_count, 1)
-        # A failure-only diagnostic bypasses success selection but retains native masks/restoration.
         with patch.object(
             Run, 'command', return_value={'ok': True, 'capture': 'failure.png'}
         ) as native:
@@ -1091,8 +1087,6 @@ class OrdinaryContracts(unittest.TestCase):
                     impact_basis='reviewed',
                     summary_native_copy=enabled,
                 )
-                # Isolate option forwarding; the mocked lifecycle does not boot.
-                # Real fresh-boot denial remains independently covered above.
                 with patch('ordinary_smoke.deny_previous_boot') as deny:
                     runs, receipt, _, _, _, lifecycle, _ = self.orchestration(args)
                 count = 2 if scope == 'full' else 1
@@ -1306,7 +1300,6 @@ class OrdinaryContracts(unittest.TestCase):
         observer.return_value.stop.assert_called_once()
 
     def test_observer_failure_is_aggregate_failure_after_passed_assertions(self):
-        # Configure the shared observer through the run after attachment.
         def configure(runs, prepared):
             def start(_binary):
                 runs[0].previous_token = 'old-token'

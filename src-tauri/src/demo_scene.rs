@@ -1,4 +1,3 @@
-//! Closed commands for the native-admitted, keyless demo renderer only.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

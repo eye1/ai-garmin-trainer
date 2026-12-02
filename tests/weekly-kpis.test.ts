@@ -249,8 +249,6 @@ it("includes derived metadata in the complete-read budget and narrows rather tha
     sets,
     assessments: [],
   };
-  // Keep the saved objects individually valid and the old header just below
-  // budget, while per-unit provenance pushes the complete envelope over it.
   for (
     let step = 0;
     step < 450 && JSON.stringify(projectKpis(week, state)).length < 59000;
@@ -504,7 +502,6 @@ it("projects explicit gaps with a bounded read-only progress range and schema re
   const progress = app.progress("2026-11-02", "2026-11-16", 12);
   expect(progress.weeks.map((w) => w.kpis.sets.length)).toEqual([0, 1, 0]);
   expect(app.readKpis(week)).toEqual(prior);
-  // The trainer's 12-week bound refuses a 13th week; the app bound allows 54.
   expect(() => app.progress("2026-08-17", week, 12)).toThrow(
     "invalid_progress_range",
   );
@@ -681,7 +678,6 @@ it("validates per-measurement points and refuses item-level pools, qualifying po
       app.saveKpis({ weekStart: week, commitment }, turn, [app.readKpis(week)]),
     ).toThrow(reason);
   expect(app.readKpis(week).revision).toBeNull();
-  // Zero is a scored allocation; absent points are monitoring.
   const mixed = authoredKpiSet();
   mixed.items[0].tracks[0].availablePoints = 0;
   delete mixed.items[0].tracks[1].availablePoints;
@@ -690,11 +686,8 @@ it("validates per-measurement points and refuses item-level pools, qualifying po
   ]);
   const setId = app.readKpis(week).originalId!;
   const invalid = [
-    // missing award on the scored track
     (a: KpiAssessmentInput) => delete a.items[0].actuals[0].awardedPoints,
-    // award on the monitoring track
     (a: KpiAssessmentInput) => (a.items[0].actuals[1].awardedPoints = 5),
-    // item-level award
     (a: KpiAssessmentInput) => Object.assign(a.items[0], { awardedPoints: 0 }),
   ];
   for (const mutate of invalid) {

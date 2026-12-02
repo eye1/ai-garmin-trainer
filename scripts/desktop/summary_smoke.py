@@ -188,7 +188,7 @@ def memory_wait(run, predicate, label, timeout=8):
         observed = run.command({'type': 'memory', 'action': 'observe'})
         if predicate(observed):
             return observed
-        time.sleep(0.1)  # Bounded observation only, never repeat a mutation.
+        time.sleep(0.1)
     private_json(
         run.root / ('memory-failure-' + str(uuid.uuid4()) + '.json'),
         {'assertion': label, 'observation': observed},
@@ -203,7 +203,6 @@ def memory_controls(run, presentation_families=None, *, native_copy=False):
         try:
             return run.command({'type': 'memory', 'action': name})
         except Exception:
-            # Diagnostic observations only: never replay a failed/unknown action.
             diagnostics = {'action': name, 'mutationReplayed': False}
             try:
                 diagnostics['observation'] = run.command({'type': 'memory', 'action': 'observe'})
@@ -261,9 +260,6 @@ def memory_controls(run, presentation_families=None, *, native_copy=False):
     action('summary-edit')
     memory_wait(run, lambda value: value['editing'], 'whole generated summary editor')
     action('draft-update')
-    # This invokes only the real owned WKWebView selectAll:/copy: responders.
-    # It deliberately replaces the clipboard with fixed authored text, never
-    # reads/returns prior clipboard values and never posts global keyboard input.
     if native_copy:
         copied = run.command({'type': 'memory', 'action': 'native-copy'})
         if copied != {
@@ -288,7 +284,7 @@ def memory_controls(run, presentation_families=None, *, native_copy=False):
         lambda value: value['loaded'] and value['hasManual'] and not value['editing'],
         'summary saved separately from preference',
     )
-    summary_chars = 6578  # Fixed authored above-target draft, not provider output.
+    summary_chars = 6578
     after_summary = status(run)
     if after_summary['expected'] == before_summary or after_summary['characters'] != summary_chars:
         raise ValueError('Complete generated summary did not commit; no mutation replay')
@@ -400,8 +396,6 @@ def memory_presentations(run, families=None):
         try:
             images.extend(presentation_family(run, family))
         finally:
-            # Restore even on failed/unknown presentation; never replay a mutation.
-            # Preserve the primary failure if restoration also refuses.
             with preserve_failure():
                 run.command({'type': 'memory', 'action': 'fixture-reset'})
                 memory_wait(
@@ -417,8 +411,6 @@ def presentation_scenario(run, families):
     memory_wait(
         run, lambda value: not value['visible'], 'closed sheet before selected presentation'
     )
-    # A previous family's narrow capture leaves desktop navigation hidden.
-    # Re-enter through its real visible wide control, never click hidden mobile UI.
     run.command({'type': 'setViewport', 'preset': 'wide'})
     try:
         run.command({'type': 'memory', 'action': 'open'})
@@ -566,7 +558,6 @@ def overview_presentations(run, action, capture, images):
             lambda value: value['loaded'] and value['presentationFixture'],
             'ordinary pending authored inspection',
         )
-        # No refresh, caller stepping, resize or capture during temporal proof.
         memory_wait(
             run,
             lambda value: value['progressiveComplete'],
@@ -670,14 +661,13 @@ def diagnostic_recovery(run, attempts_before):
             run.command({'type': 'setViewport', 'preset': preset})
             capture = run.command({'type': 'captureView', 'view': 'memory', 'preset': preset})
             captures.append({'state': label, 'preset': preset, **capture})
-    # Disclosure/refresh are passive; no new attempt or accounting change.
     run.command({'type': 'memory', 'action': 'reload'})
     memory_wait(run, lambda value: value['loaded'], 'passive failure refresh')
-    run.command({'type': 'memory', 'action': 'failure-hide'})  # Refresh kept it open.
+    run.command({'type': 'memory', 'action': 'failure-hide'})
     with contextlib.closing(readonly(run.database)) as db:
         if db.execute('select count(*) from summary_attempt').fetchone()[0] != attempts_before:
             raise ValueError('Passive disclosure/refresh created an attempt')
-    run.command({'type': 'memory', 'action': 'retry'})  # Exactly one deliberate action.
+    run.command({'type': 'memory', 'action': 'retry'})
     deadline = time.monotonic() + 45
     after = status(run)
     while after['reason'] != 'summary_missing_key' and time.monotonic() < deadline:
@@ -748,9 +738,7 @@ def scenario(run, presentation_families=None, *, native_copy=False):
         raise ValueError('Durable summary backlog/failure lost across native restart')
     diagnostic_recovery(run, attempts_before)
     if presentation_families is None:
-        memory_controls(
-            run, native_copy=native_copy
-        )  # Direct callers retain full UI coverage, no clipboard effect by default.
+        memory_controls(run, native_copy=native_copy)
     else:
         memory_controls(run, presentation_families=presentation_families, native_copy=native_copy)
     cleared = status(run, 'clear')

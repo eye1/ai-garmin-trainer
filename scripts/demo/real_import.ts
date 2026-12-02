@@ -1,9 +1,3 @@
-// `npm run demo:import`: turns an operator-approved selection from the real
-// Outbeat database into demo fixture files (docs/demo-fixtures.md). Developer
-// only, nothing here is packaged. Real values reach the output only through
-// the explicit field mapping below: names come from the approval file, ids are
-// fixture slugs, dates become offsets, and no coordinate of the home is read
-// back out. Output never includes the source path, hashes or private ids.
 import { createHash } from "node:crypto";
 import {
   lstatSync,
@@ -33,7 +27,6 @@ import {
 import { slug, STREAM_POINT_CAP } from "./schema";
 
 const DAY_MS = 86_400_000;
-/** Largest health window the importer writes, so one mistaken range cannot flood the dataset. */
 const MAX_HEALTH_DAYS = 120;
 const STREAM_COLUMNS = [
   ["elapsedSec", "elapsed_sec"],
@@ -46,31 +39,21 @@ const STREAM_COLUMNS = [
   ["lon", "lon"],
 ] as const;
 
-// ---- Value mappers: a missing, zero-for-missing or invalid value is omitted ----
-
 type Cell = number | string | null | undefined;
 const finite = (value: Cell): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
-/** Whole number of at least zero. */
 const count = (value: Cell) => {
   const n = finite(value);
   return n === undefined || n < 0 ? undefined : Math.round(n);
 };
-/** Measurement of at least zero. */
 const measure = (value: Cell) => {
   const n = finite(value);
   return n === undefined || n < 0 ? undefined : n;
 };
-/** Heart rate: zero means missing in the source, so it is omitted. */
 const heartRate = (value: Cell) => {
   const n = finite(value);
   return n === undefined || Math.round(n) <= 0 ? undefined : Math.round(n);
 };
-/**
- * Source labels are kept only when they look like Garmin's own codes
- * (`AEROBIC_BASE`, `RUNNING`, `BALANCED`). Anything else could be free text a
- * person typed, so it is dropped.
- */
 const label = (value: Cell, limit: number) =>
   typeof value === "string" &&
   value.length <= limit &&
@@ -78,25 +61,19 @@ const label = (value: Cell, limit: number) =>
     ? value
     : undefined;
 
-// ---- Candidates (approval 1) ----
-
 export type Candidate = {
-  /** Opaque selection handle: a hash of the private id, never the id itself. */
   ref: string;
   startedAt: number;
   sport: string;
   durationSec: number | null;
   distanceMeters: number | null;
   hasRoute: boolean;
-  /** Passes within the home radius although it neither starts nor ends there. */
   passesNearHome: boolean;
-  /** Start rounded to 0.1 degrees (about 11 km), or null without a route. */
   startArea: string | null;
 };
 
 export type CandidateList = {
   candidates: Candidate[];
-  /** Activities dropped by the hard rule: they start or end inside the home radius. */
   excludedNearHome: number;
 };
 
@@ -147,7 +124,6 @@ function activitiesIn(db: Database.Database, range: DateRange) {
   ).filter((row) => row.started_at >= from && row.started_at < to);
 }
 
-/** Lists activities that survive the hard home rule, in time order. */
 export function listCandidates(
   db: Database.Database,
   home: Home,
@@ -178,8 +154,6 @@ export function listCandidates(
   return { candidates, excludedNearHome };
 }
 
-// ---- Approved selection and fixture files (approval 2) ----
-
 export const selectionSchema = z.strictObject({
   dataset: slug,
   activities: z
@@ -191,7 +165,6 @@ export const selectionSchema = z.strictObject({
     )
     .min(1)
     .max(60),
-  /** Civil days of health to include; default is the span of the chosen activities. */
   health: z
     .strictObject({
       from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -204,10 +177,8 @@ export type Selection = z.infer<typeof selectionSchema>;
 export type FixtureFiles = Map<string, unknown>;
 
 export type ImportSummary = {
-  /** Fixture id, neutral name and start area per approved activity. */
   activities: { id: string; name: string; startArea: string | null }[];
   healthDays: number;
-  /** Chosen activities that pass near home without starting or ending there. */
   passThrough: string[];
   excludedNearHome: number;
 };
@@ -215,7 +186,6 @@ export type ImportSummary = {
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const dayStart = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 
-/** Maps a real instant to a relative `when`, so no real calendar date survives. */
 function shifted(ms: number, referenceDayMs: number) {
   const dayOffset = Math.floor((ms - referenceDayMs) / DAY_MS);
   const clock = new Date(ms).toISOString().slice(11, 19);
@@ -358,7 +328,6 @@ function activityFile(
       seen[type] += 1;
       return [
         {
-          // The real split key is replaced; only the order is kept.
           key: `${type}-${String(seen[type]).padStart(2, "0")}`,
           messageIndex: count(row.message_index) ?? 0,
           type,
@@ -507,10 +476,6 @@ function healthFile(
   };
 }
 
-/**
- * Builds the approved fixture files in memory. It refuses an unknown or
- * home-excluded selection before reading any activity data.
- */
 export function buildFixtures(
   db: Database.Database,
   home: Home,
@@ -547,7 +512,6 @@ export function buildFixtures(
   const span = (dayStart(healthTo) - dayStart(healthFrom)) / DAY_MS + 1;
   if (Number.isNaN(span) || span < 1 || span > MAX_HEALTH_DAYS)
     throw new Error(`The health window must be 1 to ${MAX_HEALTH_DAYS} days.`);
-  // Offset 0 is the newest day included, so the dataset ends "today" in a relative build.
   const referenceDayMs = Math.max(
     dayStart(days[days.length - 1]!),
     dayStart(healthTo),
@@ -598,7 +562,6 @@ export function buildFixtures(
   return { files, summary };
 }
 
-/** Writes the files below `datasetDir`, refusing to overwrite any existing file. */
 export function writeFixtures(datasetDir: string, files: FixtureFiles) {
   for (const relative of files.keys())
     try {
@@ -616,18 +579,12 @@ export function writeFixtures(datasetDir: string, files: FixtureFiles) {
   }
 }
 
-// ---- Final home check on the written fixtures ----
-
 export type HomeCheck = {
   routes: number;
   excluded: number;
   passThrough: number;
 };
 
-/**
- * Re-checks the committed route files against the private home: no route may
- * start or end inside the radius. Returns counts only; never a coordinate.
- */
 export function checkFixturesAwayFromHome(
   datasetDir: string,
   home: Home,
@@ -656,8 +613,6 @@ export function checkFixturesAwayFromHome(
   return result;
 }
 
-// ---- Command line ----
-
 const USAGE = `Usage:
   npm run demo:import -- candidates --source <db> --home <home.json> --scratch <0700 dir> [--from YYYY-MM-DD] [--to YYYY-MM-DD]
   npm run demo:import -- import --source <db> --home <home.json> --scratch <0700 dir> --selection <file.json>
@@ -673,7 +628,6 @@ function option(args: string[], name: string, required = true) {
   return value;
 }
 
-/** Opens a private backup of the source, runs `use`, then proves the original is unchanged. */
 async function withBackup<T>(
   args: string[],
   action: (db: Database.Database) => Promise<T>,
@@ -688,7 +642,6 @@ async function withBackup<T>(
     return result;
   } finally {
     if (backup.db.open) backup.db.close();
-    // The private copy never lingers; the next run takes a fresh one.
     rmSync(backup.path, { force: true });
   }
 }

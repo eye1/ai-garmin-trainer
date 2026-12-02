@@ -214,8 +214,6 @@ describe("Garmin boundary", () => {
       source: "mixed",
       count: 3,
     });
-    // Latest row is body-composition here; weigh-in-wins only applies to
-    // current weight when weigh-in rows exist.
     expect(normalized.values.weightKg).toBe(70.0);
     expect(normalized.currentWeightSource).toBe("weigh_in");
   });
@@ -843,9 +841,6 @@ describe("Garmin boundary", () => {
 });
 
 describe("KPI measurement source mapping (T0328)", () => {
-  // Authored shapes of the pinned connector: get_activities_by_date curates
-  // duration_seconds from Garmin summary duration (displayed Time, timer
-  // excluding pauses); moving/elapsed are distinct keys only in get_activity.
   it("maps displayed timer Time, not moving or elapsed time, and keeps hiking/walking type keys", () => {
     const paused = normalizeActivity({
       id: 1,
@@ -866,7 +861,6 @@ describe("KPI measurement source mapping (T0328)", () => {
       elapsedDuration: 4000,
     });
     expect(walk).toMatchObject({ sport: "walking", durationSec: 3600 });
-    // Missing Time stays unknown; no elapsed/moving fallback is invented.
     expect(
       normalizeActivity({
         id: 3,

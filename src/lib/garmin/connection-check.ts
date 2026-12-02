@@ -15,12 +15,6 @@ export type GarminConnectionCheck = {
   detail: string;
 };
 
-/**
- * Explicit user-requested connection check through the official path only:
- * one profile read (token exchange plus settings). Never called by startup,
- * summary, Settings open or Save. The result is a point-in-time observation,
- * not a promise about future key validity.
- */
 export function createConnectionCheck(
   createReader: () => Pick<GarminReader, "profile" | "close">,
   report = describeGarminFailure,

@@ -100,7 +100,6 @@ describe("in-process FIT decode", () => {
       { zone: 4, seconds: 400, sourceLowerBpm: 145 },
       { zone: 5, seconds: 500, sourceLowerBpm: 160 },
     ]);
-    // Below-zone-1 (11) and above-zone-5 (77) never enter the five-zone total.
     expect(zones.sourceTotalSeconds).toBe(1500);
   });
 
@@ -132,7 +131,6 @@ describe("in-process FIT decode", () => {
   it("reports unavailable, never zero, when no zone message exists", async () => {
     const decoded = await decodeActivityFit(buildZip(buildFit()));
     expect(exactZoneTime("1", decoded, NOW)).toBeNull();
-    // No boundaries stored in the file, so no defensible estimate either.
     expect(estimatedZoneTime("1", decoded, NOW)).toBeNull();
   });
 
@@ -146,7 +144,6 @@ describe("in-process FIT decode", () => {
             { at: 10, hr: 120 },
             { at: 20, hr: 150 },
             { at: 30, hr: 150 },
-            // A 5-minute pause is not bridged.
             { at: 330, hr: 150 },
             { at: 340, hr: 150 },
           ],

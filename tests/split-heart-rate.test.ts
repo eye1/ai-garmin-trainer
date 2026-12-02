@@ -184,7 +184,6 @@ describe("activity-local UTC preparation", () => {
 
 describe("deriveSplitHeartRate", () => {
   it("weights by supported duration, not by sample count", () => {
-    // 100 bpm for 2 s, 160 bpm for 8 s => 148, while the sample mean is 130.
     const result = derive(
       [sampleAt(0, 100), sampleAt(2, 160), sampleAt(10, 160)],
       0,
@@ -238,7 +237,6 @@ describe("deriveSplitHeartRate", () => {
       0,
       20,
     );
-    // 110*1 + 130*10 + 150*9 = 2760 over 20 s.
     expect(result.avgHeartRate).toBeCloseTo(138, 6);
   });
 
@@ -527,7 +525,6 @@ describe("projectSplitHeartRate", () => {
 
 describe("actual FIT → normalized stream → stored window", () => {
   it("aligns official split endpoints with stored record timestamps and isolates adjacent splits", async () => {
-    // Authored FIT: records at 1 Hz, run 0–10 s at 100 bpm, lift 10–20 s at 170 bpm.
     const records = Array.from({ length: 21 }, (_, second) => ({
       at: second,
       hr: second < 10 ? 100 : 170,
@@ -578,7 +575,6 @@ describe("actual FIT → normalized stream → stored window", () => {
     expect(derived[1].heartRate.zones.buckets!.map((b) => b.seconds)).toEqual([
       0, 0, 0, 0, 10, 0,
     ]);
-    // Read-only: no write, and another activity's samples never enter.
     expect(
       db.prepare("select count(*) n from activity_snow_split").get(),
     ).toEqual(before);
@@ -602,7 +598,6 @@ describe("trainer split heart-rate evidence", () => {
       `insert into activity_snow_split (garmin_id, split_key, message_index, source_order, split_type, start_time, end_time, timer_seconds, fetched_at)
        values ('a', ?, ?, ?, ?, ?, ?, 10, 1)`,
     );
-    // Split i spans [20i, 20i+10] (run) and [20i+10, 20i+20] (lift).
     for (let second = 0; second <= runCount * 20; second += 1)
       point.run(second, at(second), 100 + (second % 20 < 10 ? 0 : 70));
     for (let i = 0; i < runCount; i += 1) {
@@ -654,7 +649,6 @@ describe("trainer split heart-rate evidence", () => {
       avgHeartRate: 170,
       zoneSeconds: [0, 0, 0, 0, 10, 0],
     });
-    // Overview-only: the ordinary known-ID summary stays small and unchanged.
     expect(snowActivityEvidence(db, "a").splitHeartRate).toBeUndefined();
     const text = JSON.stringify(evidence);
     expect(text).not.toMatch(/2026-|start_lat|latitude|timestamp/);

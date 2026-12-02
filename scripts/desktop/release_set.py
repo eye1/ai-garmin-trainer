@@ -20,8 +20,7 @@ from release_metadata import REPOSITORY, version_value
 SCHEMA = 1
 NAME = 'release-set.json'
 VERIFICATION = 'portable-digests; per-platform original-producer verification on each native host'
-LEGACY_RECORD = 'release.json'  # Published 0.1.x macOS records keep their name and schema.
-# Readers accept immutable former-name assets; producers emit only the current name.
+LEGACY_RECORD = 'release.json'
 ASSET_PREFIX = r'(?:Outbeat|AI-Trainer-for-Garmin-Connect|Garmin-Trainer)-'
 ARTIFACT = {
     platform_target.MACOS: re.compile('^' + ASSET_PREFIX + r'(?P<v>[^/\\\\]+)-macos-arm64\.dmg$'),
@@ -252,8 +251,6 @@ def assets(set_path, record_dirs):
         for asset in item['assets']:
             sha, size = digest(files[asset['name']])
             result[asset['name']] = {'path': files[asset['name']], 'size': size, 'sha256': sha}
-    # Rebuild shared source/version/tag/notes as well as per-platform entries.
-    # A stored set cannot relabel otherwise valid platform records.
     first = load(paths[0])
     for path in paths:
         current = load(path)

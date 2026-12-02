@@ -24,7 +24,7 @@ class PlatformFilesTests(unittest.TestCase):
             self.assertTrue(platform_files.owned(fd))
             os.write(fd, b'a\nb')
             os.lseek(fd, 0, os.SEEK_SET)
-            self.assertEqual(os.read(fd, 10), b'a\nb')  # No newline translation.
+            self.assertEqual(os.read(fd, 10), b'a\nb')
         finally:
             os.close(fd)
 

@@ -12,12 +12,6 @@ import {
   type Account,
 } from "./official-api-fixture";
 
-/**
- * Real production composition → official reader → SQLite. Only global `fetch`
- * is authored (the finite Personal API fixture) and the key is installed
- * through the real process-owned startup capability, exactly as the desktop
- * launcher does. No MCP client, Python or FIT process exists to mock.
- */
 const KEY = "synthetic-wiring-key-0001";
 let directory: string;
 let account: Account;
@@ -216,7 +210,6 @@ describe("HTTP through real production composition, official reader and SQLite",
     expect(
       repo.getActivityDetailForAnalytics("123").availability?.recordCount,
     ).toBeGreaterThan(0);
-    // One token exchange per operation reader; no per-request key exposure.
     expect(api.count(TOKEN_PATH)).toBe(2);
     expect(db.pragma("integrity_check")).toEqual([{ integrity_check: "ok" }]);
     expect(db.pragma("foreign_key_check")).toEqual([]);
@@ -251,7 +244,6 @@ describe("HTTP through real production composition, official reader and SQLite",
     expect(fresh.days["2026-09-01"]).toEqual({ final: true, source: "legacy" });
     expect(fresh.days["2026-09-20"]).toMatchObject({ final: true });
     expect(fresh.days["2026-09-21"]).toMatchObject({ final: false });
-    // Official values replace the old mutable recent row; older history stays.
     expect(
       getDatabase()
         .prepare("select steps from daily_health where date='2026-09-20'")
@@ -449,7 +441,6 @@ describe("KPI measurements through real composition (T0328)", () => {
       store.readMeasurements("2026-09-14")?.concepts["authored-sessions"]
         .success?.values,
     ).toEqual({ count: 0 });
-    // A late previous-week import is picked up by the same default POST.
     upsertActivities([
       {
         garminId: "late-previous",
@@ -472,7 +463,6 @@ describe("KPI measurements through real composition (T0328)", () => {
       status: "measured",
       values: { count: 1 },
     });
-    // Ordinary GET reads only the stored value; nothing is recalculated.
     expect(await read()).toEqual(measured);
     expect(store.readMeasurements("2026-09-21")?.revision).toBe(
       measured?.revision,
@@ -482,7 +472,6 @@ describe("KPI measurements through real composition (T0328)", () => {
       (await post({ action: "refresh-current-week", timeZone: "invalid" }))
         .status,
     ).toBe(400);
-    // Reviewed assessments, points and narrative state are never changed.
     expect(
       JSON.stringify([
         store.readKpis("2026-09-21"),

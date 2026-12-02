@@ -389,13 +389,9 @@ it("validates all authored states, contains only boolean observations and restor
     });
     expect(result.ok).toBe(true);
     const absent = variant === "unknown" || variant === "unsupported";
-    // Rows exist only for populated/preserved; the others must show no snow section
-    // and reveal only the exact selected activity heading.
     expect(
       !!document.querySelector(".snow-run-display[data-smoke-reveal]"),
     ).toBe(!absent);
-    // Laps are gone exactly where individual runs are stored; kept otherwise,
-    // and an unrevealed lap table never enters a capture.
     expect(!!document.querySelector(".snow-runs")).toBe(!absent);
     expect(
       !!document.querySelector(".lap-table-wrap table[data-smoke-reveal]"),
@@ -521,7 +517,6 @@ it("opens and closes only the authored derived-zone Times disclosures", async ()
     true,
   );
   expect(open()).toEqual([false, false]);
-  // No disclosure to open: preserved has only an unavailable reason.
   await command({ type: "snowRuns", action: "preserved" });
   expect((await command({ type: "snowRuns", action: "times" })).ok).toBe(false);
 });
@@ -581,7 +576,6 @@ it("refuses unknown/private controls, extra fields, debug mode, altered cells an
   expect((await command({ type: "snowRuns", action: "populated" })).ready).toBe(
     true,
   );
-  // An altered derived HR value is refused like any other altered cell.
   const hrCell = document.querySelector(".snow-runs tbody td:nth-child(7)")!;
   hrCell.textContent = "152";
   expect(

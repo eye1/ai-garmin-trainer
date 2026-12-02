@@ -1,7 +1,3 @@
-//! Read-only legacy adoption adapter. Only explicit local setup may call get.
-//! Never enumerate, write or delete original Keychain items. The Security
-//! framework is linked only on macOS; other platforms never had Keychain-backed
-//! settings, so adoption refuses and explains private re-entry.
 pub trait Secrets {
     fn get(&self, account: &str) -> Result<String, &'static str>;
 }

@@ -1,5 +1,3 @@
-//! Explicit ordinary-artifact admission. No ambient enabling environment or default-state lookup.
-//! Only the named, separately authorized provider preset delegates opaque key use to its native owner.
 use crate::private_fs::{self, FileId};
 use crate::{private_store, settings};
 use serde::Deserialize;
@@ -13,7 +11,6 @@ use std::{
 pub const CONTRACT: &str = "trainer-ordinary-isolated/v2";
 const DENIED: &str = "Isolated ordinary-run admission refused; no normal-state fallback.";
 fn refusal(stage: &'static str) -> &'static str {
-    // Static stage codes only, never paths, descriptors, keys or capabilities.
     #[cfg(windows)]
     eprintln!("Isolated admission refused at {stage}");
     #[cfg(not(windows))]
@@ -53,11 +50,8 @@ pub struct Descriptor {
     pub history_setup: Option<HistorySetup>,
     #[serde(default)]
     pub provider_smoke: Option<crate::provider_smoke::Mode>,
-    /// A demo run is pinned to its own keyless loopback replay, not an env flag.
     #[serde(default)]
     pub demo_replay_port: Option<u16>,
-    /// History runs only: the runner's owned loopback stand-in for the fixed
-    /// official Personal API origin. Never read from saved settings.
     #[serde(default)]
     pub garmin_fixture: Option<GarminFixture>,
 }
@@ -86,7 +80,6 @@ fn hex(value: &str) -> bool {
             .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
-/// Intent is parsed before Tauri/plugins/window creation. Invalid intent is never ignored.
 pub fn intent(args: &[std::ffi::OsString]) -> Result<Option<PathBuf>, &'static str> {
     if !args.iter().any(|arg| arg == "--isolated-smoke-run") {
         return if args
@@ -152,7 +145,7 @@ pub fn wait_for_owner_loss(input: &mut impl Read) {
     loop {
         match input.read(&mut byte) {
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            _ => return, // EOF, unexpected data or failure: stop only our own instance.
+            _ => return,
         }
     }
 }
@@ -165,8 +158,6 @@ fn database_identity(path: &Path) -> Result<FileId, &'static str> {
     Ok(meta.id)
 }
 
-/// History/provider automation must retain a real ownership pipe on stdin, not a
-/// terminal, file, environment marker or stored parent PID.
 #[cfg(unix)]
 fn stdin_is_pipe() -> bool {
     let mut metadata = std::mem::MaybeUninit::<libc::stat>::uninit();
@@ -297,8 +288,6 @@ fn artifact_layout(executable: &Path) -> Result<(PathBuf, String), &'static str>
     if !private_fs::canonical(program) || !private_fs::canonical(executable) {
         return Err(DENIED);
     }
-    // The orchestration owner separately binds these installed bytes to the
-    // verified installer. Native admits only this exact compiled layout/identity.
     let uninstaller = program.join("uninstall.exe");
     let meta = private_fs::path_meta(&uninstaller).map_err(|_| DENIED)?;
     if meta.kind != private_fs::Kind::File || meta.links != 1 || meta.len == 0 {
@@ -399,7 +388,6 @@ impl Admission {
         let mut root = private_store::PinnedDirectory::open(&descriptor.root)
             .map_err(|_| refusal("root-directory"))?;
         root.lock_exclusive().map_err(|_| refusal("root-lease"))?;
-        // Read again after taking the lifetime lease, refusing a descriptor swap.
         let owner_capture = private_store::capture(&descriptor.root.join("owner"))
             .map_err(|_| refusal("owner-file"))?;
         if private_store::capture(path)? != descriptor_capture
@@ -409,7 +397,6 @@ impl Admission {
         }
         let mut directories = vec![root];
         for name in DIRECTORIES {
-            // Tokens are optional; their absence never grants fallback to normal stores.
             if name == "tokens" && !descriptor.root.join(name).exists() {
                 continue;
             }
@@ -458,9 +445,6 @@ impl Admission {
         if !matches!(self.descriptor.history_setup, Some(HistorySetup::CreateNew)) {
             return Err(DENIED);
         }
-        // Identity reads must not observe the gap between exclusive publication
-        // and binding its native OwnedDatabase proof. Never adopt an arbitrary
-        // file or retry a failed admission check to hide that interval.
         let mut identity = self.database.lock().map_err(|_| DENIED)?;
         let owned = initialize()?;
         let path = self.descriptor.root.join("trainer.sqlite");
@@ -617,8 +601,6 @@ impl Admission {
         ) && self.accepts_history_settings(&input.settings)
     }
     pub fn settings(&self) -> PathBuf {
-        // Reuse the private-file owner: newest presence wins; genuine absence
-        // selects the current v3 destination. verify_settings still refuses v1.
         settings::selected(&self.descriptor.root.join("config"))
     }
     pub fn identifier(&self) -> String {
@@ -629,7 +611,6 @@ impl Admission {
     }
     pub fn verify(&self) -> Result<(), &'static str> {
         for (index, directory) in self.directories.iter().enumerate() {
-            // The root precedes DIRECTORIES; never zip away the final optional token pin.
             let name = if index == 0 {
                 "root-directory"
             } else {
@@ -671,8 +652,6 @@ impl Admission {
         {
             return Err(DENIED);
         }
-        // Retired connector metadata may remain inert in an authored upgrade
-        // copy; Save refuses edits to it and activation never forwards it.
         Ok(())
     }
     pub fn provider_activation(&self, path: &Path) -> Result<Vec<u8>, &'static str> {
@@ -729,8 +708,6 @@ impl Admission {
         }
         if ![2, 3].contains(&saved.version)
             || (self.descriptor.history_setup.is_some() && !saved.keys.is_empty())
-            // An isolated run may hold an authored Garmin key only with its owned
-            // fixture, so no isolated run can reach the real service.
             || (saved.garmin_api_key.is_some() && self.descriptor.garmin_fixture.is_none())
         {
             return Err(DENIED);
@@ -809,7 +786,6 @@ mod tests {
             );
         }
         if std::env::var_os("TRAINER_NO_CONSOLE_CONTRACT_CHILD").is_none() {
-            // The real ordinary executable is a GUI host without a console.
             let mut command = Command::new(std::env::current_exe().unwrap());
             command.args(["--exact", "isolated_run::tests::python_private_state_live_pin_and_keyless_backend_pass_without_relaxing_native_admission", "--nocapture"])
                 .env("TRAINER_NO_CONSOLE_CONTRACT_CHILD", "1")
@@ -871,19 +847,11 @@ pin.close()
             .read_line(&mut line)
             .unwrap();
         let root = PathBuf::from(line.trim());
-        // Outside the checkout: ancestor node_modules must not mask missing packaged dependencies.
-        // Canonical Windows spelling is verbatim (\\?\ drive prefix), as can
-        // reach an installed runtime; the old lexical fixture missed this boundary.
         let resources = fs::canonicalize(root.join("portable resources")).unwrap();
-        // This is the isolated single-test child, not the concurrent harness.
-        // Reproduce the actual GUI runner's private TEMP/TMP routing too.
         std::env::set_var("TEMP", root.join("tmp"));
         std::env::set_var("TMP", root.join("tmp"));
         let admitted = Admission::admit(&root.join("launch.json"), |_| Ok(()));
         if admitted.is_err() {
-            // Diagnose only after the original admission attempt. Preflight opens
-            // must not warm up or otherwise change the boundary being tested.
-            // Never print private paths, descriptor bytes, SIDs or raw OS errors.
             let root_handle = crate::private_fs::walk(&root, false)
                 .expect("Python fixture root failed native traversal");
             let root_meta = crate::private_fs::meta(&root_handle)
@@ -944,7 +912,7 @@ pin.close()
                 break status;
             }
             if std::time::Instant::now() >= deadline {
-                child.kill().unwrap(); // This test's retained live helper only.
+                child.kill().unwrap();
                 child.wait().unwrap();
                 panic!("Owned Python fixture did not settle");
             }
@@ -1012,7 +980,7 @@ pin.close()
         assert!(!permits(Some(Admission::admit(&path, |_| Ok(())).unwrap())));
         launch["demoReplayPort"] = serde_json::json!(44555);
         fs::write(&path, serde_json::to_vec(&launch).unwrap()).unwrap();
-        assert!(Admission::admit(&path, |_| Ok(())).is_err()); // Default keyless settings lack replay.
+        assert!(Admission::admit(&path, |_| Ok(())).is_err());
         let catalog = serde_json::json!({"version":1,"defaultEntryId":"entry_demo_scripted",
             "entries":[{"id":"entry_demo_scripted","provider":"ollama","modelId":"demo"}]});
         fs::remove_file(root.join("config/settings-v2.json")).unwrap();
@@ -1039,7 +1007,7 @@ pin.close()
             capability: "f".repeat(64),
         };
         descriptor.garmin_fixture = Some(good());
-        assert!(descriptor.validate(&path).is_err()); // Not a history run.
+        assert!(descriptor.validate(&path).is_err());
         descriptor.history_setup = Some(HistorySetup::UseExisting);
         assert!(descriptor.validate(&path).is_ok());
         for bad in [
@@ -1060,8 +1028,6 @@ pin.close()
             descriptor.garmin_fixture = Some(bad);
             assert!(descriptor.validate(&path).is_err());
         }
-        // A saved key without an owned fixture is refused, so no isolated run can
-        // reach the real service; the fixture origin enters only the frame.
         fs::remove_file(root.join("config").join("settings-v2.json")).unwrap();
         let settings = root.join("config").join("settings-v3.json");
         fs::write(&settings, serde_json::to_vec(&serde_json::json!({"version":3,"keys":{},"fields":{"DATABASE_PATH":root.join("trainer.sqlite")},"chatCatalog":{"version":1,"entries":[],"defaultEntryId":null},"selectionCompatibility":{"database":null,"catalog":{"version":1,"entries":[],"defaultEntryId":null}},"garminApiKey":"synthetic-history-personal-api-key"})).unwrap()).unwrap();
@@ -1162,7 +1128,6 @@ pin.close()
 
     #[test]
     fn owner_loss_is_bounded_and_does_not_need_a_saved_pid() {
-        // A real OS pipe on every platform (Windows: anonymous pipe).
         let (mut reader, owner) = std::io::pipe().unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
         let thread = std::thread::spawn(move || {
@@ -1174,7 +1139,7 @@ pin.close()
         thread.join().unwrap();
         let mut unexpected_data = std::io::Cursor::new(vec![1u8; 4096]);
         wait_for_owner_loss(&mut unexpected_data);
-        assert_eq!(unexpected_data.position(), 1); // No command parsing/unbounded buffering.
+        assert_eq!(unexpected_data.position(), 1);
     }
     #[test]
     fn missing_settings_and_fresh_database_need_exact_explicit_history_scope() {
@@ -1197,12 +1162,12 @@ pin.close()
         let conflict = root.join("config").join("settings-v2.json");
         fs::write(&conflict, serde_json::to_vec(&saved).unwrap()).unwrap();
         make_private(&conflict);
-        assert!(existing.verify_settings().is_err()); // Filename/version guard remains binding.
+        assert!(existing.verify_settings().is_err());
         fs::remove_file(conflict).unwrap();
         drop(existing);
         descriptor["historySetup"] = serde_json::json!("create-new");
         fs::write(&path, serde_json::to_vec(&descriptor).unwrap()).unwrap();
-        assert!(Admission::admit(&path, |_| Ok(())).is_err()); // Collision is not adoption.
+        assert!(Admission::admit(&path, |_| Ok(())).is_err());
         fs::remove_file(root.join("trainer.sqlite")).unwrap();
         let fresh = Admission::admit(&path, |_| Ok(())).unwrap();
         let fields = BTreeMap::from([(
@@ -1226,7 +1191,7 @@ pin.close()
             .insert("OPENAI_API_KEY".into(), settings::KeyUpdate::Clear);
         assert!(!fresh.accepts_history_settings(&bad));
         fs::write(root.join("trainer.sqlite"), b"unbound external publication").unwrap();
-        assert!(fresh.verify().is_err()); // Only native OwnedDatabase can bind a new identity.
+        assert!(fresh.verify().is_err());
         drop(fresh);
         fs::remove_dir_all(root).unwrap();
     }

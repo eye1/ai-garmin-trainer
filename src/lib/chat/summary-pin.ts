@@ -4,7 +4,6 @@ import type {
   ManualPreference,
 } from "../memory/summary-policy";
 
-/** Frozen at explicit creation/adoption, measured once without silent clipping. */
 export type SummaryPin = {
   version: 2;
   stamp: SummaryGenerationStamp;

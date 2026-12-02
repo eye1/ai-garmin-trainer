@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-import run_scene  # Installs the desktop import path through open_demo.
+import run_scene
 import window_capture
 
 
@@ -82,7 +82,6 @@ class WindowCaptureTests(unittest.TestCase):
             invoke.assert_called_once_with(
                 'helper', ['window-still', '42', str(binary), str(out), '0'], self.done, 25
             )
-            # Never publish after the child exits, even if a helper reported success.
             child.poll.side_effect = [None, 0]
             with self.assertRaisesRegex(RuntimeError, 'ended before capture publication'):
                 window_capture.capture_window('helper', run, self.done, self.step, out)

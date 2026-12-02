@@ -9,7 +9,6 @@ import {
   text,
 } from "./official-transport-fixture";
 
-/** Authored Personal API account: deterministic days, activities, files. */
 export const TOKEN_PATH =
   "/personalapitoken-service/personal-api/personal-api-key/token";
 
@@ -26,10 +25,8 @@ function eachDay(start: string, end: string): string[] {
 const wall = (ms: number) => new Date(ms).toISOString().slice(0, 19) + ".0";
 
 export type AccountDay = {
-  /** Hours of the day covered; 24 is a whole day, 0 is a source-empty day. */
   hours: number;
   steps?: number | null;
-  /** Authored additional evidence merged into the summary/sleep/HRV rows. */
   extra?: {
     summary?: Record<string, unknown>;
     sleep?: Record<string, unknown>;
@@ -43,7 +40,6 @@ export type Account = {
   weighIns: Array<{ calendarDate: string; grams: number }>;
   failPaths: Map<string, number>;
   nullPaths: Set<string>;
-  /** Authored sparse VO2 rows (`{generic?, cycling?}` objects with dates). */
   vo2: Array<Record<string, unknown>>;
 };
 

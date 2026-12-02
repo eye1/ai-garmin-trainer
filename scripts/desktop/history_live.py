@@ -79,7 +79,6 @@ def operation(origin, disconnect_after_health, events=None):
                 return {'status': 'disconnect-requested', **progress}
         raise TimeoutError('Finite live stream deadline; no retry')
     finally:
-        # Closing the exact streaming connection exercises real HTTP disconnect.
         if response is not None:
             response.close()
         connection.close()
@@ -115,8 +114,6 @@ def capture_settled(run, label):
 
 
 def exercise(run, claim_root, start_index=0):
-    # Admission is exclusive. A diagnosed repair may consume only the still-unused
-    # second effect; it never removes/replaces a claim or replays operation0.
     if start_index == 0:
         private_json(
             claim_root / 'live-envelope-claim.json',
@@ -230,9 +227,6 @@ def main():
         help='Diagnosed repair only: reconcile cancelled first effect and consume only unused operation1',
     )
     args = parser.parse_args()
-    # The product no longer reads Garmin token files; a copied-token run would
-    # exercise nothing. Refuse before any private input is opened. Real-key
-    # evidence needs a separately authorized, reviewed official-key envelope.
     parser.error(
         'UNAVAILABLE: copied-token live evidence retired with the unofficial connector (T0351). '
         'Real Personal API evidence needs a separately authorized official-key envelope; '

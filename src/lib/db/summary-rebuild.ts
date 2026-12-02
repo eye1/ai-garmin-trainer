@@ -20,8 +20,6 @@ import {
   type SummaryRebuildSelection,
 } from "../memory/summary-controls";
 
-// Finite operation bounds, not inventory/list limits. Every available row is
-// counted; an over-limit selection refuses Start rather than silently clipping.
 const MAX_SOURCES = 10000;
 const MAX_SCALARS = 2000000;
 const MAX_MESSAGE = 16000;
@@ -108,7 +106,6 @@ function originalHash(row: Original): string {
   ]);
 }
 function original(id: string): Original | undefined {
-  // Same bounded projection used by inventory; no transcript/tool grounding export.
   return getDatabase()
     .prepare(
       `select m.rowid,m.id,m.conversation_id as conversationId,exists(select 1 from conversation c where c.id=m.conversation_id) as conversationExists,m.role,
@@ -143,7 +140,6 @@ function precedingUserId(row: Original): string | undefined {
     id: string;
     createdAt: number;
   }[];
-  // Tied unlinked users do not prove which privacy intent owns the referent.
   return users[0] && users[0].createdAt !== users[1]?.createdAt
     ? users[0].id
     : undefined;
@@ -153,7 +149,6 @@ function context(
   a: Authority,
   selection: SummaryRebuildSelection,
 ): Original | undefined {
-  // Equal timestamps are not causal proof; do not choose an arbitrary tied role.
   const candidates = getDatabase()
     .prepare(
       `select id from message where conversation_id=? and created_at<? order by created_at desc,id limit 2`,
@@ -202,8 +197,6 @@ function context(
     })
   )
     return undefined;
-  // The common minimizer bounds complete assistant passages without making
-  // their availability a veto on independent user meaning.
   const safe = minimizeSummarySource({
     eventSeq: 0,
     admissionSeq: 0,
@@ -369,8 +362,6 @@ export function summaryRebuildInventory(
       includedChats.add(row.conversationId);
       if (preceding) contextIds.add(preceding.id);
       scalars += row.length + (preceding?.length ?? 0);
-      // Keep memory finite even for huge inventories. Limits are an explicit
-      // operation refusal, not a partial selection passed to generation.
       if (selected.length < MAX_SOURCES + 1) selected.push(entry);
     }
   }
@@ -524,7 +515,7 @@ export function startSummaryRebuild(
   if (!selection) throw new Error("summary_rebuild_selection_invalid");
   const db = getDatabase();
   return db.transaction(() => {
-    summaryRebuildStatus(); // Unknown/corrupt saved operation state never grants a fresh Start.
+    summaryRebuildStatus();
     const prior = db
       .prepare("select * from summary_rebuild where id=?")
       .get(id) as Operation | undefined;
@@ -544,7 +535,7 @@ export function startSummaryRebuild(
         JSON.stringify(consent) !== JSON.stringify(selection)
       )
         throw new Error("summary_rebuild_identity_conflict");
-      return prior.id; // Same request reconciliation never dispatches another operation.
+      return prior.id;
     }
     if (
       live() ||
@@ -629,7 +620,7 @@ export function summaryRebuildStatus(boot?: string) {
 export function interruptSummaryRebuild(reason: string, id?: string): void {
   const row = live();
   if (!row || (id !== undefined && id !== row.id)) return;
-  checked(row); // Preserve unsupported/corrupt bytes, never scrub them as recovery.
+  checked(row);
   getDatabase()
     .prepare(
       `update summary_rebuild set state='interrupted',reason=?,candidate_json='{"version":2,"text":""}',candidate_checksum='' where state='active' and (? is null or id=?)`,
@@ -702,8 +693,6 @@ export function readSummaryRebuildBatch(expected?: {
     throw new Error("summary_rebuild_conflict");
   if (JSON.stringify(authority()) !== JSON.stringify(savedAuthority))
     throw new Error("summary_rebuild_source_changed");
-  // Revalidate the reviewed pool, not arrivals outside its immutable boundary.
-  // This is operation freshness, never a generated-summary citation graph.
   const ownExcluded = new Set(
     dispositions
       .filter((d) => d.reason === "privacy-excluded")
@@ -770,8 +759,6 @@ export function readSummaryRebuildBatch(expected?: {
     previous: candidate,
   };
 }
-/** Called only inside the existing writer's transaction after lease/CAS and
- * overlay/capacity validation. Returns false for a staged (not published) batch. */
 export function stageSummaryRebuild(
   batch: SummaryBatch,
   candidate: SummaryCandidate,
@@ -806,8 +793,6 @@ export function stageSummaryRebuild(
   row.checksum = seal(row);
   const complete = row.position === selected.length;
   if (complete) {
-    // Once published, the active-summary owner is the sole text owner. Keep
-    // bounded progress/provenance/accounting receipts, not historical copies.
     row.candidate_json = JSON.stringify(emptySummary());
     row.candidate_checksum = "";
   }

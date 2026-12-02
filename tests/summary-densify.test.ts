@@ -20,7 +20,6 @@ import type { SummaryGeneration } from "@/lib/memory/summary-application";
 
 let db: Database.Database;
 vi.mock("@/lib/db/connection", () => ({ getDatabase: () => db }));
-// Authored qualification/count fixture, not personal history or semantic-quality evidence.
 function authored(length: number) {
   const paragraphs = Array.from(
     { length: 80 },
@@ -119,7 +118,6 @@ describe("explicit summary-only review and real schema24 SQLite acceptance", () 
     expect(preserved()).toEqual(rows);
     expect(generate).toHaveBeenCalledTimes(1);
     const system = vi.mocked(generate).mock.calls[0][0];
-    // Actual call capture proves instructions/wiring, not semantic model quality.
     for (const instruction of [
       "First select what deserves retention, then merge duplicates, then compress",
       "Prior inclusion alone is not evidence of importance or truth",

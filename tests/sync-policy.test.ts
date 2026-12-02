@@ -86,7 +86,6 @@ describe("authoritative historical action", () => {
     input.history.health.nextDate = "2026-09-02";
     expect(historicalAction({ ...input, active: true }).state).toBe("active");
     expect(historicalAction({ ...input, invalid: true }).state).toBe("blocked");
-    // A null cursor under a finite limit is ambiguous, not exhaustion.
     expect(historicalAction({ ...input, limit: null })).toMatchObject({
       state: "blocked",
       recovery: "inconsistent",
@@ -112,7 +111,6 @@ describe("authoritative historical action", () => {
 });
 
 describe("finite limit to automatic discovery", () => {
-  // The motivating settled pair: both checkpoints limited to 2024-06-01.
   function settledPair() {
     const history = historyState(null, "2024-06-01", "2026-11-15");
     history.outcome = "settled";
@@ -179,7 +177,6 @@ describe("finite limit to automatic discovery", () => {
   it("preserves progress, counters, unresolved work and provenance", () => {
     const { history, discovery } = settledPair();
     history.unresolvedHealth = ["2024-06-03"];
-    // Legitimate unfinished work inside the old scope stays first.
     expect(historicalAction(input({ history, discovery })).next).toEqual({
       family: "repair",
       date: "2024-06-03",
@@ -200,7 +197,6 @@ describe("finite limit to automatic discovery", () => {
       nextHintEnd: "2024-05-31",
       operation: { attempts: 9 },
     });
-    // Revalidates under the new scope instead of resetting.
     expect(
       historyState(JSON.stringify(planned.history), null, "2026-11-15"),
     ).toEqual(planned.history);
@@ -213,7 +209,6 @@ describe("finite limit to automatic discovery", () => {
     const planned = reconcileToAutomatic(history, discovery).history;
     expect(planned.version).toBe(2);
     expect(planned.activities.windowStart).toBe("2024-06-01");
-    // Prior v1-only builds refuse rather than re-page a widened window.
     expect(
       historyState(JSON.stringify(planned), null, "2026-11-15").activities
         .windowStart,
@@ -225,7 +220,6 @@ describe("finite limit to automatic discovery", () => {
         "2026-11-15",
       ),
     ).toThrow("unsupported");
-    // Page 0 (or an unclamped window) needs no frozen bound.
     history.activities.page = 0;
     expect(reconcileToAutomatic(history, discovery).history.version).toBe(1);
   });
@@ -301,7 +295,6 @@ describe("finite limit to automatic discovery", () => {
     expect(
       historyScope({ ...automatic, limit: "2020-01-01", invalid: false }),
     ).toMatchObject({ kind: "blocked", recovery: "scope-changed" });
-    // History without discovery progress is still a coherent pair.
     expect(
       historyScope({ history, discovery: null, limit: null, invalid: false }),
     ).toEqual({ kind: "reconcilable", savedLimit: "2024-06-01" });

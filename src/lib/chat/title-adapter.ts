@@ -8,7 +8,6 @@ import {
 } from "../db/conversation-title-spend";
 import { normalizeConversationTitle } from "./conversation-policy";
 
-// Same explicit model as S, independent purpose/lifetime/spend and Off switch.
 export async function generateConversationTitle(
   firstPrompt: string,
 ): Promise<string | null> {

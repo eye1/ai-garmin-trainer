@@ -41,8 +41,6 @@ function jsonResponse(body: unknown, init?: ResponseInit) {
   );
 }
 
-// These legacy dashboard fixtures contain an existing default row. Selection
-// has a separate explicit HTTP contract now; dedicated suites cover its races.
 function selectionResponse(init?: RequestInit) {
   return jsonResponse(
     init?.method === "PUT"
@@ -500,8 +498,6 @@ describe("TrainerDashboard Profile hydration", () => {
       "No debug trace captured for this assistant message.",
     );
 
-    // Native details hides non-summary descendants without removing their DOM.
-    // These state/activation assertions are not a WebView visual/keyboard test.
     expect(disclosure.open).toBe(false);
     expect(disclosure.hasAttribute("open")).toBe(false);
     expect(within(summary).getByText("2 assistant turns")).toBeTruthy();
@@ -537,7 +533,6 @@ describe("TrainerDashboard Profile hydration", () => {
     expect(traces[1].open).toBe(false);
     expect(fetchMock.mock.calls.length).toBe(requestsBeforeToggle);
 
-    // Normal Profile edits rerender the shell without resetting native state.
     fireEvent.change(screen.getByLabelText("Goals"), {
       target: { value: "Synthetic unsaved goal" },
     });
@@ -1155,8 +1150,6 @@ describe("TrainerDashboard Profile hydration", () => {
       ).toBe(false),
     );
 
-    // Enter starts asynchronous request/render work; settle it explicitly rather
-    // than racing the default DOM-query deadline on a busy CI runner.
     await act(async () => {
       expect(fireEvent.keyDown(message, { key: "Enter", code: "Enter" })).toBe(
         false,
@@ -2432,7 +2425,6 @@ describe("strength activity detail visibility", () => {
       fireEvent.focus(chart);
       expect(dot()!.getAttribute("cx")).toBe(routeSegment().getAttribute("x1"));
       fireEvent.keyDown(chart, { key: "ArrowRight" });
-      // HR skips its missing middle metric, while other charts choose the earlier GPS tie.
       expect(dot()!.getAttribute("cx")).toBe(
         routeSegment().getAttribute(chart === charts[0] ? "x2" : "x1"),
       );
@@ -2525,7 +2517,6 @@ describe("strength activity detail visibility", () => {
     fireEvent.click(button);
     expect(button.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(button);
-    // A terrain-only recompute can remove a selected ID on the same activity.
     view.rerender(
       React.cloneElement(detailView(data), {
         terrain: { analysis: { ...data.terrainSections, sections: [] } },
@@ -2634,7 +2625,6 @@ describe("strength activity detail visibility", () => {
       const data = sparseStrength();
       data.activity.sport = sport;
       data.activity.durationSec = 600;
-      // Deliberately contradict the empty/single-lap arrays.
       data.detail.hasLaps = true;
       data.detail.lapCount = 99;
       const view = render(detailView(data));
@@ -6370,7 +6360,7 @@ describe("TrainerDashboard transcript scrolling", () => {
       stream.push({ type: "status", message: "A growing pending status" });
       await screen.findByText("A growing pending status");
       expect(top).toBe(250);
-      fireEvent.scroll(transcript); // browser event from our own scroll write
+      fireEvent.scroll(transcript);
       for (const [index, nextHeight] of [700, 1100, 1600].entries()) {
         height = nextHeight;
         stream.push({ type: "delta", textDelta: `Chunk ${index}. ` });
@@ -6388,7 +6378,7 @@ describe("TrainerDashboard transcript scrolling", () => {
       await screen.findByText(/Paused growth/);
       expect(top).toBe(intent === "follow" ? 1700 : 400);
       if (intent === "resume") {
-        transcript.scrollTop = height - 200 - 50; // existing near-bottom threshold
+        transcript.scrollTop = height - 200 - 50;
         fireEvent.scroll(transcript);
       }
       height = 2300;

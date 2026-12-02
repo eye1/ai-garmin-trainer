@@ -28,8 +28,6 @@ export function isChatEntryId(value: unknown): value is string {
   return typeof value === "string" && /^entry_[A-Za-z0-9_-]{1,74}$/.test(value);
 }
 
-// Boundary validation is intentionally SDK/env/storage independent. Preserve
-// literal IDs: case, provider slashes and local colon tags are significant.
 export function validateChatCatalog(value: unknown): ChatCatalog {
   if (
     !object(value) ||
@@ -108,8 +106,6 @@ export function entryLabel(entry: ChatEntry): string {
   return `${entry.provider === "chatgpt" ? "ChatGPT plan" : entry.provider} / ${entry.modelId}`;
 }
 
-// Used only by legacy read-only activation/migration. Never infers catalog
-// entries from old saved preference strings or chooses the first eligible row.
 export function legacyChatCatalog(
   fields: Record<string, string | undefined>,
   configured: { openai: boolean; deepseek: boolean },
@@ -133,8 +129,6 @@ export function legacyChatCatalog(
     {
       id: "entry_legacy_openrouter",
       provider: "openrouter",
-      // Legacy getOptionalEnv trimmed this one field before adapter routing.
-      // Preserve its actual prior ID; new catalog IDs are never normalized.
       modelId: (
         fields.OPENROUTER_MODEL ?? "nvidia/nemotron-3.5-lightning:free"
       ).trim(),

@@ -9,25 +9,17 @@ import type {
 } from "./extra-types";
 import { FitAdmissionError, admitFitBytes } from "./official-zip";
 
-/**
- * One in-process decode of an original activity file, reused for detail streams,
- * the athlete baseline and exact HR time in zones. The parser is synchronous, so
- * its CPU bound is the admitted input size and record cap, not AbortSignal.
- */
 const FIT_DECODE_LIMITS = { records: 200_000, laps: 2_000 } as const;
 
 type Fields = Record<string, unknown>;
 
 type FitZoneBoundaries = {
-  /** Upper boundary (bpm) of zone index 0..N, as written in the file. */
   highBoundaries: number[];
   method: string | null;
 };
 
 export type DecodedActivityFit = {
-  /** Shape accepted by `normalizeActivityDetail`. */
   detail: { session: Fields; laps: Fields[]; records: Fields[] };
-  /** Session-referenced `time_in_zone` seconds for zone index 0..N, or null. */
   zoneSeconds: number[] | null;
   boundaries: FitZoneBoundaries | null;
   zonesTarget: {
@@ -35,7 +27,6 @@ export type DecodedActivityFit = {
     threshold_heart_rate: number | null;
     functional_threshold_power: number | null;
   } | null;
-  /** Session/lap dynamics and lap-referenced HR zones from the same decode. */
   extras: FitActivityExtras;
 };
 
@@ -71,7 +62,6 @@ function referenceIndex(message: Fields): number | undefined {
   const raw = message.reference_index;
   return typeof raw === "number" ? raw : num(record(raw).value);
 }
-/** A lap/session message's own FIT `message_index`, never its array position. */
 function messageIndex(message: Fields): number | undefined {
   const raw = message.message_index;
   return typeof raw === "number" ? raw : num(record(raw).value);
@@ -82,11 +72,6 @@ function positiveOrNull(value: unknown): number | null {
   return parsed !== undefined && parsed > 0 ? parsed : null;
 }
 
-/**
- * FIT cadence is cycles per minute (`rpm`): a stride for foot sports, a
- * revolution for cycling. The fractional part is added, never doubled.
- * Oscillation/step length arrive in millimetres (the parser does not convert).
- */
 function fitDynamics(message: Fields): FitDynamics {
   const cadence = (whole: unknown, fraction: unknown) => {
     const base = positiveOrNull(whole);
@@ -129,7 +114,6 @@ function lapBuckets(message: Fields): LapHrZoneBucket[] | null {
   const high = numericArray(message.hr_zone_high_boundary);
   const buckets: LapHrZoneBucket[] = [];
   for (const [bucket, value] of seconds.entries()) {
-    // A per-bucket invalid marker is unavailable evidence, never measured zero.
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
       continue;
     const kind: LapHrZoneBucket["kind"] =
@@ -151,11 +135,6 @@ function lapBuckets(message: Fields): LapHrZoneBucket[] | null {
   return buckets.length ? buckets : null;
 }
 
-/**
- * Lap-referenced zone messages joined to laps by the lap's own message_index.
- * Duplicate or unknown references make the whole file's lap zones unavailable
- * rather than shifting time onto another lap.
- */
 function lapZoneTime(
   messages: Fields[],
   laps: Fields[],
@@ -273,7 +252,6 @@ function recordFields(point: Fields): Fields {
   });
 }
 
-/** Session-referenced messages only; laps and unreferenced messages are never added. */
 function sessionZoneTime(
   messages: Fields[],
 ): Pick<DecodedActivityFit, "zoneSeconds" | "boundaries"> {
@@ -301,7 +279,6 @@ function sessionZoneTime(
     }
   }
   if (!chosen.length) return { zoneSeconds: null, boundaries };
-  // Distinct sessions are disjoint in time; each session counted once, by reference.
   const width = Math.min(
     ...chosen.map((m) => (m.time_in_hr_zone as number[]).length),
   );
@@ -374,7 +351,6 @@ export async function decodeActivityFit(
     })),
     ...lapZoneTime(zoneMessages.map(record), lapRecords),
   };
-  // `zones_target` is exposed as a single message by the parser when present.
   const target = (parsed as unknown as Fields).zones_target;
   return {
     detail: {
@@ -388,11 +364,6 @@ export async function decodeActivityFit(
   };
 }
 
-/**
- * Exact FIT zone seconds mapped to the stored five-zone contract. Index 0 (below
- * zone 1) and indexes above zone 5 are excluded; the lower boundary of zone N is
- * the preceding high boundary. Precision is rounded exactly as the MCP path did.
- */
 export function exactZoneTime(
   garminId: string,
   decoded: DecodedActivityFit,
@@ -420,14 +391,8 @@ export function exactZoneTime(
   };
 }
 
-/** Maximum gap (s) bridged when holding the previous heart-rate sample. */
 const ESTIMATE_MAX_GAP_SECONDS = 30;
 
-/**
- * Approximate zone time from sampled heart rate using only boundaries stored in
- * the file itself (never today's zones). Gaps and pauses longer than the bridge
- * are excluded, so this is labelled an estimate, never equivalent to Garmin's.
- */
 export function estimatedZoneTime(
   garminId: string,
   decoded: DecodedActivityFit,
@@ -442,13 +407,11 @@ export function estimatedZoneTime(
     return hr !== undefined && Number.isFinite(at) ? [{ hr, at }] : [];
   });
   if (samples.length < 2) return null;
-  // Index 0 is below zone 1, 1–5 are the zones, 6 is above the top boundary.
   const seconds = [0, 0, 0, 0, 0, 0, 0];
   for (let index = 0; index < samples.length - 1; index += 1) {
     const span = (samples[index + 1].at - samples[index].at) / 1000;
     if (span <= 0 || span > ESTIMATE_MAX_GAP_SECONDS) continue;
     const hr = samples[index].hr;
-    // Zone floors are inclusive: zone N starts at high[N-1].
     let zone = 0;
     while (zone < 5 && hr >= high[zone]) zone += 1;
     seconds[zone === 5 && high.length > 5 && hr > high[5] ? 6 : zone] += span;
