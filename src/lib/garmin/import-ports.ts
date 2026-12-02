@@ -26,10 +26,10 @@ import type {
 } from "./extra-types";
 
 export interface GarminReader {
-  source?: GarminDataSource;
-  hintSource?: "get_weekly_steps" | "official_daily_summaries";
-  planDailyHealth?(dates: string[]): void;
-  dailyHealthEvidence?(date: string): Promise<{
+  source: GarminDataSource;
+  hintSource: "get_weekly_steps" | "official_daily_summaries";
+  planDailyHealth(dates: string[]): void;
+  dailyHealthEvidence(date: string): Promise<{
     day: NormalizedDailyHealth;
     coverage: DayCoverageEvidence;
     extras?: DailyExtras;
@@ -52,8 +52,7 @@ export interface GarminReader {
   }>;
   activityEffort(garminId: string): Promise<NormalizedActivity | null>;
   fitBaseline(garminIds: string[]): Promise<unknown>;
-  primaryUpload?(): Promise<import("./primary-upload").PrimaryUpload>;
-  weeklySteps?(
+  weeklySteps(
     endDate: string,
     weeks: number,
     floor?: string | null,
@@ -100,13 +99,13 @@ export interface BaselineStore {
 }
 
 interface ExtraDataStore {
-  upsertDailyExtras?(days: DailyExtras[]): number;
-  upsertActivityListExtras?(items: ActivityListExtras[]): number;
-  upsertFitActivityExtras?(
+  upsertDailyExtras(days: DailyExtras[]): number;
+  upsertActivityListExtras(items: ActivityListExtras[]): number;
+  upsertFitActivityExtras(
     garminId: string,
     extras: FitActivityExtras,
   ): { lapsMatched: boolean };
-  recordExtraCoverage?(entries: ExtraCoverage[]): void;
+  recordExtraCoverage(entries: ExtraCoverage[]): void;
 }
 
 export interface DetailStore extends ExtraDataStore {
@@ -139,7 +138,7 @@ interface GarminImportStore extends BaselineStore, DetailStore {
     status: "completed" | "failed" | "budget-limited" | "cancelled",
     lastError?: string,
   ): void;
-  healthHistoryBounds?(): {
+  healthHistoryBounds(): {
     oldestStored: string | null;
     oldestWithMetrics: string | null;
   };

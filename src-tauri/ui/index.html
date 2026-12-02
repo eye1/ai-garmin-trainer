@@ -394,6 +394,18 @@
             and reopen to apply.
           </p>
         </fieldset>
+        <fieldset id="diagnostics-section" aria-describedby="diagnostics-help">
+          <legend>Diagnostics</legend>
+          <p id="diagnostics-help" class="helper">
+            A small private record of title and memory provider failures:
+            category, timing and request IDs only, never prompts, replies or
+            keys. Kept for 30 days.
+          </p>
+          <button type="button" id="reveal-diagnostics">
+            Show diagnostics in Finder
+          </button>
+          <p id="diagnostics-status" role="status"></p>
+        </fieldset>
         <div id="preserved-fields" hidden inert></div>
         <section id="review" hidden aria-label="Review setup">
           <h2>Review and open Trainer</h2>

@@ -14,7 +14,7 @@ open 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Outbeat.app'
 
 Bundle runs outside checkout. `desktop:dev` rebuilds production resources and opens native development host, not HMR/browser server. Rebuild changes; quit/reopen startup-only settings. Native Settings/error HTML works without backend and retains startup status. Maintenance CLIs neither serve nor configure desktop.
 
-Build uses `--no-sign --no-binary-patching`; never disable Gatekeeper/sign/install to bypass errors. Keep stripping disabled for Rust proc-macro compatibility. [Nightly](validation.md#change-gated-native-nightly) reuses one production backend build with assembler-only `desktop:assemble`; this is not release packaging/ordinary smoke. Assemble-only requires same inputs; `desktop:resources` builds and assembles.
+Build uses `--no-sign --no-binary-patching`; never disable Gatekeeper/sign/install to bypass errors. Build with the pinned rustup 1.98.0 toolchain ([setup](validation.md#local-tool-setup)); Homebrew rustc fails to load proc-macros (E0463) at Tauri's macOS deployment target. [Nightly](validation.md#change-gated-native-nightly) reuses one production backend build with assembler-only `desktop:assemble`; this is not release packaging/ordinary smoke. Assemble-only requires same inputs; `desktop:resources` builds and assembles.
 
 ### Reproducible resources
 
@@ -39,6 +39,10 @@ Canonical app-config `com.codexa.garmin-trainer.desktop/settings-v3.json` stores
 Require directory 0700/file 0600, current uid, regular single-link/no alias, max 128KiB. Pinned no-follow reads, exclusive staging/fsync/atomic rename protect publication; insecure existing objects refuse, never chmod/adopt. It is **plaintext, not encryption**: same-user/privileged processes/backups can read it. Never log/export/commit it; no Garmin password/MFA/token payloads.
 
 Catalog max 32 entries, durable ID 80/model ID 256/optional legacy name 80 characters; names hidden but round-trip. Invalid names/duplicates/compatibility refuse. Trainer's DB-persisted explicit choice is independent, not a default ([runtime](local-runtime.md#runtime-trainer-model-preference)). Shared validation/readonly DB checks precede writes. Removed technical editors/five executable overrides persist hidden/inert. No arbitrary command/env/transport/origin/identity settings. Debug traces are always enabled by policy, not a misleading toggle.
+
+### Provider-failure record
+
+Native creates `<private app data>/diagnostics` (0700, no-follow; isolated runs use their run's `app-data`) and passes it to the backend. Each title or memory provider failure appends one JSON line to `provider-failures.jsonl` (0600): time, purpose, stage, category, validated status, request/response IDs, elapsed time, provider, model ID, attempt and outcome. It never holds prompts, titles, summaries, replies, raw errors, account data, tokens or paths. The file rotates at 512 KiB to one `.1` file and drops lines older than 30 days at startup or rotation; a write failure never affects the operation. Settings → Diagnostics → **Show diagnostics in Finder** reveals only that fixed folder (isolated runs report it without opening Finder).
 
 ### History and memory controls
 

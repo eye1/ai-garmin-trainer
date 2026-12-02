@@ -1,11 +1,11 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installSyntheticKey } from "./legacy-composition";
+import { installSyntheticKey } from "./garmin-reader-fake";
 import type { NormalizedDailyHealth } from "../src/lib/garmin/types";
 
-const dbDir = join(tmpdir(), "ai-garmin-daily-health-sync-tests");
+let dbDir: string | undefined;
 const mcpState = {
   failStart: false,
   activities: [] as Array<Record<string, unknown>>,
@@ -15,60 +15,101 @@ const mcpState = {
   bodyBatteryByDate: new Map<string, unknown>(),
 };
 
-vi.mock("../src/lib/garmin/official-reader", async () =>
-  (await import("./legacy-composition")).legacyReaderModule(
-    class {
-      async start() {
-        if (mcpState.failStart) throw new Error("connector start failed");
-        return undefined;
-      }
-      close() {
-        return undefined;
-      }
-      async callTool(operation: string, args: Record<string, unknown> = {}) {
-        mcpState.calls.push({ operation, args });
-        if (operation === "get_user_profile") {
-          return JSON.stringify({
-            userData: { lactateThresholdHeartRate: null },
-          });
-        }
-        if (operation === "get_cycling_ftp") {
-          return JSON.stringify({ functional_threshold_power_watts: null });
-        }
-        if (operation === "get_activities_by_date") {
-          return JSON.stringify({
-            activities: mcpState.activities,
-            has_more: false,
-          });
-        }
-        if (
-          operation === "get_body_composition" ||
-          operation === "get_weigh_ins"
-        )
-          return "{}";
-        if (operation === "get_stats") {
-          return JSON.stringify(
-            mcpState.statsByDate.get(String(args.date)) ?? {},
-          );
-        }
-        if (operation === "get_sleep_summary") {
-          return JSON.stringify(
-            mcpState.sleepByDate.get(String(args.date)) ?? {},
-          );
-        }
-        if (operation === "get_body_battery") {
-          return JSON.stringify(
-            mcpState.bodyBatteryByDate.get(String(args.start_date)) ?? [],
-          );
-        }
-        if (operation === "get_activity_fit_data") {
-          return JSON.stringify({ records: [] });
-        }
-        throw new Error(`Unexpected operation ${operation}`);
-      }
+function officialSummary(stats: Record<string, unknown> = {}) {
+  const number = (value: unknown) =>
+    typeof value === "number" ? value : undefined;
+  const intensity = {
+    moderate: number(stats.moderateIntensityMinutes),
+    vigorous: number(stats.vigorousIntensityMinutes),
+  };
+  return {
+    movement: { steps: { value: number(stats.total_steps) } },
+    calories: { burnedTotal: number(stats.total_calories) },
+    stress: { avgLevel: number(stats.avg_stress_level) },
+    bodyBattery: { latestValue: number(stats.body_battery_current) },
+    ...(intensity.moderate !== undefined || intensity.vigorous !== undefined
+      ? { intensityMinutes: intensity }
+      : {}),
+  };
+}
+
+vi.mock("../src/lib/garmin/official-reader", async () => {
+  const fake = await import("./garmin-reader-fake");
+  const { normalizeActivity } = await import("../src/lib/garmin/normalize");
+  const { normalizeActivityDetail } =
+    await import("../src/lib/garmin/detail-normalize");
+  return fake.fakeOfficialReaderModule((deps) => ({
+    calls: [],
+    async start() {
+      if (mcpState.failStart) throw new Error("connector start failed");
     },
-  ),
-);
+    profile: () => ({ userData: { lactateThresholdHeartRate: null } }),
+    cyclingFtp: () => ({ functional_threshold_power_watts: null }),
+    activityPage: () => ({
+      activities: mcpState.activities.map((activity) =>
+        normalizeActivity(activity),
+      ),
+      hasMore: false,
+    }),
+    dailyHealthEvidence(date) {
+      for (const operation of [
+        "get_stats",
+        "get_sleep_summary",
+        "get_body_battery",
+      ])
+        mcpState.calls.push({ operation, args: { date } });
+      const stats = mcpState.statsByDate.get(date);
+      const sleep = mcpState.sleepByDate.get(date);
+      const levels = mcpState.bodyBatteryByDate.get(date) as
+        Array<{ startTime: string; bodyBatteryLevel: number }> | undefined;
+      const summary = stats
+        ? {
+            ...officialSummary(stats),
+            heartRate: { restingValue: sleep?.resting_heart_rate_bpm },
+          }
+        : sleep?.resting_heart_rate_bpm !== undefined
+          ? { heartRate: { restingValue: sleep.resting_heart_rate_bpm } }
+          : undefined;
+      const sleepRow = sleep && { sleepTimeSeconds: sleep.sleepTimeSeconds };
+      const hrv =
+        sleep?.avg_overnight_hrv !== undefined
+          ? { lastNightAvg: sleep.avg_overnight_hrv }
+          : undefined;
+      const battery = levels?.length
+        ? {
+            bodyBatteryValuesArray: levels.map((entry) => [
+              Date.parse(entry.startTime),
+              entry.bodyBatteryLevel,
+            ]),
+          }
+        : undefined;
+      for (const [sourceTool, kind, payload] of [
+        ["official_daily_summary", "stats", summary],
+        ["official_sleep", "sleep", sleepRow],
+        ["official_body_battery", "body_battery", battery],
+      ] as const)
+        deps.archive({
+          sourceTool,
+          subjectType: "daily_health",
+          subjectId: `${date}:${kind}`,
+          payload: payload ?? null,
+        });
+      return {
+        day: fake.normalizeDailyHealthRow(date, {
+          summary,
+          sleep: sleepRow,
+          hrv,
+          bodyBattery: battery,
+        }),
+        coverage: { kind: "none" as const, reason: "not-returned" as const },
+      };
+    },
+    activityDetail: (garminId) => ({
+      recognized: true,
+      detail: normalizeActivityDetail(garminId, { records: [] }),
+    }),
+  }));
+});
 
 function fetchedHealthDates(
   operation: "get_stats" | "get_sleep_summary" | "get_body_battery",
@@ -122,6 +163,8 @@ function completeDailyHealth(date: string): NormalizedDailyHealth {
   });
 }
 
+const SEEDED_FROM = "2026-05-01";
+
 function dateRange(startDate: string, endDate: string): string[] {
   const dates: string[] = [];
   const cursor = new Date(`${startDate}T00:00:00Z`);
@@ -170,10 +213,9 @@ function recordDailyHealthPayloadEvidence(
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-07-23T12:00:00Z"));
-  rmSync(dbDir, { recursive: true, force: true });
-  mkdirSync(dbDir, { recursive: true });
+  dbDir = mkdtempSync(join(tmpdir(), "ai-garmin-daily-health-sync-tests-"));
   process.env.DATABASE_PATH = join(dbDir, `${crypto.randomUUID()}.sqlite`);
-  process.env.GARMIN_HISTORY_START_DATE = "2026-07-01";
+  process.env.GARMIN_HISTORY_START_DATE = SEEDED_FROM;
   mcpState.failStart = false;
   mcpState.activities = [];
   mcpState.calls = [];
@@ -184,8 +226,13 @@ beforeEach(async () => {
   await installSyntheticKey();
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
+  if (!dbDir) return;
+  const { getDatabase } = await import("../src/lib/db/connection");
+  getDatabase().close();
+  rmSync(dbDir, { recursive: true, force: true });
+  dbDir = undefined;
 });
 
 describe("Garmin daily health adaptive freshness", () => {
@@ -200,7 +247,7 @@ describe("Garmin daily health adaptive freshness", () => {
     } = await import("./storage-fixture");
     saveCheckpoint("health_next_date", "2026-07-24");
     upsertDailyHealth(
-      dateRange("2026-07-01", "2026-07-23").map(completeDailyHealth),
+      dateRange(SEEDED_FROM, "2026-07-23").map(completeDailyHealth),
     );
     recordDailyHealthPayloadEvidence(upsertGarminRawPayload, "2026-07-23");
 
@@ -241,7 +288,7 @@ describe("Garmin daily health adaptive freshness", () => {
       await import("./storage-fixture");
     saveCheckpoint("health_next_date", "2026-07-24");
     upsertDailyHealth(
-      dateRange("2026-07-01", "2026-07-22")
+      dateRange(SEEDED_FROM, "2026-07-22")
         .map(completeDailyHealth)
         .concat([
           dailyHealth("2026-07-23", {
@@ -285,7 +332,7 @@ describe("Garmin daily health adaptive freshness", () => {
     } = await import("./storage-fixture");
     saveCheckpoint("health_next_date", "2026-07-24");
     upsertDailyHealth(
-      dateRange("2026-07-01", "2026-07-20")
+      dateRange(SEEDED_FROM, "2026-07-20")
         .map(completeDailyHealth)
         .concat(
           dateRange("2026-07-21", "2026-07-23").map((date) =>
@@ -349,7 +396,7 @@ describe("Garmin daily health adaptive freshness", () => {
     } = await import("./storage-fixture");
     saveCheckpoint("health_next_date", "2026-07-24");
     upsertDailyHealth(
-      dateRange("2026-07-01", "2026-07-23").map((date) =>
+      dateRange(SEEDED_FROM, "2026-07-23").map((date) =>
         date === "2026-07-05"
           ? dailyHealth(date, {})
           : completeDailyHealth(date),
@@ -413,7 +460,7 @@ describe("Garmin daily health adaptive freshness", () => {
       await import("./storage-fixture");
     saveCheckpoint("health_next_date", "2026-07-20");
     upsertDailyHealth(
-      dateRange("2026-07-01", "2026-07-19").map(completeDailyHealth),
+      dateRange(SEEDED_FROM, "2026-07-19").map(completeDailyHealth),
     );
     upsertDailyHealth([dailyHealth("2026-07-21", {})]);
 
@@ -442,7 +489,7 @@ describe("Garmin daily health adaptive freshness", () => {
     } = await import("./storage-fixture");
     saveCheckpoint("health_next_date", "2026-07-24");
     upsertDailyHealth(
-      dateRange("2026-07-01", "2026-07-23")
+      dateRange(SEEDED_FROM, "2026-07-23")
         .filter((date) => date !== "2026-07-03" && date !== "2026-07-04")
         .map(completeDailyHealth),
     );
@@ -502,7 +549,7 @@ describe("Garmin daily health adaptive freshness", () => {
     } = await import("./storage-fixture");
     saveCheckpoint("health_next_date", "2026-07-24");
     upsertDailyHealth(
-      dateRange("2026-07-01", "2026-07-23")
+      dateRange(SEEDED_FROM, "2026-07-23")
         .filter((date) => date !== "2026-07-05")
         .map(completeDailyHealth),
     );
@@ -552,7 +599,7 @@ describe("Garmin daily health adaptive freshness", () => {
       await import("./storage-fixture");
     saveCheckpoint("health_next_date", "2026-07-24");
     upsertDailyHealth(
-      dateRange("2026-07-01", "2026-07-23").map(completeDailyHealth),
+      dateRange(SEEDED_FROM, "2026-07-23").map(completeDailyHealth),
     );
     recordDailyHealthPayloadEvidence(upsertGarminRawPayload, "2026-07-23");
 
@@ -586,9 +633,9 @@ describe("Garmin daily health adaptive freshness", () => {
     } = await import("./storage-fixture");
     saveCheckpoint("health_next_date", "2026-07-25");
     upsertDailyHealth(
-      dateRange("2026-07-01", "2026-07-24").map(completeDailyHealth),
+      dateRange(SEEDED_FROM, "2026-07-24").map(completeDailyHealth),
     );
-    for (const date of dateRange("2026-07-01", "2026-07-24")) {
+    for (const date of dateRange(SEEDED_FROM, "2026-07-24")) {
       recordDailyHealthPayloadEvidence(upsertGarminRawPayload, date);
     }
     const stored = (date: string) =>
@@ -656,7 +703,7 @@ describe("Garmin daily health adaptive freshness", () => {
     expect(getCheckpoint("health_next_date")).toBe("2026-07-25");
     expect(
       getDatabase().prepare("select count(*) as n from daily_health").get(),
-    ).toEqual({ n: 24 });
+    ).toEqual({ n: dateRange(SEEDED_FROM, "2026-07-24").length });
   });
 
   it("requires fresh evidence from all three tools and retries at the 24-hour boundary", async () => {
@@ -667,9 +714,9 @@ describe("Garmin daily health adaptive freshness", () => {
       upsertGarminRawPayload,
     } = await import("./storage-fixture");
     upsertDailyHealth(
-      dateRange("2026-07-01", "2026-07-23").map(completeDailyHealth),
+      dateRange(SEEDED_FROM, "2026-07-23").map(completeDailyHealth),
     );
-    for (const date of dateRange("2026-07-01", "2026-07-23"))
+    for (const date of dateRange(SEEDED_FROM, "2026-07-23"))
       recordDailyHealthPayloadEvidence(upsertGarminRawPayload, date);
     const candidates = () =>
       listDailyHealthTrailingCandidateDates({

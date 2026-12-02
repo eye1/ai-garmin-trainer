@@ -490,6 +490,43 @@ export function useChatFeature({
     }
   }
 
+  const [titleGeneration, setTitleGeneration] = useState<{
+    id: string;
+    state: "running" | "failed";
+    message?: string;
+  } | null>(null);
+
+  async function generateConversationTitle(targetId: string) {
+    if (titleGeneration?.state === "running") return;
+    setTitleGeneration({ id: targetId, state: "running" });
+    try {
+      const payload = await readJsonResponse<{ title: string }>(
+        await fetch(
+          `/api/conversations/${encodeURIComponent(targetId)}/title`,
+          { method: "POST" },
+        ),
+      );
+      if (!mountedRef.current) return;
+      setConversations((items) =>
+        items.map((item) =>
+          item.id === targetId
+            ? { ...item, title: payload.title, titleExcerpt: false }
+            : item,
+        ),
+      );
+      setTitleGeneration(null);
+      runInBackground(loadConversations(false));
+    } catch {
+      if (!mountedRef.current) return;
+      setTitleGeneration({
+        id: targetId,
+        state: "failed",
+        message: "Title unavailable right now. Try again later.",
+      });
+      runInBackground(loadConversations(false));
+    }
+  }
+
   async function deleteConversationById(targetId: string, title: string) {
     if (isChatLoading) {
       setStatus({
@@ -846,6 +883,8 @@ export function useChatFeature({
     selectConversation,
     startConversationRename,
     deleteConversationById,
+    generateConversationTitle,
+    titleGeneration,
     saveConversationRename,
     renameTitle,
     renameError,

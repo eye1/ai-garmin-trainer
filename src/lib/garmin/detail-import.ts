@@ -25,10 +25,10 @@ export function createDetailImports(
     extras: Parameters<NonNullable<DetailStore["upsertFitActivityExtras"]>>[1],
   ) {
     try {
-      store.upsertFitActivityExtras?.(garminId, extras);
+      store.upsertFitActivityExtras(garminId, extras);
     } catch (error) {
       report("Store activity FIT extras", error);
-      store.recordExtraCoverage?.([
+      store.recordExtraCoverage([
         {
           group: "lap_hr_zones",
           subjectType: "activity",
@@ -159,7 +159,7 @@ export function createDetailImports(
       }
       const unsupported = fetched.detail;
       upsertActivityDetail(unsupported);
-      store.recordExtraCoverage?.([
+      store.recordExtraCoverage([
         {
           group: "lap_hr_zones",
           subjectType: "activity",
@@ -194,7 +194,7 @@ export function createDetailImports(
         detail: unsupported.unavailableReason ?? "Activity detail unsupported.",
       };
     } catch (error) {
-      store.recordExtraCoverage?.([
+      store.recordExtraCoverage([
         {
           group: "snow_run_lift_splits",
           subjectType: "activity",

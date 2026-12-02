@@ -2,22 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { normalizeGarminAthleteBaseline } from "../src/lib/garmin/athlete-normalize";
 import { normalizeGarminBodyMetrics } from "../src/lib/garmin/body-metrics-normalize";
-import { normalizeActivityHrZoneTime } from "./legacy-normalize";
 import { normalizeActivityDetail } from "../src/lib/garmin/detail-normalize";
-import {
-  activityDetailNeedsAltitudeSupplement,
-  mergeFitAltitudeRecords,
-} from "./legacy-fit-altitude";
-import {
-  activityDetailNeedsDistanceSupplement,
-  mergeFitDistanceRecords,
-} from "./legacy-fit-distance";
-import {
-  activityDetailNeedsSpeedSupplement,
-  mergeFitSpeedRecords,
-} from "./legacy-fit-speed";
 import { normalizeActivity } from "../src/lib/garmin/normalize";
-import { normalizeDailyHealth } from "./legacy-normalize";
+import { normalizeDailyHealthRow } from "./garmin-reader-fake";
 
 describe("Garmin boundary", () => {
   it("normalizes athlete baseline facts and excludes unsupported profile fields", () => {
@@ -285,20 +272,22 @@ describe("Garmin boundary", () => {
         duration: 1800,
       }).sport,
     ).toBe("running");
-    expect(normalizeDailyHealth("2026-07-01", {}).availability).toBe("missing");
+    expect(normalizeDailyHealthRow("2026-07-01", {}).availability).toBe(
+      "missing",
+    );
   });
 
   it("normalizes source-proven Garmin sleep score and stage durations fail-closed", () => {
     expect(
-      normalizeDailyHealth("2026-07-01", {
+      normalizeDailyHealthRow("2026-07-01", {
         sleep: {
-          sleep_seconds: 28800,
-          sleep_score: 87.4,
-          deep_sleep_seconds: 5400,
-          light_sleep_seconds: 16200,
-          rem_sleep_seconds: 6000,
-          awake_seconds: 1200,
-          nap_seconds: 0,
+          sleepTimeSeconds: 28800,
+          sleepScores: { overall: { value: 87.4 } },
+          deepSleepSeconds: 5400,
+          lightSleepSeconds: 16200,
+          remSleepSeconds: 6000,
+          awakeSleepSeconds: 1200,
+          napTimeSeconds: 0,
         },
       }),
     ).toMatchObject({
@@ -313,15 +302,15 @@ describe("Garmin boundary", () => {
     });
 
     expect(
-      normalizeDailyHealth("2026-07-01", {
+      normalizeDailyHealthRow("2026-07-01", {
         sleep: {
-          sleep_seconds: -1,
-          sleep_score: 120,
-          deep_sleep_seconds: Number.NaN,
-          light_sleep_seconds: -30,
-          rem_sleep_seconds: "3600",
-          awake_seconds: Infinity,
-          nap_seconds: null,
+          sleepTimeSeconds: -1,
+          sleepScores: { overall: { value: 120 } },
+          deepSleepSeconds: Number.NaN,
+          lightSleepSeconds: -30,
+          remSleepSeconds: "3600",
+          awakeSleepSeconds: Infinity,
+          napTimeSeconds: null,
         },
       }),
     ).toMatchObject({
@@ -338,31 +327,30 @@ describe("Garmin boundary", () => {
 
   it("normalizes Garmin Connect daily sleep, stats, and body-battery payload aliases", () => {
     expect(
-      normalizeDailyHealth("2026-08-24", {
-        stats: {
-          totalSteps: 8400,
-          wellnessTotalKilocalories: 2350,
-          activeKilocalories: 720,
-          bmrKilocalories: 1630,
-          moderateIntensityMinutes: 24,
-          vigorousIntensityMinutes: 8,
-          restingHeartRate: 47,
-          averageStressLevel: 21,
+      normalizeDailyHealthRow("2026-08-24", {
+        summary: {
+          movement: { steps: { value: 8400 } },
+          calories: {
+            burnedTotal: 2350,
+            burnedActive: 720,
+            burnedResting: 1630,
+          },
+          intensityMinutes: { moderate: 24, vigorous: 8 },
+          heartRate: { restingValue: 47 },
+          stress: { avgLevel: 21 },
         },
         sleep: {
-          dailySleepDTO: {
-            sleepTimeSeconds: 26820,
-            deepSleepSeconds: 5400,
-            lightSleepSeconds: 14400,
-            remSleepSeconds: 6000,
-            awakeSleepSeconds: 1020,
-            avgOvernightHrv: 63,
-          },
+          sleepTimeSeconds: 26820,
+          deepSleepSeconds: 5400,
+          lightSleepSeconds: 14400,
+          remSleepSeconds: 6000,
+          awakeSleepSeconds: 1020,
         },
+        hrv: { lastNightAvg: 63 },
         bodyBattery: {
           bodyBatteryValuesArray: [
-            ["2026-08-24T06:30:00.000", 79],
-            ["2026-08-24T21:30:00.000", 42],
+            [Date.parse("2026-08-24T06:30:00.000Z"), 79],
+            [Date.parse("2026-08-24T21:30:00.000Z"), 42],
           ],
         },
       }),
@@ -596,190 +584,6 @@ describe("Garmin boundary", () => {
 
     expect(detail.stream.map((point) => point.elapsedSec)).toEqual([
       0, 900, 1800,
-    ]);
-  });
-
-  it("normalizes Garmin activity HR-zone time payload shape fail-closed", () => {
-    expect(
-      normalizeActivityHrZoneTime("42", [
-        { zoneNumber: 1, secsInZone: 120, zoneLowBoundary: 95 },
-        { zoneNumber: 2, secsInZone: 240, zoneLowBoundary: 114 },
-        { zoneNumber: 3, secsInZone: 360, zoneLowBoundary: 133 },
-        { zoneNumber: 4, secsInZone: 480, zoneLowBoundary: 152 },
-        { zoneNumber: 5, secsInZone: 60, zoneLowBoundary: 171 },
-      ]),
-    ).toMatchObject({
-      source: "garmin_mcp",
-      status: "available",
-      sourceTotalSeconds: 1260,
-      buckets: expect.arrayContaining([
-        { zone: 5, seconds: 60, sourceLowerBpm: 171 },
-      ]),
-    });
-    expect(
-      normalizeActivityHrZoneTime("42", [
-        { zoneNumber: 1, secsInZone: 120, zoneLowBoundary: 95 },
-        { zoneNumber: 1, secsInZone: 240, zoneLowBoundary: 114 },
-      ]),
-    ).toBeNull();
-    expect(
-      normalizeActivityHrZoneTime("42", [
-        { zoneNumber: 1, secsInZone: -1, zoneLowBoundary: 95 },
-      ]),
-    ).toBeNull();
-  });
-
-  it("merges true FIT enhanced altitude records by timestamp before normalization", () => {
-    const connectorPayload = {
-      records: [
-        { timestamp: "2026-07-01T07:00:00Z", heart_rate_bpm: 130 },
-        { timestamp: "2026-07-01T07:00:01Z", heart_rate_bpm: 131 },
-      ],
-    };
-
-    expect(activityDetailNeedsAltitudeSupplement(connectorPayload)).toBe(true);
-    const merged = mergeFitAltitudeRecords(connectorPayload, {
-      source: "garmin-fit-altitude-stream",
-      records: [
-        { timestamp: "2026-07-01T07:00:00Z", enhanced_altitude: 1000.5 },
-        { timestamp: "2026-07-01T07:00:01Z", enhanced_altitude: 1001.25 },
-      ],
-    });
-
-    const detail = normalizeActivityDetail("44", merged);
-    expect(detail.hasElevation).toBe(true);
-    expect(detail.stream.map((point) => point.altitudeMeters)).toEqual([
-      1000.5, 1001.25,
-    ]);
-  });
-
-  it("does not merge FIT altitude when timestamps do not match connector records", () => {
-    const connectorPayload = {
-      records: [{ timestamp: "2026-07-01T07:00:00Z", heart_rate_bpm: 130 }],
-    };
-
-    const merged = mergeFitAltitudeRecords(connectorPayload, {
-      records: [
-        { timestamp: "2026-07-01T07:00:01Z", enhanced_altitude: 1001.25 },
-      ],
-    });
-
-    const detail = normalizeActivityDetail("45", merged);
-    expect(detail.stream[0].altitudeMeters).toBeNull();
-  });
-
-  it("merges true FIT cumulative distance records by unique timestamp before normalization", () => {
-    const connectorPayload = {
-      records: [
-        {
-          timestamp: "2026-07-01T07:00:00Z",
-          heart_rate_bpm: 130,
-          lat_deg: 46.1,
-          lon_deg: 13.8,
-        },
-        {
-          timestamp: "2026-07-01T07:00:01Z",
-          heart_rate_bpm: 131,
-          speed_mps: 2.5,
-        },
-      ],
-    };
-
-    expect(activityDetailNeedsDistanceSupplement(connectorPayload)).toBe(true);
-    const merged = mergeFitDistanceRecords(connectorPayload, {
-      source: "garmin-fit-distance-stream",
-      records: [
-        { timestamp: "2026-07-01T07:00:00Z", distance_meters: 0 },
-        { timestamp: "2026-07-01T07:00:01Z", distance_meters: 2.5 },
-      ],
-    });
-
-    const detail = normalizeActivityDetail("48", merged);
-    expect(detail.stream.map((point) => point.distanceMeters)).toEqual([
-      0, 2.5,
-    ]);
-  });
-
-  it("does not merge FIT distance when timestamp identity is ambiguous or absent", () => {
-    const connectorPayload = {
-      records: [
-        { timestamp: "2026-07-01T07:00:00Z", heart_rate_bpm: 130 },
-        { timestamp: "2026-07-01T07:00:00Z", heart_rate_bpm: 131 },
-        { timestamp: "2026-07-01T07:00:02Z", heart_rate_bpm: 132 },
-      ],
-    };
-
-    const merged = mergeFitDistanceRecords(connectorPayload, {
-      records: [
-        { timestamp: "2026-07-01T07:00:00Z", distance_meters: 0 },
-        { timestamp: "2026-07-01T07:00:02Z", distance_meters: -1 },
-        { timestamp: "2026-07-01T07:00:03Z", distance_meters: 3 },
-      ],
-    });
-
-    const detail = normalizeActivityDetail("49", merged);
-    expect(detail.stream.map((point) => point.distanceMeters)).toEqual([
-      null,
-      null,
-      null,
-    ]);
-  });
-
-  it("merges true FIT speed records by unique timestamp without overwriting connector speed", () => {
-    const connectorPayload = {
-      records: [
-        { timestamp: "2026-07-01T07:00:00Z", heart_rate_bpm: 130 },
-        {
-          timestamp: "2026-07-01T07:00:01Z",
-          heart_rate_bpm: 131,
-          speed_mps: 2.5,
-        },
-        {
-          timestamp: "2026-07-01T07:00:02Z",
-          heart_rate_bpm: 132,
-          enhanced_speed: 3,
-        },
-      ],
-    };
-
-    expect(activityDetailNeedsSpeedSupplement(connectorPayload)).toBe(true);
-    const merged = mergeFitSpeedRecords(connectorPayload, {
-      source: "garmin-fit-speed-stream",
-      records: [
-        { timestamp: "2026-07-01T07:00:00Z", speed_mps: 0 },
-        { timestamp: "2026-07-01T07:00:01Z", speed_mps: 9 },
-        { timestamp: "2026-07-01T07:00:02Z", speed_mps: 10 },
-      ],
-    });
-
-    const detail = normalizeActivityDetail("52", merged);
-    expect(detail.stream.map((point) => point.speedMps)).toEqual([0, 2.5, 3]);
-  });
-
-  it("does not merge FIT speed when timestamp identity is ambiguous or speed is invalid", () => {
-    const connectorPayload = {
-      records: [
-        { timestamp: "2026-07-01T07:00:00Z", heart_rate_bpm: 130 },
-        { timestamp: "2026-07-01T07:00:00Z", heart_rate_bpm: 131 },
-        { timestamp: "2026-07-01T07:00:02Z", heart_rate_bpm: 132 },
-        { heart_rate_bpm: 133 },
-      ],
-    };
-
-    const merged = mergeFitSpeedRecords(connectorPayload, {
-      records: [
-        { timestamp: "2026-07-01T07:00:00Z", speed_mps: 0 },
-        { timestamp: "2026-07-01T07:00:02Z", speed_mps: -1 },
-        { timestamp: "2026-07-01T07:00:03Z", speed_mps: 3 },
-      ],
-    });
-
-    const detail = normalizeActivityDetail("53", merged);
-    expect(detail.stream.map((point) => point.speedMps)).toEqual([
-      null,
-      null,
-      null,
-      null,
     ]);
   });
 

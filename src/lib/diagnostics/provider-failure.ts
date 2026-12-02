@@ -29,6 +29,7 @@ const categories = new Set([
   "request_interrupted",
   "admission_invalidated",
   "request_aborted",
+  "deadline_exceeded",
   "subscription_sharing_usage_limit_exceeded",
   "rate_limit_exceeded",
   "insufficient_quota",
@@ -65,7 +66,7 @@ const receiptTextStates = new Set([
   "observed_prefix",
   "different",
 ]);
-export const RECEIPT_CALL_DIFFERENCES = [
+const RECEIPT_CALL_DIFFERENCES = [
   "count",
   "order",
   "id",
@@ -147,7 +148,7 @@ const receiptField = (value: unknown) => {
   const receipt = safeReceiptDiagnostic(value);
   return receipt ? { receipt } : {};
 };
-export const SDK_DROPPED_KINDS = [
+const SDK_DROPPED_KINDS = [
   "response.output_item.added",
   "response.output_item.done",
   "response.output_text.delta",
@@ -194,6 +195,48 @@ function safeResponseCorrelation(
     fullMatch(/^resp_[a-f0-9]{32}$/, v.id)
     ? { source: "response.created", id: v.id }
     : undefined;
+}
+const TRANSIENT_CATEGORIES = new Set([
+  "deadline_exceeded",
+  "rate_limit_exceeded",
+  "stream_interrupted",
+  "request_interrupted",
+  "response_incomplete",
+  "missing_completion",
+  "provider_transport_failed",
+]);
+const UNCLASSIFIED_CATEGORIES = new Set([
+  "request_failed",
+  "generation_failed",
+]);
+const QUOTA_CATEGORIES = new Set([
+  "insufficient_quota",
+  "subscription_sharing_usage_limit_exceeded",
+]);
+export function transientProviderFailure(
+  failure: ProviderFailureDiagnostic | undefined,
+): boolean {
+  if (!failure) return true;
+  if (
+    [
+      "native_credential",
+      "native_poll",
+      "native_final_current",
+      "local_admission",
+      "aborted",
+    ].includes(failure.stage) ||
+    QUOTA_CATEGORIES.has(failure.category)
+  )
+    return false;
+  if (failure.status !== undefined && failure.status >= 400)
+    return (
+      failure.status === 408 || failure.status === 429 || failure.status >= 500
+    );
+  return (
+    TRANSIENT_CATEGORIES.has(failure.category) ||
+    UNCLASSIFIED_CATEGORIES.has(failure.category) ||
+    /^http_(408|429|5[0-9]{2})$/.test(failure.category)
+  );
 }
 export function safeFailureDiagnostic(
   value: unknown,

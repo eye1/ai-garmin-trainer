@@ -14,7 +14,7 @@ python3.12 -m venv '/absolute/outside-checkout/python-quality'
 )
 rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
 
-# Validation only: the venv and pinned Rust PATH never reach the build or smoke shell
+# Validation only: the venv never reaches the build or smoke shell, which still uses the pinned rustup 1.98.0 toolchain
 (
   . '/absolute/outside-checkout/python-quality/bin/activate'
   export RUSTUP_TOOLCHAIN=1.98.0

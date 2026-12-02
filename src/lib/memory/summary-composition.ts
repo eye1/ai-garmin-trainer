@@ -20,6 +20,7 @@ import {
 import { createSummaryDensify } from "./summary-densify";
 import { createSummaryEngine } from "./summary-application";
 import { createSummaryGeneration } from "./summary-provider";
+import { recordProviderFailure } from "../diagnostics/failure-log";
 import {
   summaryCap,
   SUMMARY_DEADLINE_MS,
@@ -392,8 +393,11 @@ export async function tickCrossChatSummary(identity: string): Promise<void> {
     );
   };
   let generation = null;
+  let route: { provider: string; modelId: string } | undefined;
   try {
-    if (summaryConfiguration(env))
+    const selected = summaryConfiguration(env);
+    if (selected) route = selected.entry;
+    if (selected)
       generation = createSummaryGeneration(
         env,
         fetch,
@@ -411,6 +415,15 @@ export async function tickCrossChatSummary(identity: string): Promise<void> {
     now: Date.now,
     current: generationCurrent,
     jitter: () => Math.floor(Math.random() * 15001),
+    recordFailure: ({ failure, attempt, outcome }) =>
+      recordProviderFailure({
+        purpose: "summary",
+        failure,
+        provider: route?.provider ?? "unknown",
+        modelId: route?.modelId ?? "",
+        attempt,
+        outcome,
+      }),
     holdLease(job) {
       const heartbeat = setInterval(() => {
         if (!current() || !summaryStorage.heartbeat(job, Date.now()))

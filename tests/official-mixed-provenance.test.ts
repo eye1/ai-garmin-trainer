@@ -21,8 +21,8 @@ afterEach(async () => {
 
 async function repo() {
   const storage = await import("./storage-fixture");
-  const { normalizeDailyHealth } = await import("./legacy-normalize");
-  return { ...storage, normalizeDailyHealth };
+  const { normalizeDailyHealthRow } = await import("./garmin-reader-fake");
+  return { ...storage, normalizeDailyHealth: normalizeDailyHealthRow };
 }
 const archive = (
   r: Awaited<ReturnType<typeof repo>>,
@@ -60,9 +60,15 @@ describe("archive repair across old and official labels", () => {
   it("selects the intensity repair only when no stats archive of either source exists", async () => {
     const r = await repo();
     r.upsertDailyHealth([
-      r.normalizeDailyHealth("2026-09-01", { stats: { total_steps: 10 } }),
-      r.normalizeDailyHealth("2026-09-02", { stats: { total_steps: 10 } }),
-      r.normalizeDailyHealth("2026-09-03", { stats: { total_steps: 10 } }),
+      r.normalizeDailyHealth("2026-09-01", {
+        summary: { movement: { steps: { value: 10 } } },
+      }),
+      r.normalizeDailyHealth("2026-09-02", {
+        summary: { movement: { steps: { value: 10 } } },
+      }),
+      r.normalizeDailyHealth("2026-09-03", {
+        summary: { movement: { steps: { value: 10 } } },
+      }),
     ]);
     archive(r, "get_stats", "2026-09-01", "stats");
     archive(r, "official_daily_summary", "2026-09-02", "stats");
@@ -78,15 +84,17 @@ describe("archive repair across old and official labels", () => {
     const r = await repo();
     const full = (date: string) =>
       r.normalizeDailyHealth(date, {
-        stats: {
-          total_steps: 1,
-          resting_heart_rate_bpm: 50,
-          avg_stress_level: 3,
-          active_calories: 4,
-          total_calories: 5,
-          moderate_intensity_minutes: 6,
+        summary: {
+          movement: { steps: { value: 1 } },
+          heartRate: { restingValue: 50 },
+          stress: { avgLevel: 3 },
+          calories: { burnedActive: 4, burnedTotal: 5 },
+          intensityMinutes: { moderate: 6, vigorous: 0 },
         },
-        sleep: { sleep_seconds: 100, sleep_score: 70 },
+        sleep: {
+          sleepTimeSeconds: 100,
+          sleepScores: { overall: { value: 70 } },
+        },
       });
     r.upsertDailyHealth([
       full("2026-08-01"),

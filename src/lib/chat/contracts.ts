@@ -89,6 +89,7 @@ export type StoredChatMessage = {
 
 export type StoredConversation = {
   titlePending?: boolean;
+  titleExcerpt?: boolean;
   id: string;
   title: string;
   createdAt: Date;

@@ -150,6 +150,10 @@ vi.mock("@/lib/db/conversation-history", async () => {
 vi.mock("@/lib/db/conversation-repository", () => ({
   claimConversationTitle: f.titleClaim,
   finishConversationTitle: f.titleFinish,
+  conversationTitlePending: () => false,
+  manualTitleCandidate: () => null,
+  claimManualConversationTitle: () => false,
+  getConversation: () => null,
   safeConversationId: (value?: string) => value?.trim() || "default",
   ensureConversation: () => {
     f.order.push("ensure");

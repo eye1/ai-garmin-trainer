@@ -656,6 +656,10 @@ vi.mock("@/lib/db/conversation-history", async () => {
 vi.mock("@/lib/db/conversation-repository", () => ({
   claimConversationTitle: () => false,
   finishConversationTitle: vi.fn(),
+  conversationTitlePending: () => false,
+  manualTitleCandidate: () => null,
+  claimManualConversationTitle: () => false,
+  getConversation: () => null,
   DEFAULT_CONVERSATION_ID: "default",
   safeConversationId: (value?: string | null) => value?.trim() || "default",
   ensureConversation: vi.fn(),

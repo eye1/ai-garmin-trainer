@@ -28,7 +28,6 @@ const allowed = new Set([
   "sync-policy.ts",
   "auto-sync-policy.ts",
   "latest-policy.ts",
-  "primary-upload.ts",
   "types.ts",
   "detail-types.ts",
   "extra-types.ts",

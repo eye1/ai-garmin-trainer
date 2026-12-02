@@ -54,6 +54,7 @@ struct Runtime {
     onboarding: Mutex<Option<onboarding::State>>,
     onboarding_id: Mutex<String>,
     onboarding_cancel: AtomicBool,
+    private_root: std::sync::OnceLock<PathBuf>,
 }
 
 fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf, &'static str> {
@@ -412,11 +413,13 @@ fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
         snapshot = serde_json::to_vec(&frame).map_err(|_| "Private activation invalid.")?;
         snapshot.push(b'\n');
     }
+    let diagnostics = diagnostics_directory(app).ok();
     let result = supervisor::Service::start(
         &resources(app)?,
         &mut snapshot,
         &runtime.quitting,
         &runtime.onboarding_cancel,
+        diagnostics.as_deref(),
     );
     snapshot.fill(0);
     let mut service = result?;
@@ -549,6 +552,47 @@ fn settings_close(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result
     window
         .hide()
         .map_err(|_| "Settings could not close.".into())
+}
+
+fn diagnostics_directory(app: &tauri::AppHandle) -> Result<PathBuf, &'static str> {
+    let path = app
+        .state::<Runtime>()
+        .private_root
+        .get()
+        .ok_or("Diagnostics unavailable.")?
+        .join("diagnostics");
+    let dir = private_fs::walk(&path, true).map_err(|_| "Diagnostics folder unavailable.")?;
+    if !private_fs::meta(&dir)
+        .map(|meta| meta.private_dir())
+        .unwrap_or(false)
+        || !private_fs::same_object(&path, &dir)
+    {
+        return Err("Diagnostics folder is not private; nothing was changed.");
+    }
+    Ok(path)
+}
+
+#[tauri::command]
+fn reveal_diagnostics(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<String, String> {
+    setup_only(&window)?;
+    let path = diagnostics_directory(&app).map_err(str::to_owned)?;
+    #[allow(unused_mut)]
+    let mut isolated = app
+        .try_state::<std::sync::Arc<isolated_run::Admission>>()
+        .is_some();
+    #[cfg(any(debug_assertions, feature = "release-probe"))]
+    {
+        isolated = isolated || app.try_state::<smoke_config::Config>().is_some();
+    }
+    if isolated {
+        return Ok("Diagnostics folder ready (not opened in an isolated run).".into());
+    }
+    system_open::folder(&path)
+        .map(|_| "Opened the diagnostics folder in Finder.".into())
+        .map_err(|_| "Diagnostics folder could not open.".into())
 }
 
 #[tauri::command]
@@ -999,6 +1043,7 @@ fn main() {
         settings_close,
         choose_path,
         open_garmin_key_page,
+        reveal_diagnostics,
         adopt_provider_settings,
         read_memory_status,
         chatgpt_connections,
@@ -1021,6 +1066,7 @@ fn main() {
         settings_close,
         choose_path,
         open_garmin_key_page,
+        reveal_diagnostics,
         adopt_provider_settings,
         read_memory_status,
         chatgpt_connections,
@@ -1080,6 +1126,7 @@ fn main() {
                 if run.descriptor.history_setup.is_some() { run.descriptor.root.clone() }
                 else { run.descriptor.root.join("app-data") }
             } else { app.path().app_data_dir()?.join("private") };
+            let _ = app.state::<Runtime>().private_root.set(root.clone());
             let state = onboarding::State::new(&settings, root);
             let launch_saved = !state.eligible;
             *app.state::<Runtime>().onboarding_id.lock().map_err(|_| std::io::Error::other("Setup identity unavailable"))? = state.id.clone();

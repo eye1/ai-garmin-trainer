@@ -1112,7 +1112,7 @@ export const summaryStorage: SummaryStorage = {
   },
   fail(batch, reason, now, retryDelay, providerFailure) {
     const db = getDatabase();
-    db.transaction(() => {
+    return db.transaction(() => {
       if (batch.rebuild) interruptSummaryRebuild(reason, batch.rebuild.id);
       const safe = safeFailureDiagnostic(providerFailure);
       const metadata = safe ? JSON.stringify(safe) : null;
@@ -1134,14 +1134,24 @@ export const summaryStorage: SummaryStorage = {
         `${batch.jobId}:condense`,
       );
       const c = control();
-      if (c.job_id !== batch.jobId) return;
-      const retryAt =
-        retryDelay === undefined
-          ? Number.MAX_SAFE_INTEGER
-          : now + (c.failures === 0 ? retryDelay : 300000);
+      if (c.job_id !== batch.jobId) return 0;
+      const attempt = c.failures + 1;
+      const delay =
+        typeof retryDelay === "function"
+          ? retryDelay(attempt)
+          : retryDelay === undefined
+            ? undefined
+            : c.failures === 0
+              ? retryDelay
+              : 300000;
       db.prepare(
-        "update summary_control set job_id=null,lease_until=0,failures=failures+1,reason=?,retry_at=? where id=1",
-      ).run(reason, retryAt);
+        "update summary_control set job_id=null,lease_until=0,failures=?,reason=?,retry_at=? where id=1",
+      ).run(
+        attempt,
+        reason,
+        delay === undefined ? Number.MAX_SAFE_INTEGER : now + delay,
+      );
+      return attempt;
     })();
   },
   control(action, now) {
@@ -1156,7 +1166,7 @@ export const summaryStorage: SummaryStorage = {
         throw new Error("summary_not_configured");
       if (action === "retry") {
         db.prepare(
-          "update summary_control set reason=null,retry_at=0 where id=1",
+          "update summary_control set reason=null,retry_at=0,failures=0 where id=1",
         ).run();
         return;
       }

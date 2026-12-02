@@ -136,6 +136,12 @@ Synthetic plan/review/chat tables and Profile; twelve wide/narrow/scroll-edge ca
 
 Three fictional hikes: real analyzer/UI with supported/partial/capped grids, scrolling, both sliders and Reset. `--tuning-captures-only` keeps all behavior and structural checks but captures just default, tuned and reset. No GPS/private service or visible chart-highlight proof. [Terrain](smoke/features.md#finite-authored-terrain-presentation).
 
+## title-memory — Ordinary authored title retry, memory backoff/park/Retry and failure record
+
+`npm run smoke:title-memory -- --scratch "$scratch" --bundle "$bundle"`
+
+An owned loopback provider answers chat and fails title/summary requests with HTTP 503 a fixed number of times. Proves one automatic title retry, the 1/5/30-minute memory schedule then park, restart without replay, the chat notice and Memory dot, explicit Generate title and Retry, and the owner-only failure record. Retries 2–3 are made due on the stopped copy after their delay is verified. About 3 minutes. [Scenario](smoke/ordinary.md#authored-title-and-memory-provider-failure-recovery).
+
 ## activity-labels — Ordinary authored activity list/detail labels
 
 `npm run smoke:activity-labels -- --scratch "$scratch" --bundle "$bundle"`
