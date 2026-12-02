@@ -86,6 +86,12 @@ npm run build
 
 Doctor/status/dependency reports need review before sharing. They prove local configuration/version/schema, not remote readiness; doctor reads no Garmin key/calls no service. Exclude credentials/provider URLs/prompts/GPS/raw data/vectors/env values.
 
+#### Vitest timeouts
+
+Unit tests keep Vitest's default 5 s test timeout and default hook timeout. Use the shared `integrationTimeoutMs` from [`tests/test-timeouts.ts`](../tests/test-timeouts.ts) only on tests or hooks that run real tooling or child processes, or exercise a real cross-component deadline longer than the default. Use `integrationChildTimeoutMs` for explicit child-process limits in those tests; it is half the integration limit so two sequential launches can share the budget. Leave product deadlines and fixture values alone.
+
+The 20 s integration limit leaves headroom over the slowest observed two-launch case (3.4 s locally, 7.7 s in hosted `Validate`) and the 16.4 s hosted whole-file upper bound for the cold guardrails hook. To revisit the limit, measure affected tests locally and on hosted `Validate` at normal concurrency, separate individual or hook timings from file totals, and change the shared constant rather than adding a local override.
+
 ## Individual snow split validation
 
 ```bash

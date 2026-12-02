@@ -5,6 +5,10 @@ import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import {
+  integrationChildTimeoutMs,
+  integrationTimeoutMs,
+} from "./test-timeouts";
 import { migrateDatabase } from "../src/lib/db/migrations";
 import { createWeeklyStore } from "../src/lib/db/weekly-repository";
 import {
@@ -182,73 +186,77 @@ it("refuses changed narrative/structured sources, newer writes and identity chan
   );
 });
 
-it("runs as an explicit owner-private hash-bound CLI on a real SQLite file", () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "kpi-points-")));
-  const path = join(root, "synthetic.sqlite");
-  const manifest = join(root, "manifest.json");
-  const file = new Database(path);
-  migrateDatabase(file);
-  const store = createWeeklyStore(() => file);
-  store.save(source);
-  store.saveKpis(week, legacyState());
-  file.close();
-  const sha = (value: string) =>
-    createHash("sha256").update(value).digest("hex");
-  const read = () => {
-    const check = new Database(path, { readonly: true });
-    try {
-      return {
-        narrative: (
-          check
-            .prepare(
-              "select document_json from weekly_artifact where week_start=?",
-            )
-            .get(week) as { document_json: string }
-        ).document_json,
-        state: (
-          check
-            .prepare("select state_json from weekly_kpi where week_start=?")
-            .get(week) as { state_json: string }
-        ).state_json,
-      };
-    } finally {
-      check.close();
-    }
-  };
-  const writeManifest = (sourceSha256: string, stateSha256: string) => {
-    writeFileSync(
-      manifest,
-      JSON.stringify({
-        version: 1,
-        mappings: [{ ...approved(), sourceSha256, stateSha256 }],
-      }),
-    );
-    chmodSync(manifest, 0o600);
-  };
-  const run = () =>
-    spawnSync(
-      process.execPath,
-      ["--import", "tsx", "scripts/map-weekly-kpi-points.ts", manifest],
-      {
-        encoding: "utf8",
-        env: { ...process.env, DATABASE_PATH: path },
-        timeout: 20000,
-      },
-    );
-  const before = read();
-  writeManifest("0".repeat(64), sha(before.state));
-  expect(run().status).not.toBe(0);
-  expect(read()).toEqual(before);
-  writeManifest(sha(before.narrative), sha(before.state));
-  const first = run();
-  expect(first.status, first.stderr).toBe(0);
-  expect(JSON.parse(first.stdout)).toMatchObject({ ok: true, applied: 1 });
-  expect(JSON.parse(read().state)).toEqual(approved().replacement.state);
-  expect(JSON.parse(read().narrative)).toEqual(approved().replacement.record);
-  const second = run();
-  expect(second.status, second.stderr).toBe(0);
-  expect(JSON.parse(second.stdout)).toMatchObject({
-    applied: 0,
-    reconciled: 1,
-  });
-});
+it(
+  "runs as an explicit owner-private hash-bound CLI on a real SQLite file",
+  () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "kpi-points-")));
+    const path = join(root, "synthetic.sqlite");
+    const manifest = join(root, "manifest.json");
+    const file = new Database(path);
+    migrateDatabase(file);
+    const store = createWeeklyStore(() => file);
+    store.save(source);
+    store.saveKpis(week, legacyState());
+    file.close();
+    const sha = (value: string) =>
+      createHash("sha256").update(value).digest("hex");
+    const read = () => {
+      const check = new Database(path, { readonly: true });
+      try {
+        return {
+          narrative: (
+            check
+              .prepare(
+                "select document_json from weekly_artifact where week_start=?",
+              )
+              .get(week) as { document_json: string }
+          ).document_json,
+          state: (
+            check
+              .prepare("select state_json from weekly_kpi where week_start=?")
+              .get(week) as { state_json: string }
+          ).state_json,
+        };
+      } finally {
+        check.close();
+      }
+    };
+    const writeManifest = (sourceSha256: string, stateSha256: string) => {
+      writeFileSync(
+        manifest,
+        JSON.stringify({
+          version: 1,
+          mappings: [{ ...approved(), sourceSha256, stateSha256 }],
+        }),
+      );
+      chmodSync(manifest, 0o600);
+    };
+    const run = () =>
+      spawnSync(
+        process.execPath,
+        ["--import", "tsx", "scripts/map-weekly-kpi-points.ts", manifest],
+        {
+          encoding: "utf8",
+          env: { ...process.env, DATABASE_PATH: path },
+          timeout: integrationChildTimeoutMs,
+        },
+      );
+    const before = read();
+    writeManifest("0".repeat(64), sha(before.state));
+    expect(run().status).not.toBe(0);
+    expect(read()).toEqual(before);
+    writeManifest(sha(before.narrative), sha(before.state));
+    const first = run();
+    expect(first.status, first.stderr).toBe(0);
+    expect(JSON.parse(first.stdout)).toMatchObject({ ok: true, applied: 1 });
+    expect(JSON.parse(read().state)).toEqual(approved().replacement.state);
+    expect(JSON.parse(read().narrative)).toEqual(approved().replacement.record);
+    const second = run();
+    expect(second.status, second.stderr).toBe(0);
+    expect(JSON.parse(second.stdout)).toMatchObject({
+      applied: 0,
+      reconciled: 1,
+    });
+  },
+  integrationTimeoutMs,
+);

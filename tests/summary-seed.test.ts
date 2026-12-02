@@ -15,8 +15,11 @@ import { randomUUID } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { afterEach, expect, it } from "vitest";
 import { populate, verify } from "../scripts/desktop/smoke_recipe";
-const childTimeoutMs = 10000;
-const scenarioTimeoutMs = childTimeoutMs * 2 + 5000;
+import {
+  integrationChildTimeoutMs,
+  integrationTimeoutMs,
+} from "./test-timeouts";
+
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0))
@@ -77,7 +80,7 @@ it.each([
     const result = JSON.parse(
       execFileSync(process.execPath, command, {
         encoding: "utf8",
-        timeout: childTimeoutMs,
+        timeout: integrationChildTimeoutMs,
       }),
     );
     expect(result).toMatchObject({
@@ -224,14 +227,14 @@ it.each([
     const before = readFileSync(path);
     const replay = spawnSync(process.execPath, command, {
       encoding: "utf8",
-      timeout: childTimeoutMs,
+      timeout: integrationChildTimeoutMs,
     });
     expect(replay.error).toBeUndefined();
     expect(replay.signal).toBeNull();
     expect(replay.status).toBe(1);
     expect(readFileSync(path)).toEqual(before);
   },
-  scenarioTimeoutMs,
+  integrationTimeoutMs,
 );
 it("finite recipe refuses nonempty/enabled global memory instead of treating it as an authorized input", () => {
   const db = new Database(":memory:");
