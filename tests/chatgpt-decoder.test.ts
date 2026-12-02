@@ -31,7 +31,6 @@ function setup(values: unknown[]) {
   return { model, network };
 }
 
-// The Responses protocol makes function_call.id optional; call_id is the identity.
 function idlessCallEvents(withUsage: boolean) {
   const call = {
     type: "function_call",
