@@ -497,36 +497,27 @@
           for (const el of document.body.querySelectorAll("*"))
             if (el instanceof HTMLElement) style(el, "visibility", "hidden");
           const containers = new Set();
-          for (const label of labels) {
-            for (
-              let parent = label.parentElement;
-              parent && parent !== document.body;
-              parent = parent.parentElement
-            ) {
-              if (
-                [...parent.childNodes].some(
-                  (node) =>
-                    node.nodeType === Node.TEXT_NODE && node.textContent.trim(),
-                )
-              )
-                throw Error("Summary capture refuses direct ancestor text");
-              containers.add(parent);
-            }
+          try {
+            globalThis.__trainerCaptureMask.revealPath(labels, {
+              mark: (node) => containers.add(node),
+            });
+          } catch {
+            throw Error("Summary capture refuses direct ancestor text");
+          }
+          for (const label of labels)
             for (const el of [label, ...label.querySelectorAll("*")])
               style(el, "visibility", "visible");
-          }
           for (const container of containers)
             style(container, "visibility", "visible");
-          if (
-            [...document.body.querySelectorAll("*")].some(
+          try {
+            globalThis.__trainerCaptureMask.assertNoRenderedLeak(
               (el) =>
-                el instanceof HTMLElement &&
-                visible(el) &&
-                !containers.has(el) &&
-                !labels.some((label) => el === label || label.contains(el)),
-            )
-          )
+                containers.has(el) ||
+                labels.some((label) => el === label || label.contains(el)),
+            );
+          } catch {
             throw Error("Summary mask refused");
+          }
           timer = setTimeout(restore, 10000);
           break;
         }

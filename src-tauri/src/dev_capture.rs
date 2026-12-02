@@ -4,6 +4,152 @@ use std::{
     path::{Path, PathBuf},
 };
 use tauri::WebviewWindow;
+
+#[cfg(target_os = "macos")]
+use std::time::{Duration, Instant};
+
+#[cfg(target_os = "macos")]
+const VIEWPORT_DEADLINE: Duration = Duration::from_millis(600);
+#[cfg(target_os = "macos")]
+const VIEWPORT_POLL_INTERVAL: Duration = Duration::from_millis(20);
+#[cfg(target_os = "macos")]
+const NON_KEY_FRAME_FALLBACK: Duration = Duration::from_millis(600);
+#[cfg(target_os = "macos")]
+const MAX_FRAME_FALLBACK: Duration = Duration::from_millis(600);
+
+#[cfg(target_os = "macos")]
+fn poll_readiness(
+    budget: Duration,
+    mut probe: impl FnMut(Duration) -> Result<bool, String>,
+) -> Result<Duration, String> {
+    let started = Instant::now();
+    let deadline = started + budget;
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err("Capture viewport readiness deadline".into());
+        }
+        if probe(remaining)? && Instant::now() < deadline {
+            return Ok(started.elapsed());
+        }
+        std::thread::sleep(
+            VIEWPORT_POLL_INTERVAL.min(deadline.saturating_duration_since(Instant::now())),
+        );
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn probe_viewport(
+    window: &WebviewWindow,
+    remaining: Duration,
+) -> Result<Option<(bool, u32, u32)>, String> {
+    use objc2::{class, msg_send, runtime::AnyObject};
+    use std::{ffi::CString, sync::mpsc};
+    let script = CString::new(
+        "JSON.stringify([document.readyState === 'complete', innerWidth, innerHeight])",
+    )
+    .expect("Fixed probe without NUL");
+    let (tx, rx) = mpsc::sync_channel(1);
+    window
+        .with_webview(move |webview| {
+            let completion =
+                block2::RcBlock::new(move |result: *mut AnyObject, error: *mut AnyObject| {
+                    let value = unsafe {
+                        let is_string: bool =
+                            !result.is_null() && msg_send![result, isKindOfClass: class!(NSString)];
+                        if error.is_null() && is_string {
+                            let text: *const std::ffi::c_char = msg_send![result, UTF8String];
+                            if text.is_null() {
+                                None
+                            } else {
+                                let bytes = std::ffi::CStr::from_ptr(text).to_bytes();
+                                (bytes.len() <= 64)
+                                    .then(|| serde_json::from_slice::<(bool, u32, u32)>(bytes).ok())
+                                    .flatten()
+                            }
+                        } else {
+                            None
+                        }
+                    };
+                    let _ = tx.try_send(value);
+                });
+            unsafe {
+                let view = webview.inner().cast::<AnyObject>();
+                let text: *mut AnyObject =
+                    msg_send![class!(NSString), stringWithUTF8String: script.as_ptr()];
+                let _: () =
+                    msg_send![view, evaluateJavaScript: text, completionHandler: &*completion];
+            }
+        })
+        .map_err(|_| "Capture viewport probe unavailable")?;
+    Ok(rx.recv_timeout(remaining).ok().flatten())
+}
+
+#[cfg(target_os = "macos")]
+fn renderer_target(window: &WebviewWindow, requested: (u32, u32)) -> Result<(u32, u32), String> {
+    let (_, width, height) =
+        probe_viewport(window, VIEWPORT_DEADLINE)?.ok_or("Capture viewport insets unavailable")?;
+    let scale = window
+        .scale_factor()
+        .map_err(|_| "Capture viewport scale unavailable")?;
+    let native = window
+        .inner_size()
+        .map_err(|_| "Capture viewport size unavailable")?
+        .to_logical::<u32>(scale);
+    let content_size = |native: u32, renderer: u32, requested: u32| {
+        native
+            .checked_sub(renderer)
+            .filter(|inset| *inset <= 64)
+            .and_then(|inset| requested.checked_sub(inset))
+            .ok_or_else(|| "Capture viewport insets unavailable".to_owned())
+    };
+    Ok((
+        content_size(native.width, width, requested.0)?,
+        content_size(native.height, height, requested.1)?,
+    ))
+}
+
+#[cfg(windows)]
+fn renderer_target(_: &WebviewWindow, requested: (u32, u32)) -> Result<(u32, u32), String> {
+    Ok(requested)
+}
+
+#[cfg(target_os = "macos")]
+pub fn wait_for_viewport(window: &WebviewWindow, target: Option<(u32, u32)>) -> Result<(), String> {
+    let mut observed = None;
+    let elapsed = poll_readiness(VIEWPORT_DEADLINE, |remaining| {
+        observed = probe_viewport(window, remaining)?;
+        Ok(observed.is_some_and(|(complete, width, height)| {
+            complete && target.is_none_or(|size| size == (width, height))
+        }))
+    })
+    .inspect_err(|_| {
+        eprintln!("desktop capture: viewport {target:?}, last observed {observed:?}");
+    })?;
+    eprintln!(
+        "desktop capture: renderer ready in {} ms",
+        elapsed.as_millis()
+    );
+    Ok(())
+}
+
+#[cfg(windows)]
+pub fn wait_for_viewport(_: &WebviewWindow, _: Option<(u32, u32)>) -> Result<(), String> {
+    Ok(())
+}
+
+pub fn resize_and_wait(
+    window: &WebviewWindow,
+    requested: (u32, u32),
+    resize_error: &str,
+) -> Result<(), String> {
+    let target = renderer_target(window, requested)?;
+    window
+        .set_size(tauri::LogicalSize::new(requested.0, requested.1))
+        .map_err(|_| resize_error.to_owned())?;
+    wait_for_viewport(window, Some(target))
+}
+
 pub fn publish(parent: &Path, id: &str, bytes: &[u8]) -> Result<PathBuf, String> {
     crate::isolated_run::private_directory(parent)?;
     if uuid::Uuid::parse_str(id).is_err()
@@ -37,7 +183,54 @@ pub fn publish(parent: &Path, id: &str, bytes: &[u8]) -> Result<PathBuf, String>
     result
 }
 #[cfg(target_os = "macos")]
+fn force_display(window: &WebviewWindow) -> Result<(), String> {
+    use objc2::{msg_send, runtime::AnyObject};
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    window
+        .with_webview(move |webview| {
+            // SAFETY: Tauri supplies this live owned WKWebView on the main thread.
+            unsafe {
+                let view = webview.inner().cast::<AnyObject>();
+                let _: () = msg_send![view, setNeedsDisplay: true];
+                let _: () = msg_send![view, displayIfNeeded];
+            }
+            let _ = tx.try_send(());
+        })
+        .map_err(|_| "Own WebView unavailable")?;
+    rx.recv_timeout(Duration::from_millis(150))
+        .map_err(|_| "Capture display deadline".into())
+}
+
+#[cfg(target_os = "macos")]
+fn bounded_fallback(delay: Duration) -> Duration {
+    delay.min(MAX_FRAME_FALLBACK)
+}
+
+#[cfg(target_os = "macos")]
+pub fn masked_png(window: &WebviewWindow) -> Result<Vec<u8>, String> {
+    let started = Instant::now();
+    force_display(window)?;
+    std::thread::sleep(bounded_fallback(NON_KEY_FRAME_FALLBACK));
+    eprintln!(
+        "desktop capture: display and fallback in {} ms",
+        started.elapsed().as_millis()
+    );
+    snapshot(window)
+}
+
+#[cfg(windows)]
+pub fn masked_png(window: &WebviewWindow) -> Result<Vec<u8>, String> {
+    png(window)
+}
+
+#[cfg(target_os = "macos")]
 pub fn png(window: &WebviewWindow) -> Result<Vec<u8>, String> {
+    force_display(window)?;
+    snapshot(window)
+}
+
+#[cfg(target_os = "macos")]
+fn snapshot(window: &WebviewWindow) -> Result<Vec<u8>, String> {
     use objc2::{class, msg_send, runtime::AnyObject};
     use std::{sync::mpsc, time::Duration};
     let (tx, rx) = mpsc::sync_channel(1);
@@ -62,8 +255,6 @@ pub fn png(window: &WebviewWindow) -> Result<Vec<u8>, String> {
         // WebKit copies the completion block for its asynchronous snapshot.
         unsafe {
             let view = webview.inner().cast::<AnyObject>();
-            let _: () = msg_send![view, setNeedsDisplay: true];
-            let _: () = msg_send![view, displayIfNeeded];
             let configuration: *mut AnyObject = msg_send![class!(WKSnapshotConfiguration), new];
             let _: () = msg_send![configuration, setAfterScreenUpdates: true];
             let _: () = msg_send![view, takeSnapshotWithConfiguration: configuration, completionHandler: &*completion];
@@ -81,6 +272,44 @@ pub fn png(window: &WebviewWindow) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
     use crate::private_fs::testing::symlink;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn readiness_waits_for_a_successful_probe() {
+        let mut probes = 0;
+        let result = poll_readiness(VIEWPORT_DEADLINE, |remaining| {
+            assert!(remaining <= VIEWPORT_DEADLINE);
+            probes += 1;
+            Ok(probes == 2)
+        });
+        assert!(result.is_ok());
+        assert_eq!(probes, 2);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn readiness_times_out_without_accepting_false() {
+        let error = poll_readiness(Duration::from_millis(10), |_| Ok(false)).unwrap_err();
+        assert_eq!(error, "Capture viewport readiness deadline");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn fallback_never_exceeds_six_hundred_milliseconds() {
+        assert_eq!(
+            bounded_fallback(Duration::from_secs(2)),
+            Duration::from_millis(600)
+        );
+        assert_eq!(
+            bounded_fallback(Duration::from_millis(150)),
+            Duration::from_millis(150)
+        );
+        assert_eq!(
+            bounded_fallback(NON_KEY_FRAME_FALLBACK),
+            NON_KEY_FRAME_FALLBACK
+        );
+    }
+
     #[test]
     fn refuses_invalid_bytes_and_paths() {
         assert!(publish(Path::new("/missing"), "bad", b"not png").is_err());

@@ -26,6 +26,12 @@ Choose images before launch with repeated `--capture 'group:state:view:preset:in
 
 Selected Trainer/Sync/Profile images use 1280×850 and 420×850 logical viewports. Masks default hidden and reveal only reviewed static controls and run-authored values at real geometry; never reposition/reflow Profile. Unknown structure refuses; unreviewed descendants remain hidden. Masks restore on success/error/expiry. Inspect **every relied-on original PNG**; hashes/booleans/contact sheets do not replace visual review. Hidden regions are intentional, not full-window/trusted-input proof. macOS PNGs stay temporary/local, never committed/uploaded. Focus sampling is 10ms, with no activation/restoration; disclose if no operator app was live.
 
+#### WebKit capture constraints
+
+Use the shared capture-mask helper to reveal only the approved ancestor path. A hidden ancestor can drop a scrolled compositing layer even when its descendant is visible. Check the entire path for direct text before marking it; only the scenario’s exact reviewed exceptions may pass. For rendered leak checks, require a client rect as well as computed visibility: WebKit can report stale visibility for non-rendered subtrees. Keep stricter visibility checks where the scenario requires them. History setup reveals the approved database selector’s option elements to avoid a stale first-option paint; it never reveals the database path.
+
+The native capture owner checks for a complete document and, for resized captures, the expected renderer dimensions (accounting for measured native insets without changing the preset). Do not rely on animation frames in a non-key window. Once the mask is set, force display and apply one shared fallback of at most 600 ms before a WebKit snapshot with `afterScreenUpdates`. If readiness times out, restore the mask and any capture-owned viewport resize without publishing a PNG.
+
 Only live child handles authorize shutdown. Verify reaping, endpoints and DB/run leases. Preserve originals, never copy back. Scenario success and resource disposition are independent.
 
 ### Final DMG payload handoff

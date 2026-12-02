@@ -85,6 +85,7 @@ beforeEach(async () => {
     return "";
   });
   window.eval(readFileSync("src-tauri/ui/setup.js", "utf8"));
+  window.eval(readFileSync("src-tauri/debug/capture-mask.js", "utf8"));
   window.eval(readFileSync("src-tauri/debug/setup-smoke.js", "utf8"));
   await waitFor(() =>
     expect(controller.__trainerSetupSmoke("observe").ready).toBe(true),

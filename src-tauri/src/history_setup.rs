@@ -190,7 +190,8 @@ pub fn execute(app: &tauri::AppHandle, action: Action) -> Result<Value, String> 
             | Action::CaptureHistoryWide
             | Action::CaptureHistoryNarrow
     ) {
-        let previous = if matches!(action, Action::Capture) {
+        let capture = &window;
+        let resize = if matches!(action, Action::Capture) {
             None
         } else {
             let previous = window
@@ -200,42 +201,44 @@ pub fn execute(app: &tauri::AppHandle, action: Action) -> Result<Value, String> 
                 action,
                 Action::CaptureSummaryWide | Action::CaptureHistoryWide
             ) {
-                1000.0
+                1000
             } else {
-                420.0
+                420
             };
-            window
-                .set_size(tauri::LogicalSize::new(width, 1000.0))
-                .map_err(|_| "Summary viewport refused")?;
-            Some(previous)
+            Some((previous, (width, 1000)))
         };
-        if previous.is_some() {
-            std::thread::sleep(Duration::from_millis(150));
-        }
         let result = (|| {
-            if !evaluate(&window, &action)?.ok {
+            if let Some((_, target)) = resize {
+                crate::dev_bridge::capture::resize_and_wait(
+                    capture,
+                    target,
+                    "Summary viewport refused",
+                )?;
+            } else {
+                crate::dev_bridge::capture::wait_for_viewport(capture, None)?;
+            }
+            if !evaluate(capture, &action)?.ok {
                 return Err("History setup sanitizer refused".into());
             }
-            std::thread::sleep(Duration::from_millis(150));
-            let bytes = crate::dev_bridge::capture::png(&window)?;
-            let path = crate::dev_bridge::capture::publish(
-                &run.descriptor.root.join("screenshots"),
-                &uuid::Uuid::new_v4().to_string(),
-                &bytes,
-            )?;
-            Ok(
-                json!({"ok":true,"capture":path,"boundary":"geometry-preserving redacted ordinary history setup; synthetic DOM input, private fields hidden"}),
-            )
+            crate::dev_bridge::capture::masked_png(capture)
         })();
-        let _ = window.eval("window.__trainerHistoryRestore && window.__trainerHistoryRestore()");
-        let restored = previous
-            .map(|size| window.set_size(size))
+        let mask_restored =
+            capture.eval("window.__trainerHistoryRestore && window.__trainerHistoryRestore()");
+        let restored = resize
+            .map(|(size, _)| capture.set_size(size))
             .transpose()
             .map_err(|_| "Summary viewport restoration refused");
-        if result.is_ok() {
-            restored?;
-        }
-        return result;
+        let bytes = result?;
+        mask_restored.map_err(|_| "History setup mask restoration refused")?;
+        restored?;
+        let path = crate::dev_bridge::capture::publish(
+            &run.descriptor.root.join("screenshots"),
+            &uuid::Uuid::new_v4().to_string(),
+            &bytes,
+        )?;
+        return Ok(
+            json!({"ok":true,"capture":path,"boundary":"geometry-preserving redacted ordinary history setup; synthetic DOM input, private fields hidden"}),
+        );
     }
     let mut value = serde_json::to_value(evaluate(&window, &action)?)
         .map_err(|_| "History setup encoding".to_owned())?;

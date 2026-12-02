@@ -89,6 +89,7 @@ beforeEach(() => {
   marker.setAttribute("aria-label", "AI trainer dashboard");
   marker.setAttribute("data-renderer-ready", "true");
   document.body.append(marker);
+  window.eval(readFileSync("src-tauri/debug/capture-mask.js", "utf8"));
   window.eval(source);
 });
 afterEach(() => {
@@ -2009,9 +2010,17 @@ function tableSmokeFixture(surface: string) {
   render(
     <>
       <p>private outside content</p>
-      <section className={inChat ? "transcript" : "training-plan-active"}>
-        <article className="training-plan-report">
-          <h3>{`T0249 synthetic ${surface}`}</h3>
+      <section
+        className={
+          inChat ? "transcript" : "training-plan-active weekly-plan-panel"
+        }
+      >
+        <details className="training-plan-report" open={surface !== "review"}>
+          <summary>
+            {surface === "review"
+              ? "Review notes · 00:00"
+              : "Plan notes · T0249 synthetic plan"}
+          </summary>
           <AssistantContent
             content={
               surface === "chat-simple"
@@ -2019,7 +2028,7 @@ function tableSmokeFixture(surface: string) {
                 : tableFixture(surface !== "plan")
             }
           />
-        </article>
+        </details>
       </section>
     </>,
   );
@@ -2089,6 +2098,8 @@ describe("finite ordinary synthetic table smoke", () => {
           .getByText("private outside content")
           .hasAttribute("data-smoke-reveal"),
       ).toBe(false);
+      if (surface === "review")
+        expect(table.closest("details")?.open).toBe(true);
       expect(table.getAttribute("style")).toBeNull();
       expect(
         document.querySelector("#trainer-smoke-sanitizer")?.textContent,

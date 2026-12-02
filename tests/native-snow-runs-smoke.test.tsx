@@ -345,6 +345,7 @@ beforeEach(() => {
     y: 20,
     toJSON: () => ({}),
   });
+  window.eval(readFileSync("src-tauri/debug/capture-mask.js", "utf8"));
   window.eval(source);
 });
 afterEach(() => {
