@@ -6,10 +6,14 @@ from io import StringIO
 
 def comments(text):
     found = []
+    starts = [0]
+    for line in text.split('\n'):
+        starts.append(starts[-1] + len(line) + 1)
     try:
         for token in tokenize.generate_tokens(StringIO(text).readline):
             if token.type == tokenize.COMMENT:
-                found.append([token.start[0], token.string])
+                start = starts[token.start[0] - 1] + token.start[1]
+                found.append([token.start[0], token.string, start, start + len(token.string)])
     except (tokenize.TokenError, IndentationError) as error:
         raise SystemExit(f'cannot tokenize: {error}')
     return found

@@ -16,6 +16,7 @@ const TOOL_DIRECTIVES = [
   /^noqa: [A-Z]+\d+(?:\s+#.*)?$/,
   /^fmt: (?:skip|off|on)$/,
   /^SAFETY:\s+\S/,
+  /^turbopackIgnore: true$/,
 ];
 
 function directiveBody(text) {

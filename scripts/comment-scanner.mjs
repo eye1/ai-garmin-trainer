@@ -56,7 +56,12 @@ function collector(text) {
   return {
     found,
     add(start, end) {
-      found.push({ line: lineAt(start), text: text.slice(start, end) });
+      found.push({
+        line: lineAt(start),
+        text: text.slice(start, end),
+        start,
+        end,
+      });
     },
   };
 }
@@ -369,6 +374,11 @@ export function scanComments(files) {
       comments[name] = HASH_LIKE.get(extension)(text);
   }
   for (const [name, found] of Object.entries(scanPython(python)))
-    comments[name] = found.map(([line, text]) => ({ line, text }));
+    comments[name] = found.map(([line, text, start, end]) => ({
+      line,
+      text,
+      start,
+      end,
+    }));
   return comments;
 }
