@@ -17,7 +17,7 @@ describe("economical CI profiles", () => {
 
   it("preserves every blocking gate, fresh type generation and existing full semantics", () => {
     const fast =
-      "npm run format && npm run format:rust && npm run format:python && npm run lint:python && npm run deadcode:python && npm run lint && npm run architecture && npm run knip && npm run typecheck && npm run test";
+      "npm run format && npm run format:rust && npm run format:python && npm run lint:python && npm run deadcode:python && npm run lint && npm run architecture && npm run comments && npm run knip && npm run typecheck && npm run test";
     expect(manifest.scripts["validate:ci"]).toBe(fast);
     expect(manifest.scripts.validate).toBe(`${fast} && npm run build`);
     expect(manifest.scripts.typecheck).toBe("next typegen && tsc --noEmit");
