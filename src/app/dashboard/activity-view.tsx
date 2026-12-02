@@ -2,8 +2,14 @@ import {
   useCallback,
   useState,
   type Dispatch,
+  type MouseEvent as ReactMouseEvent,
   type SetStateAction,
 } from "react";
+import {
+  ActivityWidgetModal,
+  type EnlargeHandler,
+  type WidgetBodySize,
+} from "./activity-widget-modal";
 import { TerrainTable } from "./terrain-table";
 import type { TerrainControls } from "./use-terrain-tuning";
 import { GarminSourceLabel } from "./garmin-source-label";
@@ -22,6 +28,7 @@ import {
   paceLabel,
   primaryBenefitLabel,
   RouteMap,
+  routeMapViewportFor,
   speedKmhLabel,
   weightedIntensityMinutes,
 } from "./activity-charts";
@@ -42,6 +49,17 @@ import {
   supplementSummary,
   type SummaryField,
 } from "./activity-supplement";
+
+type EnlargeableWidget =
+  "heartRate" | "elevation" | "speed" | "route" | "zones";
+
+const ENLARGED_TITLES: Record<EnlargeableWidget, string> = {
+  heartRate: "Heart rate",
+  elevation: "Elevation profile",
+  speed: "Speed",
+  route: "Route map",
+  zones: "Time in HR zones",
+};
 
 function isFiniteMetric(value: number | null | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -317,10 +335,16 @@ export function ActivityView({
     owner: "heartRate" | "altitudeMeters" | "speedKmh";
     sourceElapsedSec: number;
   } | null>(null);
+  const [enlarged, setEnlarged] = useState<{
+    dashboard: ActivityDashboardPayload;
+    widget: EnlargeableWidget;
+    opener: HTMLElement;
+  } | null>(null);
   const [previousDashboard, setPreviousDashboard] = useState(activityDashboard);
   if (previousDashboard !== activityDashboard) {
     setPreviousDashboard(activityDashboard);
     setChartSelection(null);
+    setEnlarged(null);
   }
   const handleActiveSample = useCallback(
     (
@@ -382,6 +406,104 @@ export function ActivityView({
         activityDashboard.activity.sport,
       )
     : false;
+  const mapSampleSec =
+    activityDashboard &&
+    presentation &&
+    chartSelection?.dashboard === activityDashboard &&
+    activityDashboardState === "loaded" &&
+    ((chartSelection.owner === "heartRate" &&
+      presentation.heartRate &&
+      activityDashboard.detail.hasHeartRate) ||
+      (chartSelection.owner === "altitudeMeters" &&
+        presentation.elevation &&
+        activityDashboard.detail.hasElevation) ||
+      (chartSelection.owner === "speedKmh" &&
+        presentation.speed &&
+        activityDashboard.charts.speed?.status === "available"))
+      ? chartSelection.sourceElapsedSec
+      : null;
+  const enlargeWidget =
+    (widget: EnlargeableWidget) =>
+    (event: ReactMouseEvent<HTMLButtonElement>) => {
+      if (!activityDashboard) return;
+      setEnlarged({
+        dashboard: activityDashboard,
+        widget,
+        opener: event.currentTarget,
+      });
+    };
+  const renderChartWidget = (
+    widget: "heartRate" | "elevation" | "speed",
+    onEnlarge?: EnlargeHandler,
+  ) => {
+    if (!activityDashboard) return null;
+    const common = {
+      points: activityDashboard.charts.points,
+      onActiveSample: handleActiveSample,
+      domainStartSec: activityDashboard.charts.domainStartSec,
+      domainEndSec: activityDashboard.charts.domainEndSec,
+      onEnlarge,
+    };
+    if (widget === "heartRate") {
+      return (
+        <MiniLineChart
+          {...common}
+          title="Heart rate"
+          unit="bpm"
+          valueKey="heartRate"
+          averageValue={finiteHeartRateAverage(
+            activityDashboard.activity.avgHeartRate,
+          )}
+        />
+      );
+    }
+    if (widget === "elevation") {
+      return (
+        <MiniLineChart
+          {...common}
+          title="Elevation profile"
+          unit="m"
+          valueKey="altitudeMeters"
+          selectedInterval={
+            interval && interval.start !== null && interval.end !== null
+              ? { start: interval.start, end: interval.end }
+              : null
+          }
+          readoutDetail={elevationReadout}
+        />
+      );
+    }
+    return (
+      <MiniLineChart
+        {...common}
+        title="Speed"
+        unit="km/h"
+        valueKey="speedKmh"
+        formatValue={speedKmhLabel}
+        averageValue={finiteChartAverage(
+          activityDashboard.charts.points.map((point) => point.speedKmh),
+        )}
+      />
+    );
+  };
+  const renderEnlarged = (widget: EnlargeableWidget, size: WidgetBodySize) => {
+    if (!activityDashboard) return null;
+    if (widget === "route") {
+      return (
+        <RouteMap
+          route={activityDashboard.route}
+          selectedSourceElapsedSec={mapSampleSec}
+          viewport={routeMapViewportFor(size)}
+        />
+      );
+    }
+    if (widget === "zones") {
+      return (
+        <HeartRateZoneTimeChart summary={activityDashboard.heartRateZones} />
+      );
+    }
+    return renderChartWidget(widget);
+  };
   return (
     <section
       className={`activity-dashboard-panel ${activitySelectorCollapsed ? "activity-selector-collapsed" : ""}`}
@@ -559,18 +681,7 @@ export function ActivityView({
               <div className="activity-chart-grid">
                 {presentation.heartRate ? (
                   activityDashboard.detail.hasHeartRate ? (
-                    <MiniLineChart
-                      title="Heart rate"
-                      unit="bpm"
-                      points={activityDashboard.charts.points}
-                      valueKey="heartRate"
-                      onActiveSample={handleActiveSample}
-                      domainStartSec={activityDashboard.charts.domainStartSec}
-                      domainEndSec={activityDashboard.charts.domainEndSec}
-                      averageValue={finiteHeartRateAverage(
-                        activityDashboard.activity.avgHeartRate,
-                      )}
-                    />
+                    renderChartWidget("heartRate", enlargeWidget("heartRate"))
                   ) : (
                     <div className="activity-chart empty-state">
                       No heart-rate stream data available.
@@ -579,23 +690,7 @@ export function ActivityView({
                 ) : null}
                 {presentation.elevation ? (
                   activityDashboard.detail.hasElevation ? (
-                    <MiniLineChart
-                      title="Elevation profile"
-                      selectedInterval={
-                        interval &&
-                        interval.start !== null &&
-                        interval.end !== null
-                          ? { start: interval.start, end: interval.end }
-                          : null
-                      }
-                      unit="m"
-                      points={activityDashboard.charts.points}
-                      valueKey="altitudeMeters"
-                      onActiveSample={handleActiveSample}
-                      domainStartSec={activityDashboard.charts.domainStartSec}
-                      domainEndSec={activityDashboard.charts.domainEndSec}
-                      readoutDetail={elevationReadout}
-                    />
+                    renderChartWidget("elevation", enlargeWidget("elevation"))
                   ) : (
                     <div className="activity-chart empty-state">
                       No per-point altitude stream data available.
@@ -604,21 +699,7 @@ export function ActivityView({
                 ) : null}
                 {presentation.speed ? (
                   activityDashboard.charts.speed?.status === "available" ? (
-                    <MiniLineChart
-                      title="Speed"
-                      unit="km/h"
-                      points={activityDashboard.charts.points}
-                      valueKey="speedKmh"
-                      onActiveSample={handleActiveSample}
-                      domainStartSec={activityDashboard.charts.domainStartSec}
-                      domainEndSec={activityDashboard.charts.domainEndSec}
-                      formatValue={speedKmhLabel}
-                      averageValue={finiteChartAverage(
-                        activityDashboard.charts.points.map(
-                          (point) => point.speedKmh,
-                        ),
-                      )}
-                    />
+                    renderChartWidget("speed", enlargeWidget("speed"))
                   ) : (
                     <div className="activity-chart empty-state">
                       <strong>Speed</strong>
@@ -638,27 +719,14 @@ export function ActivityView({
                 {presentation.showRoute ? (
                   <RouteMap
                     route={activityDashboard.route}
-                    selectedSourceElapsedSec={
-                      chartSelection?.dashboard === activityDashboard &&
-                      activityDashboardState === "loaded" &&
-                      ((chartSelection.owner === "heartRate" &&
-                        presentation.heartRate &&
-                        activityDashboard.detail.hasHeartRate) ||
-                        (chartSelection.owner === "altitudeMeters" &&
-                          presentation.elevation &&
-                          activityDashboard.detail.hasElevation) ||
-                        (chartSelection.owner === "speedKmh" &&
-                          presentation.speed &&
-                          activityDashboard.charts.speed?.status ===
-                            "available"))
-                        ? chartSelection.sourceElapsedSec
-                        : null
-                    }
+                    selectedSourceElapsedSec={mapSampleSec}
+                    onEnlarge={enlargeWidget("route")}
                   />
                 ) : null}
                 {presentation.zones ? (
                   <HeartRateZoneTimeChart
                     summary={activityDashboard.heartRateZones}
+                    onEnlarge={enlargeWidget("zones")}
                   />
                 ) : null}
               </div>
@@ -797,6 +865,15 @@ export function ActivityView({
           </p>
         )}
       </div>
+      {enlarged && enlarged.dashboard === activityDashboard ? (
+        <ActivityWidgetModal
+          title={ENLARGED_TITLES[enlarged.widget]}
+          opener={enlarged.opener}
+          onClose={() => setEnlarged(null)}
+        >
+          {(size) => renderEnlarged(enlarged.widget, size)}
+        </ActivityWidgetModal>
+      ) : null}
       {(!activitySelectorCollapsed &&
         activityListState !== "loading" &&
         activities.length > 0) ||

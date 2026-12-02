@@ -49,6 +49,16 @@ pub enum Chart {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
+pub enum Widget {
+    HeartRate,
+    Elevation,
+    Speed,
+    Route,
+    Zones,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Table {
     ChatAnswer,
     WeeklyPoints,
@@ -99,6 +109,9 @@ pub enum Step {
     ReadoutClear {},
     Presentation { zone: String, label: String },
     Terrain { section: u8 },
+    Enlarge { widget: Widget },
+    EnlargeState { widget: Widget },
+    EnlargeClose {},
     Table { table: Table, axis: Axis, index: u8 },
     Scroll { region: Region, position: f64 },
     ChatText { text: String },
@@ -154,6 +167,7 @@ impl Step {
             | Self::HistoryWeekState {}
             | Self::HealthPeriodState { .. }
             | Self::ProgressPeriodState { .. }
+            | Self::EnlargeState { .. }
             | Self::ReadoutState {} => count == Some(2) && value["ready"].is_boolean(),
             _ => count == Some(1),
         }
@@ -172,6 +186,9 @@ mod tests {
             json!({"action":"viewport", "width":1280, "height":850}),
             json!({"action":"activity-find", "id":"alpine-hike"}),
             json!({"action":"terrain", "section":1}),
+            json!({"action":"enlarge", "widget":"route"}),
+            json!({"action":"enlarge-state", "widget":"zones"}),
+            json!({"action":"enlarge-close"}),
             json!({"action":"table", "table":"chat-answer", "axis":"column", "index":2}),
             json!({"action":"scroll", "region":"plan", "position":1}),
             json!({"action":"chat-text", "text":"How was my invented hike?"}),
@@ -197,6 +214,9 @@ mod tests {
             json!({"action":"viewport", "width":2000, "height":850}),
             json!({"action":"activity-find", "id":"../other"}),
             json!({"action":"terrain", "section":0}),
+            json!({"action":"enlarge", "widget":"arbitrary"}),
+            json!({"action":"enlarge", "widget":"route", "selector":".x"}),
+            json!({"action":"enlarge-close", "extra":1}),
             json!({"action":"table", "table":"arbitrary", "axis":"column", "index":2}),
             json!({"action":"scroll", "region":"plan", "position":1.001}),
             json!({"action":"chat-text", "text":"🏔".repeat(257)}),
@@ -222,6 +242,9 @@ mod tests {
         }
         for ready in [
             Step::ReadoutState {},
+            Step::EnlargeState {
+                widget: Widget::Route,
+            },
             Step::ChatPendingState {},
             Step::HistoryWeekState {},
             Step::ActivitySearchState {},

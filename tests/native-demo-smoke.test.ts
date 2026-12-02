@@ -110,6 +110,9 @@ const NEW_STEPS: Record<string, unknown>[] = [
   { action: "readout-state" },
   { action: "readout-clear" },
   { action: "chat-pending-state" },
+  { action: "enlarge", widget: "route" },
+  { action: "enlarge-state", widget: "route" },
+  { action: "enlarge-close" },
   { action: "presentation", zone: "UTC", label: "Outbeat coach" },
 ];
 
@@ -184,6 +187,44 @@ describe("demo-admitted scene actions", () => {
     expect((await demo({ action: "progress-period", period: "24m" })).ok).toBe(
       false,
     );
+  });
+
+  it("opens an enlarged widget through its real icon button and closes it through the real Close button", async () => {
+    load();
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<button class="activity-widget-enlarge" aria-label="Enlarge Route map"></button>`,
+    );
+    const opener = document.querySelector(
+      ".activity-widget-enlarge",
+    ) as HTMLButtonElement;
+    opener.addEventListener("click", () =>
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        `<dialog open class="activity-widget-dialog" aria-label="Route map">
+          <div class="activity-widget-header"><h2>Route map</h2><button>Close</button></div>
+          <svg class="route-map-svg"></svg></dialog>`,
+      ),
+    );
+    document.addEventListener("click", (event) => {
+      if ((event.target as Element).textContent === "Close")
+        document.querySelector("dialog")?.remove();
+    });
+    expect(
+      (await demo({ action: "enlarge-state", widget: "route" })).ready,
+    ).toBe(false);
+    expect((await demo({ action: "enlarge", widget: "route" })).ok).toBe(true);
+    expect(
+      (await demo({ action: "enlarge-state", widget: "route" })).ready,
+    ).toBe(true);
+    // A different widget title never reads as ready.
+    expect(
+      (await demo({ action: "enlarge-state", widget: "zones" })).ready,
+    ).toBe(false);
+    expect((await demo({ action: "enlarge", widget: "speed" })).ok).toBe(false);
+    expect((await demo({ action: "enlarge-close" })).ok).toBe(true);
+    expect(document.querySelector("dialog")).toBeNull();
+    expect((await demo({ action: "enlarge-close" })).ok).toBe(false);
   });
 
   it("types the activity search through the real input and clears it after selection", async () => {

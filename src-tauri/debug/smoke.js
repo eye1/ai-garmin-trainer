@@ -5126,6 +5126,13 @@
     plan: ".training-plan-content",
     health: ".health-dashboard-content",
   };
+  const demoWidgetTitles = {
+    "heart-rate": "Heart rate",
+    elevation: "Elevation profile",
+    speed: "Speed",
+    route: "Route map",
+    zones: "Time in HR zones",
+  };
   function demoUnique(selector, root = document) {
     const nodes = [...root.querySelectorAll(selector)].filter(visible);
     if (nodes.length !== 1) throw Error("Missing or ambiguous demo target");
@@ -5560,6 +5567,41 @@
         if (!chart.querySelector('.terrain-selection[width]:not([width="0"])'))
           throw Error("Terrain selection has no elevation highlight");
         demoAlign(chart, demoUnique(demoRegions.activity));
+        break;
+      }
+      case "enlarge": {
+        const button = target(
+          `Enlarge ${demoWidgetTitles[step.widget]}`,
+          ".activity-widget-enlarge",
+        );
+        demoClick(button);
+        await demoPaint();
+        break;
+      }
+      case "enlarge-state": {
+        const dialog = [
+          ...document.querySelectorAll("dialog.activity-widget-dialog[open]"),
+        ];
+        return {
+          ok: true,
+          ready:
+            dialog.length === 1 &&
+            dialog[0].getAttribute("aria-label") ===
+              demoWidgetTitles[step.widget] &&
+            !!dialog[0].querySelector(
+              ".activity-chart svg, .route-map-svg, .hr-zone-bars",
+            ),
+        };
+      }
+      case "enlarge-close": {
+        const close = [
+          ...document.querySelectorAll(
+            "dialog.activity-widget-dialog[open] .activity-widget-header button",
+          ),
+        ].filter(visible);
+        if (close.length !== 1) throw Error("Missing or ambiguous demo target");
+        demoClick(close[0]);
+        await demoPaint();
         break;
       }
       case "table":

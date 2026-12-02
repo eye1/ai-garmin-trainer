@@ -27,6 +27,7 @@ WAITED = {
     'health-period': 'health-period-state',
     'progress-period': 'progress-period-state',
     'readout': 'readout-state',
+    'enlarge': 'enlarge-state',
 }
 WAITED_ARGS = {
     'plan-tab': ('tab',),
@@ -34,6 +35,7 @@ WAITED_ARGS = {
     'health-period': ('period',),
     'progress-period': ('period',),
     'readout': (),
+    'enlarge': ('widget',),
 }
 
 VIEWS = {

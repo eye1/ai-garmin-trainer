@@ -32,6 +32,8 @@ Pure `analytics/activity-dashboard-calculations.ts` builds charts/routes over or
 
 Stored `sourceElapsedSec` stays distinct from timestamp-derived display time. ActivityView owns payload-scoped pointer/keyboard selection/clearing; RouteMap finds nearest retained GPS key (earlier ties, stable duplicates) and draws a non-intercepting dot without moving the viewport. Missing metadata/GPS hides only the dot. No interpolation, fetch, persistence or terrain linkage.
 
+Heart rate, Elevation profile, Speed, Route map and Time in HR zones each carry an icon-only enlarge button in their header, hidden for empty or unavailable states. ActivityView owns the single open widget and renders a fresh instance of the same component with the same payload in `activity-widget-modal.tsx`, a native near-window dialog; closing it restores focus to its button, and an activity change closes it. The dialog consumes Escape, so the shell's window handler never closes the dashboard behind it. `RouteMap` takes an optional viewport (inline stays 420×220); the modal passes its measured, bounded body size so the enlarged map covers more tiles, with its own zoom, pan and Fit and the same attribution and offline fallback.
+
 ## Shared activity terrain-section evidence
 
 `analytics/terrain-sections.ts` owns pure `terrain-v3` elevation-profile analysis; it is not a coaching score. `createTerrainAnalysis` shares one capped normalized read between dashboard/tool, detects the 100000-point limit and recomputes imported changes without cache/raw/connector/schema dependencies. Its `parameters` include the effective section minimum and grade-change threshold.

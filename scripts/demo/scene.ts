@@ -43,6 +43,16 @@ const step = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("activity"), id: slug.max(59) }),
   z.strictObject({ type: z.literal("terrain"), section: int(1, 100) }),
   z.strictObject({
+    type: z.literal("enlarge"),
+    widget: z.enum(["heart-rate", "elevation", "speed", "route", "zones"]),
+  }),
+  z.strictObject({ type: z.literal("enlarge-close") }),
+  z.strictObject({
+    type: z.literal("viewport"),
+    width: int(420, 1440),
+    height: int(600, 960),
+  }),
+  z.strictObject({
     type: z.literal("table"),
     table,
     axis: z.enum(["row", "column"]),

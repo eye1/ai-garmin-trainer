@@ -218,6 +218,13 @@ class StepTests(unittest.TestCase):
                 ],
             ),
             (
+                {'type': 'enlarge', 'widget': 'route'},
+                [
+                    {'action': 'enlarge', 'widget': 'route'},
+                    {'action': 'enlarge-state', 'widget': 'route'},
+                ],
+            ),
+            (
                 {'type': 'activity-search', 'text': 'snow'},
                 [
                     {'action': 'activity-search', 'text': 'snow'},
@@ -235,6 +242,7 @@ class StepTests(unittest.TestCase):
             {'type': 'cell-mark', 'row': 1, 'column': 2},
             {'type': 'total-mark'},
             {'type': 'readout-clear'},
+            {'type': 'enlarge-close'},
         ):
             renderer, calls = self.renderer()
             renderer.apply(step)

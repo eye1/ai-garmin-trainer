@@ -9,6 +9,10 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { type ActivityDashboardPayload } from "./contracts";
+import {
+  EnlargeWidgetButton,
+  type EnlargeHandler,
+} from "./activity-widget-modal";
 import { finiteNumberLabel } from "./formatting";
 import { offlineRouteCoordinates as routeMapCoordinates } from "../../lib/analytics/activity-route-layout";
 
@@ -359,6 +363,7 @@ export function MiniLineChart({
   note,
   selectedInterval,
   onActiveSample,
+  onEnlarge,
 }: {
   title: string;
   unit: string;
@@ -378,6 +383,7 @@ export function MiniLineChart({
     owner: "heartRate" | "altitudeMeters" | "speedKmh",
     sourceElapsedSec: number | null,
   ) => void;
+  onEnlarge?: EnlargeHandler;
 }) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const formatChartValue = useMemo(
@@ -531,6 +537,9 @@ export function MiniLineChart({
           {formatChartValue(preparedChart.minY)}–
           {formatChartValue(preparedChart.maxY)}
         </span>
+        {onEnlarge ? (
+          <EnlargeWidgetButton title={title} onEnlarge={onEnlarge} />
+        ) : null}
       </figcaption>
       <svg
         ref={attachChartSvg}
@@ -658,9 +667,35 @@ type RouteMapDragState = {
   lastClientY: number;
 };
 
+/** Inline viewport; the enlarged map passes a measured, bounded one instead. */
 const ROUTE_MAP_WIDTH = 420;
 
 const ROUTE_MAP_HEIGHT = 220;
+
+const ROUTE_MAP_MAX_WIDTH = 1920;
+
+const ROUTE_MAP_MAX_HEIGHT = 1200;
+
+/** Card padding, header, gaps and attribution around the SVG in the modal body. */
+const ROUTE_MAP_MODAL_CHROME = { x: 30, y: 130 };
+
+/** Bounded map viewport for the space the enlarged map card may use. */
+export function routeMapViewportFor(body: { width: number; height: number }) {
+  const fit = (available: number, minimum: number, maximum: number) =>
+    Math.round(Math.min(maximum, Math.max(minimum, available)));
+  return {
+    width: fit(
+      body.width - ROUTE_MAP_MODAL_CHROME.x,
+      ROUTE_MAP_WIDTH,
+      ROUTE_MAP_MAX_WIDTH,
+    ),
+    height: fit(
+      body.height - ROUTE_MAP_MODAL_CHROME.y,
+      ROUTE_MAP_HEIGHT,
+      ROUTE_MAP_MAX_HEIGHT,
+    ),
+  };
+}
 
 const ROUTE_MAP_PADDING = 14;
 
@@ -837,10 +872,15 @@ function nearestSupportedRoutePoint(
 export function RouteMap({
   route,
   selectedSourceElapsedSec = null,
+  viewport = { width: ROUTE_MAP_WIDTH, height: ROUTE_MAP_HEIGHT },
+  onEnlarge,
 }: {
   route: ActivityDashboardPayload["route"];
   selectedSourceElapsedSec?: number | null;
+  viewport?: { width: number; height: number };
+  onEnlarge?: EnlargeHandler;
 }) {
+  const { width: mapWidth, height: mapHeight } = viewport;
   const [mapBackgroundFailed, setMapBackgroundFailed] = useState(false);
   const [zoomOffset, setZoomOffset] = useState(0);
   const [panOffset, setPanOffset] =
@@ -850,27 +890,15 @@ export function RouteMap({
   const dragStateRef = useRef<RouteMapDragState | null>(null);
   const externalMapView = useMemo(
     () =>
-      externalRouteMapView(
-        route,
-        ROUTE_MAP_WIDTH,
-        ROUTE_MAP_HEIGHT,
-        zoomOffset,
-        panOffset,
-      ),
-    [route, zoomOffset, panOffset],
+      externalRouteMapView(route, mapWidth, mapHeight, zoomOffset, panOffset),
+    [route, mapWidth, mapHeight, zoomOffset, panOffset],
   );
   const canLoadExternalMap = route.status === "available" && !!externalMapView;
   const externalMapActive = canLoadExternalMap && !mapBackgroundFailed;
   const localSvgPoints = useMemo(
     () =>
-      routeMapCoordinates(
-        route,
-        ROUTE_MAP_WIDTH,
-        ROUTE_MAP_HEIGHT,
-        zoomOffset,
-        panOffset,
-      ),
-    [route, zoomOffset, panOffset],
+      routeMapCoordinates(route, mapWidth, mapHeight, zoomOffset, panOffset),
+    [route, mapWidth, mapHeight, zoomOffset, panOffset],
   );
   const svgPoints = externalMapActive ? externalMapView.points : localSvgPoints;
   const selectedPoint = nearestSupportedRoutePoint(
@@ -1006,6 +1034,9 @@ export function RouteMap({
             </button>
           </div>
         ) : null}
+        {onEnlarge && route.status === "available" && svgPoints.length >= 2 ? (
+          <EnlargeWidgetButton title="Route map" onEnlarge={onEnlarge} />
+        ) : null}
       </div>
       {route.status === "available" && svgPoints.length >= 2 ? (
         <>
@@ -1019,7 +1050,8 @@ export function RouteMap({
             ]
               .filter(Boolean)
               .join(" ")}
-            viewBox={`0 0 ${ROUTE_MAP_WIDTH} ${ROUTE_MAP_HEIGHT}`}
+            viewBox={`0 0 ${mapWidth} ${mapHeight}`}
+            style={{ aspectRatio: `${mapWidth} / ${mapHeight}` }}
             data-zoom-offset={zoomOffset}
             data-pan-x={Math.round(panOffset.x)}
             data-pan-y={Math.round(panOffset.y)}
@@ -1060,8 +1092,8 @@ export function RouteMap({
               }
               x="0"
               y="0"
-              width={ROUTE_MAP_WIDTH}
-              height={ROUTE_MAP_HEIGHT}
+              width={mapWidth}
+              height={mapHeight}
               rx="16"
             />
             {externalMapActive ? (
@@ -1164,8 +1196,10 @@ export function RouteMap({
 
 export function HeartRateZoneTimeChart({
   summary,
+  onEnlarge,
 }: {
   summary: ActivityDashboardPayload["heartRateZones"];
+  onEnlarge?: EnlargeHandler;
 }) {
   const unavailableMessages = {
     missing_zones: "HR-zone boundaries unavailable.",
@@ -1184,6 +1218,9 @@ export function HeartRateZoneTimeChart({
         <div>
           <h2>Time in HR zones</h2>
         </div>
+        {onEnlarge && summary.status === "available" ? (
+          <EnlargeWidgetButton title="Time in HR zones" onEnlarge={onEnlarge} />
+        ) : null}
       </div>
       {summary.status === "available" ? (
         <>
