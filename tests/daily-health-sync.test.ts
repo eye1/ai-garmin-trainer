@@ -1,11 +1,11 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installSyntheticKey } from "./garmin-reader-fake";
 import type { NormalizedDailyHealth } from "../src/lib/garmin/types";
 
-const dbDir = join(tmpdir(), "ai-garmin-daily-health-sync-tests");
+let dbDir: string | undefined;
 const mcpState = {
   failStart: false,
   activities: [] as Array<Record<string, unknown>>,
@@ -213,8 +213,7 @@ function recordDailyHealthPayloadEvidence(
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-07-23T12:00:00Z"));
-  rmSync(dbDir, { recursive: true, force: true });
-  mkdirSync(dbDir, { recursive: true });
+  dbDir = mkdtempSync(join(tmpdir(), "ai-garmin-daily-health-sync-tests-"));
   process.env.DATABASE_PATH = join(dbDir, `${crypto.randomUUID()}.sqlite`);
   process.env.GARMIN_HISTORY_START_DATE = SEEDED_FROM;
   mcpState.failStart = false;
@@ -227,8 +226,13 @@ beforeEach(async () => {
   await installSyntheticKey();
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
+  if (!dbDir) return;
+  const { getDatabase } = await import("../src/lib/db/connection");
+  getDatabase().close();
+  rmSync(dbDir, { recursive: true, force: true });
+  dbDir = undefined;
 });
 
 describe("Garmin daily health adaptive freshness", () => {

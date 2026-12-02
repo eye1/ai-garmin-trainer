@@ -1,17 +1,24 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { normalizeActivityDetail } from "../src/lib/garmin/detail-normalize";
 import { normalizeActivity } from "../src/lib/garmin/normalize";
 
-const dbDir = join(tmpdir(), "ai-garmin-detail-sync-tests");
+let dbDir: string | undefined;
 
 beforeEach(() => {
-  rmSync(dbDir, { recursive: true, force: true });
-  mkdirSync(dbDir, { recursive: true });
+  dbDir = mkdtempSync(join(tmpdir(), "ai-garmin-detail-sync-tests-"));
   process.env.DATABASE_PATH = join(dbDir, `${crypto.randomUUID()}.sqlite`);
   vi.resetModules();
+});
+
+afterEach(async () => {
+  if (!dbDir) return;
+  const { getDatabase } = await import("../src/lib/db/connection");
+  getDatabase().close();
+  rmSync(dbDir, { recursive: true, force: true });
+  dbDir = undefined;
 });
 
 async function repository() {

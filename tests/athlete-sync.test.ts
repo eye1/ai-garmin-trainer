@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ import {
 import { normalizeActivityDetail } from "../src/lib/garmin/detail-normalize";
 import { normalizeActivity } from "../src/lib/garmin/normalize";
 
-const dbDir = join(tmpdir(), "ai-garmin-athlete-sync-tests");
+let dbDir: string | undefined;
 const mcpState = {
   failAthlete: false,
   failBodyMetrics: false,
@@ -86,8 +86,7 @@ vi.mock("../src/lib/garmin/official-reader", () =>
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-07-22T12:00:00Z"));
-  rmSync(dbDir, { recursive: true, force: true });
-  mkdirSync(dbDir, { recursive: true });
+  dbDir = mkdtempSync(join(tmpdir(), "ai-garmin-athlete-sync-tests-"));
   process.env.DATABASE_PATH = join(dbDir, `${crypto.randomUUID()}.sqlite`);
   process.env.GARMIN_HISTORY_START_DATE = "2026-07-21";
   mcpState.failAthlete = false;
@@ -100,8 +99,13 @@ beforeEach(async () => {
   await installSyntheticKey();
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
+  if (!dbDir) return;
+  const { getDatabase } = await import("../src/lib/db/connection");
+  getDatabase().close();
+  rmSync(dbDir, { recursive: true, force: true });
+  dbDir = undefined;
 });
 
 describe("Garmin sync athlete baseline stage", () => {
