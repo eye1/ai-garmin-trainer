@@ -1,16 +1,23 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 
-const dbDir = join(tmpdir(), "ai-garmin-supplement-read-tests");
+let dbDir: string | undefined;
 
 beforeEach(() => {
-  rmSync(dbDir, { recursive: true, force: true });
-  mkdirSync(dbDir, { recursive: true });
+  dbDir = mkdtempSync(join(tmpdir(), "ai-garmin-supplement-read-tests-"));
   process.env.DATABASE_PATH = join(dbDir, `${crypto.randomUUID()}.sqlite`);
   vi.resetModules();
+});
+
+afterEach(async () => {
+  if (!dbDir) return;
+  const { getDatabase } = await import("../src/lib/db/connection");
+  getDatabase().close();
+  rmSync(dbDir, { recursive: true, force: true });
+  dbDir = undefined;
 });
 
 async function open() {
