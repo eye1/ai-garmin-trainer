@@ -35,6 +35,7 @@ async function harness(
   options: { limit?: string; cancelAfter?: number } = {},
 ) {
   const repo = await import("../src/lib/db/repository");
+  const extraRepo = await import("../src/lib/db/extra-data-repository");
   const local = await import("../src/lib/local-data/composition");
   const { createGarminImports } = await import("../src/lib/garmin/sync-import");
   const { createOfficialReader } =
@@ -89,6 +90,12 @@ async function harness(
       upsertActivityDetail: repo.upsertActivityDetail,
       upsertActivityHrZoneTime: repo.upsertActivityHrZoneTime,
       upsertDailyHealth: repo.upsertDailyHealth,
+      upsertDailyExtras: (days) => extraRepo.upsertDailyExtras(days),
+      upsertActivityListExtras: (items) =>
+        extraRepo.upsertActivityListExtras(items),
+      upsertFitActivityExtras: (garminId, extras) =>
+        extraRepo.upsertFitActivityExtras(garminId, extras),
+      recordExtraCoverage: (entries) => extraRepo.recordExtraCoverage(entries),
       writeGarminAthleteBaselineRefresh: repo.writeGarminAthleteBaselineRefresh,
       writeGarminBodyMetricsRefresh: repo.writeGarminBodyMetricsRefresh,
       getDetailAvailability: (id) =>
@@ -98,7 +105,8 @@ async function harness(
   const { getDatabase } = await import("../src/lib/db/connection");
   const { FRESHNESS_CHECKPOINT } =
     await import("../src/lib/garmin/latest-policy");
-  const { normalizeDailyHealth } = await import("./legacy-normalize");
+  const { normalizeDailyHealthRow: normalizeDailyHealth } =
+    await import("./garmin-reader-fake");
   return {
     api,
     imports,
@@ -370,8 +378,12 @@ describe("official reader composed with import and SQLite", () => {
     populate(account);
     const h = await harness(account, { limit: "2026-09-01" });
     h.repo.upsertDailyHealth([
-      h.normalizeDailyHealth("2026-09-02", { stats: { total_steps: 1111 } }),
-      h.normalizeDailyHealth("2026-09-18", { stats: { total_steps: 2222 } }),
+      h.normalizeDailyHealth("2026-09-02", {
+        summary: { movement: { steps: { value: 1111 } } },
+      }),
+      h.normalizeDailyHealth("2026-09-18", {
+        summary: { movement: { steps: { value: 2222 } } },
+      }),
     ]);
     const download = (final: boolean) => ({
       source: "download",

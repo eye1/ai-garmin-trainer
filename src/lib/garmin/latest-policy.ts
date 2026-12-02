@@ -1,6 +1,5 @@
 import { shiftDate } from "./history-policy";
 import type { DayCoverage } from "./coverage-policy";
-import type { PrimaryUpload } from "./primary-upload";
 
 export const FRESHNESS_CHECKPOINT = "garmin_latest_freshness_v1";
 type HealthDownload =
@@ -153,36 +152,6 @@ export function latestHealthDates(
   return [...dates]
     .filter((date) => date <= today && (!floor || date >= floor))
     .sort();
-}
-
-export function downloadedHealth(
-  date: string,
-  upload: PrimaryUpload,
-  downloadedAt: Date,
-): HealthDownload {
-  const [year, month, day] = date.split("-").map(Number);
-  const end = new Date(year, month - 1, day + 1).getTime();
-  const known = upload.kind === "known";
-  const earliest = known ? Date.parse(upload.uploadedAt) : NaN;
-  const latest = known
-    ? Date.parse(upload.uploadedThrough ?? upload.uploadedAt)
-    : NaN;
-  return {
-    source: "download",
-    final:
-      known &&
-      date < localDate(downloadedAt) &&
-      earliest > end &&
-      latest >= earliest &&
-      downloadedAt.getTime() > latest,
-    downloadedAt: downloadedAt.toISOString(),
-    dayEndedAt: new Date(end).toISOString(),
-    primaryId: known ? upload.primaryId : null,
-    uploadedAt: known ? upload.uploadedAt : null,
-    ...(known && upload.uploadedThrough
-      ? { uploadedThrough: upload.uploadedThrough }
-      : {}),
-  };
 }
 
 export function coveredHealth(

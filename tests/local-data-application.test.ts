@@ -28,7 +28,7 @@ import {
 } from "../src/lib/local-data/coverage-policy";
 import { buildDashboardDetail } from "../src/lib/local-data/dashboard-policy";
 import { normalizeActivity } from "../src/lib/garmin/normalize";
-import { normalizeDailyHealth } from "./legacy-normalize";
+import { normalizeDailyHealthRow as normalizeDailyHealth } from "./garmin-reader-fake";
 import type { GarminAthleteBaselineDto } from "../src/lib/garmin/types";
 import type { LocalDataCounts } from "../src/lib/local-data/contracts";
 

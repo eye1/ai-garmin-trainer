@@ -2,14 +2,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installSyntheticKey } from "./legacy-composition";
+import { installSyntheticKey } from "./garmin-reader-fake";
 import {
   HISTORY_CHECKPOINT,
   historyState,
   shiftDate,
   SYNC_LIMITS,
 } from "../src/lib/garmin/history-policy";
-import { createGarminReader } from "./legacy-reader-double";
 
 import {
   DISCOVERY_CHECKPOINT,
@@ -35,79 +34,150 @@ const remote = vi.hoisted(() => ({
   bodyFailed: false,
   hang: false,
   stepsStart: "",
+  dailyAdmissions: 1,
 }));
-vi.mock("../src/lib/garmin/official-reader", async () =>
-  (await import("./legacy-composition")).legacyReaderModule(
-    class {
-      async start() {}
-      close() {}
-      async callTool(name: string, args: Record<string, unknown>) {
-        remote.calls.push({ name, args });
-        if (
-          remote.bodyFailed &&
-          [
-            "get_user_profile",
-            "get_body_composition",
-            "get_weigh_ins",
-          ].includes(name)
-        )
-          throw new Error("body fixture read failed");
-        if (remote.cancelAt === remote.calls.length) remote.cancelled = true;
-        if (remote.advanceAt === remote.calls.length)
-          vi.setSystemTime(Date.now() + SYNC_LIMITS.milliseconds + 1);
-        if (name === "get_stats") {
-          if (remote.hang) return new Promise<string>(() => {});
-          if (remote.failure) return remote.failure;
-          return JSON.stringify(remote.stats.get(String(args.date)) ?? {});
-        }
-        if (name === "get_sleep_summary")
-          return JSON.stringify(remote.sleep.get(String(args.date)) ?? {});
-        if (name === "get_body_battery") return "[]";
-        if (name === "get_activities_by_date")
-          return JSON.stringify(
-            String(args.end_date) < "2026-09-08"
-              ? (remote.pages.get(Number(args.page)) ?? {
-                  activities: [],
-                  has_more: false,
-                })
-              : { activities: [], has_more: false },
-          );
-        if (name === "get_weekly_steps") {
-          const data: { week_start: string; days_with_data: number }[] = [];
-          if (!remote.stepsStart)
-            data.push({ week_start: String(args.end_date), days_with_data: 1 });
-          else
-            for (
-              let week = String(args.end_date);
-              week >= remote.stepsStart && data.length < Number(args.weeks);
-              week = shiftDate(week, -7)
-            )
-              data.push({ week_start: week, days_with_data: 7 });
-          return JSON.stringify({
-            end_date: args.end_date,
-            weeks_requested: args.weeks,
-            weeks_returned: data.length,
-            weekly_data: data,
-          });
-        }
-        if (name === "get_user_profile")
-          return '{"userData":{"weight":70,"height":180}}';
-        if (name === "get_body_composition")
-          return JSON.stringify({
-            dateWeightList: [
-              { date: "2020-01-01", weight: 90 },
-              { date: "2026-09-21", weight: 70 },
-            ].filter(
-              (row) =>
-                row.date >= String(args.start_date) &&
-                row.date <= String(args.end_date),
-            ),
-          });
-        return "{}";
-      }
+const DAILY_REQUESTS = ["get_stats", "get_sleep_summary", "get_body_battery"];
+vi.mock("../src/lib/garmin/official-reader", async () => {
+  const fake = await import("./garmin-reader-fake");
+  const { normalizeActivity } = await import("../src/lib/garmin/normalize");
+  const { normalizeActivityDetail } =
+    await import("../src/lib/garmin/detail-normalize");
+  const { UnrecognizedHealthReply } =
+    await import("../src/lib/garmin/history-policy");
+  const { shiftDate } = await import("../src/lib/garmin/history-policy");
+  const record = (name: string, args: Record<string, unknown>) => {
+    remote.calls.push({ name, args });
+    if (
+      remote.bodyFailed &&
+      ["get_user_profile", "get_body_composition", "get_weigh_ins"].includes(
+        name,
+      )
+    )
+      throw new Error("body fixture read failed");
+    if (remote.cancelAt === remote.calls.length) remote.cancelled = true;
+    if (remote.advanceAt === remote.calls.length)
+      vi.setSystemTime(Date.now() + SYNC_LIMITS.milliseconds + 1);
+  };
+  return fake.fakeOfficialReaderModule((deps) => ({
+    calls: [],
+    get dailyAdmissions() {
+      return remote.dailyAdmissions;
     },
-  ),
-);
+    async onRequest(method, index, args) {
+      if (method !== "dailyHealthEvidence") return;
+      const date = String(args[0]);
+      record(DAILY_REQUESTS[index], { date });
+      if (index !== 0) return;
+      if (remote.hang) return new Promise<void>(() => {});
+      if (
+        remote.failure.startsWith("Error") &&
+        /429|rate.?limit|401|403|unauthori|auth|token/i.test(remote.failure)
+      )
+        throw fake.safeFailure(remote.failure);
+    },
+    dailyHealthEvidence(date) {
+      if (remote.failure) {
+        if (remote.failure.startsWith("{"))
+          throw new UnrecognizedHealthReply("stats");
+        throw fake.safeFailure(remote.failure);
+      }
+      const stats = remote.stats.get(date) as
+        Record<string, unknown> | undefined;
+      if (stats && !("total_steps" in stats) && Object.keys(stats).length)
+        throw new UnrecognizedHealthReply("stats");
+      const sleep = remote.sleep.get(date) as
+        Record<string, unknown> | undefined;
+      const summary = stats && {
+        movement: { steps: { value: stats.total_steps } },
+      };
+      const sleepRow = sleep && { sleepTimeSeconds: sleep.sleep_seconds };
+      fake.archiveDailyHealth(deps.archive, date, {
+        summary,
+        sleep: sleepRow,
+      });
+      return {
+        day: fake.normalizeDailyHealthRow(date, { summary, sleep: sleepRow }),
+        coverage: { kind: "none" as const, reason: "not-returned" as const },
+      };
+    },
+    profile() {
+      record("get_user_profile", {});
+      return { userData: { weight: 70, height: 180 } };
+    },
+    cyclingFtp() {
+      record("get_cycling_ftp", {});
+      return {};
+    },
+    bodyComposition(start, end) {
+      record("get_body_composition", { start_date: start, end_date: end });
+      return {
+        dateWeightList: [
+          { date: "2020-01-01", weight: 90 },
+          { date: "2026-09-21", weight: 70 },
+        ].filter((row) => row.date >= start && row.date <= end),
+      };
+    },
+    weighIns(start, end) {
+      record("get_weigh_ins", { start_date: start, end_date: end });
+      return {};
+    },
+    activityPage(start, end, page) {
+      record("get_activities_by_date", {
+        start_date: start,
+        end_date: end,
+        page,
+      });
+      const found =
+        end < "2026-09-08"
+          ? (remote.pages.get(page) ?? { activities: [], has_more: false })
+          : { activities: [], has_more: false };
+      return {
+        activities: found.activities.map((activity) =>
+          normalizeActivity(activity),
+        ),
+        hasMore: found.has_more,
+        nextPage: found.next_page,
+      };
+    },
+    weeklySteps(endDate, weeks) {
+      record("get_weekly_steps", { end_date: endDate, weeks });
+      const data: { week_start: string; days_with_data: number }[] = [];
+      if (!remote.stepsStart)
+        data.push({ week_start: endDate, days_with_data: 1 });
+      else
+        for (
+          let week = endDate;
+          week >= remote.stepsStart && data.length < weeks;
+          week = shiftDate(week, -7)
+        )
+          data.push({ week_start: week, days_with_data: 7 });
+      const startDate = shiftDate(endDate, -(weeks * 7 - 1));
+      const positive = new Set<string>();
+      for (const row of data)
+        for (let day = 0; day < 7; day += 1) {
+          const date = shiftDate(row.week_start, day);
+          if (date >= startDate && date <= endDate) positive.add(date);
+        }
+      return {
+        startDate,
+        endDate,
+        positiveDates: [...positive].sort().reverse(),
+        weeksWithData: data.length,
+      };
+    },
+    activityDetail(garminId) {
+      record("get_activity_fit_data", { activity_id: garminId });
+      return {
+        recognized: true,
+        detail: normalizeActivityDetail(garminId, {}),
+      };
+    },
+    activityHrZoneTime(garminId) {
+      record("get_activity_hr_in_timezones", { activity_id: garminId });
+      return null;
+    },
+  }));
+});
 let directory: string;
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), "garmin-history-"));
@@ -127,6 +197,7 @@ beforeEach(async () => {
     bodyFailed: false,
     hang: false,
     stepsStart: "",
+    dailyAdmissions: 1,
   });
   vi.resetModules();
   await installSyntheticKey();
@@ -203,7 +274,7 @@ describe("bounded discovery through the real HTTP/composition/reader/SQLite seam
       nextDate: "2026-09-07",
       checks: 0,
     });
-    expect(result.history.health.checks).toBe(6);
+    expect(result.history.health.checks).toBe(31);
     expect(result.bodyMetrics.availability).toBe("failed");
   });
 
@@ -227,7 +298,7 @@ describe("bounded discovery through the real HTTP/composition/reader/SQLite seam
       status: "budget-limited",
       stopReason: "required-work-remaining",
     });
-    expect(repo.dataCounts().healthDays).toBe(20);
+    expect(repo.dataCounts().healthDays).toBe(45);
     expect(
       db
         .prepare(
@@ -294,31 +365,29 @@ describe("bounded discovery through the real HTTP/composition/reader/SQLite seam
         remoteLowerBound: null,
         health: {
           unit: "date",
-          checks: 6,
+          checks: 31,
           checksWithMetrics: 0,
           oldestImported: null,
-          nextDate: "2026-09-01",
+          nextDate: "2026-08-07",
         },
       },
     });
     expect(healthDates().slice(0, 2)).toEqual(["2026-09-21", "2026-09-20"]);
     expect(remote.calls[0].name).toBe("get_stats");
-    expect(remote.calls[1].name).toBe("get_sleep_summary");
-    expect(remote.calls[2].name).toBe("get_body_battery");
     expect(first.history.operations).toBeGreaterThanOrEqual(
       remote.calls.length,
     );
     expect(first.history.operations).toBeLessThanOrEqual(
       SYNC_LIMITS.operations,
     );
-    expect(healthDates()).toHaveLength(20);
+    expect(healthDates()).toHaveLength(45);
     const oldDates = healthDates().filter((date) => date < "2026-09-08");
     remote.calls = [];
     const next = await app.runGarminSync();
-    expect(next.history.health.nextDate).toBe("2026-08-26");
+    expect(next.history.health.nextDate).toBe("2026-07-07");
     for (const date of oldDates) expect(healthDates()).not.toContain(date);
     const summary = repo.importSummary();
-    expect(summary.history?.health.checks).toBe(12);
+    expect(summary.history?.health.checks).toBe(62);
     expect(summary.history?.remoteLowerBound).toBeNull();
     expect(summary.healthCoverage.metrics.stepsDays).toBe(0);
   });
@@ -331,7 +400,7 @@ describe("bounded discovery through the real HTTP/composition/reader/SQLite seam
     saved.body.nextDate = "2020-01-10";
     repo.saveCheckpoint(HISTORY_CHECKPOINT, JSON.stringify(saved));
     remote.stats.set("2020-01-10", { total_steps: 0 });
-    remote.sleep.set("2020-01-01", { sleep_seconds: 3600 });
+    remote.sleep.set("2019-12-01", { sleep_seconds: 3600 });
     const first = await app.runGarminSync();
     expect(first.history.health).toMatchObject({
       checksWithMetrics: 1,
@@ -342,7 +411,7 @@ describe("bounded discovery through the real HTTP/composition/reader/SQLite seam
     const second = await app.runGarminSync();
     expect(second.history.health).toMatchObject({
       checksWithMetrics: 2,
-      oldestImported: "2020-01-01",
+      oldestImported: "2019-12-01",
     });
     expect(second.healthCoverage.metrics.stepsDays).toBe(1);
     expect(second.healthCoverage.metrics.sleepDays).toBe(1);
@@ -389,6 +458,7 @@ describe("bounded discovery through the real HTTP/composition/reader/SQLite seam
   it("cancels between nested date reads without committing a partial date, then resumes idempotently", async () => {
     const app = await import("../src/lib/garmin/composition");
     const repo = await import("./storage-fixture");
+    remote.dailyAdmissions = 3;
     remote.cancelAt = 2;
     const stopped = await app.runGarminSync(undefined, {
       cancelled: () => remote.cancelled,
@@ -399,6 +469,7 @@ describe("bounded discovery through the real HTTP/composition/reader/SQLite seam
     expect(repo.dataCounts().healthDays).toBe(0);
     remote.cancelAt = 0;
     remote.cancelled = false;
+    remote.dailyAdmissions = 1;
     const resumed = await app.runGarminSync();
     expect(resumed).toMatchObject({
       status: "budget-limited",
@@ -406,11 +477,12 @@ describe("bounded discovery through the real HTTP/composition/reader/SQLite seam
     });
     const count = repo.dataCounts().healthDays;
     await app.runGarminSync();
-    expect(repo.dataCounts().healthDays).toBe(count + 6);
+    expect(repo.dataCounts().healthDays).toBe(count + 31);
     expect(repo.importSummary().history?.outcome).toBe("budget-limited");
   });
 
   it("enforces elapsed-time admission before the next nested read", async () => {
+    remote.dailyAdmissions = 3;
     remote.advanceAt = 1;
     const app = await import("../src/lib/garmin/composition");
     const result = await app.runGarminSync();
@@ -464,9 +536,9 @@ describe("bounded discovery through the real HTTP/composition/reader/SQLite seam
 describe("interactive operation through actual HTTP/NDJSON/SQLite", () => {
   it("automatically commits multiple batches, refreshes common work once and resumes preserved v1 state", async () => {
     vi.useFakeTimers();
-    vi.stubEnv("GARMIN_HISTORY_START_DATE", "2026-08-22");
+    vi.stubEnv("GARMIN_HISTORY_START_DATE", "2026-07-05");
     const repo = await import("./storage-fixture");
-    const initial = historyState(null, "2026-08-22", "2026-09-21");
+    const initial = historyState(null, "2026-07-05", "2026-09-21");
     repo.saveCheckpoint(HISTORY_CHECKPOINT, JSON.stringify(initial));
     repo.saveCheckpoint("health_next_date", "retained-legacy");
     const route = await import("../src/app/api/sync/route");
@@ -481,9 +553,9 @@ describe("interactive operation through actual HTTP/NDJSON/SQLite", () => {
     const result = events.at(-1);
     expect(result.status).toBe("completed");
     expect(result.discovery.operation.batches).toBeGreaterThan(2);
-    expect(result.history.health.checks).toBe(17);
+    expect(result.history.health.checks).toBe(65);
     expect(result.history.remoteLowerBound).toBeNull();
-    expect(result.history.health.nextDate).toBe("2026-08-21");
+    expect(result.history.health.nextDate).toBe("2026-07-04");
     expect(
       remote.calls.filter((call) => call.name === "get_user_profile"),
     ).toHaveLength(1);
@@ -575,6 +647,7 @@ describe("interactive operation through actual HTTP/NDJSON/SQLite", () => {
 
   it("stops on a protocol failure instead of automatically advancing or retrying", async () => {
     vi.useFakeTimers();
+    remote.dailyAdmissions = 3;
     remote.failure = '{"unexpected":"private"}';
     const route = await import("../src/app/api/sync/route");
     const response = await route.POST();
@@ -1092,60 +1165,5 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
     expect(continued.health.nextDate < saved.health.nextDate).toBe(true);
     expect(continued.health.checks).toBeGreaterThan(saved.health.checks);
     expect(continued.expandedFrom).toBe("2026-09-07");
-  });
-});
-
-describe("nested reader admission and in-flight termination", () => {
-  it("admits every nested FIT supplement, not only the application operation", async () => {
-    let attempts = 0;
-    const connector = {
-      start: vi.fn(async () => {}),
-      close: vi.fn(),
-      callTool: vi.fn(
-        async () => '{"records":[{"timestamp":"2026-09-21T12:00:00Z"}]}',
-      ),
-    };
-    const fit = {
-      baseline: vi.fn(async () => undefined),
-      altitude: vi.fn(async () => undefined),
-      distance: vi.fn(async () => undefined),
-      speed: vi.fn(async () => undefined),
-    };
-    const reader = createGarminReader({
-      connector,
-      fit,
-      archive: vi.fn(),
-      control: {
-        admit() {
-          if (attempts >= 2) throw new Error("admission limit");
-          attempts += 1;
-        },
-        remainingMs: () => 1000,
-        cancelled: () => false,
-      },
-    });
-    await expect(reader.activityDetail("1")).rejects.toThrow("admission limit");
-    expect(attempts).toBe(2);
-    expect(fit.altitude).toHaveBeenCalledOnce();
-    expect(fit.distance).not.toHaveBeenCalled();
-    expect(fit.speed).not.toHaveBeenCalled();
-    reader.close();
-  });
-
-  it("closes owned work at the in-flight deadline", async () => {
-    const connector = {
-      start: vi.fn(async () => {}),
-      close: vi.fn(),
-      callTool: vi.fn(() => new Promise<string>(() => {})),
-    };
-    const noop = async () => undefined;
-    const reader = createGarminReader({
-      connector,
-      fit: { baseline: noop, altitude: noop, distance: noop, speed: noop },
-      archive: vi.fn(),
-      control: { admit() {}, remainingMs: () => 10, cancelled: () => false },
-    });
-    await expect(reader.profile()).rejects.toThrow("Sync budget reached");
-    expect(connector.close).toHaveBeenCalledOnce();
   });
 });

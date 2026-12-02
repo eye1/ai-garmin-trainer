@@ -6,21 +6,23 @@ import {
   FRESHNESS_CHECKPOINT,
   type LatestFreshness,
 } from "../src/lib/garmin/latest-policy";
-import { createGarminReader } from "./legacy-reader-double";
 import {
   DISCOVERY_CHECKPOINT,
   DISCOVERY_LIMITS,
 } from "../src/lib/garmin/discovery-policy";
 import {
   HISTORY_CHECKPOINT,
+  SYNC_LIMITS,
   historyState,
+  shiftDate,
 } from "../src/lib/garmin/history-policy";
 import type {
   GarminImportPorts,
   GarminReader,
 } from "../src/lib/garmin/import-ports";
 import { normalizeActivity } from "../src/lib/garmin/normalize";
-import { normalizeDailyHealth } from "./legacy-normalize";
+import { normalizeDailyHealthRow as normalizeDailyHealth } from "./garmin-reader-fake";
+import { createFakeGarminReader, fullDayCoverage } from "./garmin-reader-fake";
 import { normalizeActivityDetail } from "../src/lib/garmin/detail-normalize";
 import { normalizeGarminAthleteBaseline } from "../src/lib/garmin/athlete-normalize";
 import { normalizeGarminBodyMetrics } from "../src/lib/garmin/body-metrics-normalize";
@@ -104,6 +106,14 @@ function fixture() {
       journal.push("write:detail");
     }),
     upsertActivityHrZoneTime: vi.fn(),
+    upsertDailyExtras: vi.fn(() => 0),
+    upsertActivityListExtras: vi.fn(() => 0),
+    upsertFitActivityExtras: vi.fn(() => ({ lapsMatched: false })),
+    recordExtraCoverage: vi.fn(),
+    healthHistoryBounds: vi.fn(() => ({
+      oldestStored: null,
+      oldestWithMetrics: null,
+    })),
     dataCounts: vi.fn(() => ({
       activities: 99,
       healthCoverage: {
@@ -136,6 +146,19 @@ function fixture() {
     })),
   };
   const reader: GarminReader = {
+    source: "garmin_official",
+    hintSource: "official_daily_summaries",
+    planDailyHealth: vi.fn(),
+    dailyHealthEvidence: vi.fn(async (date) => ({
+      day: await reader.dailyHealth(date),
+      coverage: { kind: "none" as const, reason: "not-returned" as const },
+    })),
+    weeklySteps: vi.fn(async (endDate, weeks) => ({
+      startDate: shiftDate(endDate, -(weeks * 7 - 1)),
+      endDate,
+      positiveDates: [],
+      weeksWithData: 0,
+    })),
     start: vi.fn(async () => {
       journal.push("start");
     }),
@@ -223,36 +246,73 @@ function operationFixture() {
     for (const row of rows) dates.add(row.date);
     return rows.length;
   });
+  const read = <T>(
+    name: string,
+    args: Record<string, unknown>,
+    value: T,
+  ): T => {
+    calls.push({ name, args, at: milliseconds });
+    if (nextFailure) throw new Error(nextFailure);
+    return value;
+  };
   f.ports.createReader = (control) =>
-    createGarminReader({
-      control,
-      archive: () => {},
-      connector: {
-        start: async () => {},
-        close: () => {},
-        callTool: async (name, args) => {
-          calls.push({ name, args, at: milliseconds });
-          if (nextFailure) throw new Error(nextFailure);
-          if (name === "get_weekly_steps")
-            return JSON.stringify({
-              end_date: args.end_date,
-              weeks_requested: args.weeks,
-              weeks_returned: 1,
-              weekly_data: [{ week_start: args.end_date, days_with_data: 1 }],
-            });
-          if (name === "get_activities_by_date")
-            return '{"activities":[],"has_more":false}';
-          if (name === "get_body_battery") return "[]";
-          return "{}";
+    createFakeGarminReader(
+      {
+        calls: [],
+        profile: () => read("get_user_profile", {}, {}),
+        cyclingFtp: () => read("get_cycling_ftp", {}, {}),
+        bodyComposition: (start, end) =>
+          read("get_body_composition", { start, end }, {}),
+        weighIns: (start, end) => read("get_weigh_ins", { start, end }, {}),
+        fitBaseline: () => read("get_activity_fit_data", {}, undefined),
+        weeklySteps: (endDate, weeks) =>
+          read(
+            "get_weekly_steps",
+            { endDate, weeks },
+            {
+              startDate: shiftDate(endDate, -(weeks * 7 - 1)),
+              endDate,
+              positiveDates: [endDate],
+              weeksWithData: 1,
+            },
+          ),
+        activityPage: () =>
+          read(
+            "get_activities_by_date",
+            {},
+            { activities: [], hasMore: false },
+          ),
+        onRequest: (method, index, args) => {
+          if (method !== "dailyHealthEvidence") return;
+          read(
+            ["get_stats", "get_sleep_summary", "get_body_battery"][index],
+            { date: args[0] },
+            null,
+          );
         },
+        dailyHealthEvidence: (date) => ({
+          day: normalizeDailyHealth(date, {}),
+          coverage: {
+            kind: "none" as const,
+            reason: "not-returned" as const,
+          },
+        }),
+        activityHrZoneTime: (id) =>
+          read("get_activity_hr_in_timezones", { id }, null),
+        activityDetail: (id) =>
+          read(
+            "get_activity_fit_data",
+            { id },
+            {
+              recognized: true,
+              detail: normalizeActivityDetail(id, {
+                records: [{ heart_rate_bpm: 140 }],
+              }),
+            },
+          ),
       },
-      fit: {
-        baseline: async () => undefined,
-        altitude: async () => undefined,
-        distance: async () => undefined,
-        speed: async () => undefined,
-      },
-    });
+      control,
+    );
   const app = createGarminImports({
     ...f.ports,
     historyStartDate: () => f.ports.historyStartDate(),
@@ -286,10 +346,9 @@ function latestFixture() {
     for (const day of days) stored.add(day.date);
     return days.length;
   });
-  f.reader.primaryUpload = vi.fn(async () => ({
-    kind: "known" as const,
-    primaryId: "watch",
-    uploadedAt: "2026-09-21T10:00:00.000Z",
+  vi.mocked(f.reader.dailyHealthEvidence).mockImplementation(async (date) => ({
+    day: await f.reader.dailyHealth(date),
+    coverage: fullDayCoverage(date),
   }));
   const read = () =>
     JSON.parse(f.checkpoints.get(FRESHNESS_CHECKPOINT)!) as LatestFreshness;
@@ -308,8 +367,8 @@ describe("durable latest finality and supplements", () => {
     });
     expect(f.read().days["2026-09-19"]).toMatchObject({
       final: true,
-      source: "download",
-      primaryId: "watch",
+      source: "coverage",
+      coverage: "full",
     });
     expect(f.read().days["2026-09-21"].final).toBe(false);
     vi.mocked(f.reader.dailyHealth).mockClear();
@@ -324,28 +383,6 @@ describe("durable latest finality and supplements", () => {
       0,
     );
     expect(f.checkpoints.has(HISTORY_CHECKPOINT)).toBe(false);
-  });
-  it("retains all unknown/delayed days, then reads them after new primary evidence instead of finalizing an old download", async () => {
-    const f = latestFixture();
-    f.reader.primaryUpload = vi.fn(async () => ({
-      kind: "unknown" as const,
-      reason: "ambiguous-primary" as const,
-    }));
-    expect((await f.run()).detail).toContain("ambiguous-primary");
-    expect((await f.run()).healthDaysRefreshed).toBe(3);
-    expect(f.read().days["2026-09-19"].final).toBe(false);
-    f.reader.primaryUpload = vi.fn(async () => ({
-      kind: "known" as const,
-      primaryId: "replacement",
-      uploadedAt: "2026-09-20T10:00:00.000Z",
-    }));
-    expect((await f.run()).healthDaysRefreshed).toBe(3);
-    expect(f.read().days["2026-09-19"]).toMatchObject({
-      final: true,
-      primaryId: "replacement",
-    });
-    expect(f.read().days["2026-09-20"].final).toBe(false);
-    expect((await f.run()).healthDaysRefreshed).toBe(2);
   });
   it.each(["read", "write", "cancel"])(
     "never finalizes a failed %s",
@@ -374,38 +411,6 @@ describe("durable latest finality and supplements", () => {
       expect(f.read().days["2026-09-21"]).toBeUndefined();
     },
   );
-  it("persists matched last-used interval evidence only after storage, reports a fixed source label and fails closed inside the possible upload second", async () => {
-    const f = latestFixture();
-    const interval = (second: string) => ({
-      kind: "known" as const,
-      primaryId: "watch",
-      uploadedAt: new Date(Date.parse(second)).toISOString(),
-      uploadedThrough: new Date(Date.parse(second) + 999).toISOString(),
-      via: "last-used" as const,
-    });
-    f.reader.primaryUpload = vi.fn(async () =>
-      interval("2026-09-21T11:59:59Z"),
-    );
-    const messages: string[] = [];
-    await f.app.runGarminSync((event) => messages.push(event.message), {
-      intent: "latest",
-    });
-    expect(f.reader.primaryUpload).toHaveBeenCalledOnce();
-    expect(f.read().days["2026-09-19"]).toMatchObject({
-      final: true,
-      uploadedAt: "2026-09-21T11:59:59.000Z",
-      uploadedThrough: "2026-09-21T11:59:59.999Z",
-    });
-    expect(messages.join("\n")).toContain("matching last-used device record");
-    expect(messages.join("\n")).not.toContain("watch");
-    const g = latestFixture();
-    g.reader.primaryUpload = vi.fn(async () => ({
-      ...interval("2026-09-21T11:59:59Z"),
-      uploadedThrough: "2026-09-21T12:00:00.000Z",
-    }));
-    await g.run();
-    expect(g.read().days["2026-09-19"].final).toBe(false);
-  });
   it("replays durable data after a crash before freshness commits", async () => {
     const f = latestFixture();
     const save = f.store.saveCheckpoints;
@@ -687,8 +692,16 @@ describe("interactive ownership, safety and comparative request cost", () => {
     const automatic = operationFixture();
     const manual = operationFixture();
     for (const f of [automatic, manual]) {
-      f.ports.historyStartDate = () => "2023-07-01";
-      const saved = historyState(null, "2023-07-01", "2023-09-21");
+      vi.mocked(f.store.listDailyHealthMissingGapDates).mockImplementation(
+        ({ startDate, endDate }) =>
+          startDate === endDate &&
+          !f.dates.has(startDate) &&
+          Date.parse(`${startDate}T00:00:00Z`) % (7 * 86_400_000) === 0
+            ? [startDate]
+            : [],
+      );
+      f.ports.historyStartDate = () => "2022-09-01";
+      const saved = historyState(null, "2022-09-01", "2023-09-21");
       f.checkpoints.set(HISTORY_CHECKPOINT, JSON.stringify(saved));
     }
     const one = await automatic.app.runGarminSync(undefined, {
@@ -777,7 +790,8 @@ describe("interactive ownership, safety and comparative request cost", () => {
     f.ports.historyStartDate = () => undefined;
     const result = await f.app.runGarminSync(
       (event) => {
-        if (event.date && event.date < "2026-09-08") f.advance(110_000);
+        if (event.date && event.date < "2026-09-08")
+          f.advance(Math.ceil(SYNC_LIMITS.milliseconds / 31));
       },
       { interactive: true },
     );

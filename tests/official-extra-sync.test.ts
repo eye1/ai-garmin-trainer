@@ -690,6 +690,9 @@ describe("additional Garmin groups through foreground Sync", () => {
         recordActivityDetailAttempt: repo.recordActivityDetailAttempt,
         upsertFitActivityExtras: (id, value) =>
           extra.upsertFitActivityExtras(id, value),
+        upsertDailyExtras: (days) => extra.upsertDailyExtras(days),
+        upsertActivityListExtras: (items) =>
+          extra.upsertActivityListExtras(items),
         recordExtraCoverage: (entries) => extra.recordExtraCoverage(entries),
       },
       () =>

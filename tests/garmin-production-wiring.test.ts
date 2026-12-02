@@ -219,13 +219,18 @@ describe("HTTP through real production composition, official reader and SQLite",
     vi.stubEnv("GARMIN_HISTORY_START_DATE", "2026-09-01");
     const sync = await import("../src/app/api/sync/route");
     const repo = await import("./storage-fixture");
-    const { normalizeDailyHealth } = await import("./legacy-normalize");
+    const { normalizeDailyHealthRow: normalizeDailyHealth } =
+      await import("./garmin-reader-fake");
     const { getDatabase } = await import("../src/lib/db/connection");
     const { FRESHNESS_CHECKPOINT } =
       await import("../src/lib/garmin/latest-policy");
     repo.upsertDailyHealth([
-      normalizeDailyHealth("2026-09-01", { stats: { total_steps: 1234 } }),
-      normalizeDailyHealth("2026-09-20", { stats: { total_steps: 4321 } }),
+      normalizeDailyHealth("2026-09-01", {
+        summary: { movement: { steps: { value: 1234 } } },
+      }),
+      normalizeDailyHealth("2026-09-20", {
+        summary: { movement: { steps: { value: 4321 } } },
+      }),
     ]);
     repo.saveCheckpoints([
       ["garmin_history_v1", '{"retained":"unsupported-history"}'],
