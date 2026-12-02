@@ -86,6 +86,7 @@ const allowed = new Set([
   "ai/trainer-instructions.ts",
   "ai/execution-budget.ts",
   "analytics/activity-label.ts",
+  "analytics/terrain-tuning.ts",
   "garmin/types.ts",
   // Narrow normalized grounding DTOs only, not the UI dashboard/storage contract.
   "local-data/grounding-contracts.ts",

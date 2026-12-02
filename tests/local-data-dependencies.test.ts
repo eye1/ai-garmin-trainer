@@ -41,6 +41,7 @@ const allowed = new Set([
   "garmin/normalize.ts",
   "analytics/activity-dashboard-calculations.ts",
   "analytics/terrain-sections.ts",
+  "analytics/terrain-tuning.ts",
 ]);
 
 // Type-inclusive closure complements the production runtime graph. No erased DB
@@ -123,6 +124,7 @@ it("keeps local-data rules, use cases and erased contracts independent of outer 
 it.each([
   'import type { TrainingPlan } from "../db/training-plan-repository";',
   'export { trainingPlanStatus } from "./composition";',
+  'import { readTerrainTuning } from "./terrain-tuning-store";',
   'type Store = import("../db/repository");',
   'import type { NextRequest } from "next/server";',
   'import type { LanguageModel } from "ai";',
@@ -155,6 +157,8 @@ it("keeps local-data routes on composed applications instead of concrete storage
   for (const route of [
     "activities/route.ts",
     "activities/[garminId]/dashboard/route.ts",
+    "activities/[garminId]/terrain/route.ts",
+    "terrain-tuning/route.ts",
     "health-dashboard/route.ts",
     "summary/route.ts",
     "delete/route.ts",
