@@ -2,8 +2,6 @@ import { safeFailureDiagnostic } from "../diagnostics/provider-failure";
 export {
   safeFailureDiagnostic,
   safeFailureCategory,
-  RECEIPT_CALL_DIFFERENCES,
-  SDK_DROPPED_KINDS,
 } from "../diagnostics/provider-failure";
 
 const providerTypes = new Set([

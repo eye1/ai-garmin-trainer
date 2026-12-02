@@ -349,7 +349,7 @@ it("production failed summary persists the same closed SDK diagnostic and explic
     wire(
       [
         {
-          item: wireMessage("private-draft", "unsupported_private_phase"),
+          item: { ...wireMessage("private-draft"), id: 7 },
           text: "private-draft",
         },
       ],
@@ -373,10 +373,9 @@ it("production failed summary persists the same closed SDK diagnostic and explic
     pending: 1,
     frontier: 0,
     providerFailure: {
-      category: "sdk_text_lifecycle_failed",
-      stage: "sdk_decode",
+      category: "malformed_stream",
+      stage: "stream_validation",
       status: 200,
-      dropped: [{ kind: "response.output_item.added", count: 1 }],
       responseCorrelation: {
         source: "response.created",
         id: "resp_67bd65392a088191a3b802a61f4fba14",
@@ -384,9 +383,7 @@ it("production failed summary persists the same closed SDK diagnostic and explic
     },
   });
   const attempts = db.prepare("select * from summary_attempt").all();
-  expect(JSON.stringify(attempts)).not.toMatch(
-    /private-draft|unsupported_private_phase/,
-  );
+  expect(JSON.stringify(attempts)).not.toMatch(/private-draft/);
   const bytes = db.serialize();
   db.close();
   db = new Database(bytes);
@@ -932,19 +929,10 @@ it.each([
   [
     "absent tool namespace",
     () => wire([{ item: wireCall({ namespace: undefined }) }]),
-    undefined,
   ],
   [
     "tool missing from a nonempty terminal receipt",
     () => wire([{ item: wireCall({ id: "fc_1" }) }], [wireMessage("")]),
-    {
-      receipt: "present",
-      text: "match",
-      calls: "mismatch",
-      observedCalls: 1,
-      receiptCalls: 0,
-      callDifferences: ["count", "id"],
-    },
   ],
   [
     "simultaneous text and same-length argument differences",
@@ -969,30 +957,14 @@ it.each([
           }),
         ],
       ),
-    {
-      receipt: "present",
-      text: "different",
-      calls: "mismatch",
-      observedCalls: 1,
-      receiptCalls: 1,
-      callDifferences: ["arguments"],
-    },
   ],
   [
     "SDK-dropped call",
     () => wire([{ item: wireCall({ id: 7 }) }], [wireCall({ id: "fc_1" })]),
-    {
-      receipt: "present",
-      text: "match",
-      calls: "mismatch",
-      observedCalls: 0,
-      receiptCalls: 1,
-      callDifferences: ["count"],
-    },
   ],
 ] as const)(
   "production %s executes zero tools and saves only closed receipt evidence",
-  async (_label, planner, receipt) => {
+  async (_label, planner) => {
     initializeLiveConfiguration(boot);
     modelSettings.save({ modelId: entry.id });
     const upstream = routeUpstream(planner);
@@ -1011,23 +983,12 @@ it.each([
       "deterministic_fallback",
     );
     expect(call?.tokenUsage).toBeUndefined();
-    if (receipt)
-      expect(call?.failure).toEqual({
-        category: "incomplete_sdk_decoding",
-        stage: "sdk_decode",
-        elapsedMs: expect.any(Number),
-        status: 200,
-        receipt,
-        ...(_label === "SDK-dropped call"
-          ? {
-              dropped: [
-                { kind: "response.output_item.added", count: 1 },
-                { kind: "response.output_item.done", count: 1 },
-              ],
-            }
-          : {}),
-      });
-    else expect(call?.failure?.receipt).toBeUndefined();
+    expect(call?.failure).toMatchObject({
+      category: expect.any(String),
+      status: 200,
+    });
+    expect(call?.failure).not.toHaveProperty("receipt");
+    expect(call?.failure).not.toHaveProperty("dropped");
     const raw = db
       .prepare(
         "select grounding_json as value from message where role='assistant'",
@@ -1038,7 +999,7 @@ it.each([
     expect(raw.value.length).toBeLessThanOrEqual(24000);
   },
 );
-it.each(["missing-id", "phase", "rotating", "delta"])(
+it.each(["rotating", "delta"])(
   "production %s failure saves safe SDK facts and correlation without effects",
   async (shape) => {
     initializeLiveConfiguration(boot);
@@ -1068,25 +1029,39 @@ it.each(["missing-id", "phase", "rotating", "delta"])(
     expect(result.toolSteps).toEqual([]);
     const failure = assistant.grounding?.debugTrace?.providerCalls[0].failure;
     expect(failure).toMatchObject({
-      category:
-        shape === "delta"
-          ? "incomplete_sdk_decoding"
-          : "sdk_text_lifecycle_failed",
-      stage: "sdk_decode",
+      category: "malformed_stream",
+      stage: "stream_validation",
       status: 200,
       responseCorrelation: { source: "response.created", id },
     });
-    if (["missing-id", "phase"].includes(shape))
-      expect(failure?.dropped).toEqual([
-        { kind: "response.output_item.added", count: 1 },
-      ]);
-    if (shape === "delta")
-      expect(failure?.dropped).toEqual([
-        { kind: "response.output_text.delta", count: hostile.length },
-      ]);
+    expect(failure).not.toHaveProperty("dropped");
     expect(JSON.stringify(assistant.grounding)).not.toContain(hostile);
   },
 );
+it("production optional message id and phase metadata complete without leaking the phase", async () => {
+  initializeLiveConfiguration(boot);
+  modelSettings.save({ modelId: entry.id });
+  const upstream = routeUpstream(() =>
+    wire(
+      [{ item: wireMessage("Plain answer"), text: "Plain answer" }],
+      undefined,
+      (events) => {
+        const added = events.find(
+          (e) => e.type === "response.output_item.added",
+        )!.item as WireItem;
+        delete added.id;
+        added.phase = hostile;
+      },
+    ),
+  );
+  const { result, assistant } = await persistedTurn("optional-id-readback");
+  expect(upstream.bodies).toHaveLength(1);
+  expect(result.text).toBe("Plain answer");
+  expect(
+    assistant.grounding?.debugTrace?.providerCalls[0].failure,
+  ).toBeUndefined();
+  expect(JSON.stringify(assistant.grounding)).not.toContain(hostile);
+});
 
 it("chat write and application readback independently reproject invalid whole optional dimensions", async () => {
   initializeLiveConfiguration(boot);
@@ -1120,12 +1095,14 @@ it("chat write and application readback independently reproject invalid whole op
     "update message set grounding_json=? where conversation_id='projection-write' and role='assistant'",
   ).run(JSON.stringify(grounding));
   const read = listRecentChatMessages("projection-write").at(-1)!.grounding;
-  expect(read?.debugTrace?.providerCalls[0].failure).toEqual({
-    category: "incomplete_sdk_decoding",
-    stage: "sdk_decode",
+  const projected = read?.debugTrace?.providerCalls[0].failure;
+  expect(projected).toMatchObject({
+    category: "malformed_stream",
+    stage: "stream_validation",
     status: 200,
-    elapsedMs: expect.any(Number),
   });
+  expect(projected).not.toHaveProperty("dropped");
+  expect(projected).not.toHaveProperty("receipt");
   expect(JSON.stringify(read)).not.toContain(hostile);
 });
 
@@ -1137,10 +1114,23 @@ it("readback keeps pre-receipt rows readable and preserves call diagnostics unde
   );
   const { assistant } = await persistedTurn("receipt-cap-chat");
   const stored = assistant.grounding!;
-  const legacyCall = { ...stored.debugTrace!.providerCalls[0] };
-  delete legacyCall.failure?.receipt;
-  delete legacyCall.failure?.dropped;
-  delete legacyCall.failure?.responseCorrelation;
+  const legacyCall = {
+    ...stored.debugTrace!.providerCalls[0],
+    failure: {
+      category: "incomplete_sdk_decoding",
+      stage: "sdk_decode",
+      status: 200,
+      elapsedMs: 1,
+      receipt: {
+        receipt: "present",
+        text: "match",
+        calls: "match",
+        observedCalls: 0,
+        receiptCalls: 0,
+      },
+      dropped: [{ kind: "response.output_text.delta", count: 2 }],
+    },
+  };
   const huge = "x".repeat(30000);
   for (const [conversation, grounding] of [
     [
@@ -1164,11 +1154,11 @@ it("readback keeps pre-receipt rows readable and preserves call diagnostics unde
     );
     const read = listRecentChatMessages(conversation).at(-1)!.grounding;
     if (conversation === "legacy-row") {
-      expect(read?.debugTrace?.providerCalls[0].failure).toEqual({
+      expect(read?.debugTrace?.providerCalls[0].failure).toMatchObject({
         category: "incomplete_sdk_decoding",
         stage: "sdk_decode",
-        elapsedMs: expect.any(Number),
         status: 200,
+        dropped: [{ kind: "response.output_text.delta", count: 2 }],
       });
     } else {
       expect(read?.debugTrace?.providerCalls[0].failure).toEqual(

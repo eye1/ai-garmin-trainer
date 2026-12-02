@@ -65,7 +65,7 @@ const receiptTextStates = new Set([
   "observed_prefix",
   "different",
 ]);
-export const RECEIPT_CALL_DIFFERENCES = [
+const RECEIPT_CALL_DIFFERENCES = [
   "count",
   "order",
   "id",
@@ -147,7 +147,7 @@ const receiptField = (value: unknown) => {
   const receipt = safeReceiptDiagnostic(value);
   return receipt ? { receipt } : {};
 };
-export const SDK_DROPPED_KINDS = [
+const SDK_DROPPED_KINDS = [
   "response.output_item.added",
   "response.output_item.done",
   "response.output_text.delta",

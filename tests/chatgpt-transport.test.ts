@@ -523,7 +523,7 @@ it("classifies locked-SDK schema rejection without retaining provider output", a
   ).rejects.toMatchObject({ code: "response_decoding_failed" });
   expect(network).not.toHaveBeenCalled();
 });
-it("still rejects a malformed delta that would otherwise lose SDK text", async () => {
+it("still rejects a malformed delta instead of silently dropping its text", async () => {
   const values = events();
   Object.assign(values[2], { delta: 42 });
   const { model, network } = setup(values);
@@ -534,9 +534,9 @@ it("still rejects a malformed delta that would otherwise lose SDK text", async (
       prompt: "Question",
     }),
   ).rejects.toMatchObject({
-    code: "incomplete_sdk_decoding",
+    code: "malformed_stream",
     failure: {
-      stage: "sdk_decode",
+      stage: "stream_validation",
       status: 200,
       elapsedMs: expect.any(Number),
     },
