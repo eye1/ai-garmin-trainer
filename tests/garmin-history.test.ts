@@ -63,7 +63,7 @@ vi.mock("../src/lib/garmin/official-reader", async () => {
     get dailyAdmissions() {
       return remote.dailyAdmissions;
     },
-    async onRequest(method, index, args) {
+    onRequest(method, index, args) {
       if (method !== "dailyHealthEvidence") return;
       const date = String(args[0]);
       record(DAILY_REQUESTS[index], { date });
