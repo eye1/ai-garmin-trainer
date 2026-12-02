@@ -101,6 +101,28 @@ describe("demo scene preflight", () => {
     expect(check({ ...scene, steps }).steps).toEqual(steps);
   });
 
+  it("accepts an enlarge step for each widget and its close, and refuses an unknown widget", () => {
+    const steps = [
+      { type: "navigate", view: "activities" },
+      { type: "activity", id: "alpine-ridge-hike" },
+      { type: "viewport", width: 420, height: 800 },
+      ...(
+        ["heart-rate", "elevation", "speed", "route", "zones"] as const
+      ).flatMap((widget) => [
+        { type: "enlarge", widget },
+        { type: "enlarge-close" },
+      ]),
+      still,
+    ];
+    expect(check({ ...scene, steps }).steps.length).toBe(steps.length);
+    expect(() =>
+      check({
+        ...scene,
+        steps: [{ type: "enlarge", widget: "terrain-table" }, still],
+      }),
+    ).toThrow(/steps\[0\]/);
+  });
+
   it("accepts each new step in a valid order and resolves the numeric id", () => {
     const parsed = check({
       ...real,

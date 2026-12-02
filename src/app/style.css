@@ -1939,6 +1939,209 @@ th {
   --hr-zone-color: #d9607a;
 }
 
+.activity-chart figcaption {
+  align-items: center;
+}
+
+.hr-zone-card-header {
+  align-items: flex-start;
+}
+
+.activity-widget-enlarge {
+  --navigation-button-padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+}
+
+.activity-widget-enlarge svg,
+.activity-chart .activity-widget-enlarge svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+/* Narrow chart cards: keep the title and the button on one row, the range below. */
+.activity-chart figcaption:has(> .activity-widget-enlarge) {
+  flex-wrap: wrap;
+}
+
+.activity-chart figcaption:has(> .activity-widget-enlarge) > strong {
+  flex: 1 1 auto;
+}
+
+.activity-chart
+  figcaption:has(> .activity-widget-enlarge)
+  > .activity-widget-enlarge {
+  order: 1;
+}
+
+.activity-chart figcaption:has(> .activity-widget-enlarge) > span {
+  order: 2;
+  flex: 1 0 100%;
+  margin-top: -6px;
+}
+
+.activity-widget-dialog {
+  position: fixed;
+  inset: 0;
+  width: calc(100% - 48px);
+  max-width: none;
+  height: calc(100% - 24px);
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.activity-widget-dialog[open] {
+  display: flex;
+}
+
+.activity-widget-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.activity-widget-panel {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.activity-widget-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.activity-widget-header h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.activity-widget-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.activity-widget-body > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.activity-widget-body .activity-chart {
+  display: flex;
+  flex-direction: column;
+}
+
+.activity-widget-body .activity-chart svg {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 240px;
+}
+
+/* The dialog header already names the widget; keep card chrome that is not a title. */
+.activity-widget-body .activity-chart figcaption strong,
+.activity-widget-body .route-map-card-header h2,
+.activity-widget-body .hr-zone-card-header {
+  display: none;
+}
+
+.activity-widget-body .activity-chart figcaption {
+  justify-content: flex-end;
+}
+
+.activity-widget-body .route-map-card-header {
+  justify-content: flex-end;
+}
+
+/* The chart SVG stretches each axis separately; keep the dashes a constant width. */
+.activity-widget-body .activity-chart-average-line {
+  vector-effect: non-scaling-stroke;
+}
+
+.activity-widget-body .hr-zone-bars {
+  gap: 22px;
+}
+
+.activity-widget-body .hr-zone-row {
+  grid-template-columns: minmax(150px, 0.6fr) minmax(160px, 3fr) minmax(
+      150px,
+      auto
+    );
+  gap: 20px;
+}
+
+.activity-widget-body .hr-zone-row strong {
+  font-size: 1.2rem;
+}
+
+.activity-widget-body .hr-zone-row span,
+.activity-widget-body .hr-zone-row p {
+  font-size: 15px;
+}
+
+.activity-widget-body .hr-zone-bar {
+  height: 26px;
+}
+
+.activity-widget-body .route-map-card {
+  flex: 0 1 auto;
+}
+
+.activity-widget-body .route-map-svg {
+  height: auto;
+}
+
+.activity-widget-body .route-map-card-header {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 640px) {
+  /* Label and duration share the first row; the bar takes the full second row. */
+  .activity-widget-body .hr-zone-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+
+  .activity-widget-body .hr-zone-row > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .activity-widget-body .hr-zone-row > :nth-child(3) {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+
+  .activity-widget-dialog {
+    width: calc(100% - 24px);
+  }
+
+  .activity-widget-panel {
+    padding: 12px;
+  }
+}
+
 .activity-chart.empty-state {
   display: grid;
   min-height: 120px;

@@ -387,6 +387,7 @@ export const presentationModules = new Set([
     "transport",
     "memory-presentation",
     "activity-charts",
+    "activity-widget-modal",
     "terrain-table",
     "activity-supplement",
     "health-supplements",
