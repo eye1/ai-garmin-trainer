@@ -4,7 +4,7 @@ import { inflateSync } from "node:zlib";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 
 const MASTER_SHA256 =
-  "d5b67cd7f4ed6d259f2b72d46330631a5ca0c5ac3c651526190c3e167eeb536e";
+  "713ae1f380a121bc3793ac23f0c0457ab93531a70e43c7e3f18aad4b9e5be162";
 
 const root = new URL("../../", import.meta.url);
 const master = await readFile(new URL("src/app/icon.png", root));
