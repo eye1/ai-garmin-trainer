@@ -1633,6 +1633,13 @@ th {
   text-transform: uppercase;
 }
 
+.activity-stat-detail {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .activity-chart {
   min-height: 188px;
 }

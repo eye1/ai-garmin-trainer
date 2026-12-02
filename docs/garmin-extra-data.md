@@ -10,7 +10,7 @@ Owns official-Sync extra fields, coverage, UI/trainer projections and maintenanc
 - **Battery:** `daily_body_battery` min/max/charged/drained/latest/source end-of-day (latest differs); `body_battery_event` signed impact keyed type+GMT start+duration. Link activity only when source names it, not time proximity. `activity_extra_metrics.body_battery_delta` is signed delta, not level. Range data, no wake/sleep reads.
 - **Stress:** `daily_stress` durations seconds converted from ms. Fractions 0–1 only if consistent with durations, else null; activity/uncategorized is not high stress.
 - **Lap HR:** `activity_lap_hr_zone_time` by activity/lap/bucket, joining FIT lap's own message_index. Bucket 0 below zone 1,1–5 zones,6+ above, with that file's boundaries/method/max/rest HR. Missing/duplicate references make unavailable. Never add lap and session totals.
-- **Dynamics:** activity list cadence steps/min and stride cm; FIT cadence **cycles/min** with fraction/total cycles. FIT oscillation/step length convert mm; other sensor metrics exist only when recorded. Preserve list/FIT distinction.
+- **Dynamics:** activity list cadence steps/min and stride cm; FIT cadence **cycles/min** with fraction/total cycles. FIT oscillation/step length convert mm; other sensor metrics exist only when recorded. Preserve the list/FIT distinction in storage and grounding; only the dashboard summary merges them for display.
 - **Snow totals:** `activity_split_summary`, five types SKI_RUN_SPLIT/SKI_LIFT_SPLIT/ASCENT_SPLIT/DESCENT_SPLIT/TRANSITION; counts/duration/distance/best split are aggregate **totals**, not individual runs.
 - **Snow individuals:** `activity_snow_split`, FIT 312 run/lift, stable key; UTC measured start/end, elapsed/timer/moving seconds, distance/ascent/descent/elevation metres, average/max/signed vertical m/s. Null remains missing, zero/negative elevation valid. GPS only for explicit bounded route questions. Provenance `garmin_official_fit`.
 
@@ -58,7 +58,7 @@ Use existing newest 366-day payload and selected seven dates:
 
 Only resort_skiing/resort_snowboarding list distance uses stored SKI_RUN_SPLIT total, excluding lifts; missing/negative/nonfinite is dash, zero valid. No individual-row sum/coverage dependency. Duration/other sports/detail session distance unchanged.
 
-Summary shows signed battery delta, list cadence steps/min/stride cm separately from fractional FIT cycles/min/step metres; stored list maximum cadence is not shown. Lap zones align by stored lap number, with bar/exact times/file provenance; missing stays blank and recorded all-zero says so. Never add session/lap totals.
+Summary shows signed battery delta, stride cm, step length metres and one **Cadence** tile. Foot sports (closed running/walking/hiking type keys) show list steps/min, else `≈` twice the FIT rate as whole steps/min, with FIT strides/min beneath. Cycling shows FIT rpm, else list steps/min. Other sports show list steps/min, else FIT cycles/min, with FIT cycles/min beneath when both exist. No title names the source; stored list maximum cadence is not shown. Lap zones align by stored lap number, with bar/exact times/file provenance; missing stays blank and recorded all-zero says so. Never add session/lap totals.
 
 ### Snow totals and individual runs
 

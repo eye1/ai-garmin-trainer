@@ -241,15 +241,18 @@
       const text = region?.textContent ?? "";
       for (const expected of [
         "Body Battery change−9 points",
-        "Cadence162 steps/min",
+        "Cadence162 steps/min81.5 strides/min",
         "Stride length98.5 cm",
-        "Cadence (FIT file)81.5 cycles/min",
-        "Step length (FIT file)0.99 m",
+        "Step length0.99 m",
       ])
         if (!text.includes(expected))
           throw Error("Noncanonical summary refused");
-      // The stored list maximum (176) is never presented, and no list suffix remains.
-      if (/max cadence|176|Garmin list/i.test(text))
+      // One merged running cadence tile: no stored list maximum (176), source
+      // suffix or raw FIT cycle unit.
+      if (
+        /max cadence|176|Garmin list|FIT file|cycles\/min/i.test(text) ||
+        text.split("Cadence").length !== 2
+      )
         throw Error("Noncanonical summary refused");
     } else if (lapAction) {
       region = detail.querySelector(".lap-table-wrap");
