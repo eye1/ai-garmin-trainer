@@ -22,6 +22,8 @@ A new exemption needs a tool that reads the comment, and is added to `scripts/ch
 
 The baseline holds the comments that remain. It only goes down: `npm run comments:lower` lowers counts and drops cleared files, and never raises a count or adds a file. Lower the baseline in the same change that removes a comment. Raising it, or adding a file, needs an explicit decision recorded with the change.
 
+Every entry now left in the baseline is the only content of an otherwise-empty `catch` or promise-rejection block, where ESLint `no-empty` rejects the empty form. Removing one needs a code change that gives the block a body.
+
 ## Lint selection
 
 ESLint 9 uses Next 16 core-web-vitals/React hooks, TypeScript recommended, no explicit `any` and no unused variables (underscore arguments are intentional). SonarJS 4 blocks identical functions/branches/conditions, overwritten elements, extra arguments, ignored returns, inverted boolean checks, collection-size misuse, redundant jumps and use of empty returns. Duplicate-string and cognitive-complexity are not selected: repeated vocabulary need not duplicate knowledge, and there is no measured numerical complexity budget. This grants no baseline/debt waiver.
