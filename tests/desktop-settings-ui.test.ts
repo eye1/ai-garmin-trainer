@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import fields from "../src-tauri/ui/settings-fields.json";
+import { stubNativeDialog } from "./native-dialog-stub";
 
 const invoke = vi.fn();
 let listeners: Record<string, (event: { payload: string }) => void>;
@@ -12,16 +13,7 @@ beforeEach(async () => {
     "utf8",
   ).replace(/<script[^>]*>.*?<\/script>/gs, "");
   listeners = {};
-  const dialog = document.getElementById(
-    "restart-required",
-  ) as HTMLDialogElement;
-  dialog.showModal = vi.fn(() => {
-    dialog.open = true;
-  });
-  dialog.close = vi.fn(() => {
-    dialog.open = false;
-    dialog.dispatchEvent(new Event("close"));
-  });
+  stubNativeDialog();
   Object.defineProperty(window, "__TAURI__", {
     configurable: true,
     value: {
@@ -310,7 +302,7 @@ describe("trusted local desktop settings UI", () => {
       ).toHaveLength(1);
       fireEvent.keyDown(input("restart-dismiss"), { key: "Escape" });
       expect(dialog.open).toBe(false);
-      expect(document.activeElement).toBe(input("save"));
+      await waitFor(() => expect(document.activeElement).toBe(input("save")));
       expect(document.getElementById("status")?.textContent).toBe(message);
       fireEvent.submit(document.getElementById("settings")!);
       await waitFor(() => expect(dialog.open).toBe(true));

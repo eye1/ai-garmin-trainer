@@ -5921,10 +5921,22 @@
         }
         document.head.append(style);
         await new Promise((resolve) => setTimeout(resolve, 120));
-        return {
+        const result = {
           ok: true,
           boundary: "geometry-preserving masked actual Daily Health comparison",
         };
+        if (authoredRollup) return result;
+        const panel = comparison.closest(".health-dashboard-panel");
+        const maskedText = [
+          ["status", '[role="status"]'],
+          ["help", "#health-daily-help"],
+        ].flatMap(([box, selector]) => {
+          const nodes = panel.querySelectorAll(selector);
+          if (nodes.length !== 1) return [];
+          const { color, textShadow } = getComputedStyle(nodes[0]);
+          return [{ box, color, textShadow }];
+        });
+        return { ...result, maskedText };
       }
       case "debugKey": {
         if (!["Enter", "Space"].includes(command.key))

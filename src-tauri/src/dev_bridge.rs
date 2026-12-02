@@ -823,6 +823,83 @@ fn exact_keys(value: &Value, keys: &[&str]) -> bool {
         .map(|o| o.len() == keys.len() && keys.iter().all(|key| o.contains_key(*key)))
         .unwrap_or(false)
 }
+#[cfg(debug_assertions)]
+fn health_css_number(value: &str) -> Option<f64> {
+    if value.len() > 16
+        || !value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'.' | b'-'))
+    {
+        return None;
+    }
+    value.parse().ok()
+}
+#[cfg(debug_assertions)]
+fn health_rgb_tail(value: &str) -> Option<&str> {
+    let (function, rest) = value.split_once('(')?;
+    let (channels, tail) = rest.split_once(')')?;
+    let count = match function {
+        "rgb" => 3,
+        "rgba" => 4,
+        _ => return None,
+    };
+    let mut channels = channels.split(',');
+    let valid = (0..count).all(|index| {
+        let max = if index == 3 { 1.0 } else { 255.0 };
+        channels
+            .next()
+            .and_then(|value| health_css_number(value.trim_ascii()))
+            .is_some_and(|number| (0.0..=max).contains(&number))
+    });
+    (valid && channels.next().is_none()).then_some(tail)
+}
+#[cfg(debug_assertions)]
+fn safe_health_text_shadow(mut value: &str) -> bool {
+    if matches!(value, "none" | "") {
+        return true;
+    }
+    if value.len() > 256 {
+        return false;
+    }
+    loop {
+        let Some(tail) = health_rgb_tail(value).and_then(|tail| tail.strip_prefix(' ')) else {
+            return false;
+        };
+        let (lengths, next) = tail
+            .split_once(", ")
+            .map_or((tail, None), |(lengths, next)| (lengths, Some(next)));
+        let mut lengths = lengths.split_ascii_whitespace();
+        if !(2..=3).contains(&lengths.clone().count())
+            || !lengths.all(|length| {
+                length
+                    .strip_suffix("px")
+                    .and_then(health_css_number)
+                    .is_some()
+            })
+        {
+            return false;
+        }
+        let Some(next) = next else { return true };
+        value = next;
+    }
+}
+#[cfg(debug_assertions)]
+fn safe_health_masked_text(value: &Value) -> bool {
+    let Some(entries) = value.as_array() else {
+        return false;
+    };
+    let mut boxes = ["status", "help"].into_iter();
+    entries.iter().all(|entry| {
+        exact_keys(entry, &["box", "color", "textShadow"])
+            && boxes.any(|label| entry["box"] == label)
+            && entry["color"].as_str().is_some_and(|color| {
+                color.is_empty() || (color.len() <= 96 && health_rgb_tail(color) == Some(""))
+            })
+            && entry["textShadow"]
+                .as_str()
+                .is_some_and(safe_health_text_shadow)
+    })
+}
 fn safe_debug_observation(value: &Value) -> bool {
     if value["available"] == false {
         return exact_keys(value, &["available"]);
@@ -1057,9 +1134,15 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
                         exact_keys(value, &["ok", "matches"]) && value["matches"] == true
                     }
                     HealthAction::CaptureWide | HealthAction::CaptureNarrow => {
-                        exact_keys(value, &["ok", "boundary"])
-                            && value["boundary"]
-                                == "geometry-preserving masked actual Daily Health comparison"
+                        value["boundary"]
+                            == "geometry-preserving masked actual Daily Health comparison"
+                            && match value.get("maskedText") {
+                                Some(styles) => {
+                                    exact_keys(value, &["ok", "boundary", "maskedText"])
+                                        && safe_health_masked_text(styles)
+                                }
+                                None => exact_keys(value, &["ok", "boundary"]),
+                            }
                     }
                     _ => {
                         exact_keys(value, &["ok", "action", "trustedInput"])
@@ -1575,7 +1658,11 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
                 result = match png {
                     Ok(bytes) => {
                         captured = Some(bytes);
-                        json!({"ok":true,"boundary":boundary})
+                        let mut capture_result = json!({"ok":true,"boundary":boundary});
+                        if let Some(styles) = result.get("maskedText") {
+                            capture_result["maskedText"] = styles.clone();
+                        }
+                        capture_result
                     }
                     Err(error) => json!({"ok":false,"error":error}),
                 };
@@ -1942,6 +2029,52 @@ mod tests {
             },
             &json!({"ok":true,"ready":true})
         ));
+    }
+    #[test]
+    fn health_mask_telemetry_admits_only_fixed_boxes_and_bounded_css() {
+        let capture = Command::Health {
+            action: HealthAction::CaptureNarrow,
+        };
+        let mut result = json!({
+            "ok": true,
+            "boundary": "geometry-preserving masked actual Daily Health comparison",
+            "maskedText": [
+                {"box":"status","color":"rgba(0, 0, 0, 0)","textShadow":"none"},
+                {"box":"help","color":"rgba(0, 0, 0, 0)","textShadow":"none"},
+            ],
+        });
+        assert!(safe_result(&capture, &result));
+        assert!(!super::safe_result(&capture, &result, true));
+        assert!(!safe_result(
+            &Command::Health {
+                action: HealthAction::Daily
+            },
+            &result
+        ));
+        let status = result["maskedText"][0].clone();
+        let keys = ["box", "color", "textShadow"];
+        for (key, bad) in keys.into_iter().zip([
+            json!("private status"),
+            json!("rgb(42, 0, private)"),
+            json!("rgb(0, 0, 0) 0px 1px, private shadow"),
+        ]) {
+            let mut invalid = result.clone();
+            invalid["maskedText"][0][key] = bad;
+            assert!(!safe_result(&capture, &invalid));
+        }
+        let mut extra = result.clone();
+        extra["maskedText"][0]["text"] = json!("private");
+        assert!(!safe_result(&capture, &extra));
+        result["maskedText"] = json!([status, status]);
+        assert!(!safe_result(&capture, &result));
+        result["maskedText"] = json!([status]);
+        assert!(safe_result(&capture, &result));
+        result["maskedText"][0]["color"] = json!("rgb(12, 34, 56)");
+        result["maskedText"][0]["textShadow"] =
+            json!("rgb(255, 0, 0) 1px 2px 0px, rgba(0, 0, 0, 0.25) 0px -2px 2px");
+        assert!(safe_result(&capture, &result));
+        result["maskedText"][0]["textShadow"] = json!("");
+        assert!(safe_result(&capture, &result));
     }
     #[test]
     fn viewport_preserves_exact_client_size_and_bounds_native_insets() {

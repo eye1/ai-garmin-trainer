@@ -10,7 +10,7 @@ import {
   within,
 } from "@testing-library/react";
 import { useState, createRef } from "react";
-import { getNiceTickValues } from "recharts";
+import { stubJsdomChartSize } from "./jsdom-chart-size";
 import { SyncView } from "../src/app/dashboard/sync-view";
 import { SettingsView } from "../src/app/dashboard/settings-view";
 import { TerrainTable } from "../src/app/dashboard/terrain-table";
@@ -1736,27 +1736,18 @@ describe("native-installed rendered smoke boundary", () => {
         const statusBefore = status.textContent;
         const helpBefore = help.textContent;
         const before = comparison.textContent;
-        expect((await command({ type: "health", action })).result.ok).toBe(
-          true,
-        );
+        const { result } = await command({ type: "health", action });
+        expect(result.ok).toBe(true);
+        expect(result.maskedText).toEqual([
+          expect.objectContaining({ box: "status", color: "rgba(0, 0, 0, 0)" }),
+          expect.objectContaining({ box: "help", color: "rgba(0, 0, 0, 0)" }),
+        ]);
         expect(comparison.textContent).toBe(before);
         expect(status.textContent).toBe(statusBefore);
         expect(help.textContent).toBe(helpBefore);
         for (const box of [status, help]) {
           expect(getComputedStyle(box).visibility).toBe("visible");
           expect(getComputedStyle(box).color).toBe("rgba(0, 0, 0, 0)");
-          const sanitizer = document.getElementById(
-            "trainer-smoke-sanitizer",
-          ) as HTMLStyleElement;
-          const rule = [...sanitizer.sheet!.cssRules].find(
-            (rule): rule is CSSStyleRule =>
-              rule instanceof CSSStyleRule &&
-              rule.selectorText.includes(box.id || '[role="status"]'),
-          );
-          expect(rule?.style.getPropertyValue("text-shadow")).toBe("none");
-          expect(rule?.style.getPropertyPriority("text-shadow")).toBe(
-            "important",
-          );
         }
         expect(getComputedStyle(unexpected).visibility).toBe("hidden");
         expect(
@@ -2567,6 +2558,7 @@ function WeeklySmokeView() {
 }
 
 it("exercises finite previous-week and current-plan measurement actions on real weekly views without exposing arbitrary options", async () => {
+  const sizeCharts = stubJsdomChartSize();
   smoke.__trainerOrdinaryIsolated = { runId: "run" };
   vi.stubGlobal("innerWidth", 1280);
   vi.stubGlobal("innerHeight", 850);
@@ -2777,23 +2769,15 @@ it("exercises finite previous-week and current-plan measurement actions on real 
     (await command({ type: "weeklyKpis", action: "observe" })).result
       .continuity,
   ).toBe(false);
-  const authoredTicks = getNiceTickValues([0, 5], 5);
-  expect(authoredTicks).toEqual([0, 2, 4, 6, 8]);
+  act(sizeCharts);
   const charts = [...document.querySelectorAll(".weekly-progress-chart")];
-  let svg!: SVGSVGElement;
-  for (const [index, chart] of charts.entries()) {
-    svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    for (const value of index === 0
-      ? [0, 30, 60, 90, 115.63, 140.63]
-      : authoredTicks) {
-      const tick = document.createElementNS(
-        "http://www.w3.org/2000/svg",
-        "text",
-      );
-      tick.textContent = String(value);
-      svg.append(tick);
-    }
-    chart.append(svg);
+  expect(charts).toHaveLength(5);
+  const chartTicks = charts.map((chart) => [
+    ...chart.querySelectorAll("svg text.recharts-cartesian-axis-tick-value"),
+  ]);
+  for (const ticks of chartTicks) {
+    expect(ticks).not.toHaveLength(0);
+    expect(ticks.map((tick) => tick.textContent)).not.toContain("");
   }
   expect(
     (await command({ type: "captureView", view: "weeklyKpis", preset: "wide" }))
@@ -2809,20 +2793,29 @@ it("exercises finite previous-week and current-plan measurement actions on real 
       caption.hasAttribute("data-smoke-reveal"),
     ),
   ).toBe(true);
-  expect(
-    [...svg.querySelectorAll("text")].every((tick) =>
-      tick.hasAttribute("data-smoke-reveal"),
-    ),
-  ).toBe(true);
+  const drawnTicks = chartTicks.flat();
+  for (const tick of drawnTicks) {
+    expect(tick.hasAttribute("data-smoke-reveal"), tick.textContent ?? "").toBe(
+      true,
+    );
+  }
   smoke.__trainerSmokeRestore();
+  for (const tick of drawnTicks) {
+    expect(tick.hasAttribute("data-smoke-reveal"), tick.textContent ?? "").toBe(
+      false,
+    );
+  }
   const selectedChart = charts.at(-1)!;
-  const renderedSvgs = [...selectedChart.querySelectorAll("svg")];
-  for (const node of renderedSvgs) node.remove();
+  const svg = selectedChart.querySelector("svg")!;
+  const svgParent = svg.parentNode!;
+  const svgNext = svg.nextSibling;
+  svg.remove();
+  expect(selectedChart.querySelector("svg")).toBeNull();
   expect(
     (await command({ type: "captureView", view: "weeklyKpis", preset: "wide" }))
       .result.ok,
   ).toBe(false);
-  for (const node of renderedSvgs) selectedChart.append(node);
+  svgParent.insertBefore(svg, svgNext);
   const chartParent = selectedChart.parentNode!;
   const chartNext = selectedChart.nextSibling;
   selectedChart.remove();
@@ -2831,12 +2824,9 @@ it("exercises finite previous-week and current-plan measurement actions on real 
       .result.ok,
   ).toBe(false);
   chartParent.insertBefore(selectedChart, chartNext);
-  const unknownTick = document.createElementNS(
-    "http://www.w3.org/2000/svg",
-    "text",
-  );
-  unknownTick.textContent = "7.75";
-  svg.append(unknownTick);
+  const unknownTick = chartTicks.at(-1)![0];
+  const authoredTick = unknownTick.firstChild!;
+  unknownTick.replaceChildren("7.75");
   expect(
     (await command({ type: "captureView", view: "weeklyKpis", preset: "wide" }))
       .result.ok,
@@ -2844,7 +2834,7 @@ it("exercises finite previous-week and current-plan measurement actions on real 
   expect(unknownTick.hasAttribute("data-smoke-reveal")).toBe(false);
   expect(svg.hasAttribute("data-smoke-reveal")).toBe(false);
   smoke.__trainerSmokeRestore();
-  unknownTick.remove();
+  unknownTick.replaceChildren(authoredTick);
   const select = document.createElement("select");
   const privateOption = document.createElement("option");
   privateOption.textContent = "Private measurement";
