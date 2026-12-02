@@ -2559,6 +2559,83 @@ h2 {
   grid-row: 2;
 }
 
+.chat-header-notices {
+  display: grid;
+  gap: 8px;
+  width: var(--measure);
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.chat-header-notices:empty {
+  display: none;
+}
+
+.chat-title-bar,
+.memory-paused-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.chat-title-text {
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 0 1 auto;
+}
+
+.chat-title-bar > .chat-title-action,
+.memory-paused-notice > .secondary-button {
+  padding: 4px 12px;
+  font-size: 13px;
+}
+
+.chat-title-error {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.memory-paused-notice {
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: rgba(242, 166, 107, 0.08);
+  font-size: 14px;
+}
+
+.memory-paused-notice > span {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.memory-paused-notice > .memory-paused-dismiss {
+  margin-left: auto;
+  padding: 2px 9px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.attention-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 2px;
+}
+
 .trainer-card > .composer-dock {
   grid-row: 3;
 }

@@ -11,6 +11,9 @@ import {
 
 import type { ProviderFailureDiagnostic } from "../ai/debug-types";
 import { noteLocalFailure } from "../diagnostics/local-failure";
+import { transientProviderFailure } from "../diagnostics/provider-failure";
+
+const SUMMARY_TRANSIENT_BACKOFF_MS = [60_000, 300_000, 1_800_000];
 
 export type SummaryGeneration = {
   failure?(error: unknown): ProviderFailureDiagnostic | undefined;
@@ -69,6 +72,11 @@ export function createSummaryEngine(ports: {
   identity(): string;
   current(): boolean;
   jitter(): number;
+  recordFailure?(record: {
+    failure: ProviderFailureDiagnostic | undefined;
+    attempt: number;
+    outcome: "retry_scheduled" | "parked";
+  }): void;
   holdLease?(
     job: NonNullable<ReturnType<SummaryStorage["admit"]>>,
     signal: AbortSignal,
@@ -197,23 +205,47 @@ export function createSummaryEngine(ports: {
             : error instanceof Error && ENGINE_FAILURES.has(error.message)
               ? error.message
               : "summary_provider_failure";
+          const providerFailure = ports.generation?.failure?.(error);
+          const jitter = Math.min(15000, Math.max(0, ports.jitter()));
+          const routine = !job.import && !job.rebuild && !job.manualRewrite;
           const transient =
             !signal.aborted &&
-            typeof error === "object" &&
-            error !== null &&
-            "statusCode" in error &&
-            [500, 502, 503, 504].includes(Number(error.statusCode));
-          storage.fail(
+            reason === "summary_provider_failure" &&
+            (routine
+              ? transientProviderFailure(providerFailure)
+              : typeof error === "object" &&
+                error !== null &&
+                "statusCode" in error &&
+                [500, 502, 503, 504].includes(Number(error.statusCode)));
+          let scheduled = false;
+          const attempt = storage.fail(
             job,
             reason,
             ports.now(),
-            transient
-              ? 60000 + Math.min(15000, Math.max(0, ports.jitter()))
-              : reason === "summary_publication_conflict"
-                ? 300000
-                : undefined,
-            ports.generation?.failure?.(error),
+            transient && routine
+              ? (ordinal) => {
+                  const backoff = SUMMARY_TRANSIENT_BACKOFF_MS[ordinal - 1];
+                  scheduled = backoff !== undefined;
+                  return scheduled ? backoff + jitter : undefined;
+                }
+              : transient
+                ? 60000 + jitter
+                : reason === "summary_publication_conflict"
+                  ? 300000
+                  : undefined,
+            providerFailure,
           );
+          if (transient && !routine) scheduled = true;
+          if (
+            attempt > 0 &&
+            reason === "summary_provider_failure" &&
+            !signal.aborted
+          )
+            ports.recordFailure?.({
+              failure: providerFailure,
+              attempt,
+              outcome: scheduled ? "retry_scheduled" : "parked",
+            });
         }
       } finally {
         releaseLease?.();

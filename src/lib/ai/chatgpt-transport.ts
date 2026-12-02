@@ -703,10 +703,20 @@ function chatgptFetch(
       "tool_choice",
       "parallel_tool_calls",
       "text",
+      "include",
+      "reasoning",
     ];
     if (
       !record(body) ||
       Object.keys(body).some((key) => !allowed.includes(key)) ||
+      (body.reasoning !== undefined &&
+        (!record(body.reasoning) ||
+          Object.keys(body.reasoning).join() !== "effort" ||
+          !["none", "low"].includes(body.reasoning.effort as string))) ||
+      (body.include !== undefined &&
+        (body.reasoning === undefined ||
+          JSON.stringify(body.include) !==
+            '["reasoning.encrypted_content"]')) ||
       body.model !== admission.model ||
       body.store !== false ||
       body.stream !== true ||

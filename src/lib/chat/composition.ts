@@ -12,7 +12,11 @@ import { selectedTrainerModel } from "@/lib/model-settings/composition";
 import {
   appendChatMessage,
   claimConversationTitle,
+  claimManualConversationTitle,
+  conversationTitlePending,
   finishConversationTitle,
+  getConversation,
+  manualTitleCandidate,
   ensureConversation,
   listRecentChatMessages,
 } from "@/lib/db/conversation-repository";
@@ -34,6 +38,7 @@ import { createChatContext } from "./context";
 import { createChatTurns } from "./turn";
 import { generateConversationTitle } from "./title-adapter";
 import { noteLocalFailure } from "../diagnostics/local-failure";
+import { liveTitleAttempts } from "./title-attempts";
 
 const buildSystemContext = createChatContext({
   dataCounts,
@@ -53,6 +58,7 @@ const turns = createChatTurns({
   claimConversationTitle,
   finishConversationTitle,
   generateConversationTitle,
+  conversationTitlePending,
   currentDate: () => new Date().toISOString().slice(0, 10),
   weeklyContext: weekly.context,
   planningPreload: (turn) =>
@@ -124,6 +130,7 @@ export const prepareChatTurn: typeof turns.prepareChatTurn = (...args) => {
   const env = getOptionalEnv();
   const prepared = withConfiguration(env, () => turns.prepareChatTurn(...args));
   admitted.set(prepared.userRecord, env);
+  if (prepared.titleAdmitted) liveTitleAttempts().add(prepared.conversationId);
   return prepared;
 };
 export const generateChatTurn: typeof turns.generateChatTurn = (...args) =>
@@ -152,8 +159,44 @@ export const completeChatTurn: typeof turns.completeChatTurn = (...args) => {
   );
 };
 export const completeConversationTitle: typeof turns.completeConversationTitle =
-  (...args) =>
-    withConfiguration(
-      admitted.get(args[0].userRecord) ?? getOptionalEnv(),
-      () => turns.completeConversationTitle(...args),
+  async (...args) => {
+    const live = liveTitleAttempts();
+    const id = args[0].conversationId;
+    try {
+      await withConfiguration(
+        admitted.get(args[0].userRecord) ?? getOptionalEnv(),
+        () => turns.completeConversationTitle(...args),
+      );
+    } finally {
+      if (args[0].titleAdmitted) live.delete(id);
+    }
+  };
+
+export type ManualTitleResult =
+  | { status: "generated"; title: string }
+  | { status: "unavailable" | "ineligible" | "busy" };
+
+export async function generateConversationTitleNow(
+  conversationId: string,
+): Promise<ManualTitleResult> {
+  const live = liveTitleAttempts();
+  const candidate = manualTitleCandidate(conversationId);
+  if (!candidate) return { status: "ineligible" };
+  const id = candidate.message.conversationId;
+  if (live.has(id)) return { status: "busy" };
+  if (!claimManualConversationTitle(candidate)) return { status: "ineligible" };
+  live.add(id);
+  let title: string | null = null;
+  try {
+    title = await withConfiguration(getOptionalEnv(), () =>
+      generateConversationTitle(candidate.message.content),
     );
+  } finally {
+    finishConversationTitle(candidate.message, title);
+    live.delete(id);
+  }
+  const current = getConversation(id);
+  return title && current && current.title !== candidate.excerpt
+    ? { status: "generated", title: current.title }
+    : { status: current ? "unavailable" : "ineligible" };
+}

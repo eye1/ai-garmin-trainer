@@ -31,15 +31,20 @@ export async function chatgptText(options: Record<string, unknown>): Promise<{
   finishReason: string;
 }> {
   const started = performance.now();
+  const { reasoningEffort, ...request } = options as Record<string, unknown> & {
+    reasoningEffort?: "none" | "low";
+  };
   const result = streamText({
-    ...options,
+    ...request,
     maxRetries: 0,
     providerOptions: {
       openai: {
         store: false,
-        forceReasoning: false,
+        ...(reasoningEffort
+          ? { forceReasoning: true, reasoningEffort, reasoningSummary: null }
+          : { forceReasoning: false }),
         systemMessageMode: "developer",
-        parallelToolCalls: Boolean(options.tools),
+        parallelToolCalls: Boolean(request.tools),
       },
     },
   } as unknown as Parameters<typeof streamText>[0]);
@@ -47,7 +52,7 @@ export async function chatgptText(options: Record<string, unknown>): Promise<{
     for await (const event of result.fullStream) {
       if (event.type === "error") throw chatgptGenerationFailure(event.error);
     }
-    if ((options.abortSignal as AbortSignal | undefined)?.aborted)
+    if ((request.abortSignal as AbortSignal | undefined)?.aborted)
       throw new ChatgptRequestError("request_aborted", undefined, undefined, {
         stage: "aborted",
       });

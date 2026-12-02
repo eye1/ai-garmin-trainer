@@ -283,18 +283,30 @@ export function createConversation(input?: {
   return ensureConversation(id, input?.title ?? "New chat");
 }
 
+const TITLE_SOURCE_SQL = `case when c.manual_title = 1 then null
+  when a.conversation_id is null then (select m.id from message m where m.conversation_id = c.id
+    order by m.created_at asc, m.rowid asc limit 1)
+  when a.claimed = 1 then a.message_id end`;
+
 export function listConversations(limit = 40): ConversationSummary[] {
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 80);
   const rows = getDatabase()
     .prepare(
       `select c.id, c.title, c.created_at as createdAt, c.updated_at as updatedAt,
-          coalesce(a.pending, 0) as titlePending
+          coalesce(a.pending, 0) as titlePending,
+          (select m.content from message m where m.id = (${TITLE_SOURCE_SQL})
+            and m.conversation_id = c.id and m.role = 'user') as titleSource
        from conversation c left join conversation_title_attempt a on a.conversation_id = c.id
        order by c.updated_at desc, c.id desc
        limit ?`,
     )
-    .all(safeLimit) as StoredConversationRow[];
-  return rows.map(mapStoredConversation);
+    .all(safeLimit) as (StoredConversationRow & {
+    titleSource: string | null;
+  })[];
+  return rows.map(({ titleSource, ...row }) => ({
+    ...mapStoredConversation(row),
+    titleExcerpt: excerptTitle(row.title, titleSource),
+  }));
 }
 
 export function renameConversation(
@@ -355,6 +367,64 @@ export function claimConversationTitle(message: StoredChatMessage): boolean {
      where conversation_id = ? and message_id = ? and claimed = 0`,
       )
       .run(message.conversationId, message.id).changes === 1
+  );
+}
+
+export function conversationTitlePending(message: StoredChatMessage): boolean {
+  return Boolean(
+    getDatabase()
+      .prepare(
+        `select 1 from conversation_title_attempt a join conversation c on c.id = a.conversation_id
+       where a.conversation_id = ? and a.message_id = ? and a.pending = 1 and c.manual_title = 0`,
+      )
+      .get(message.conversationId, message.id),
+  );
+}
+
+type ManualTitleCandidate = {
+  message: StoredChatMessage;
+  excerpt: string;
+};
+
+function excerptTitle(title: string, content: string | null): boolean {
+  if (content === null) return false;
+  const excerpt = initialConversationTitle(content);
+  return title === excerpt && !GENERIC_CONVERSATION_TITLES.has(excerpt);
+}
+
+export function manualTitleCandidate(id: string): ManualTitleCandidate | null {
+  const conversationId = safeConversationId(id);
+  const row = getDatabase()
+    .prepare(
+      `select c.title as title, m.id as id, m.conversation_id as conversationId, m.role as role,
+         m.content as content, m.grounding_json as groundingJson, m.created_at as createdAt
+       from conversation c left join conversation_title_attempt a on a.conversation_id = c.id
+       join message m on m.id = (${TITLE_SOURCE_SQL})
+         and m.conversation_id = c.id and m.role = 'user'
+       where c.id = ?`,
+    )
+    .get(conversationId) as (StoredMessageRow & { title: string }) | undefined;
+  if (!row || !excerptTitle(row.title, row.content)) return null;
+  return {
+    message: mapStoredMessage(row),
+    excerpt: initialConversationTitle(row.content),
+  };
+}
+
+export function claimManualConversationTitle(
+  candidate: ManualTitleCandidate,
+): boolean {
+  const { conversationId, id } = candidate.message;
+  return (
+    getDatabase()
+      .prepare(
+        `insert into conversation_title_attempt (conversation_id, message_id, claimed, pending)
+       values (?, ?, 1, 1)
+       on conflict(conversation_id) do update set claimed = 1, pending = 1
+       where conversation_title_attempt.message_id = excluded.message_id
+         and conversation_title_attempt.claimed = 1`,
+      )
+      .run(conversationId, id).changes === 1
   );
 }
 

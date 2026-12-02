@@ -108,7 +108,7 @@ const groups = [
     "lib/chat",
     ["context", "conversations", "conversation-compaction", "turn"],
   ],
-  ["chat", "adapter", "lib/chat", ["title-adapter"]],
+  ["chat", "adapter", "lib/chat", ["title-adapter", "title-attempts"]],
   [
     "chat",
     "composition",
@@ -152,7 +152,7 @@ const groups = [
     "lib/diagnostics",
     ["redaction", "provider-failure", "local-failure"],
   ],
-  ["diagnostics", "adapter", "lib/diagnostics", ["doctor"]],
+  ["diagnostics", "adapter", "lib/diagnostics", ["doctor", "failure-log"]],
   [
     "garmin",
     "domain",
@@ -331,6 +331,7 @@ const groups = [
       "conversations/route",
       "conversations/selection/route",
       "conversations/[conversationId]/route",
+      "conversations/[conversationId]/title/route",
       "delete/route",
       "health-dashboard/route",
       "memory/route",

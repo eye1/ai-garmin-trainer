@@ -78,6 +78,7 @@ type MemoryProposalResult =
 
 export type ConversationSummary = {
   titlePending?: boolean;
+  titleExcerpt?: boolean;
   id: string;
   title: string;
   createdAt: string;
