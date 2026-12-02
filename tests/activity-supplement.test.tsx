@@ -198,7 +198,7 @@ const stats = () =>
 afterEach(cleanup);
 
 describe("Activity additional Garmin evidence", () => {
-  it("adds signed battery change and source-labelled cadence/stride to the existing summary", () => {
+  it("adds signed battery change and one merged cadence tile to the existing summary", () => {
     render(
       view(
         payload({
@@ -212,13 +212,78 @@ describe("Activity additional Garmin evidence", () => {
     );
     const text = stats();
     expect(text).toContain("Body Battery change−12 points");
-    expect(text).toContain("Cadence158 steps/min");
+    // Foot sport: list steps/min is primary; the FIT cycle reads as strides, not doubled.
+    expect(text).toContain("Cadence158 steps/min79.5 strides/min");
+    expect(text.match(/Cadence/g)).toHaveLength(1);
     expect(text).toContain("Stride length104.5 cm");
     // The list maximum stays stored but is never presented.
     expect(text).not.toMatch(/max cadence|171\.5|Garmin list/i);
-    // FIT cadence stays in its own unit and is not doubled or merged with the list value.
-    expect(text).toContain("Cadence (FIT file)79.5 cycles/min");
-    expect(text).toContain("Step length (FIT file)1.04 m");
+    expect(text).toContain("Step length1.04 m");
+    expect(text).not.toMatch(/FIT|cycles\/min|159/);
+  });
+
+  describe("sport-aware cadence tile", () => {
+    const cadenceTile = () =>
+      [
+        ...screen
+          .getByLabelText("Selected activity summary stats")
+          .querySelectorAll("span"),
+      ]
+        .map((tile) => tile.textContent ?? "")
+        .filter((text) => text.startsWith("Cadence"));
+    const show = (
+      sport: string,
+      avgSpm: number | null,
+      avgCpm: number | null,
+    ) =>
+      render(
+        view(
+          payload(
+            {
+              supplement: supplement({
+                listCadence: { avgSpm, maxSpm: null, strideLengthCm: null },
+                fitCadence: { avgCpm, stepLengthM: null },
+              }),
+            },
+            sport,
+          ),
+        ),
+      );
+
+    it("derives approximate whole steps/min for a FIT-only hike and keeps strides", () => {
+      show("hiking", null, 30.8);
+      expect(cadenceTile()).toEqual(["Cadence≈ 62 steps/min30.8 strides/min"]);
+      expect(stats()).not.toMatch(/cycles\/min|FIT/);
+    });
+
+    it("shows FIT cadence as rpm for cycling without a secondary line", () => {
+      show("road_biking", 85, 88.4);
+      expect(cadenceTile()).toEqual(["Cadence88.4 rpm"]);
+      expect(stats()).not.toMatch(/cycles\/min|steps\/min/);
+      cleanup();
+      show("cycling", 85, null);
+      expect(cadenceTile()).toEqual(["Cadence85 steps/min"]);
+    });
+
+    it("keeps an unknown sport truthful in cycles/min", () => {
+      show("rowing", null, 24.5);
+      expect(cadenceTile()).toEqual(["Cadence24.5 cycles/min"]);
+      cleanup();
+      show("rowing", 150, 24.5);
+      expect(cadenceTile()).toEqual(["Cadence150 steps/min24.5 cycles/min"]);
+      expect(stats()).not.toMatch(/strides|rpm|≈/);
+    });
+
+    it("shows list-only cadence without a secondary line", () => {
+      show("walking", 112.5, null);
+      expect(cadenceTile()).toEqual(["Cadence112.5 steps/min"]);
+      expect(stats()).not.toMatch(/strides|cycles/);
+    });
+
+    it("omits the tile when neither value is stored", () => {
+      show("running", null, null);
+      expect(cadenceTile()).toEqual([]);
+    });
   });
 
   it("signs positive change, shows measured zero, and omits null sensors rather than showing unavailable cells", () => {
