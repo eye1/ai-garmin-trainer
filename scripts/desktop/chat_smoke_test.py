@@ -426,6 +426,44 @@ class ChatSmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Exactly one'):
             response(3, body)
 
+    def test_tuning_requires_effective_values_from_both_actual_tool_carriers(self):
+        expected = chat_smoke.CHANGED_TERRAIN_TUNING
+        for stale in (None, 'tool', 'dashboard'):
+            body = self.valid_body()
+            output = json.loads(body['messages'][-1]['content'])
+            marker = 'Dashboard values and explicit limits: '
+            dashboard = json.loads(output['evidence'].split(marker)[1])
+            dashboard['terrain'].update(
+                method='terrain-v3',
+                parameters=chat_smoke.DEFAULT_TERRAIN_TUNING if stale == 'dashboard' else expected,
+            )
+            body['messages'][-1]['content'] = json.dumps(
+                {'evidence': marker + json.dumps(dashboard)}
+            )
+            body['messages'].append(
+                {
+                    'role': 'tool',
+                    'content': json.dumps(
+                        {
+                            'evidence': 'Method/whole-analysis coverage: '
+                            + json.dumps(
+                                {
+                                    'method': 'terrain-v3',
+                                    'parameters': chat_smoke.DEFAULT_TERRAIN_TUNING
+                                    if stale == 'tool'
+                                    else expected,
+                                }
+                            )
+                        }
+                    ),
+                }
+            )
+            if stale:
+                with self.assertRaisesRegex(ValueError, 'effective tuning'):
+                    response(3, body, expected_tuning=expected)
+            else:
+                self.assertEqual(response(3, body, expected_tuning=expected)['content'], ANSWER)
+
     def test_requires_actual_zone_values_complete_parity_and_no_route(self):
         body = self.valid_body()
         self.assertEqual(response(3, body)['content'], ANSWER)

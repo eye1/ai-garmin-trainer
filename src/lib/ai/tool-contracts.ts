@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TERRAIN_TUNING_DEFAULTS } from "../analytics/terrain-tuning";
 import { utcDateTimeSchema } from "@/lib/training-plan/snapshot";
 import {
   TRAINING_PLAN_CONTENT_MAX_LENGTH,
@@ -496,8 +497,7 @@ export const trainerToolContracts = {
     inputSchema: trainerToolInputSchemas.getActivityDashboard,
   },
   analyzeActivityTerrain: {
-    description:
-      "Analyze one already-imported hike/walk elevation profile from bounded normalized local samples. Read-only, no refresh. Returns shared terrain-v2 climb/descent/flat/rolling sections, filtered signed grade, ascent/descent, distance in >=10% uphill/downhill mechanical bands, estimated stationary/moving support, time-weighted HR and coverage. Method uses 25m anchors, isolated spike rejection and triangular smoothing. Boundaries follow >=300m persistent grade/rolling trend changes refined to nearby peaks/valleys/plateau edges, never fixed distance tiles. Every section is at least300m; short fluctuations/tails are absorbed, short disconnected runs explicitly excluded; not measured slope, technical terrain or a difficulty score. Disclose partial/truncated results explicitly in ordinary prose; successful rows register a same-turn math handle. Whole-analysis totals/coverage precede row limits; missing evidence is not zero. No GPS/raw streams/paths.",
+    description: `Analyze one already-imported hike/walk elevation profile from bounded normalized local samples. Read-only, no refresh. Returns shared terrain-v3 climb/descent/flat/rolling sections, filtered signed grade, ascent/descent, distance in >=10% uphill/downhill mechanical bands, estimated stationary/moving support, time-weighted HR and coverage. Method uses 25m anchors, isolated spike rejection and triangular smoothing. Boundaries follow persistent grade/rolling trends, never fixed distance tiles. The Activity sliders set the minimum section length (default ${TERRAIN_TUNING_DEFAULTS.minimumSectionMeters}m) and the mean-grade difference for splitting a climb/descent (default ${TERRAIN_TUNING_DEFAULTS.gradeChangeSplitPct} percentage points); parameters reports the effective values, not tool inputs. Short trend fluctuations/tails are absorbed and short disconnected runs excluded. This is not measured slope, technical terrain or a difficulty score. Disclose partial/truncated results explicitly in ordinary prose; successful rows register a same-turn math handle. Whole-analysis totals/coverage precede row limits; missing evidence is not zero. No GPS/raw streams/paths.`,
     inputSchema: trainerToolInputSchemas.analyzeActivityTerrain,
   },
   getWeeklyPlan: {

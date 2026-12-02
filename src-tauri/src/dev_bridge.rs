@@ -382,6 +382,8 @@ impl Command {
                 "end",
                 "collapse",
                 "expand",
+                "tune",
+                "reset",
             ]
             .contains(&action.as_str()),
             Self::Composer { action } => [
@@ -1262,6 +1264,9 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
             let geometry = ["viewportWidth", "contentWidth", "tableWidth", "gapPixels"];
             let booleans = [
                 "gridValues",
+                "tuningDefault",
+                "tuned",
+                "tuningVisible",
                 "singleLine",
                 "gapVisible",
                 "edgeReached",
@@ -2355,13 +2360,15 @@ mod tests {
             "end",
             "collapse",
             "expand",
+            "tune",
+            "reset",
         ] {
             let command = Command::Terrain {
                 action: action.into(),
             };
             assert!(command.valid());
             assert!(!config().permits(&command));
-            let value = json!({"ok":true,"action":action,"trustedInput":false,"choicesReady":true,"ready":true,"selected":false,"highlighted":false,"compact":true,"partial":false,"capped":false,"contained":true,"paragraphVisible":true,"headerVisible":true,"gridValues":true,"singleLine":true,"gapVisible":true,"edgeReached":true,"viewportWidth":1024,"contentWidth":900,"tableWidth":900,"gapPixels":12});
+            let value = json!({"ok":true,"action":action,"trustedInput":false,"choicesReady":true,"ready":true,"selected":false,"highlighted":false,"compact":true,"partial":false,"capped":false,"contained":true,"paragraphVisible":true,"headerVisible":true,"gridValues":true,"tuningDefault":true,"tuned":false,"tuningVisible":true,"singleLine":true,"gapVisible":true,"edgeReached":true,"viewportWidth":1024,"contentWidth":900,"tableWidth":900,"gapPixels":12});
             assert!(super::safe_result(&command, &value, true));
             assert!(!safe_result(&command, &value));
             for (key, changed) in [
@@ -2372,6 +2379,7 @@ mod tests {
                 ("tableWidth", json!(-1)),
                 ("gapPixels", json!(1.5)),
                 ("gridValues", json!("private")),
+                ("tuned", json!("650 m")),
                 ("action", json!("settings")),
                 ("trustedInput", json!(true)),
             ] {
@@ -2384,10 +2392,12 @@ mod tests {
             action: "arbitrary".into()
         }
         .valid());
-        assert!(serde_json::from_value::<Command>(
-            json!({"type":"terrain","action":"supported","id":"private"})
-        )
-        .is_err());
+        for payload in [
+            json!({"type":"terrain","action":"supported","id":"private"}),
+            json!({"type":"terrain","action":"tune","value":650}),
+        ] {
+            assert!(serde_json::from_value::<Command>(payload).is_err());
+        }
         for preset in ["wide", "medium", "narrow"] {
             assert!(Command::CaptureView {
                 view: "terrain".into(),

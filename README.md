@@ -108,7 +108,7 @@ Search your activities and open any of them: heart rate, elevation and speed cha
 
 ![A hike split into climbs, descents and rolling sections, each with distance, ascent, grade, duration, pace and average heart rate](docs/screenshots/terrain-sections.png)
 
-Hikes and walks are split into climbs, descents and flatter sections, each with its distance, ascent, grade, pace and average heart rate. The sections are estimated from the elevation data. The trainer reads the same breakdown, so you can ask where on the route your heart rate climbed.
+Hikes and walks are split into climbs, descents and flatter sections, each with its distance, ascent, grade, pace and average heart rate. The sections are estimated from elevation data. Use the sliders to change how short a section can be and how much the grade must change to split a climb or descent. The trainer reads the same breakdown, so you can ask where on the route your heart rate climbed.
 
 ![A resort snowboard day listed run by run, with lift totals and heart rate per run](docs/screenshots/snow-runs.png)
 

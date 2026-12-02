@@ -22,6 +22,9 @@ class TerrainContracts(unittest.TestCase):
             'paragraphVisible': True,
             'headerVisible': True,
             'gridValues': True,
+            'tuningDefault': True,
+            'tuned': False,
+            'tuningVisible': True,
             'singleLine': True,
             'gapVisible': True,
             'edgeReached': True,
@@ -48,6 +51,16 @@ class TerrainContracts(unittest.TestCase):
                     state.update(
                         selected=not state['selected'], highlighted=not state['highlighted']
                     )
+                if action == 'tune':
+                    state.update(
+                        tuned=True,
+                        tuningDefault=False,
+                        gridValues=False,
+                        selected=False,
+                        highlighted=False,
+                    )
+                if action == 'reset':
+                    state.update(tuned=False, tuningDefault=True, gridValues=True)
                 if fail and action == 'start':
                     state['contained'] = False
             return dict(state)
@@ -57,10 +70,18 @@ class TerrainContracts(unittest.TestCase):
         )
         return run, calls
 
-    def test_finite_cases_toggle_reset_and_twelve_grid_captures(self):
+    def test_finite_cases_toggle_reset_twelve_grid_captures_and_three_tuning_captures(self):
         run, calls = self.run_scenario()
         captures = scenario(run)
-        self.assertEqual(len(captures), 12)
+        self.assertEqual(len(captures), 15)
+        self.assertEqual(
+            [entry['tuning'] for entry in captures if 'tuning' in entry],
+            ['default', 'tuned', 'reset'],
+        )
+        self.assertEqual(
+            [value['action'] for value in calls if value.get('action') in ('tune', 'reset')],
+            ['tune', 'reset'],
+        )
         self.assertEqual(sum(value.get('action') == 'collapse' for value in calls), 3)
         self.assertEqual(sum(value.get('action') == 'expand' for value in calls), 3)
         self.assertEqual(
@@ -81,7 +102,14 @@ class TerrainContracts(unittest.TestCase):
         )
         self.assertEqual(sum(value.get('action') == 'toggle' for value in calls), 9)
         self.assertNotIn('selector', repr(calls))
-        self.assertEqual(len(list(run.root.glob('terrain-*.json'))), 12)
+        self.assertEqual(len(list(run.root.glob('terrain-*.json'))), 15)
+
+    def test_tuning_only_keeps_all_twelve_grid_inspections(self):
+        run, calls = self.run_scenario()
+        self.assertEqual(len(scenario(run, tuning_captures_only=True)), 3)
+        self.assertEqual(sum(value['type'] == 'inspectView' for value in calls), 12)
+        self.assertEqual(sum(value['type'] == 'captureView' for value in calls), 3)
+        self.assertEqual(sum(value.get('action') == 'toggle' for value in calls), 9)
 
     def test_desktop_fit_failure_is_not_a_pass(self):
         run, calls = self.run_scenario()

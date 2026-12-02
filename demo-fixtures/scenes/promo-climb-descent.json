@@ -14,7 +14,7 @@
     },
     {
       "type": "terrain",
-      "section": 1
+      "section": 3
     },
     {
       "type": "settle",
@@ -27,7 +27,7 @@
     },
     {
       "type": "terrain",
-      "section": 7
+      "section": 11
     },
     {
       "type": "settle",

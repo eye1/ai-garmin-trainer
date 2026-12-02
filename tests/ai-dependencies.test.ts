@@ -60,6 +60,7 @@ const allowed = new Set([
   "ai/training-plan-evidence.ts",
   "analytics/activity-dashboard-calculations.ts",
   "analytics/terrain-sections.ts",
+  "analytics/terrain-tuning.ts",
   "chat/contracts.ts",
   // Neutral H continuity and capacity error, no storage/model dependency.
   "chat/conversation-replay.ts",
@@ -182,6 +183,7 @@ it.each([
   'import { tool } from "ai";',
   'import { createOpenAI } from "@ai-sdk/openai";',
   'import type { AppEnv } from "../env";',
+  'import { readTerrainTuning } from "../local-data/terrain-tuning-store";',
   'export { executeTrainerTool } from "./tool-composition";',
   'import { runReadOnlySql } from "./sql-analysis";',
   'import { selectedModel } from "./providers";',

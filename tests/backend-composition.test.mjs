@@ -6,6 +6,8 @@ import { backendRoles } from "../scripts/backend-roles.mjs";
 const routes = {
   "activities/route": "local-data/composition",
   "activities/[garminId]/dashboard/route": "local-data/composition",
+  "activities/[garminId]/terrain/route": "local-data/composition",
+  "terrain-tuning/route": "local-data/composition",
   "activity-detail/route": "garmin/composition",
   "chat/route": "chat/composition",
   "conversations/route": "chat/conversation-composition",
@@ -82,6 +84,8 @@ it("constructs every production route/factory without opening DB, reading env, s
   await Promise.all([
     import("../src/app/api/activities/route"),
     import("../src/app/api/activities/[garminId]/dashboard/route"),
+    import("../src/app/api/activities/[garminId]/terrain/route"),
+    import("../src/app/api/terrain-tuning/route"),
     import("../src/app/api/activity-detail/route"),
     import("../src/app/api/chat/route"),
     import("../src/app/api/conversations/route"),
