@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -8,6 +9,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TerrainTable } from "../src/app/dashboard/terrain-table";
+import { useTerrainTuning } from "../src/app/dashboard/use-terrain-tuning";
+import { TERRAIN_TUNING_DEFAULTS } from "../src/lib/analytics/terrain-tuning";
 import {
   analyzeTerrainSections,
   type TerrainSection,
@@ -64,7 +67,168 @@ function renderAnalysis(analysis = analysisWith(), onSelect = vi.fn()) {
     />,
   );
 }
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function TuningFixture({
+  initial = analysisWith(),
+}: {
+  initial?: ReturnType<typeof analysisWith>;
+}) {
+  const { analysis, controls } = useTerrainTuning(initial);
+  return (
+    <TerrainTable
+      analysis={analysis}
+      controls={controls}
+      selectedId={null}
+      onSelect={() => {}}
+    />
+  );
+}
+
+const minimumSlider = () =>
+  screen.getByRole<HTMLInputElement>("slider", {
+    name: "Minimum section length",
+  });
+const gradeSlider = () =>
+  screen.getByRole<HTMLInputElement>("slider", {
+    name: "New section at grade change",
+  });
+
+it("exposes labelled, keyboard-focusable native ranges and defaults for legacy payloads", () => {
+  const analysis = analysisWith();
+  Reflect.deleteProperty(analysis.parameters, "gradeChangeSplitPct");
+  render(<TuningFixture initial={analysis} />);
+  expect(minimumSlider()).toMatchObject({
+    type: "range",
+    min: "100",
+    max: "1000",
+    step: "50",
+    value: "300",
+  });
+  expect(gradeSlider()).toMatchObject({
+    type: "range",
+    min: "1",
+    max: "10",
+    step: "0.5",
+    value: "5",
+  });
+  expect(minimumSlider().getAttribute("aria-valuetext")).toBe("300 meters");
+  expect(gradeSlider().getAttribute("aria-valuetext")).toBe(
+    "At least 5.0 grade percentage points",
+  );
+  gradeSlider().focus();
+  expect(document.activeElement).toBe(gradeSlider());
+  expect(fireEvent.keyDown(gradeSlider(), { key: "ArrowRight" })).toBe(true);
+  // jsdom does not implement the keyboard default action; deliver its input change.
+  fireEvent.change(gradeSlider(), { target: { value: "5.5" } });
+  expect(gradeSlider().getAttribute("aria-valuetext")).toBe(
+    "At least 5.5 grade percentage points",
+  );
+});
+
+function deferredResponse() {
+  let resolve!: (value: Response) => void;
+  const promise = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+it("coalesces slider changes, retains the previous table, and resets even when a stale read is in flight", async () => {
+  vi.useFakeTimers();
+  const stale = deferredResponse();
+  const initial = analysisWith();
+  const changedTuning = { minimumSectionMeters: 650, gradeChangeSplitPct: 2.5 };
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(changedTuning))
+    .mockReturnValueOnce(stale.promise)
+    .mockResolvedValueOnce(Response.json(TERRAIN_TUNING_DEFAULTS))
+    .mockResolvedValueOnce(Response.json(initial));
+  vi.stubGlobal("fetch", fetcher);
+  render(<TuningFixture initial={initial} />);
+  const originalTable = grid();
+  fireEvent.change(minimumSlider(), { target: { value: "650" } });
+  fireEvent.change(gradeSlider(), { target: { value: "2.5" } });
+  await act(() => vi.advanceTimersByTimeAsync(249));
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(grid()).toBe(originalTable);
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+    "/api/terrain-tuning",
+    "/api/activities/synthetic/terrain",
+  ]);
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual(changedTuning);
+  expect(grid()).toBe(originalTable);
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" })),
+  );
+  expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({ reset: true });
+  await act(async () =>
+    stale.resolve(
+      Response.json({
+        ...initial,
+        parameters: { ...initial.parameters, ...changedTuning },
+        sections: [],
+      }),
+    ),
+  );
+  expect(minimumSlider().value).toBe("300");
+  expect(gradeSlider().value).toBe("5");
+  expect(grid()).toBe(originalTable);
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("commits writes in edit order and keeps Reset reachable after recomputing to zero sections", async () => {
+  vi.useFakeTimers();
+  const firstWrite = deferredResponse();
+  const initial = analysisWith();
+  const nextTuning = { minimumSectionMeters: 1000, gradeChangeSplitPct: 5 };
+  const noSections = {
+    ...initial,
+    status: "unavailable",
+    reason: "insufficient_supported_elevation_distance",
+    parameters: { ...initial.parameters, ...nextTuning },
+    sections: [],
+    sectionCount: 0,
+    returnedSections: 0,
+  };
+  const fetcher = vi
+    .fn()
+    .mockReturnValueOnce(firstWrite.promise)
+    .mockResolvedValueOnce(Response.json(nextTuning))
+    .mockResolvedValueOnce(Response.json(noSections))
+    .mockResolvedValueOnce(Response.json(TERRAIN_TUNING_DEFAULTS))
+    .mockResolvedValueOnce(Response.json(initial));
+  vi.stubGlobal("fetch", fetcher);
+  render(<TuningFixture initial={initial} />);
+  fireEvent.change(minimumSlider(), { target: { value: "950" } });
+  await act(() => vi.advanceTimersByTimeAsync(250));
+  fireEvent.change(minimumSlider(), { target: { value: "1000" } });
+  await act(() => vi.advanceTimersByTimeAsync(250));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await act(async () =>
+    firstWrite.resolve(
+      Response.json({ ...nextTuning, minimumSectionMeters: 950 }),
+    ),
+  );
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual(nextTuning);
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(
+    screen.getByText(/not enough continuous elevation and distance/),
+  ).toBeTruthy();
+  expect(minimumSlider().value).toBe("1000");
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Reset to defaults" })),
+  );
+  expect(grid()).toBeTruthy();
+  expect(minimumSlider().value).toBe("300");
+});
 
 describe("terrain section presentation", () => {
   it("projects aligned compact columns without changing hidden domain fields", () => {
@@ -305,7 +469,7 @@ describe("terrain section presentation", () => {
     ])
       expect(explanation).toContain(meaning);
     expect(explanation).not.toMatch(
-      /Supported profile|25m|100m|300m|terrain-v2/,
+      /Supported profile|25m|100m|300m|terrain-v[23]/,
     );
     expect(screen.queryByText("Method and quality")).toBeNull();
     expect(

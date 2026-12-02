@@ -241,15 +241,18 @@
       const text = region?.textContent ?? "";
       for (const expected of [
         "Body Battery change−9 points",
-        "Cadence162 steps/min",
+        "Cadence162 steps/min81.5 strides/min",
         "Stride length98.5 cm",
-        "Cadence (FIT file)81.5 cycles/min",
-        "Step length (FIT file)0.99 m",
+        "Step length0.99 m",
       ])
         if (!text.includes(expected))
           throw Error("Noncanonical summary refused");
-      // The stored list maximum (176) is never presented, and no list suffix remains.
-      if (/max cadence|176|Garmin list/i.test(text))
+      // One merged running cadence tile: no stored list maximum (176), source
+      // suffix or raw FIT cycle unit.
+      if (
+        /max cadence|176|Garmin list|FIT file|cycles\/min/i.test(text) ||
+        text.split("Cadence").length !== 2
+      )
         throw Error("Noncanonical summary refused");
     } else if (lapAction) {
       region = detail.querySelector(".lap-table-wrap");
@@ -3638,7 +3641,54 @@
   // Finite authored Terrain seed only. No caller IDs/selectors/values or raw observations.
   let terrainVariant = null;
   const terrainCopy =
-    "Approximate elevation, not surface or technical difficulty: smoothing hides short features and gaps are excluded. Movement times are estimates; pace uses elapsed time and HR is averaged per section. Missing data isn’t zero; selection highlights only aligned elevation.";
+    "Approximate elevation, not surface or technical difficulty: smoothing hides short features and gaps are excluded. Movement times are estimates; pace uses elapsed time and HR is averaged per section. Missing data isn’t zero; selection highlights only aligned elevation. Adjust the sliders to change where sections begin and end.";
+  const terrainEmptyCopy =
+    " Analysis unavailable. There is not enough continuous elevation and distance support for sections.";
+  const terrainSuffix = {
+    supported: "",
+    partial: " Partial coverage.",
+    capped:
+      " Partial coverage. Showing 100 of 105 sections; not all sections are shown.",
+  };
+  function terrainControls(region, tuned) {
+    const group = region?.querySelector('[aria-label="Terrain tuning"]');
+    if (!group || group.childElementCount !== 3 || !visible(group)) return null;
+    const [length, grade, reset] = group.children;
+    const sliders = [length, grade].map((label) =>
+      label.querySelector('input[type="range"]'),
+    );
+    const expected = tuned
+      ? [
+          ["650", "650 meters"],
+          ["2.5", "At least 2.5 grade percentage points"],
+        ]
+      : [
+          ["300", "300 meters"],
+          ["5", "At least 5.0 grade percentage points"],
+        ];
+    if (
+      length.tagName !== "LABEL" ||
+      grade.tagName !== "LABEL" ||
+      length.textContent !==
+        `Minimum section length ${tuned ? "650" : "300"} m` ||
+      grade.textContent !==
+        `New section at grade change ≥ ${tuned ? "2.5" : "5.0"} points` ||
+      !sliders.every(
+        (slider, i) =>
+          slider &&
+          visible(slider) &&
+          !slider.disabled &&
+          slider.value === expected[i][0] &&
+          slider.getAttribute("aria-valuetext") === expected[i][1],
+      ) ||
+      reset.tagName !== "BUTTON" ||
+      reset.textContent !== "Reset to defaults" ||
+      !visible(reset) ||
+      reset.disabled
+    )
+      return null;
+    return { group, sliders, reset };
+  }
   function terrainRegion() {
     const heading = document.querySelector(".selected-activity-heading h2");
     const region = document.querySelector('[aria-label="Terrain sections"]');
@@ -3649,13 +3699,16 @@
       !visible(region)
     )
       return null;
+    if (
+      region.querySelector('p[role="status"]')?.textContent ===
+      "Updating terrain sections…"
+    )
+      return null;
     const text = region.querySelector("p")?.textContent;
-    const suffix = {
-      supported: "",
-      partial: " Partial coverage.",
-      capped:
-        " Partial coverage. Showing 100 of 105 sections; not all sections are shown.",
-    }[terrainVariant];
+    const suffix =
+      terrainVariant === "partial" && !region.querySelector("table")
+        ? terrainEmptyCopy
+        : terrainSuffix[terrainVariant];
     if (
       text !== terrainCopy + suffix ||
       region.querySelector("details, ul") ||
@@ -3791,11 +3844,25 @@
     const bounds = wrapper?.getBoundingClientRect();
     const table = region?.querySelector("table");
     const gap = rect && bounds ? bounds.top - rect.bottom : 0;
+    const tuningDefault = terrainControls(region, false);
+    const tuned =
+      terrainVariant === "partial" && !table && terrainControls(region, true);
+    const controlsBounds = (
+      tuned || tuningDefault
+    )?.group.getBoundingClientRect();
     return {
       ok: true,
       action,
       trustedInput: false,
       gridValues: terrainGridMatches(region),
+      tuningDefault: !!tuningDefault,
+      tuned: !!tuned,
+      tuningVisible:
+        !!controlsBounds &&
+        controlsBounds.top >= 0 &&
+        controlsBounds.bottom <= innerHeight &&
+        controlsBounds.left >= 0 &&
+        controlsBounds.right <= innerWidth,
       singleLine:
         !!table &&
         [...table.querySelectorAll("th, td:not(.terrain-data-notes)")].every(
@@ -3838,8 +3905,7 @@
         bounds.right <= innerWidth &&
         document.documentElement.scrollWidth <= innerWidth,
       paragraphVisible: !!rect && rect.top >= 0 && rect.bottom <= innerHeight,
-      headerVisible:
-        !!region && tableHeaderVisible(region.querySelector("table")),
+      headerVisible: !!table && tableHeaderVisible(table),
     };
   }
   async function terrainAction(command) {
@@ -3856,6 +3922,8 @@
         "end",
         "collapse",
         "expand",
+        "tune",
+        "reset",
       ].includes(command.action)
     )
       throw Error("Unsupported Terrain action/mode");
@@ -3886,10 +3954,26 @@
           throw Error("Authored selector control unavailable");
         button.click();
       } else if (command.action === "toggle") {
-        const button = region.querySelector("button");
+        const button = region.querySelector(".terrain-section-select");
         if (!visible(button) || button.disabled)
           throw Error("Terrain selection unavailable");
         button.click();
+      } else if (["tune", "reset"].includes(command.action)) {
+        const reset = command.action === "reset";
+        const controls = terrainControls(region, reset);
+        if (
+          terrainVariant !== "partial" ||
+          !controls ||
+          !!region.querySelector("table") === reset ||
+          (!reset && !terrainGridMatches(region))
+        )
+          throw Error("Authored partial Terrain tuning state required");
+        if (reset) controls.reset.click();
+        else {
+          demoInput(controls.sliders[0], HTMLInputElement.prototype, "650");
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          demoInput(controls.sliders[1], HTMLInputElement.prototype, "2.5");
+        }
       } else {
         // Scroll real user-scrollable ancestors only; no layout/style substitution.
         for (let node = region.parentElement; node; node = node.parentElement) {
@@ -3903,7 +3987,11 @@
               8;
         }
         const wrapper = region.querySelector(".lap-table-wrap");
-        wrapper.scrollLeft = command.action === "end" ? wrapper.scrollWidth : 0;
+        if (wrapper)
+          wrapper.scrollLeft =
+            command.action === "end" ? wrapper.scrollWidth : 0;
+        else if (command.action === "end")
+          throw Error("Terrain grid required for horizontal scroll");
       }
     }
     await new Promise((resolve) => setTimeout(resolve, 120));
@@ -3915,19 +4003,22 @@
     if (
       !region ||
       !observation.paragraphVisible ||
-      !observation.headerVisible ||
-      !observation.gridValues
+      !observation.tuningVisible ||
+      (!observation.tuned &&
+        (!observation.tuningDefault ||
+          !observation.headerVisible ||
+          !observation.gridValues))
     )
-      throw Error("Visible canonical Terrain grid required");
+      throw Error("Visible canonical Terrain state required");
     const safe = new Set([
       "Terrain sections",
       terrainCopy +
-        {
-          supported: "",
-          partial: " Partial coverage.",
-          capped:
-            " Partial coverage. Showing 100 of 105 sections; not all sections are shown.",
-        }[terrainVariant],
+        (observation.tuned ? terrainEmptyCopy : terrainSuffix[terrainVariant]),
+      "Minimum section length",
+      "New section at grade change",
+      "Reset to defaults",
+      observation.tuned ? "650 m" : "300 m",
+      observation.tuned ? "≥ 2.5 points" : "≥ 5.0 points",
       "Section details",
       "Section",
       "Type",

@@ -35,12 +35,92 @@ const n = (value: number, digits = 0) =>
   value.toLocaleString(undefined, { maximumFractionDigits: digits });
 
 /**
- * Summary fields for the existing stat grid. Each is available only when stored;
- * the unit and the source of every value stay in the label, never merged.
+ * Explicit Garmin activity type keys whose FIT cadence cycle is one stride
+ * (two steps) or one crank revolution. Unlisted sports never guess a unit.
  */
-export function supplementSummary(supplement: ActivitySupplement | undefined) {
+const FOOT_SPORTS: ReadonlySet<string> = new Set([
+  "running",
+  "trail_running",
+  "treadmill_running",
+  "track_running",
+  "street_running",
+  "indoor_running",
+  "virtual_run",
+  "ultra_run",
+  "obstacle_run",
+  "walking",
+  "casual_walking",
+  "speed_walking",
+  "indoor_walking",
+  "hiking",
+]);
+const CYCLING_SPORTS: ReadonlySet<string> = new Set([
+  "cycling",
+  "road_biking",
+  "mountain_biking",
+  "gravel_cycling",
+  "indoor_cycling",
+  "virtual_ride",
+  "cyclocross",
+  "track_cycling",
+  "bmx",
+  "recumbent_cycling",
+  "e_bike_fitness",
+  "e_bike_mountain",
+  "hand_cycling",
+  "indoor_hand_cycling",
+]);
+
+export type SummaryField = {
+  label: string;
+  value: string;
+  available: boolean;
+  /** Optional secondary line under the value, e.g. the FIT stride rate. */
+  detail?: string;
+};
+
+/**
+ * One Cadence tile in familiar units. Storage keeps list steps/min and FIT
+ * cycles/min apart; only this display converts, and only for known sports.
+ */
+function cadenceField(
+  { listCadence, fitCadence }: ActivitySupplement,
+  sport: string | null | undefined,
+): SummaryField {
+  const spm = finite(listCadence.avgSpm) ? listCadence.avgSpm : null;
+  const cpm = finite(fitCadence.avgCpm) ? fitCadence.avgCpm : null;
+  const foot = !!sport && FOOT_SPORTS.has(sport);
+  const cycling = !!sport && CYCLING_SPORTS.has(sport);
+  const cadence = (value: string, detail?: string): SummaryField => ({
+    label: "Cadence",
+    value,
+    available: true,
+    ...(detail ? { detail } : {}),
+  });
+  if (cycling && cpm !== null) return cadence(`${n(cpm, 1)} rpm`);
+  // FIT secondary line for foot (strides) and unknown (raw cycles) sports.
+  const fitRate =
+    cpm === null || cycling
+      ? undefined
+      : `${n(cpm, 1)} ${foot ? "strides/min" : "cycles/min"}`;
+  if (spm !== null) return cadence(`${n(spm, 1)} steps/min`, fitRate);
+  if (cpm === null)
+    return { label: "Cadence", value: "Unavailable", available: false };
+  // FIT-only: a foot stride is two steps (labelled approximate); others stay raw.
+  return foot
+    ? cadence(`≈ ${n(Math.round(cpm * 2))} steps/min`, fitRate)
+    : cadence(`${n(cpm, 1)} cycles/min`);
+}
+
+/**
+ * Summary fields for the existing stat grid. Each is available only when stored.
+ */
+export function supplementSummary(
+  supplement: ActivitySupplement | undefined,
+  sport: string | null | undefined,
+): SummaryField[] {
   if (!supplement) return [];
-  const fields: Array<{ label: string; value: string; available: boolean }> = [
+  const fields: SummaryField[] = [
     {
       label: "Body Battery change",
       value: finite(supplement.bodyBatteryDelta)
@@ -48,13 +128,7 @@ export function supplementSummary(supplement: ActivitySupplement | undefined) {
         : "Unavailable",
       available: finite(supplement.bodyBatteryDelta),
     },
-    {
-      label: "Cadence",
-      value: finite(supplement.listCadence.avgSpm)
-        ? `${n(supplement.listCadence.avgSpm, 1)} steps/min`
-        : "Unavailable",
-      available: finite(supplement.listCadence.avgSpm),
-    },
+    cadenceField(supplement, sport),
     {
       label: "Stride length",
       value: finite(supplement.listCadence.strideLengthCm)
@@ -63,14 +137,7 @@ export function supplementSummary(supplement: ActivitySupplement | undefined) {
       available: finite(supplement.listCadence.strideLengthCm),
     },
     {
-      label: "Cadence (FIT file)",
-      value: finite(supplement.fitCadence.avgCpm)
-        ? `${n(supplement.fitCadence.avgCpm, 1)} cycles/min`
-        : "Unavailable",
-      available: finite(supplement.fitCadence.avgCpm),
-    },
-    {
-      label: "Step length (FIT file)",
+      label: "Step length",
       value: finite(supplement.fitCadence.stepLengthM)
         ? `${n(supplement.fitCadence.stepLengthM, 2)} m`
         : "Unavailable",

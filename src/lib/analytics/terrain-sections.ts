@@ -1,3 +1,5 @@
+import { TERRAIN_TUNING_DEFAULTS, type TerrainTuning } from "./terrain-tuning";
+
 /** Mechanical elevation-profile evidence, never a terrain/difficulty judgment. */
 const TERRAIN_PARAMETERS = {
   maxPoints: 100000,
@@ -5,7 +7,6 @@ const TERRAIN_PARAMETERS = {
   anchorMeters: 25,
   gradeWindowMeters: 100,
   rollingWindowMeters: 300,
-  minimumSectionMeters: 300,
   transitionVerticalMeters: 6,
   rollingVerticalMeters: 10,
   boundarySearchMeters: 100,
@@ -57,8 +58,8 @@ export type TerrainAnalysis = {
   activityId: string;
   status: "available" | "partial" | "unavailable";
   reason: string | null;
-  method: "terrain-v2";
-  parameters: typeof TERRAIN_PARAMETERS;
+  method: "terrain-v3";
+  parameters: typeof TERRAIN_PARAMETERS & TerrainTuning;
   inputPoints: number;
   usableEdges: number;
   totalEdges: number;
@@ -287,7 +288,10 @@ function transitionBoundary(
 }
 
 type TrendBoundary = { index: number; trend: TerrainSection["kind"] };
-function trendBoundaries(anchors: Anchor[]): TrendBoundary[] {
+function trendBoundaries(
+  anchors: Anchor[],
+  minimumSectionMeters: number,
+): TrendBoundary[] {
   let trend = trendAt(anchors, 0);
   const boundaries: TrendBoundary[] = [{ index: 0, trend }];
   let pendingKind: TerrainSection["kind"] | null = null;
@@ -302,11 +306,7 @@ function trendBoundaries(anchors: Anchor[]): TrendBoundary[] {
       pendingKind = next;
       pendingIndex = i;
     }
-    if (
-      anchors[i].d - anchors[pendingIndex].d <
-      TERRAIN_PARAMETERS.minimumSectionMeters
-    )
-      continue;
+    if (anchors[i].d - anchors[pendingIndex].d < minimumSectionMeters) continue;
     const start = boundaries.at(-1)!.index;
     const boundary = transitionBoundary(
       anchors,
@@ -315,11 +315,7 @@ function trendBoundaries(anchors: Anchor[]): TrendBoundary[] {
       trend,
       next,
     );
-    if (
-      anchors[i].d - anchors[boundary].d <
-      TERRAIN_PARAMETERS.minimumSectionMeters
-    )
-      continue;
+    if (anchors[i].d - anchors[boundary].d < minimumSectionMeters) continue;
     const change = anchors[i].z - anchors[boundary].z;
     if (
       (next === "climb" &&
@@ -328,10 +324,7 @@ function trendBoundaries(anchors: Anchor[]): TrendBoundary[] {
         -change < TERRAIN_PARAMETERS.transitionVerticalMeters)
     )
       continue;
-    if (
-      anchors[boundary].d - anchors[start].d >=
-      TERRAIN_PARAMETERS.minimumSectionMeters
-    )
+    if (anchors[boundary].d - anchors[start].d >= minimumSectionMeters)
       boundaries.push({ index: boundary, trend: next });
     else boundaries.at(-1)!.trend = next;
     // A short initial/transient piece is absorbed, never emitted or padded.
@@ -341,55 +334,164 @@ function trendBoundaries(anchors: Anchor[]): TrendBoundary[] {
   const end = anchors.length - 1;
   if (
     boundaries.length > 1 &&
-    anchors[end].d - anchors[boundaries.at(-1)!.index].d <
-      TERRAIN_PARAMETERS.minimumSectionMeters
+    anchors[end].d - anchors[boundaries.at(-1)!.index].d < minimumSectionMeters
   )
     boundaries.pop();
   boundaries.push({ index: end, trend });
   return boundaries;
 }
 
-function geometrySections(run: Run): TerrainSection[] {
-  const anchors = anchorsFor(run),
-    sections: TerrainSection[] = [];
-  const boundaries = trendBoundaries(anchors);
-  for (let part = 1; part < boundaries.length; part++) {
-    const confirmedTrend = boundaries[part - 1].trend;
-    const start = boundaries[part - 1].index,
-      end = boundaries[part].index;
-    let up = 0,
-      down = 0,
-      steepUp = 0,
-      steepDown = 0,
-      min = anchors[start].z,
-      max = min;
-    for (let i = start + 1; i <= end; i++) {
-      const dz = anchors[i].z - anchors[i - 1].z,
-        dd = anchors[i].d - anchors[i - 1].d;
-      up += Math.max(0, dz);
-      down += Math.max(0, -dz);
-      min = Math.min(min, anchors[i].z);
-      max = Math.max(max, anchors[i].z);
-      if ((100 * dz) / dd >= TERRAIN_PARAMETERS.steepGradePct - 1e-9)
-        steepUp += dd;
-      if ((100 * dz) / dd <= -TERRAIN_PARAMETERS.steepGradePct + 1e-9)
-        steepDown += dd;
+function measureGeometry(anchors: Anchor[], start: number, end: number) {
+  let up = 0,
+    down = 0,
+    steepUp = 0,
+    steepDown = 0,
+    min = anchors[start].z,
+    max = min;
+  for (let i = start + 1; i <= end; i++) {
+    const dz = anchors[i].z - anchors[i - 1].z,
+      dd = anchors[i].d - anchors[i - 1].d;
+    up += Math.max(0, dz);
+    down += Math.max(0, -dz);
+    min = Math.min(min, anchors[i].z);
+    max = Math.max(max, anchors[i].z);
+    if ((100 * dz) / dd >= TERRAIN_PARAMETERS.steepGradePct - 1e-9)
+      steepUp += dd;
+    if ((100 * dz) / dd <= -TERRAIN_PARAMETERS.steepGradePct + 1e-9)
+      steepDown += dd;
+  }
+  return { up, down, steepUp, steepDown, range: max - min };
+}
+
+function sectionFromGeometry(
+  a: Anchor,
+  b: Anchor,
+  kind: TerrainSection["kind"],
+  { up, down, steepUp, steepDown }: ReturnType<typeof measureGeometry>,
+): TerrainSection {
+  const distance = b.d - a.d;
+  return {
+    id: "",
+    kind,
+    startDistanceMeters: a.d,
+    endDistanceMeters: b.d,
+    startTimeSec: a.t,
+    endTimeSec: b.t,
+    startStoredElapsedSec: a.elapsed,
+    endStoredElapsedSec: b.elapsed,
+    distanceMeters: distance,
+    ascentMeters: up,
+    descentMeters: down,
+    meanGradePct: (100 * (up - down)) / distance,
+    steepUpMeters: steepUp,
+    steepDownMeters: steepDown,
+    elapsedSec: null,
+    estimatedMovingSec: null,
+    estimatedStationarySec: null,
+    timeSupportSec: 0,
+    timeCoverage: 0,
+    hrSupportSec: 0,
+    averageHeartRate: null,
+    elapsedPaceSecPerKm: null,
+    quality: "estimated_elevation_profile",
+  };
+}
+
+function bestGradeSplit(
+  anchors: Anchor[],
+  start: number,
+  end: number,
+  { minimumSectionMeters, gradeChangeSplitPct }: TerrainTuning,
+): number | undefined {
+  const a = anchors[start],
+    b = anchors[end];
+  if (b.d - a.d < 2 * minimumSectionMeters) return undefined;
+  let best: number | undefined;
+  let bestDifference = gradeChangeSplitPct;
+  for (let k = start + 1; k < end; k++) {
+    const middle = anchors[k];
+    const rightMeters = b.d - middle.d;
+    if (rightMeters < minimumSectionMeters) break;
+    const leftMeters = middle.d - a.d;
+    if (leftMeters < minimumSectionMeters) continue;
+    const difference = Math.abs(
+      (100 * (middle.z - a.z)) / leftMeters -
+        (100 * (b.z - middle.z)) / rightMeters,
+    );
+    if (
+      difference > bestDifference ||
+      (best === undefined && difference === bestDifference)
+    ) {
+      best = k;
+      bestDifference = difference;
     }
+  }
+  return best;
+}
+
+type ClassifiedSpan = { start: number; end: number; section: TerrainSection };
+function splitByGrade(
+  anchors: Anchor[],
+  span: ClassifiedSpan,
+  tuning: TerrainTuning,
+): TerrainSection[] {
+  const { section } = span;
+  if (
+    (section.kind !== "climb" && section.kind !== "descent") ||
+    tuning.gradeChangeSplitPct === Infinity
+  )
+    return [section];
+
+  // Traverse the recursive partition left-first without growing the call stack.
+  const pending = [{ start: span.start, end: span.end }];
+  const pieces: TerrainSection[] = [];
+  while (pending.length) {
+    const { start, end } = pending.pop()!;
+    const split = bestGradeSplit(anchors, start, end, tuning);
+    if (split !== undefined) {
+      pending.push({ start: split, end }, { start, end: split });
+    } else {
+      pieces.push(
+        start === span.start && end === span.end
+          ? section
+          : sectionFromGeometry(
+              anchors[start],
+              anchors[end],
+              section.kind,
+              measureGeometry(anchors, start, end),
+            ),
+      );
+    }
+  }
+  return pieces;
+}
+
+function geometrySections(run: Run, tuning: TerrainTuning): TerrainSection[] {
+  const anchors = anchorsFor(run);
+  const spans: ClassifiedSpan[] = [];
+  const boundaries = trendBoundaries(anchors, tuning.minimumSectionMeters);
+  for (let part = 1; part < boundaries.length; part++) {
+    const { index: start, trend: confirmedTrend } = boundaries[part - 1];
+    const end = boundaries[part].index;
+    const geometry = measureGeometry(anchors, start, end);
+    const { up, down, steepUp, steepDown, range } = geometry;
     const a = anchors[start],
       b = anchors[end],
       distance = b.d - a.d,
-      previous = sections.at(-1);
+      previousSpan = spans.at(-1),
+      previous = previousSpan?.section;
     // Integrated gain/loss alone cannot turn one absorbed short hill into
     // a rolling section: rolling must also be the sustained detected trend.
     const kind = kindFor(
       distance,
       up,
       down,
-      max - min,
+      range,
       confirmedTrend,
       confirmedTrend === "rolling",
     );
-    if (previous?.kind === kind) {
+    if (previousSpan && previous?.kind === kind) {
+      previousSpan.end = end;
       previous.endDistanceMeters = b.d;
       previous.endTimeSec = b.t;
       previous.endStoredElapsedSec = b.elapsed;
@@ -401,34 +503,15 @@ function geometrySections(run: Run): TerrainSection[] {
       previous.meanGradePct =
         (100 * (previous.ascentMeters - previous.descentMeters)) /
         previous.distanceMeters;
-    } else
-      sections.push({
-        id: "",
-        kind,
-        startDistanceMeters: a.d,
-        endDistanceMeters: b.d,
-        startTimeSec: a.t,
-        endTimeSec: b.t,
-        startStoredElapsedSec: a.elapsed,
-        endStoredElapsedSec: b.elapsed,
-        distanceMeters: distance,
-        ascentMeters: up,
-        descentMeters: down,
-        meanGradePct: (100 * (up - down)) / distance,
-        steepUpMeters: steepUp,
-        steepDownMeters: steepDown,
-        elapsedSec: null,
-        estimatedMovingSec: null,
-        estimatedStationarySec: null,
-        timeSupportSec: 0,
-        timeCoverage: 0,
-        hrSupportSec: 0,
-        averageHeartRate: null,
-        elapsedPaceSecPerKm: null,
-        quality: "estimated_elevation_profile",
+    } else {
+      spans.push({
+        start,
+        end,
+        section: sectionFromGeometry(a, b, kind, geometry),
       });
+    }
   }
-  return sections;
+  return spans.flatMap((span) => splitByGrade(anchors, span, tuning));
 }
 function addTimeMetrics(sections: TerrainSection[], edges: Edge[]) {
   let cursor = 0;
@@ -496,13 +579,14 @@ export function analyzeTerrainSections(
   sport: string | null,
   points: readonly TerrainPoint[],
   rowLimit = 100,
+  tuning: TerrainTuning = TERRAIN_TUNING_DEFAULTS,
 ): TerrainAnalysis {
   const result: TerrainAnalysis = {
     activityId,
     status: "unavailable",
     reason: null,
-    method: "terrain-v2",
-    parameters: TERRAIN_PARAMETERS,
+    method: "terrain-v3",
+    parameters: { ...TERRAIN_PARAMETERS, ...tuning },
     inputPoints: points.length,
     usableEdges: 0,
     totalEdges: Math.max(0, points.length - 1),
@@ -600,13 +684,10 @@ export function analyzeTerrainSections(
       distances.reduce((n, d) => Math.max(n, d), -Infinity) -
       distances.reduce((n, d) => Math.min(n, d), Infinity);
   for (const r of runs) {
-    if (
-      r.samples.at(-1)!.d - r.samples[0].d <
-      TERRAIN_PARAMETERS.minimumSectionMeters
-    )
+    if (r.samples.at(-1)!.d - r.samples[0].d < tuning.minimumSectionMeters)
       continue;
     stationaryEdges(r.edges);
-    const sections = geometrySections(r);
+    const sections = geometrySections(r, tuning);
     addTimeMetrics(sections, r.edges);
     result.usableEdges += r.edges.length;
     for (const section of sections) result.sections.push(section);

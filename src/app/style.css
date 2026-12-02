@@ -1633,6 +1633,13 @@ th {
   text-transform: uppercase;
 }
 
+.activity-stat-detail {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .activity-chart {
   min-height: 188px;
 }
@@ -3441,6 +3448,40 @@ label {
 
 .terrain-sections > .activity-dashboard-status {
   margin-bottom: 12px;
+}
+
+.terrain-tuning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-bottom: 12px;
+}
+
+.terrain-tuning label {
+  display: grid;
+  flex: 1 1 220px;
+  min-width: 0;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.terrain-tuning strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.terrain-tuning input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.terrain-tuning input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
 }
 
 .terrain-table-wrap {

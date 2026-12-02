@@ -150,6 +150,7 @@ export function TrainerDashboard() {
     activityListTotalApprox,
     activityDashboardState,
     activityDashboard,
+    terrain,
   } = useActivityFeature({ runInBackground, setStatus });
   const { runAction, diagnosticsOpen, setDiagnosticsOpen } =
     useDataControlsFeature({ setStatus });
@@ -865,6 +866,7 @@ export function TrainerDashboard() {
           activityListTotalApprox={activityListTotalApprox}
           activityDashboardState={activityDashboardState}
           activityDashboard={activityDashboard}
+          terrain={terrain}
         />
       ) : null}
 

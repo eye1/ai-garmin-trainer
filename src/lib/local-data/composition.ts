@@ -12,8 +12,13 @@ import {
   createTerrainAnalysis,
 } from "./application";
 
-export const analyzeActivityTerrain = createTerrainAnalysis((id) =>
-  storage.getActivityTerrainInput(id),
+import { readTerrainTuning } from "./terrain-tuning-store";
+
+export { readTerrainTuning, writeTerrainTuning } from "./terrain-tuning-store";
+
+export const analyzeActivityTerrain = createTerrainAnalysis(
+  (id) => storage.getActivityTerrainInput(id),
+  readTerrainTuning,
 );
 
 // Bind lazily: no SQLite, clock, environment or singleton work at import time.

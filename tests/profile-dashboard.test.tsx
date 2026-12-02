@@ -2525,6 +2525,21 @@ describe("strength activity detail visibility", () => {
     fireEvent.click(button);
     expect(button.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(button);
+    // A terrain-only recompute can remove a selected ID on the same activity.
+    view.rerender(
+      React.cloneElement(detailView(data), {
+        terrain: { analysis: { ...data.terrainSections, sections: [] } },
+      }),
+    );
+    expect(
+      screen.queryByLabelText("Selected terrain section elevation interval"),
+    ).toBeNull();
+    view.rerender(detailView(data));
+    const restoredSameActivity = screen.getByRole("button", {
+      name: "Select section 1",
+    });
+    expect(restoredSameActivity.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(restoredSameActivity);
     view.rerender(
       detailView({
         ...data,

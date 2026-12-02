@@ -34,18 +34,30 @@ import {
   analyzeTerrainSections,
   type TerrainPoint,
 } from "../analytics/terrain-sections";
+import {
+  TERRAIN_TUNING_DEFAULTS,
+  type TerrainTuning,
+} from "../analytics/terrain-tuning";
 
 export function createTerrainAnalysis(
   read: (id: string) => {
     sport: string | null;
     points: readonly TerrainPoint[];
   },
+  readTuning: () => TerrainTuning = () => TERRAIN_TUNING_DEFAULTS,
 ) {
   return (id: string, rowLimit = 100) => {
+    const tuning = readTuning();
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id))
-      return analyzeTerrainSections(id, null, [], rowLimit);
+      return analyzeTerrainSections(id, null, [], rowLimit, tuning);
     const input = read(id);
-    return analyzeTerrainSections(id, input.sport, input.points, rowLimit);
+    return analyzeTerrainSections(
+      id,
+      input.sport,
+      input.points,
+      rowLimit,
+      tuning,
+    );
   };
 }
 

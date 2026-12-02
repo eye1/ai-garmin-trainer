@@ -11,6 +11,7 @@ import {
   type WidgetBodySize,
 } from "./activity-widget-modal";
 import { TerrainTable } from "./terrain-table";
+import type { TerrainControls } from "./use-terrain-tuning";
 import { GarminSourceLabel } from "./garmin-source-label";
 import { type RefObject, type UIEvent } from "react";
 import {
@@ -46,6 +47,7 @@ import {
   LapZoneCell,
   SnowSection,
   supplementSummary,
+  type SummaryField,
 } from "./activity-supplement";
 
 type EnlargeableWidget =
@@ -73,7 +75,11 @@ function activityPresentation(dashboard: ActivityDashboardPayload) {
   const { activity, charts, detail, route, heartRateZones, laps, supplement } =
     dashboard;
   const strength = activity.sport === "strength_training";
-  const field = (label: string, value: string, available: boolean) => ({
+  const field = (
+    label: string,
+    value: string,
+    available: boolean,
+  ): SummaryField => ({
     label,
     value,
     available,
@@ -119,7 +125,9 @@ function activityPresentation(dashboard: ActivityDashboardPayload) {
     field("Steps", numberLabel(activity.steps), isFiniteMetric(activity.steps)),
     // Additional Garmin evidence appears only when stored; gaps are explained by
     // the coverage disclosure, not by a row of "Unavailable" cells.
-    ...supplementSummary(supplement).filter((item) => item.available),
+    ...supplementSummary(supplement, activity.sport).filter(
+      (item) => item.available,
+    ),
   ]);
   const weightedTotal = weightedIntensityMinutes(
     activity.moderateIntensityMinutes,
@@ -294,6 +302,7 @@ export function ActivityView({
   activityListTotalApprox,
   activityDashboardState,
   activityDashboard,
+  terrain,
 }: {
   activitySelectorCollapsed: boolean;
   closeActivityDashboard: () => void;
@@ -313,8 +322,14 @@ export function ActivityView({
   activityListTotalApprox: number | undefined;
   activityDashboardState: "error" | "idle" | "loading" | "loaded";
   activityDashboard: ActivityDashboardPayload | null;
+  terrain?: {
+    analysis: ActivityDashboardPayload["terrainSections"];
+    controls?: TerrainControls;
+  };
 }) {
   const activityId = activityDashboard?.activity.garminId ?? null;
+  const terrainAnalysis =
+    terrain?.analysis ?? activityDashboard?.terrainSections;
   const [chartSelection, setChartSelection] = useState<{
     dashboard: ActivityDashboardPayload;
     owner: "heartRate" | "altitudeMeters" | "speedKmh";
@@ -357,20 +372,20 @@ export function ActivityView({
     activityId: string | null;
     id: string | null;
   }>({ activityId, id: null });
-  if (selection.activityId !== activityId)
-    setSelection({ activityId, id: null });
   const selectedSection =
     selection.activityId === activityId
-      ? activityDashboard?.terrainSections?.sections.find(
-          (s) => s.id === selection.id,
-        )
+      ? terrainAnalysis?.sections.find((s) => s.id === selection.id)
       : undefined;
+  if (
+    selection.activityId !== activityId ||
+    (selection.id !== null && !selectedSection)
+  )
+    setSelection({ activityId, id: null });
   const derivedTime =
     activityDashboard?.charts.timeScaleStatus === "timestamp_derived";
   const aligned =
     !derivedTime ||
-    activityDashboard?.charts.sourcePointCount ===
-      activityDashboard?.terrainSections?.inputPoints;
+    activityDashboard?.charts.sourcePointCount === terrainAnalysis?.inputPoints;
   const interval =
     selectedSection && aligned
       ? {
@@ -651,6 +666,11 @@ export function ActivityView({
                   <span key={item.label}>
                     <strong>{item.label}</strong>
                     {item.value}
+                    {item.detail ? (
+                      <small className="activity-stat-detail">
+                        {item.detail}
+                      </small>
+                    ) : null}
                   </span>
                 ))}
               </div>
@@ -776,7 +796,8 @@ export function ActivityView({
               />
             ) : null}
             <TerrainTable
-              analysis={activityDashboard.terrainSections}
+              analysis={terrainAnalysis}
+              controls={terrain?.controls}
               selectedId={selectedSection?.id ?? null}
               onSelect={(id) =>
                 setSelection({
