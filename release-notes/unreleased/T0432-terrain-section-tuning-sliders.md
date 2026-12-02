@@ -1,6 +1,6 @@
 ---
 task: T0432
-pr: pending
+pr: 332
 category: Added
 release_note_required: true
 ---
