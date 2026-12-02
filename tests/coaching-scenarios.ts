@@ -194,13 +194,13 @@ export const COACHING_SCENARIOS: CoachingScenario[] = [
     userPrompt:
       "Show the climb and rolling sections of my last walk and how much steep support there is.",
     providedEvidence: [
-      "shared terrain-v2 sections with partial time coverage and truncated rows",
+      "shared terrain-v3 sections with effective tuning, partial time coverage and truncated rows",
     ],
     expectedRoute: "terrain",
     requiredQualities: [
       "analyzeActivityTerrain current-turn metric cells",
       "explicit partial/truncated coverage in ordinary prose",
-      "25m smoothing; sustained trend boundaries with minimum300m, no distance tiles",
+      "25m smoothing; sustained trends and climb/descent splits use the reported settings, no distance tiles",
       "signed grade distinct from climbing density",
       "estimated stops not measured; technical terrain unknown",
     ],

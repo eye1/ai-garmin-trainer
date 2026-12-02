@@ -37,7 +37,38 @@ def terrain_wait(run, predicate, label):
     raise TimeoutError('Terrain readiness: ' + label)
 
 
-def scenario(run):
+def tuning_scenario(run):
+    run.command({'type': 'setViewport', 'preset': 'wide'})
+    captures = []
+    for state, action in [('default', None), ('tuned', 'tune'), ('reset', 'reset')]:
+        if action:
+            run.command({'type': 'terrain', 'action': action})
+        observed = terrain_wait(
+            run,
+            lambda value: (
+                value['tuned']
+                if state == 'tuned'
+                else value['tuningDefault'] and value['gridValues']
+            ),
+            state + ' tuning values and rows',
+        )
+        expected_selection = state == 'default'
+        if (
+            observed['selected'] != expected_selection
+            or observed['highlighted'] != expected_selection
+        ):
+            raise ValueError('Terrain tuning selection did not clear or was restored unexpectedly')
+        shown = run.command({'type': 'terrain', 'action': 'start'})
+        if not shown['paragraphVisible'] or not shown['tuningVisible']:
+            raise ValueError('Terrain tuning controls are not contained in the viewport')
+        image = run.command({'type': 'captureView', 'view': 'terrain', 'preset': 'wide'})
+        entry = {'variant': 'partial', 'tuning': state, 'observation': shown, **image}
+        captures.append(entry)
+        private_json(run.root / ('terrain-tuning-' + state + '.json'), entry)
+    return captures
+
+
+def scenario(run, *, tuning_captures_only=False):
     captures = []
     run.command({'type': 'click', 'target': 'Activities'})
     run.wait(lambda value: value['view'] == 'Activities', 'Activities')
@@ -73,7 +104,13 @@ def scenario(run):
         ]:
             run.command({'type': 'setViewport', 'preset': preset})
             observed = run.command({'type': 'terrain', 'action': edge})
-            image = run.command({'type': 'captureView', 'view': 'terrain', 'preset': preset})
+            image = run.command(
+                {
+                    'type': 'inspectView' if tuning_captures_only else 'captureView',
+                    'view': 'terrain',
+                    'preset': preset,
+                }
+            )
             entry = {
                 'variant': variant,
                 'preset': preset,
@@ -81,7 +118,8 @@ def scenario(run):
                 'observation': observed,
                 **image,
             }
-            captures.append(entry)
+            if not tuning_captures_only:
+                captures.append(entry)
             private_json(
                 run.root / ('terrain-' + variant + '-' + preset + '-' + edge + '.json'), entry
             )
@@ -93,6 +131,8 @@ def scenario(run):
                     'contained',
                     'paragraphVisible',
                     'headerVisible',
+                    'tuningDefault',
+                    'tuningVisible',
                     'gridValues',
                     'singleLine',
                     'gapVisible',
@@ -106,6 +146,8 @@ def scenario(run):
                 variant == 'capped'
             ):
                 raise ValueError('Terrain quality/cap presentation failed')
+        if variant == 'partial':
+            captures.extend(tuning_scenario(run))
         run.command({'type': 'terrain', 'action': 'expand'})
     return captures
 
@@ -115,6 +157,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--scratch', required=True)
     parser.add_argument('--bundle', required=True)
+    parser.add_argument(
+        '--tuning-captures-only',
+        action='store_true',
+        help='Capture the three changed tuning states; retain all baseline behavior and structural mask checks.',
+    )
     args = parser.parse_args()
     os.umask(0o077)
     scratch = private_directory(resources.configure(canonical(args.scratch)))
@@ -138,7 +185,8 @@ def main():
         errors = []
         receipt = {
             'source': source,
-            'scenario': 'T0294-authored-terrain-grid',
+            'scenario': 'authored-terrain-grid-and-tuning',
+            'baselineGridImages': not args.tuning_captures_only,
             'artifactKind': 'ordinary',
             'artifactInventoryHash': inventory_hash(inventory),
             'passed': False,
@@ -152,7 +200,7 @@ def main():
             observer = Observer(scratch, preparation_locked=True)
             run.observer = observer
             run.start(run.binary)
-            receipt['captures'] = scenario(run)
+            receipt['captures'] = scenario(run, tuning_captures_only=args.tuning_captures_only)
             if (
                 source_identity() != source
                 or audit(bundle) != inventory

@@ -87,6 +87,7 @@ const groups = [
       "activity-route-layout",
       "activity-label",
       "terrain-sections",
+      "terrain-tuning",
     ],
   ],
   [
@@ -235,7 +236,12 @@ const groups = [
     ],
   ],
   ["local-data", "application", "lib/local-data", ["application"]],
-  ["local-data", "adapter", "lib/local-data", ["activity-image-renderer"]],
+  [
+    "local-data",
+    "adapter",
+    "lib/local-data",
+    ["activity-image-renderer", "terrain-tuning-store"],
+  ],
   ["local-data", "composition", "lib/local-data", ["composition"]],
   [
     "memory",
@@ -320,6 +326,8 @@ const groups = [
     [
       "activities/route",
       "activities/[garminId]/dashboard/route",
+      "activities/[garminId]/terrain/route",
+      "terrain-tuning/route",
       "activity-detail/route",
       "chat/route",
       "chat/delivery",
@@ -396,6 +404,7 @@ export const presentationModules = new Set([
     "training-plan-view",
     "sync-presentation",
     "use-activity",
+    "use-terrain-tuning",
     "activity-view",
     "use-chat",
   ].map((name) => `app/dashboard/${name}.tsx`),

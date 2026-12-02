@@ -28,7 +28,11 @@ const lookup = {
 const terrain = {
   status: "succeeded",
   resultName: "weekdayHike",
-  analysis: { status: "available", method: "terrain-v2" },
+  analysis: {
+    status: "available",
+    method: "terrain-v3",
+    parameters: { minimumSectionMeters: 300, gradeChangeSplitPct: 5 },
+  },
   rows: [{ gradePct: 8, distanceMeters: 1000 }],
   truncated: false,
 };

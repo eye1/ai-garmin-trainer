@@ -111,7 +111,8 @@ const verifyActivityReference = vi.fn(
 
 const analyzeActivityTerrain = vi.fn(() => ({
   activityId: "23667792496",
-  method: "terrain-v2",
+  method: "terrain-v3",
+  parameters: { minimumSectionMeters: 300, gradeChangeSplitPct: 5 },
   status: "available",
   truncated: false,
   sectionCount: 1,

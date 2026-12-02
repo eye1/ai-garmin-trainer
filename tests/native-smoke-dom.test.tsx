@@ -14,6 +14,8 @@ import { getNiceTickValues } from "recharts";
 import { SyncView } from "../src/app/dashboard/sync-view";
 import { SettingsView } from "../src/app/dashboard/settings-view";
 import { TerrainTable } from "../src/app/dashboard/terrain-table";
+import { useTerrainTuning } from "../src/app/dashboard/use-terrain-tuning";
+import { TERRAIN_TUNING_DEFAULTS } from "../src/lib/analytics/terrain-tuning";
 import { analyzeTerrainSections } from "../src/lib/analytics/terrain-sections";
 import { emptySyncRun } from "../src/app/dashboard/contracts";
 import { AssistantContent } from "../src/app/dashboard/markdown";
@@ -2388,6 +2390,7 @@ it.each(["supported", "partial", "capped"])(
     );
     function Fixture() {
       const [selected, select] = useState<string | null>(null);
+      const terrain = useTerrainTuning(analysis);
       return (
         <>
           <div className="selected-activity-heading">
@@ -2398,7 +2401,8 @@ it.each(["supported", "partial", "capped"])(
           </button>
           <p>Private unrelated facts</p>
           <TerrainTable
-            analysis={analysis}
+            analysis={terrain.analysis}
+            controls={terrain.controls}
             selectedId={selected}
             onSelect={(id) => select(selected ? null : id)}
           />
@@ -2472,6 +2476,69 @@ it.each(["supported", "partial", "capped"])(
     smoke.__trainerSmokeRestore();
     expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
     await command({ type: "captureView", view: "terrain", preset: "wide" });
+    const tuning = { minimumSectionMeters: 650, gradeChangeSplitPct: 2.5 };
+    if (variant === "partial") {
+      const tuned = {
+        ...analysis,
+        parameters: { ...analysis.parameters, ...tuning },
+        status: "unavailable",
+        reason: "insufficient_supported_elevation_distance",
+        sections: [],
+        sectionCount: 0,
+        returnedSections: 0,
+      };
+      const fetcher = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(tuning))
+        .mockResolvedValueOnce(Response.json(tuned))
+        .mockResolvedValueOnce(Response.json(TERRAIN_TUNING_DEFAULTS))
+        .mockResolvedValueOnce(Response.json(analysis));
+      vi.stubGlobal("fetch", fetcher);
+      expect(
+        (await command({ type: "terrain", action: "tune" })).result.ok,
+      ).toBe(true);
+      await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
+      expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual(tuning);
+      expect(
+        (await command({ type: "terrain", action: "observe" })).result,
+      ).toMatchObject({ tuned: true, tuningDefault: false, gridValues: false });
+      expect(
+        (
+          await command({
+            type: "captureView",
+            view: "terrain",
+            preset: "wide",
+          })
+        ).result.ok,
+      ).toBe(true);
+      expect(
+        screen.getByText("≥ 2.5 points").hasAttribute("data-smoke-reveal"),
+      ).toBe(true);
+      expect(
+        screen
+          .getByText("Private unrelated facts")
+          .hasAttribute("data-smoke-reveal"),
+      ).toBe(false);
+      expect(
+        (await command({ type: "terrain", action: "tune" })).result.ok,
+      ).toBe(false);
+      expect(
+        (await command({ type: "terrain", action: "reset" })).result.ok,
+      ).toBe(true);
+      expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({
+        reset: true,
+      });
+      expect(
+        (await command({ type: "terrain", action: "observe" })).result,
+      ).toMatchObject({ tuned: false, tuningDefault: true, gridValues: true });
+      expect(
+        (await command({ type: "terrain", action: "reset" })).result.ok,
+      ).toBe(false);
+    } else {
+      expect(
+        (await command({ type: "terrain", action: "tune" })).result.ok,
+      ).toBe(false);
+    }
     region.querySelector("p")!.textContent = "Private replaced copy";
     expect(
       (await command({ type: "captureView", view: "terrain", preset: "wide" }))
@@ -2482,6 +2549,7 @@ it.each(["supported", "partial", "capped"])(
       { type: "terrain", action: "settings" },
       { type: "terrain", action: "observe", selector: "body" },
       { type: "terrain", action: "supported", id: "private" },
+      { type: "terrain", action: "tune", value: 650 },
     ])
       expect((await command(value)).result.ok).toBe(false);
     delete smoke.__trainerOrdinaryIsolated;

@@ -182,7 +182,19 @@ def image_parts(body):
     return parts
 
 
-def response(index, body, expected_zones=None, activity_images=False, batch_reads=False):
+DEFAULT_TERRAIN_TUNING = {'minimumSectionMeters': 300, 'gradeChangeSplitPct': 5}
+CHANGED_TERRAIN_TUNING = {'minimumSectionMeters': 650, 'gradeChangeSplitPct': 2.5}
+
+
+def response(
+    index,
+    body,
+    expected_zones=None,
+    activity_images=False,
+    batch_reads=False,
+    *,
+    expected_tuning=None,
+):
     if batch_reads:
         phases = ((0,), (1, 2), (3,), (4,), (5, 6), (7,), (8,))
         if (
@@ -191,7 +203,10 @@ def response(index, body, expected_zones=None, activity_images=False, batch_read
             or body.get('parallel_tool_calls') is not True
         ):
             raise ValueError('Finite multi-call planning wire required')
-        replies = [response(phase, body, expected_zones) for phase in phases[index]]
+        replies = [
+            response(phase, body, expected_zones, expected_tuning=expected_tuning)
+            for phase in phases[index]
+        ]
         if len(replies) == 2:
             replies[0]['tool_calls'].extend(replies[1]['tool_calls'])
         return replies[0]
@@ -283,6 +298,20 @@ def response(index, body, expected_zones=None, activity_images=False, batch_read
         or any(field in dashboard for field in ['route', 'charts', 'stream'])
     ):
         raise ValueError('Numerical projection terrain/privacy mismatch')
+    if expected_tuning is not None:
+        marker = 'Method/whole-analysis coverage: '
+        terrain = [
+            json.JSONDecoder().raw_decode(carrier.split(marker, 1)[1].lstrip())[0]
+            for carrier in carriers
+            if isinstance(carrier, str) and marker in carrier
+        ]
+        if len(terrain) != 1 or any(
+            result.get('method') != 'terrain-v3'
+            or {key: result.get('parameters', {}).get(key) for key in expected_tuning}
+            != expected_tuning
+            for result in [terrain[0], dashboard['terrain']]
+        ):
+            raise ValueError('Actual terrain evidence did not match effective tuning')
     return {'role': 'assistant', 'content': ANSWER}
 
 
@@ -312,6 +341,7 @@ class AuthoredProvider:
         today = datetime.date.today()
         self.week = (today - datetime.timedelta(days=today.weekday())).isoformat()
         self.expected_zones = None
+        self.expected_tuning = None
         self.activity_images = activity_images
         self.captures = []
         self.screenshots = None
@@ -378,6 +408,7 @@ class AuthoredProvider:
                             owner.expected_zones,
                             owner.activity_images,
                             batch_reads=not owner.memory_curation and not owner.activity_images,
+                            expected_tuning=owner.expected_tuning,
                         )
                     if owner.screenshots and len(owner.calls) == 3:
                         for panel, raw_image in image_parts(body):
@@ -611,13 +642,20 @@ def record_chat_measurement(run, provider, conversation, started):
     )
 
 
-def exercise(run, provider):
+def exercise(run, provider, *, terrain_tuning=False):
     if getattr(provider, 'extra_data', False):
         return exercise_extra_data(run, provider)
     dashboard = json.loads(api(run, 'GET', '/api/activities/weekdayHike/dashboard'))
     provider.expected_zones = dashboard['heartRateZones']
     ids = []
     for stream in [False, True]:
+        if terrain_tuning:
+            tuning = CHANGED_TERRAIN_TUNING if stream else DEFAULT_TERRAIN_TUNING
+            if stream and json.loads(api(run, 'PUT', '/api/terrain-tuning', tuning)) != tuning:
+                raise ValueError('Owned terrain tuning write did not commit')
+            if json.loads(api(run, 'GET', '/api/terrain-tuning'))['current'] != tuning:
+                raise ValueError('Owned terrain tuning read did not match intended values')
+            provider.expected_tuning = tuning
         conversation = 't0296-authored-' + str(uuid.uuid4())
         ids.append(conversation)
         started = time.monotonic()
@@ -955,6 +993,11 @@ def main():
         help='Finite authored guarded describe/SQL/math over the T0352 extra Garmin relations; no live model',
     )
     parser.add_argument(
+        '--terrain-tuning',
+        action='store_true',
+        help='Finite nonvisual read of effective defaults and changed tuning on ordinary chat tool wire.',
+    )
+    parser.add_argument(
         '--provider-error',
         action='store_true',
         help='One authored provider HTTP 403 without private body exposure',
@@ -967,6 +1010,10 @@ def main():
         parser.error('Memory curation and image fixtures are separate scenarios')
     if args.extra_data and (args.memory_curation or args.activity_images):
         parser.error('Extra-data proof is a separate scenario')
+    if args.terrain_tuning and (
+        args.extra_data or args.activity_images or args.memory_curation or args.provider_error
+    ):
+        parser.error('Terrain tuning proof is a separate scenario')
     os.umask(0o077)
     scratch = private_directory(resources.configure(canonical(args.scratch)))
     prepared = prepare(scratch, args, 'ordinary')
@@ -1051,18 +1098,24 @@ def main():
                     }
                 )
                 return
-            ids = exercise(run, provider)
+            ids = exercise(run, provider, terrain_tuning=args.terrain_tuning)
             old_boot = run.boot
             run.stop()
             run.start(run.binary)
             if run.boot == old_boot:
                 raise ValueError('Restart reused boot')
+            if (
+                args.terrain_tuning
+                and json.loads(api(run, 'GET', '/api/terrain-tuning'))['current']
+                != DEFAULT_TERRAIN_TUNING
+            ):
+                raise ValueError('Tuning unexpectedly survived backend restart')
             captures = []
-            # The extra-data scope is non-visual: its proof is the actual tool
-            # wire/SQL cells and persisted history, and the fixed chat mask
-            # admits only the canonical ordinary answer, so no capture is taken.
+            # Tool wire and persisted history are nonvisual for these two scopes.
             for preset in (
-                [] if args.extra_data else ['wide', 'narrow', 'wide-short', 'narrow-short']
+                []
+                if args.extra_data or args.terrain_tuning
+                else ['wide', 'narrow', 'wide-short', 'narrow-short']
             ):
                 run.command({'type': 'setViewport', 'preset': preset})
                 # Read-only fixed capture can wait for selected history hydration.
@@ -1106,6 +1159,14 @@ def main():
                     'memoryCuration': memory_evidence,
                     'activityImageCaptures': provider.captures,
                     'selectedPanels': PANELS if args.activity_images else [],
+                    'terrainTuning': {
+                        'defaultWire': DEFAULT_TERRAIN_TUNING,
+                        'changedWire': CHANGED_TERRAIN_TUNING,
+                        'afterRestart': DEFAULT_TERRAIN_TUNING,
+                        'screenshot': 'not applicable: nonvisual effective parameters on actual tool wire',
+                    }
+                    if args.terrain_tuning
+                    else None,
                     'extraData': {
                         'tools': [
                             'getActivityDashboard',

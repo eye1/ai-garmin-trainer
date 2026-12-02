@@ -9,6 +9,7 @@ import {
   type Status,
 } from "./contracts";
 import { readJsonResponse } from "./transport";
+import { useTerrainTuning } from "./use-terrain-tuning";
 
 export function useActivityFeature({
   runInBackground,
@@ -54,6 +55,8 @@ export function useActivityFeature({
     "idle" | "loading" | "loaded" | "error"
   >("idle");
 
+  const terrain = useTerrainTuning(activityDashboard?.terrainSections);
+  const dashboardRequest = useRef(0);
   const activityListRequestRef = useRef(0);
 
   const activityListQueryRef = useRef("");
@@ -152,17 +155,22 @@ export function useActivityFeature({
   }
 
   async function selectActivityDashboard(garminId: string) {
+    const generation = ++dashboardRequest.current;
     setSelectedActivityId(garminId);
     setActivityDashboardState("loading");
     try {
+      await terrain.beforeActivityRead();
+      if (generation !== dashboardRequest.current) return;
       const payload = await readJsonResponse<ActivityDashboardPayload>(
         await fetch(
           `/api/activities/${encodeURIComponent(garminId)}/dashboard`,
         ),
       );
+      if (generation !== dashboardRequest.current) return;
       setActivityDashboard(payload);
       setActivityDashboardState("loaded");
     } catch (error) {
+      if (generation !== dashboardRequest.current) return;
       setActivityDashboard(null);
       setActivityDashboardState("error");
       setStatus({
@@ -188,5 +196,6 @@ export function useActivityFeature({
     activityListTotalApprox,
     activityDashboardState,
     activityDashboard,
+    terrain,
   };
 }

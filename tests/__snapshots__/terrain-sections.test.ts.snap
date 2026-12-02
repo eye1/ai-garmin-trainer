@@ -1,0 +1,31 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`shared terrain analysis > keeps the previous geometry and metrics with grade splitting disabled 1`] = `
+[
+  {
+    "ascentMeters": 235,
+    "averageHeartRate": 120,
+    "descentMeters": 0,
+    "distanceMeters": 2000,
+    "elapsedPaceSecPerKm": 1000,
+    "elapsedSec": 2000,
+    "endDistanceMeters": 2000,
+    "endStoredElapsedSec": 200,
+    "endTimeSec": 2000,
+    "estimatedMovingSec": 2000,
+    "estimatedStationarySec": 0,
+    "hrSupportSec": 2000,
+    "id": "section-1",
+    "kind": "climb",
+    "meanGradePct": 11.75,
+    "quality": "estimated_elevation_profile",
+    "startDistanceMeters": 0,
+    "startStoredElapsedSec": 0,
+    "startTimeSec": 0,
+    "steepDownMeters": 0,
+    "steepUpMeters": 1350,
+    "timeCoverage": 1,
+    "timeSupportSec": 2000,
+  },
+]
+`;

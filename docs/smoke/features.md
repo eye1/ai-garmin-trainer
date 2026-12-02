@@ -14,6 +14,10 @@ Image counts below for unchanged direct table/chat/Terrain/weekly runners descri
 
 Assert tool statuses, exact answer, exactly-once persistence, continuation and fresh-boot history. Two wide/narrow captures reveal one exact authored paragraph, not user/sibling/private text. Unknown/duplicate content refuses. Seed/DOM/native/runner tests precede use; no new HTTP/credential/control grant.
 
+### Effective terrain tuning on chat wire
+
+`--terrain-tuning` runs the authored JSON turn at defaults, then changes both settings on the same owned backend before the NDJSON turn. The loopback provider checks the effective `parameters` from both numerical dashboard and terrain tool evidence. The fresh boot must restore defaults. This is nonvisual wire proof; the Terrain scenario owns slider rendering and input.
+
 ### Finite additional Garmin evidence default-grounding and analytics proof
 
 `--extra-data` excludes images/memory/weekly scopes. Authored relations exercise sleep/HRV/VO2/battery/stress/lap zones, snow totals/runs/lifts and failed coverage with preserved rows. Five provider calls require actual initial recovery context, known-ID numerical overview, schema,16 exact SQL cells, same-turn metres→kilometres math and fixed disclosure of stale/unavailable evidence. Preview uses existing legacy dates, not extra-only dates. Check persisted answer/restart. This scope is nonvisual because ordinary chat masks allow only the baseline paragraph; it proves wire/storage, not semantic judgment.
@@ -38,7 +42,9 @@ Weekly no-write and genuine privacy turns both reach normal memory generation; s
 
 `smoke:terrain` seeds three fictional hikes/1227 points: supported hour-scale sections, time-gap/missing-HR partial and 105 disconnected runs for 100-row cap. Actual DB/analyzer/UI, no response injection/GPS/service. Finite activity/row/selector/edge actions expose only bounded booleans and geometry 0–100000; readonly readiness≤8s, no failed-action replay.
 
-Inspect 12 images across 1280×850,1024×850,420×850, including narrow start/end. Reveal exact canonical entire grid/static copy only after every caption/header/cell matches; unknown content refuses. Keep true geometry, restore masks on error/10s expiry. This proves paragraph/grid and DOM elevation selection, **not visible chart highlight**.
+The partial hike also exercises both native range inputs at fixed 650 m and 2.5 grade points: zero supported sections, cleared elevation selection, then Reset restores the two rows without restoring selection. Capture its default, tuned and reset states. With `--tuning-captures-only`, the 12 baseline grid opportunities across 1280×850, 1024×850 and 420×850 use structural inspection instead of PNGs; baseline actions/assertions still run.
+
+The mask reveals only exact authored copy, controls and each canonical grid or tuned empty state, with true geometry and restoration on error/expiry. Inspect the selected original captures. This proves slider/read-out/grid rendering and DOM elevation selection, **not visible chart highlight** or trusted input.
 
 ## Finite authored Snow runs
 

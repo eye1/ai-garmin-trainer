@@ -3,6 +3,11 @@ import {
   analyzeTerrainSections,
   type TerrainPoint,
 } from "../src/lib/analytics/terrain-sections";
+import {
+  normalizeTerrainTuning,
+  TERRAIN_TUNING_DEFAULTS,
+  type TerrainTuning,
+} from "../src/lib/analytics/terrain-tuning";
 import { createTerrainAnalysis } from "../src/lib/local-data/application";
 function profile(
   z: (d: number) => number,
@@ -23,7 +28,42 @@ const analyze = (p: TerrainPoint[], limit = 100) => {
     expect(section.distanceMeters).toBeGreaterThanOrEqual(300);
   return result;
 };
-describe("shared terrain-v2", () => {
+const noGradeSplit = {
+  ...TERRAIN_TUNING_DEFAULTS,
+  gradeChangeSplitPct: Infinity,
+};
+const analyzeTuned = (
+  points: TerrainPoint[],
+  tuning: TerrainTuning,
+  limit?: number,
+) => analyzeTerrainSections("synthetic", "hiking", points, limit, tuning);
+
+describe("shared terrain analysis", () => {
+  it("keeps the previous geometry and metrics with grade splitting disabled", () => {
+    const points = profile(
+      (d) => (d <= 650 ? d * 0.05 : 32.5 + (d - 650) * 0.15),
+      2000,
+    );
+    expect(analyzeTuned(points, noGradeSplit).sections).toMatchSnapshot();
+    expect(normalizeTerrainTuning(noGradeSplit)).toBeNull();
+  });
+  it("includes or excludes whole runs at the effective minimum", () => {
+    const short = profile((d) => d * 0.1, 150);
+    const minimumSectionMeters = 100;
+    const tuned = analyzeTuned(short, {
+      ...TERRAIN_TUNING_DEFAULTS,
+      minimumSectionMeters,
+    });
+    expect(tuned.parameters.minimumSectionMeters).toBe(minimumSectionMeters);
+    expect(tuned.sections.map((s) => s.distanceMeters)).toEqual([150]);
+    expect(analyze(short).sections).toEqual([]);
+    expect(
+      analyzeTuned(
+        profile(() => 0, 950),
+        { ...TERRAIN_TUNING_DEFAULTS, minimumSectionMeters: 1000 },
+      ).reason,
+    ).toBe("insufficient_supported_elevation_distance");
+  });
   it.each([10, -10, 0])(
     "has exact constant grade %s and immutable inputs",
     (grade) => {
@@ -225,12 +265,97 @@ describe("shared terrain-v2", () => {
       Math.abs(mountain.sections[0].endDistanceMeters - 875),
     ).toBeLessThanOrEqual(25);
   });
-  it("does not split a sustained climb on grade changes or brief reverse/flat fluctuations", () => {
-    const varied = analyze(
-      profile((d) => (d <= 650 ? d * 0.05 : 32.5 + (d - 650) * 0.15), 2000),
+  it.each([
+    [1, "climb"],
+    [-1, "descent"],
+  ] as const)(
+    "splits grade changes for direction %s after classifying the %s",
+    (direction, kind) => {
+      const points = profile(
+        (d) => direction * (d <= 650 ? d * 0.05 : 32.5 + (d - 650) * 0.15),
+        2000,
+      );
+      const result = analyze(points);
+      expect(result.parameters.gradeChangeSplitPct).toBe(5);
+      expect(result.sections.map((s) => s.kind)).toEqual([kind, kind]);
+      expect(result.sections.map((s) => s.endDistanceMeters)).toEqual([
+        650, 2000,
+      ]);
+      expect(result.sections.map((s) => s.elapsedSec)).toEqual([650, 1350]);
+      expect(result.sections.map((s) => s.averageHeartRate)).toEqual([
+        120, 120,
+      ]);
+      expect(result.sections.map((s) => Math.round(s.meanGradePct))).toEqual([
+        direction * 5,
+        direction * 15,
+      ]);
+      expect(
+        result.sections[1][direction > 0 ? "steepUpMeters" : "steepDownMeters"],
+      ).toBe(1350);
+      expect(
+        analyzeTuned(points, {
+          ...TERRAIN_TUNING_DEFAULTS,
+          gradeChangeSplitPct: 10.5,
+        }).sections,
+      ).toHaveLength(1);
+      const lengthLimited = {
+        ...TERRAIN_TUNING_DEFAULTS,
+        minimumSectionMeters: 1000,
+      };
+      expect(
+        analyzeTuned(points, lengthLimited).sections.map(
+          (s) => s.distanceMeters,
+        ),
+      ).toEqual([1000, 1000]);
+      expect(
+        analyzeTuned(points.slice(0, -5), lengthLimited).sections,
+      ).toHaveLength(1);
+      expect(analyze(points, 1)).toMatchObject({
+        sectionCount: 2,
+        truncated: true,
+        sections: result.sections.slice(0, 1),
+      });
+      expect(analyze(points)).toEqual(result);
+    },
+  );
+  it("repeats the grade split within a resulting piece", () => {
+    const points = profile(
+      (d) =>
+        d <= 600
+          ? d * 0.05
+          : d <= 1200
+            ? 30 + (d - 600) * 0.15
+            : 120 + (d - 1200) * 0.25,
+      1800,
     );
-    expect(varied.sections).toHaveLength(1);
-    expect(varied.sections[0].kind).toBe("climb");
+    const { sections } = analyze(points);
+    expect(sections.map((s) => s.endDistanceMeters)).toEqual([600, 1200, 1800]);
+    expect(sections.map((s) => Math.round(s.meanGradePct))).toEqual([
+      5, 15, 25,
+    ]);
+  });
+  it("does not grade-split flat, rolling or a noisy uniform climb at one point", () => {
+    const tuning = { ...TERRAIN_TUNING_DEFAULTS, gradeChangeSplitPct: 1 };
+    for (const [points, kind] of [
+      [profile((d) => Math.max(0, d - 500) * 0.025), "flat"],
+      [
+        profile(
+          (d) => (d % 100 <= 50 ? (d % 100) * 0.4 : (100 - (d % 100)) * 0.4),
+          1250,
+          5,
+        ),
+        "rolling",
+      ],
+      [profile((d) => d * 0.08 + 0.45 * Math.sin(d / 10), 2000, 5), "climb"],
+    ] as const) {
+      const result = analyzeTuned(points, tuning);
+      expect(result.sections.map((s) => s.kind)).toEqual([kind]);
+      expect(result.sections).toEqual(
+        analyzeTuned(points, noGradeSplit).sections,
+      );
+    }
+  });
+  it("does not make separate sections for brief reverse or flat fluctuations", () => {
     const shortDip = analyze(
       profile(
         (d) =>
@@ -255,16 +380,19 @@ describe("shared terrain-v2", () => {
   });
   it("absorbs sub300m initial/tail features and excludes short disconnected runs without padding", () => {
     for (const cut of [50, 175, 275]) {
-      const prefix = analyze(
+      // Test trend classification independently of the later grade partition.
+      const prefix = analyzeTuned(
         profile((d) => (d <= cut ? 0 : (d - cut) * 0.1), 1500, 5),
+        noGradeSplit,
       );
       expect(prefix.sections).toHaveLength(1);
-      const tail = analyze(
+      const tail = analyzeTuned(
         profile(
           (d) => (d <= 1500 - cut ? d * 0.1 : (1500 - cut) * 0.1),
           1500,
           5,
         ),
+        noGradeSplit,
       );
       expect(tail.sections).toHaveLength(1);
     }
