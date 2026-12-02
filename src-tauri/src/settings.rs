@@ -17,9 +17,6 @@ pub const SLOTS: [&str; 4] = [
     "OPENROUTER_API_KEY",
     "ANTHROPIC_API_KEY",
 ];
-/// Retired unofficial-connector fields. Saved values stay readable inert
-/// compatibility metadata in preserved files; nothing validates, activates or
-/// falls back to them. Their presence without an official key means reconnect.
 pub const RETIRED_FIELDS: [&str; 6] = [
     "GARMIN_MCP_TOKEN_DIR",
     "GARMIN_MCP_COMMAND",
@@ -52,9 +49,6 @@ pub struct Settings {
         skip_serializing_if = "Option::is_none"
     )]
     pub selection_compatibility: Option<SelectionCompatibility>,
-    /// The user's official Garmin Personal API key. Deliberately not a chat
-    /// provider slot: the live provider path never carries it, and builds that
-    /// predate it refuse the file instead of silently dropping the connection.
     #[serde(
         rename = "garminApiKey",
         default,
@@ -81,7 +75,6 @@ pub struct SaveInput {
     pub chat_catalog: Catalog,
     #[serde(rename = "expectedRevision")]
     pub expected_revision: String,
-    /// Garmin key intent; absent means unchanged.
     #[serde(rename = "garminKey", default)]
     pub garmin_key: KeyUpdate,
 }
@@ -89,8 +82,6 @@ pub struct SaveInput {
 pub struct Snapshot {
     pub fields: BTreeMap<String, String>,
     pub keys: BTreeMap<String, &'static str>,
-    /// Status only, never key material: configured, not configured or
-    /// reconnect-required (saved unofficial connection, no official key).
     pub garmin: &'static str,
     pub saved: bool,
     pub running: bool,
@@ -101,7 +92,6 @@ pub struct Snapshot {
     pub activation: String,
 }
 const LEGACY: &str = "Legacy provider settings require explicit adoption or private re-entry in Desktop Settings. No automatic Keychain access.";
-/// Presence, not successful parsing, selects the newest format. No fallback.
 pub fn selected(directory: &Path) -> PathBuf {
     for name in ["settings-v3.json", "settings-v2.json", "settings-v1.json"] {
         let path = directory.join(name);
@@ -112,8 +102,6 @@ pub fn selected(directory: &Path) -> PathBuf {
     }
     directory.join("settings-v3.json")
 }
-// Retained metadata contract for independent Garmin/smoke inputs. Provider
-// documents and onboarding identity use descriptor-bound private_store IO.
 pub fn private_file(path: &Path) -> Result<(), &'static str> {
     let meta =
         crate::private_fs::path_meta(path).map_err(|_| "Private file missing or unreadable.")?;
@@ -154,15 +142,11 @@ fn valid_secret(value: &str) -> bool {
             .iter()
             .any(|word| ["replace", "placeholder", "changeme"].contains(word))
 }
-/// A Personal API key is opaque printable ASCII without whitespace. Its expiry
-/// and validity are never inferred from the text; only an explicit official
-/// operation can show whether Garmin accepts it.
 fn valid_garmin_key(value: &str) -> bool {
     (8..=4096).contains(&value.len())
         && value.bytes().all(|b| b.is_ascii_graphic())
         && valid_secret(value)
 }
-/// Saved unofficial connection metadata without an official key.
 fn reconnect_required(settings: &Settings) -> bool {
     settings.garmin_api_key.is_none()
         && settings
@@ -278,8 +262,6 @@ pub fn load(path: &Path) -> Result<Settings, &'static str> {
     }
     Ok(settings)
 }
-// No bytes/secrets in this token. Parent/file descriptor privacy checks still
-// bind every read/publication; this adds stale whole-form protection.
 pub fn revision(path: &Path) -> Result<String, &'static str> {
     match crate::private_fs::path_meta(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok("absent".into()),
@@ -391,13 +373,8 @@ fn message(durable: bool, fresh: bool) -> String {
 pub struct SaveResult {
     pub message: String,
     pub restart_required: bool,
-    /// Fixed native warning suffixes the user must read before Settings closes.
-    /// Always also present in `message`; never derived from renderer prose.
     pub warning: Option<String>,
 }
-/// Builds the renderer result from the commit message and ordered fixed
-/// source-owned suffixes. Suffixes flagged `true` (and durability uncertainty)
-/// also form `warning`; `message` stays the complete status text.
 pub fn save_result(
     committed: String,
     durable: bool,
@@ -421,18 +398,13 @@ pub fn save_result(
         warning: (!warnings.is_empty()).then(|| warnings.join(" ")),
     }
 }
-// Internal commit facts, never serialized to the renderer. Durability uncertainty
-// is not authority for a successful-restart notice.
 pub struct SavedCommit {
     pub message: String,
     pub previous_fields: BTreeMap<String, String>,
     pub fields: BTreeMap<String, String>,
     pub durable: bool,
-    /// The saved Garmin key differs from the one before this Save.
     pub garmin_changed: bool,
 }
-/// Comparison token for the Garmin key, never the key: lets the running host
-/// tell whether a saved key still matches its startup capability.
 pub fn garmin_fingerprint(key: Option<&str>) -> Option<String> {
     use sha2::{Digest, Sha256};
     key.map(|key| format!("{:x}", Sha256::digest(key.as_bytes())))
@@ -473,8 +445,6 @@ fn save_inner(path: &Path, input: SaveInput, fresh: bool) -> Result<SavedCommit,
     }
     let migrating = exists && next.version == 2;
     if next.selection_compatibility.is_none() {
-        // Capture before replacing catalog/DB inputs. Retain original v3 bytes
-        // before any overwrite; v1/v2 migration already preserves its source.
         if exists && next.version == 3 {
             let archive = path.with_file_name("settings-v3-before-single-choice.json");
             let original = previous
@@ -511,7 +481,6 @@ fn save_inner(path: &Path, input: SaveInput, fresh: bool) -> Result<SavedCommit,
     {
         return Err("Retired Garmin connector settings cannot be edited.");
     }
-    // Native carries saved retired metadata forward unchanged; it stays inert.
     let retained: Vec<(String, String)> = previous_fields
         .iter()
         .filter(|(key, _)| RETIRED_FIELDS.contains(&key.as_str()))
@@ -552,8 +521,6 @@ fn save_inner(path: &Path, input: SaveInput, fresh: bool) -> Result<SavedCommit,
         durable,
     })
 }
-/// Explicit user action only. Never retain a partially retrieved provider set.
-/// Re-entry requires a decision for every legacy slot and makes zero legacy calls.
 pub fn adoption(
     path: &Path,
     input: SaveInput,
@@ -613,8 +580,6 @@ pub fn commit_adoption(
     Ok(format!("Private file adoption committed; legacy settings and Keychain items preserved. Quit and reopen explicitly.{}", if durable { "" } else { " Verification/directory durability uncertain; reconcile saved state before retry." }))
 }
 fn frame(settings: &Settings) -> Result<Vec<u8>, &'static str> {
-    // Retired connector metadata stays in the saved file only; it never reaches
-    // the backend, so no activation can select an unofficial path from it.
     let fields: BTreeMap<&String, &String> = settings
         .fields
         .iter()
@@ -664,8 +629,6 @@ pub fn preview(input: &SaveInput) -> Result<Vec<u8>, &'static str> {
             next.keys.insert(slot.clone(), value.clone());
         }
     }
-    // Refuse a malformed Garmin key before first-run creates anything; the key
-    // itself never enters this validation frame.
     if let KeyUpdate::Replace { value } = &input.garmin_key {
         if !valid_garmin_key(value) {
             return Err("Enter a valid Garmin Personal API key or continue without Garmin.");
@@ -724,7 +687,7 @@ fn validation_diagnostic(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
 
 #[cfg(any(windows, test))]
 fn validation_loader_diagnostic(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
-    let text = String::from_utf8_lossy(bytes); // Only closed ASCII tokens can leave this function.
+    let text = String::from_utf8_lossy(bytes);
     let code = [
         "MODULE_NOT_FOUND",
         "ERR_MODULE_NOT_FOUND",
@@ -887,7 +850,7 @@ pub fn validate(
             }
         }
     }
-    error_bytes.fill(0); // Raw loader errors/paths never become UI, logs or publication.
+    error_bytes.fill(0);
     result?;
     read.map_err(|_| "Settings result unavailable.")?;
     if bytes.len() > 128 * 1024 {
@@ -1050,7 +1013,6 @@ mod tests {
         assert!(!read.contains(GARMIN_KEY));
         assert!(read.contains("\"garmin\":\"configured\""));
         assert!(!load(&path).unwrap().keys.contains_key("GARMIN_API_KEY"));
-        // Activation carries it separately from the chat-provider secrets.
         let frame: serde_json::Value = serde_json::from_slice(&activation(&path).unwrap()).unwrap();
         assert_eq!(frame["garminKey"], GARMIN_KEY);
         assert_eq!(frame["secrets"], serde_json::json!({}));
@@ -1060,7 +1022,6 @@ mod tests {
             load(&path).unwrap().garmin_api_key.as_deref(),
             Some(GARMIN_KEY)
         );
-        // Blank/placeholder text is refused, never stored or treated as removal.
         for value in ["", "your-garmin-key", "two words", "short"] {
             let before = private_store::read(&path).unwrap();
             assert!(save(
@@ -1080,7 +1041,6 @@ mod tests {
         assert_eq!(snapshot(&path, false).unwrap().garmin, "not configured");
         let frame: serde_json::Value = serde_json::from_slice(&activation(&path).unwrap()).unwrap();
         assert!(frame.get("garminKey").is_none());
-        // A stale form never publishes a Garmin change.
         let stale = garmin(
             &path,
             KeyUpdate::Replace {
@@ -1118,18 +1078,15 @@ mod tests {
         let snapshot = snapshot(&path, false).unwrap();
         assert_eq!(snapshot.garmin, "reconnect-required");
         assert_eq!(snapshot.storage, "private-file");
-        // Retired metadata never reaches the backend, so no fallback can use it.
         let frame: serde_json::Value = serde_json::from_slice(&activation(&path).unwrap()).unwrap();
         assert_eq!(
             frame["fields"],
             serde_json::json!({"AI_PROVIDER": "ollama"})
         );
-        // Renderer forms cannot edit retired fields.
         let mut edit = input(&path, BTreeMap::new(), BTreeMap::new());
         edit.fields
             .insert("GARMIN_MCP_TOKEN_DIR".into(), String::new());
         assert!(save(&path, edit).is_err());
-        // Ordinary Save and key entry carry the old metadata forward unchanged.
         save(
             &path,
             SaveInput {
@@ -1175,12 +1132,10 @@ mod tests {
     fn older_formats_and_builds_cannot_carry_or_silently_drop_a_garmin_key() {
         let root = root();
         let path = root.join("settings-v2.json");
-        // Only the current format may carry a key; older ones refuse it.
         for version in [1, 2] {
             let old = serde_json::json!({"version":version,"fields":{},"keys":{},"garminApiKey":GARMIN_KEY});
             assert!(decode(&serde_json::to_vec(&old).unwrap()).is_err());
         }
-        // The current-format key field is outside every older deny_unknown_fields schema.
         let v3 = serde_json::json!({"version":3,"fields":{},"keys":{},"chatCatalog":Catalog::default(),"selectionCompatibility":{"database":null,"catalog":Catalog::default()},"garminApiKey":GARMIN_KEY});
         let decoded = decode(&serde_json::to_vec(&v3).unwrap()).unwrap();
         assert_eq!(decoded.garmin_api_key.as_deref(), Some(GARMIN_KEY));
@@ -1404,7 +1359,6 @@ mod tests {
         assert!(encode(&next).is_ok());
         fs::remove_dir_all(root).unwrap();
     }
-    /// Version 1 files predate the Anthropic slot and only ever held these three.
     const LEGACY_SLOTS: [&str; 3] = ["OPENAI_API_KEY", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY"];
     #[test]
     fn adoption_is_explicit_complete_preserves_original_and_never_repeats_reads() {
@@ -1634,7 +1588,7 @@ mod tests {
         .unwrap();
         private_store::publish(&path, &original, None).unwrap();
         let mut edit = input(&path, fields.clone(), BTreeMap::new());
-        edit.chat_catalog = Catalog::default(); // Includes removal of prior default.
+        edit.chat_catalog = Catalog::default();
         save(&path, edit).unwrap();
         assert_eq!(
             private_store::read(&root.join("settings-v3-before-single-choice.json")).unwrap(),
@@ -1718,7 +1672,6 @@ mod tests {
         assert_eq!(active.file_name().unwrap(), "settings-v3.json");
         assert_eq!(private_store::read(&old_path).unwrap(), original);
         let committed = private_store::read(&active).unwrap();
-        // Another old form cannot overwrite the newly published authority.
         assert!(save(&old_path, stale).is_err());
         let stale = input(&active, old.fields.clone(), BTreeMap::new());
         let mut edit = input(&active, old.fields.clone(), BTreeMap::new());
@@ -1732,8 +1685,8 @@ mod tests {
         assert!(save(&active, invalid).is_err());
         assert_eq!(private_store::read(&active).unwrap(), after_edit);
         let saved = load(&active).unwrap();
-        assert_eq!(saved.fields, old.fields); // extraction/title inputs unchanged
-        assert_eq!(saved.keys, old.keys); // unchanged shared slot, never partial
+        assert_eq!(saved.fields, old.fields);
+        assert_eq!(saved.keys, old.keys);
         assert_eq!(
             saved.chat_catalog.unwrap().entries[0].model_id,
             "Second/Exact:Tag"

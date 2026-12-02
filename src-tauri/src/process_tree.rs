@@ -1,25 +1,13 @@
-//! Owned descendant trees for bundled Node and helper processes.
-//!
-//! Unix: the child leads a new process group; group signals reach only it and
-//! its descendants. Windows: the child starts suspended, is assigned to a new
-//! kill-on-close Job Object before its first instruction runs, then resumes, so
-//! no descendant can escape. Ownership is never inferred from names, ports or
-//! parent PIDs, and foreign processes are never signalled.
 use std::ffi::OsString;
 use std::io;
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 
-/// Bundled Node executable inside the packaged resources.
 pub fn node(resources: &Path) -> PathBuf {
     resources.join(if cfg!(windows) { "node.exe" } else { "node" })
 }
 
-/// Bundled runtime paths passed to Node, not native admission/inventory paths.
-/// Node 22's CommonJS entry realpath rejects Windows verbatim drive roots with
-/// EISDIR. Use the equivalent DOS spelling only at this process boundary;
-/// leave UNC/device paths and all native identity/ownership checks untouched.
 pub fn runtime_directory(resources: &Path) -> PathBuf {
     let runtime = resources.join("runtime");
     #[cfg(windows)]
@@ -33,8 +21,6 @@ pub fn runtime_directory(resources: &Path) -> PathBuf {
     runtime
 }
 
-/// OS variables a cleared child environment needs to function (Windows: system
-/// roots and temp; Unix: none, preserving the existing reviewed environment).
 pub fn system_environment(command: &mut Command) {
     #[cfg(windows)]
     for key in ["SystemRoot", "SystemDrive", "windir", "TEMP", "TMP"] {
@@ -46,7 +32,6 @@ pub fn system_environment(command: &mut Command) {
     let _ = command;
 }
 
-/// The reviewed user-context variables passed to tool/runtime children.
 pub fn user_environment(command: &mut Command) {
     #[cfg(unix)]
     let keys = ["HOME", "TMPDIR", "SSL_CERT_FILE", "SSL_CERT_DIR", "LANG"].as_slice();
@@ -71,8 +56,6 @@ pub fn user_environment(command: &mut Command) {
     system_environment(command);
 }
 
-/// Fixed non-user search path for tool children. `unix` keeps each caller's
-/// existing reviewed literal; Windows uses only the system directories.
 pub fn search_path(unix: &str) -> OsString {
     #[cfg(windows)]
     {
@@ -93,8 +76,6 @@ pub struct Tree {
     job: std::sync::Arc<std::os::windows::io::OwnedHandle>,
 }
 
-/// A cloneable stop capability for the exact owned tree, safe to use from a
-/// cancellation path while another thread owns the `Tree`.
 #[derive(Clone)]
 pub struct Killer {
     #[cfg(unix)]
@@ -103,8 +84,6 @@ pub struct Killer {
     job: std::sync::Arc<std::os::windows::io::OwnedHandle>,
 }
 impl Killer {
-    /// Request termination: Unix SIGTERM to the group; Windows has no signal, so
-    /// the job (child and descendants) is terminated.
     pub fn terminate(&self) {
         #[cfg(unix)]
         unsafe {
@@ -113,7 +92,6 @@ impl Killer {
         #[cfg(windows)]
         windows::terminate(&self.job);
     }
-    /// Immediately stop every owned process in the tree.
     pub fn kill(&self) {
         #[cfg(unix)]
         unsafe {
@@ -152,14 +130,9 @@ impl Tree {
     pub fn terminate(&self) {
         self.killer().terminate();
     }
-    /// Stop the whole owned tree (never only the direct child).
     pub fn kill(&mut self) {
         self.killer().kill();
     }
-    /// Let the child itself keep its tree alive after host loss, so it can settle
-    /// owned state (for example DB leases) before its descendants are stopped.
-    /// Unix process groups already outlive the host; Windows duplicates the
-    /// kill-on-close job handle (non-inheritable) into the child.
     pub fn share_ownership_with_child(&self) -> io::Result<()> {
         #[cfg(windows)]
         return windows::share(&self.child, &self.job);
@@ -210,7 +183,6 @@ mod windows {
         }
         let job = unsafe { OwnedHandle::from_raw_handle(handle as _) };
         let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { zeroed() };
-        // No breakaway flags: descendants cannot leave the job.
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         if unsafe {
             SetInformationJobObject(
@@ -225,7 +197,6 @@ mod windows {
         }
         Ok(job)
     }
-    /// Resume the only thread of a process created suspended.
     fn resume(pid: u32) -> io::Result<()> {
         let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
         if snapshot == INVALID_HANDLE_VALUE {
@@ -274,7 +245,6 @@ mod windows {
             Err(io::Error::last_os_error())
         };
         if let Err(error) = started {
-            // Never run an unowned child: stop the suspended process itself.
             let _ = child.kill();
             let _ = child.wait();
             return Err(error);
@@ -302,7 +272,7 @@ mod windows {
         {
             return Err(io::Error::last_os_error());
         }
-        Ok(()) // The handle now belongs to the child and closes when it exits.
+        Ok(())
     }
 }
 
@@ -361,8 +331,6 @@ mod tests {
         ok && code == STILL_ACTIVE as u32
     }
 
-    /// A child that starts one long-lived grandchild, prints its PID, then runs
-    /// for `seconds` (synthetic fixture; no product code or network).
     fn parent_of_grandchild(seconds: u32) -> Command {
         #[cfg(unix)]
         {
@@ -375,8 +343,6 @@ mod tests {
         }
         #[cfg(windows)]
         {
-            // The test host's Node (on PATH in CI): a child that spawns a
-            // detached-console grandchild and prints its PID.
             let node = std::env::split_paths(&std::env::var_os("PATH").unwrap())
                 .map(|dir| dir.join("node.exe"))
                 .find(|path| path.is_file())
@@ -444,21 +410,17 @@ mod tests {
             .unwrap();
         tree.wait().unwrap();
         #[cfg(unix)]
-        tree.kill(); // SIGTERM may leave a trapping descendant; the owner settles it.
+        tree.kill();
         assert!(wait_until(|| !alive(grandchild)));
     }
 
     #[cfg(windows)]
     #[test]
     fn windows_host_loss_closes_the_job_unless_the_child_shares_ownership() {
-        // Host loss is modelled by closing the host's only job handle without
-        // terminating: kill-on-close must stop the whole tree.
         let (tree, grandchild) = spawn_with_grandchild(60);
         let pid = tree.id();
         drop(tree);
         assert!(wait_until(|| !alive(pid) && !alive(grandchild)));
-        // With shared ownership the child outlives host loss and settles first;
-        // its exit then closes the job and stops the remaining descendant.
         let (tree, grandchild) = spawn_with_grandchild(3);
         tree.share_ownership_with_child().unwrap();
         let pid = tree.id();

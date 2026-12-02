@@ -1,5 +1,3 @@
-//! Optional macOS Trainer preference. AppKit outer frames/work areas use logical
-//! desktop points (including negative origins), independent of backing scale.
 use crate::private_fs as fs;
 use objc2::{
     class, msg_send,
@@ -104,8 +102,6 @@ fn restore(saved: Option<&Record>, displays: &[Display], current: usize) -> Opti
         return None;
     }
     let frame = if let Some(saved) = saved {
-        // Preserve exact placement on an unchanged display. Changed/missing
-        // displays retain the user's offset from its usable lower-left corner.
         Rect {
             origin: Point {
                 x: area.origin.x + saved.frame.origin.x - saved.area.origin.x,
@@ -182,8 +178,6 @@ impl Store {
         }
         let _lock = fs::try_lock(&dir).ok_or(())?;
         let result = (|| {
-            // Never adopt malformed, unsupported, shared or linked state that
-            // appeared since startup. Replacement is atomic under the pinned parent.
             Self::read(&self.path)?;
             let name = self.path.file_name().ok_or(())?;
             let stage = format!(".trainer-window-{}.tmp", uuid::Uuid::new_v4());
@@ -232,7 +226,6 @@ pub fn initialize(app: &tauri::AppHandle, settings: &Path) {
     })));
 }
 
-// All AppKit access below is on the main thread. Only the owned Trainer is used.
 unsafe fn displays() -> Vec<Display> {
     let screens: *mut AnyObject = msg_send![class!(NSScreen), screens];
     let count: usize = msg_send![screens, count];
@@ -278,7 +271,6 @@ fn owned(app: &tauri::AppHandle) -> Option<*mut AnyObject> {
         .ok()
         .map(|p| p.cast())
 }
-/// Called on the main thread, before the hidden window is first shown.
 pub fn install(app: &tauri::AppHandle) {
     let Some(native) = owned(app) else {
         return;
@@ -309,7 +301,6 @@ fn sample(tracking: &mut Tracking, record: Option<Record>, now: Instant, flush: 
         return;
     }
     let Some(record) = record else {
-        // A transition cannot settle an intermediate resize into a preference.
         tracking.candidate = tracking.committed.clone().map(|r| (r, now));
         return;
     };
@@ -327,14 +318,13 @@ fn sample(tracking: &mut Tracking, record: Option<Record>, now: Instant, flush: 
     match tracking.store.save(record) {
         Ok(()) => tracking.committed = Some(record.clone()),
         Err(()) => {
-            tracking.write_failed = true; // Optional failure: no per-event retry loop.
+            tracking.write_failed = true;
             eprintln!(
                 "desktop: optional Trainer window preference unavailable; existing state preserved"
             );
         }
     }
 }
-/// Periodic settled sampling, and a final flush on every main-thread exit request.
 pub fn tick(app: &tauri::AppHandle, flush: bool) {
     let Some(native) = owned(app) else {
         return;
@@ -352,7 +342,6 @@ pub fn tick(app: &tauri::AppHandle, flush: bool) {
         );
     };
 }
-/// Fixed smoke viewport sizes are presentation overrides, never a user preference.
 #[cfg(any(debug_assertions, not(feature = "release-probe")))]
 pub fn suspend(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<State>() {
@@ -361,7 +350,6 @@ pub fn suspend(app: &tauri::AppHandle) {
         }
     }
 }
-/// Finite admitted ordinary-only observation/arrangement; no caller geometry.
 #[cfg(any(debug_assertions, not(feature = "release-probe")))]
 pub fn smoke(app: &tauri::AppHandle, arrange: bool) -> Result<serde_json::Value, &'static str> {
     let native = owned(app).ok_or("Owned Trainer unavailable")?;
@@ -442,8 +430,6 @@ mod tests {
         let smaller = rect(100.0, -1000.0, 700.0, 500.0);
         let recovered = restore(Some(&saved), &[display(9, smaller)], 0).unwrap();
         assert_eq!(recovered.frame, smaller);
-        // Backing scale is intentionally absent: NSScreen/NSWindow points stay
-        // coherent on 1x/2x displays; no physical-origin division is performed.
         let other = display(2, rect(0.0, 0.0, 2000.0, 1200.0));
         let preferred = display(1, saved.area);
         assert_eq!(
@@ -531,7 +517,6 @@ mod tests {
             true,
         );
         assert_eq!(Store::read(&path).unwrap(), Some(moved.clone()));
-        // Minimized/fullscreen/zoomed observations are None, preserving normal.
         sample(&mut tracking, None, now + Duration::from_secs(3), true);
         tracking.temporary = true;
         sample(

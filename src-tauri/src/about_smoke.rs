@@ -1,4 +1,3 @@
-//! Closed ordinary-only About proof; browser actions require an explicitly presented app.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{sync::mpsc, time::Duration};
@@ -164,8 +163,6 @@ pub fn execute(app: &tauri::AppHandle, action: Action, request: &str) -> Result<
             Err("About window unavailable".into())
         };
     };
-    // The manager can briefly retain a handle while native destruction settles.
-    // Read-only observation reports unknown as still present, never as closed.
     let pending = || Ok(json!({"ok":true,"visible":true,"ready":false,"unavailable":true}));
     let url = match window.url() {
         Ok(url) => url,
@@ -179,8 +176,6 @@ pub fn execute(app: &tauri::AppHandle, action: Action, request: &str) -> Result<
             Err("Wrong About document".into())
         };
     }
-    // Snapshot before dispatch: Close/Escape may destroy the native window
-    // before the WebKit completion returns. Later Observe proves settlement.
     let visible = match window.is_visible() {
         Ok(visible) => visible,
         Err(_) if matches!(action, Action::Observe) => return pending(),

@@ -71,8 +71,6 @@ fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf, &'static str> {
 }
 
 fn chatgpt_owner(app: &tauri::AppHandle) -> Result<std::sync::Arc<chatgpt::Owner>, &'static str> {
-    // Routine development/presentation binaries never open a credential owner,
-    // generate a host namespace or perform provider discovery/auth/revocation.
     if cfg!(any(debug_assertions, feature = "release-probe")) {
         return Err("ChatGPT credentials are unavailable in debug/test builds. Use the ordinary app's retained connection for separately arranged private verification.");
     }
@@ -95,7 +93,6 @@ fn chatgpt_owner(app: &tauri::AppHandle) -> Result<std::sync::Arc<chatgpt::Owner
     owner.clone().ok_or("ChatGPT ownership unavailable.")
 }
 fn notify_model_settings(app: &tauri::AppHandle) {
-    // Metadata-only read notification; never exposes native IPC or credentials.
     if let Some(trainer) = app.get_webview_window("trainer") {
         let _ = trainer.eval("window.dispatchEvent(new Event('trainer-live-settings-applied'));");
     }
@@ -350,7 +347,6 @@ fn status(app: &tauri::AppHandle, message: &str) {
 
 #[cfg(windows)]
 fn window_hresult(error: &(dyn std::error::Error + 'static)) -> Option<i32> {
-    // Typed numeric COM failure only; never format framework errors/paths.
     let mut current = Some(error);
     for _ in 0..12 {
         let error = current?;
@@ -393,7 +389,7 @@ fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
     } else {
         settings::activation(&path)?
     };
-    drop(_write); // Saves remain available during backend startup; activation is immutable.
+    drop(_write);
     #[allow(unused_mut)]
     let mut subscription_allowed = app
         .try_state::<std::sync::Arc<isolated_run::Admission>>()
@@ -402,8 +398,6 @@ fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
     if app.try_state::<smoke_config::Config>().is_some() {
         subscription_allowed = false;
     }
-    // Optional subscription storage must not disable existing API-key/local routes.
-    // Unsafe/unsupported records remain untouched and unavailable in Settings.
     let subscription = if subscription_allowed {
         chatgpt_owner(app).ok()
     } else {
@@ -526,8 +520,6 @@ fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
     Ok("Ready. Runtime owns its loopback backend; originals were not relocated.".into())
 }
 
-/// Shared Settings close cleanup for the window close and `settings_close`:
-/// cancel pending ChatGPT work, retire its context and notify the renderer.
 fn settings_closed(app: &tauri::AppHandle) {
     {
         let runtime = app.state::<Runtime>();
@@ -541,7 +533,6 @@ fn settings_closed(app: &tauri::AppHandle) {
     }
     let _ = app.emit_to("setup", "desktop-settings-closed", ());
 }
-/// Hide-only close is allowed solely for Settings while Trainer exists; it never quits.
 fn settings_close_admitted(label: &str, trainer_present: bool) -> Result<(), &'static str> {
     if label != "setup" {
         return Err("Local settings window only.");
@@ -551,8 +542,6 @@ fn settings_close_admitted(label: &str, trainer_present: bool) -> Result<(), &'s
     }
     Ok(())
 }
-/// Explicit Settings close after a completed Save or Cancel. Unlike the window
-/// close, it refuses (and does nothing) when no Trainer exists.
 #[tauri::command]
 fn settings_close(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
     settings_close_admitted(window.label(), app.get_webview_window("trainer").is_some())?;
@@ -562,7 +551,6 @@ fn settings_close(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result
         .map_err(|_| "Settings could not close.".into())
 }
 
-/// Fixed destination only; no caller URL. Opening the page is not a connection.
 #[tauri::command]
 fn open_garmin_key_page(window: tauri::WebviewWindow) -> Result<(), String> {
     private_setup_only(&window)?;
@@ -677,7 +665,6 @@ async fn save_settings(
                 "Use Finish for this first-run session. Ordinary saves never launch a backend.",
             );
         }
-        // Same order as launch: service before settings. Never wait for startup.
         let mut service = runtime.service.try_lock().ok();
         let _write = runtime.settings_write.lock().map_err(|_| "Settings ownership unavailable.")?;
         if runtime.quitting.load(Ordering::SeqCst) { return Err("App is quitting."); }
@@ -693,8 +680,6 @@ async fn save_settings(
         if runtime.quitting.load(Ordering::SeqCst) { return Err("App is quitting; no new Save committed."); }
         let committed = settings::save_confirmed(&settings_path(&app)?, settings::SaveInput { fields, ..input })?;
         let mut restart_required = false;
-        // Re-resolve v3 after an explicit v2 migration. Keep the write lock until
-        // the exact committed authority has been projected and acknowledged.
         let result = (|| {
             let path = settings_path(&app)?;
             let revision = settings::revision(&path)?;
@@ -717,8 +702,6 @@ async fn save_settings(
             let (outcome, applied) = match owned.apply_live(&saved, &revision) {
                 Ok(()) => {
                     runtime.live_unknown.store(false, Ordering::SeqCst);
-                    // Fixed secret-free notification. Trainer receives no native IPC
-                    // authority; its existing metadata owner performs the safe read.
                     notify_model_settings(&app);
                     (" Live fields applied for subsequent operations; captured work is unchanged.", true)
                 },
@@ -728,8 +711,6 @@ async fn save_settings(
                     (" Saved; live outcome unknown/unconfirmed. Reload to reconcile exact active state before another Save; no automatic retry.", false)
                 },
             };
-            // Ordered message suffixes, each flagged when the user must read it
-            // before Settings closes. A restart notice already covers pending fields.
             Ok::<Vec<(&'static str, bool)>, &'static str>(vec![(outcome, !applied), (pending, !restart_required), (subscription_warning, true)])
         })();
         let suffixes = result.unwrap_or_else(|_| vec![(" Saved; committed state retained, live outcome unknown. Reload before another action; no rollback or retry.", true)]);
@@ -744,7 +725,6 @@ async fn save_settings(
     .map_err(|_| "Settings save interrupted.".to_string())?
     .map_err(str::to_owned)
 }
-// Explicit local action only: never called by startup, refresh, Save or Finish.
 #[tauri::command]
 async fn adopt_provider_settings(
     app: tauri::AppHandle,
@@ -935,8 +915,6 @@ fn main() {
         }
     };
     if let Some(run) = &ordinary {
-        // Windows has no umask: run-owned directories carry inheritable private
-        // DACLs, so descendants' files there are private from creation.
         #[cfg(unix)]
         unsafe {
             libc::umask(0o077);
@@ -995,7 +973,6 @@ fn main() {
     }
     if !isolated {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            // Never consume second-instance arguments as configuration consent.
             let window = app
                 .get_webview_window("trainer")
                 .or_else(|| app.get_webview_window("setup"));
@@ -1107,11 +1084,6 @@ fn main() {
             let launch_saved = !state.eligible;
             *app.state::<Runtime>().onboarding_id.lock().map_err(|_| std::io::Error::other("Setup identity unavailable"))? = state.id.clone();
             *app.state::<Runtime>().onboarding.lock().map_err(|_| std::io::Error::other("Setup state unavailable"))? = Some(state);
-            // Predefined items keep editing in the focused native responder,
-            // including WebView textareas; no renderer shortcut/clipboard proxy.
-            // macOS needs an app menu for shortcuts; Windows windows get one
-            // window menu with Settings and Exit, and WebView2 keeps its native
-            // editing keys (Ctrl+Z/Y/X/C/V/A) without a menu proxy.
             #[cfg(target_os = "macos")]
             {
                 let app_menu = tauri::menu::SubmenuBuilder::new(app, "Outbeat")
@@ -1142,8 +1114,6 @@ fn main() {
             if app.try_state::<std::sync::Arc<isolated_run::Admission>>().map(|run| cfg!(windows) || run.descriptor.history_setup.is_some() || run.descriptor.provider_smoke.is_some()).unwrap_or(false) {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
-                    // A retained runner pipe owns this instance. EOF/invalid data means
-                    // owner loss, never authority to target another process or saved PID.
                     isolated_run::wait_for_owner_loss(&mut std::io::stdin());
                     handle.state::<Runtime>().onboarding_cancel.store(true, Ordering::SeqCst);
                     stop_runtime(&handle);
@@ -1152,14 +1122,11 @@ fn main() {
             }
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                // Only versioned app-owned settings are consulted. Old env
-                // pointers/files remain untouched and are never imported.
                 if let Ok(path) = settings_path(&handle) {
                     if launch_saved && path.exists() {
                         match launch(&handle) {
                             Ok(message) => status(&handle, &message),
                             Err(message) => {
-                                // launch errors are source-owned &'static str, never caller/framework payloads.
                                 #[cfg(windows)]
                                 if handle.try_state::<std::sync::Arc<isolated_run::Admission>>().is_some() {
                                     eprintln!("Isolated runtime startup refused: {message}");
@@ -1183,7 +1150,7 @@ fn main() {
                 }
                 if let Ok(mut guard) = runtime.service.try_lock() {
                     if guard.as_mut().map(|service| service.exited()).unwrap_or(false) {
-                        guard.take(); // Drop terminates any owned descendants.
+                        guard.take();
                         drop(guard);
                         if let Some(window) = handle.get_webview_window("trainer") { let _ = window.close(); }
                         if let Some(window) = handle.get_webview_window("setup") { let _ = window.show(); }
