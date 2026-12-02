@@ -13,10 +13,6 @@ import type {
 import { WeeklyValidationError } from "../weekly/validation-error";
 import { LocalFailure } from "../diagnostics/local-failure";
 
-/**
- * Track identity is kind and unit. Signatures keep their saved meaning as
- * history (`[kind, unit, meaning]`); a changed meaning is the same track.
- */
 function sameTrackIdentity(stored: string, signature: string): boolean {
   const [kind, unit] = readWeeklyJson<unknown[]>(
     stored,
@@ -160,7 +156,6 @@ export function createWeeklyStore(
       );
     },
     saveRecipe(recipe) {
-      // Versions are immutable: a conflicting insert fails the transaction.
       getDatabase()
         .prepare(
           "insert into weekly_kpi_recipe(concept_id,version,recipe_json) values (?,?,?)",

@@ -56,7 +56,6 @@ function repeatedIndex(values: string[]): number {
   }
   return -1;
 }
-/** Identify the first repeated value by its own path, never as a bare failure. */
 function requireUnique(
   values: string[],
   path: (index: number) => string,
@@ -149,8 +148,6 @@ function validateSet(set: KpiSetInput, path: string) {
         `${at}.${field}`,
         `when present ${textRule(800)}`,
       );
-    // Scoring prose is optional even on scored tracks. Empty optional text
-    // carries no rubric, just like omission; the tool schema permits it.
     requireValid(
       optionalText(item.scoring, true),
       `${at}.scoring`,
@@ -252,7 +249,6 @@ function validateTarget(track: KpiTrack, path: string) {
       `comparator "${target.comparator}" must omit upper; only "range" uses it`,
     );
 }
-/** Closed declared arithmetic; targets/allocations remain the saved agreement. */
 function validatePointsRule(track: KpiTrack, tracks: KpiTrack[], path: string) {
   const rule = track.pointsRule;
   if (track.requiresCondition !== undefined) {
@@ -515,8 +511,6 @@ function missingItems(assessment: KpiAssessmentInput, set: KpiSetInput) {
   return missing.length ? `; missing: ${listed(missing)}` : "";
 }
 
-// Bounded complete objects, never an editable preview. Archive identities remain
-// discoverable, while a single-set read always fits the declared evidence limit.
 export function projectKpis(
   weekStart: string,
   state: WeeklyKpis | null,
@@ -570,12 +564,6 @@ export function projectKpis(
     };
   return result;
 }
-/**
- * The current and upcoming weeks are open. The immediately previous week stays
- * open, as an adaptation of its saved original, until its review is saved; a
- * saved assessment alone does not close it. Everything else is read-only and
- * each refusal says exactly why. `subject` names what is being changed.
- */
 export function requireOpenWeek(
   weekStart: string,
   current: WeeklyKpis | null,
@@ -732,7 +720,6 @@ export function applyKpiChange(
             JSON.stringify([track.kind, track.unit, track.meaning]),
           );
         } catch (error) {
-          // The store raises its own typed conflict; place it on this track.
           if (error instanceof WeeklyValidationError)
             throw new WeeklyValidationError(
               error.code,
@@ -808,13 +795,6 @@ export function applyKpiChange(
 type KpiItem = KpiSet["items"][number];
 type KpiItemResult = WeeklyKpis["assessments"][number]["items"][number];
 
-/**
- * Independently scored units of one item. A track's own allocation is the
- * current model. Read-only legacy item pools stay readable: with exactly one
- * numeric track the pool is that track's allocation; otherwise (several
- * numeric tracks or condition-only) it remains one unmapped legacy item-level
- * unit (trackKey null), counted once and never split or duplicated.
- */
 export function kpiScoredUnits(
   item: KpiItem,
 ): { trackKey: string | null; available: number }[] {
@@ -833,7 +813,6 @@ export function kpiScoredUnits(
   );
 }
 
-/** Saved award for one scored unit; undefined when none was recorded. */
 export function kpiAwarded(
   item: KpiItem,
   result: KpiItemResult | undefined,
@@ -846,7 +825,6 @@ export function kpiAwarded(
     : undefined;
 }
 
-/** Exact selection independent of actuals or points: no projection recursion. */
 function selectLatestKpis(kpis: KpiRead | null) {
   const id =
     kpis?.latestPlanSetId !== undefined ? kpis.latestPlanSetId : kpis?.latestId;
@@ -858,7 +836,6 @@ function selectLatestKpis(kpis: KpiRead | null) {
   return { set, assessment };
 }
 
-/** Preserve saved reviewed totals, including totals unlike the item sum. */
 function reviewedKpiScore(kpis: KpiRead | null) {
   const { set, assessment } = selectLatestKpis(kpis);
   const available =
@@ -931,7 +908,6 @@ type UnknownKpiTrack = {
   reason: string | null;
 };
 
-/** Scored tracks without a usable amount, named by KPI label and track key. */
 function unknownKpiTracks(
   set: KpiSet | undefined,
   tracks: KpiPointsProjection["tracks"],
@@ -947,7 +923,6 @@ function unknownKpiTracks(
     }));
 }
 
-/** Shared pure points projection: never SQL, refresh, assessment or persistence. */
 export function latestKpiScore(kpis: KpiRead | null) {
   const reviewed = reviewedKpiScore(kpis);
   const { set, assessment } = reviewed;
@@ -977,7 +952,6 @@ export function latestKpiScore(kpis: KpiRead | null) {
         continue;
       }
       const track = item.tracks.find((value) => value.key === unit.trackKey);
-      // Legacy pools remain reviewed-only, even when a stored track has metadata.
       const automatic =
         track && item.availablePoints == null
           ? automaticPoints(
@@ -1012,8 +986,6 @@ export function latestKpiScore(kpis: KpiRead | null) {
       (extra) => Number.isFinite(extra.points) && extra.points >= 0,
     ) &&
     (!extras.length || assessment?.status !== "unavailable");
-  // Unknown scored tracks count as 0, never as a hidden reason to blank the
-  // total; the Partial flag and the named unknowns keep that visible.
   const knownTracks = tracks.length - unknown.length;
   const sum =
     tracks.reduce(
@@ -1060,8 +1032,6 @@ function automaticPoints(
   assessmentUnavailable: boolean,
 ): Omit<KpiPointsProjection["tracks"][number], "itemId" | "trackKey"> | null {
   if (!track.pointsRule || !kpis?.complete) return null;
-  // Persisted metadata is untrusted too: fail closed if an old/external writer
-  // supplied an invalid combination, without throwing from a read.
   try {
     validatePointsRule(track, item.tracks, "track");
   } catch {
@@ -1072,8 +1042,6 @@ function automaticPoints(
   const rule = track.pointsRule;
   const target = track.target;
   const value = measured.value;
-  // A complete empty measurement is a zero actual, but not a reward-bearing
-  // zero for at-most/equal/range: such a track keeps no amount.
   if (
     measured.empty &&
     rule.kind !== "perUnit" &&
@@ -1135,8 +1103,6 @@ function automaticPoints(
           : result?.status === "provisional" && track.requiresCondition
             ? "Reviewed qualification provisional"
             : null,
-    // Measurement and qualification keep their independent cutoffs; expose the
-    // qualification cutoff compactly, never advance it to the measured cutoff.
     asOf: measured.asOf,
     ...(track.requiresCondition ? { qualificationAsOf: reviewedAsOf } : {}),
   };
@@ -1149,14 +1115,9 @@ export type KpiWeekTotal = {
   available: number | null;
   provisional: boolean;
   reason: string | null;
-  /** Scored measurements without points, named by KPI label and track key. */
   missing: { kpi: string; trackKey: string | null; reason: string | null }[];
 };
 
-/**
- * The week's resulting total from the shared read projection, so a save reply
- * can say when points are missing instead of claiming completion.
- */
 export function kpiWeekTotal(kpis: KpiRead): KpiWeekTotal {
   const score = latestKpiScore(kpis);
   return {
@@ -1175,7 +1136,6 @@ export function kpiWeekTotal(kpis: KpiRead): KpiWeekTotal {
   };
 }
 
-/** Bounded additive read evidence without recursive set/assessment copies. */
 export function kpiPointsProjection(kpis: KpiRead): KpiPointsProjection {
   const {
     tracks,
@@ -1199,11 +1159,6 @@ export function kpiPointsProjection(kpis: KpiRead): KpiPointsProjection {
   };
 }
 
-/**
- * The one actual for a latest-plan track, shared by grid, charts and tools: a
- * stored measurement with the same track meaning wins; otherwise the reviewed
- * assessment's recorded actual keeps its own provenance. Never mixes weeks.
- */
 export function kpiActual(
   kpis: KpiRead | null,
   conceptId: string,
@@ -1223,8 +1178,6 @@ export function kpiActual(
     const incomplete = success.status === "incomplete";
     const stale = Boolean(failure && failure.at >= success.measuredAt);
     const value = success.values[track.key];
-    // A complete, current measurement with no qualifying value is zero actual;
-    // incomplete or stale null stays unknown. One place for every surface.
     const empty = value === null && !incomplete && !stale;
     return {
       source: "measured" as const,

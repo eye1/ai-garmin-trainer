@@ -5,7 +5,6 @@ import {
 import type { LocalDataToolPorts } from "./tool-ports";
 import type { TrainerToolExecutionInput } from "./tool-execution-input";
 
-/** Keeps pixels out of returned printable evidence, including error paths. */
 export async function activityDashboardResult(
   input: Extract<
     TrainerToolExecutionInput,

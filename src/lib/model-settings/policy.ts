@@ -6,8 +6,6 @@ export type TrainerChoice =
   | { version: 1; status: "selected"; entryId: string }
   | { version: 1; status: "unselected" | "unresolved" };
 
-// Presence is authoritative, including unsupported/corrupt records. Never repair
-// those by silently reading legacy inputs or overwriting them on explicit Save.
 export function decodeChoice(raw: string): TrainerChoice {
   let value: unknown;
   try {
@@ -35,7 +33,6 @@ export function decodeChoice(raw: string): TrainerChoice {
   );
 }
 
-// One-time, original-preserving compatibility, not the normal resolver.
 export function priorChoice(
   stored: string | null,
   legacy: string | null,

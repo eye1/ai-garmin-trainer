@@ -1,8 +1,6 @@
 import { SUMMARY_DEBOUNCE_MS } from "./summary-policy";
 import type { createSummaryDensify } from "./summary-densify";
 
-// Process-owned cancellation crosses the launcher/compiled Next bundle boundary.
-// The launcher alone owns polling; passive status reads never create timers.
 type SummaryLifetime = {
   stopping: boolean;
   densify?: ReturnType<typeof createSummaryDensify>;
@@ -20,7 +18,6 @@ export function summaryLifetime(): SummaryLifetime {
     running: false,
   });
 }
-// Installed only by the native launcher, never by passive reads or module import.
 function installSummaryWake(wake: () => void): void {
   const lifetime = summaryLifetime();
   if (!lifetime.stopping) lifetime.wake = wake;
@@ -29,9 +26,6 @@ export function notifySummaryActivity(): void {
   const lifetime = summaryLifetime();
   if (!lifetime.stopping) lifetime.wake?.();
 }
-/** Native launcher timer owner. A finite tick reports only actionable backlog.
- * Notifications never postpone an earlier wake; arrivals during a job coalesce.
- */
 export function createSummarySchedule(tick: () => Promise<boolean>) {
   let stopping = false;
   let timer: ReturnType<typeof setTimeout> | undefined;

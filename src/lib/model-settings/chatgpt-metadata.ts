@@ -28,7 +28,6 @@ export function subscriptionEntryLabel(
         : "";
   return `ChatGPT plan${account} / ${name}`;
 }
-/** Secret-free native projection; pure validation, no authentication capability. */
 export type ChatgptConnection = {
   id: string;
   epoch: number;

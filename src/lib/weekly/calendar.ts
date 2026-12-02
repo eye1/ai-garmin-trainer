@@ -43,7 +43,6 @@ export function addDays(value: string, days: number): string {
 function midnight(date: string, timeZone: string): string {
   const target = Date.parse(`${date}T00:00:00Z`);
   let instant = target;
-  // Convert civil midnight using the zone's offset at the candidate, not a fixed week duration.
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const parts = new Intl.DateTimeFormat("en-CA", {
       timeZone,
@@ -96,10 +95,8 @@ export function weeklyCalendar(now: Date, timeZone: string) {
   };
 }
 
-/** Calendar months back from the current week's Monday, in display order. */
 export const PROGRESS_PERIODS = ["1m", "2m", "3m", "6m", "12m"] as const;
 export type ProgressPeriod = (typeof PROGRESS_PERIODS)[number];
-/** Largest preset span: Last 12 months always covers 54 inclusive weeks. */
 export const PROGRESS_MAX_WEEKS = 54;
 
 function monthsBefore(value: string, months: number): string {
@@ -115,7 +112,6 @@ function monthsBefore(value: string, months: number): string {
     .slice(0, 10);
 }
 
-/** Inclusive Monday range ending with the current week for one preset. */
 export function progressPeriodRange(
   period: ProgressPeriod,
   currentWeekStart: string,

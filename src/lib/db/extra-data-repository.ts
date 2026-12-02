@@ -10,12 +10,6 @@ import type {
   FitDynamics,
 } from "../garmin/extra-types";
 
-/**
- * Storage for the additional Garmin evidence relations. Scalars use coalesce
- * upserts (a missing value never erases a stored one); child sets are replaced
- * only when their source object was actually returned. Coverage is written in
- * the same transaction, after its data.
- */
 type Db = Database.Database;
 
 function coverageWriter(db: Db, now: number) {
@@ -30,7 +24,6 @@ function coverageWriter(db: Db, now: number) {
       and excluded.data_group <> 'snow_run_lift_splits'
     )
   `);
-  // A later failure/empty read never demotes durable populated evidence.
   return (entries: ExtraCoverage[]) => {
     for (const entry of entries) insert.run({ ...entry, now });
   };
@@ -120,8 +113,6 @@ export function upsertDailyExtras(
   const sleep = db.prepare(
     upsertSql("daily_sleep_detail", ["date"], SLEEP_COLUMNS),
   );
-  // Components are keyed by name: merge per component so a refresh that omits
-  // one never erases it, and a returned value/qualifier replaces its own row.
   const component = db.prepare(`
     insert into daily_sleep_score_component (date, component, value, qualifier, optimal_start, optimal_end, ideal_start_seconds, ideal_end_seconds)
     values (@date, @component, @value, @qualifier, @optimalStart, @optimalEnd, @idealStartSeconds, @idealEndSeconds)
@@ -212,9 +203,6 @@ export function upsertDailyExtras(
           end_of_day_feedback_short_code: b.endOfDayFeedbackShortCode,
           end_of_day_feedback_long_code: b.endOfDayFeedbackLongCode,
         });
-        // A returned list (even empty) is the day's complete event set: an
-        // ongoing event's duration (part of its identity) changes during the
-        // day, so merging would double-count. An absent list preserves rows.
         if (day.bodyBattery.events) {
           deleteEvents.run(day.date);
           for (const item of day.bodyBattery.events)
@@ -277,7 +265,6 @@ const FIT_COLUMNS: Array<[string, keyof FitDynamics]> = [
   ["fit_avg_grade_adjusted_speed_mps", "avgGradeAdjustedSpeedMps"],
 ];
 
-/** Only for activities already stored; extras never create activity rows. */
 export function upsertActivityListExtras(
   items: ActivityListExtras[],
   db: Db = getDatabase(),
@@ -322,11 +309,6 @@ export function upsertActivityListExtras(
   return written;
 }
 
-/**
- * FIT lap times are UTC. Stored lap text from earlier readers may omit the
- * zone or milliseconds, so compare instants (zone-less text read as UTC)
- * within two seconds; a missing or unparseable time never matches a present one.
- */
 function sameLapStart(stored: string | null, decoded: string | null): boolean {
   if (stored === null || decoded === null) return stored === decoded;
   const instant = (value: string) =>
@@ -336,11 +318,6 @@ function sameLapStart(stored: string | null, decoded: string | null): boolean {
   return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 2000;
 }
 
-/**
- * FIT session/lap dynamics and lap HR zones for one activity. Lap rows are
- * matched by count, lap number and start instant; mismatching stored laps
- * leave lap evidence unavailable rather than attaching it to different laps.
- */
 export function upsertFitActivityExtras(
   garminId: string,
   extras: FitActivityExtras,
@@ -427,7 +404,6 @@ export function upsertFitActivityExtras(
   return { lapsMatched };
 }
 
-/** Coverage only (e.g. a failed or file-less read); never touches evidence rows. */
 export function recordExtraCoverage(
   entries: ExtraCoverage[],
   db: Db = getDatabase(),
@@ -436,11 +412,6 @@ export function recordExtraCoverage(
   db.transaction(() => write(entries))();
 }
 
-/**
- * Explicit-target maintenance store for the extra-data backfill. It writes
- * only additional evidence, coverage and its own checkpoint key; it never
- * touches activity/daily_health core columns, laps/streams or sync state.
- */
 export function createExtraBackfillStore(
   db: Db,
   checkpointKey = "garmin_extra_backfill",
@@ -468,7 +439,6 @@ export function createExtraBackfillStore(
         .get(checkpointKey) as { value: string } | undefined;
       return row?.value ?? null;
     },
-    /** Data and checkpoint commit together; a crash replays idempotently. */
     commit(work: () => void, checkpoint: string): void {
       db.transaction(() => {
         work();
@@ -485,7 +455,6 @@ export function createExtraBackfillStore(
       upsertFitActivityExtras(garminId, extras, db),
     recordExtraCoverage: (entries: ExtraCoverage[]) =>
       recordExtraCoverage(entries, db),
-    /** Stored activities by UTC start date, ordered for a stable cursor. */
     storedActivities(from: string, to: string) {
       return db
         .prepare(
@@ -495,7 +464,6 @@ export function createExtraBackfillStore(
         )
         .all(from, to) as Array<{ garminId: string; startedAt: number }>;
     },
-    /** Stored daily-health dates only: the backfill never invents days. */
     storedDates(from: string, to: string): string[] {
       return (
         db
@@ -505,7 +473,6 @@ export function createExtraBackfillStore(
           .all(from, to) as Array<{ date: string }>
       ).map((row) => row.date);
     },
-    /** Stored daily steps (account-consistency evidence only). */
     storedSteps(from: string, to: string): Map<string, number> {
       const rows = db
         .prepare(
@@ -514,7 +481,6 @@ export function createExtraBackfillStore(
         .all(from, to) as Array<{ date: string; steps: number }>;
       return new Map(rows.map((row) => [row.date, row.steps]));
     },
-    /** Subjects whose group coverage exists and is not a failure. */
     settled(group: string, subjectIds: string[]): Set<string> {
       if (!subjectIds.length) return new Set();
       const rows = db

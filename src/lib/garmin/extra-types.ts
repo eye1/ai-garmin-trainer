@@ -1,11 +1,3 @@
-/**
- * Normalized contracts for the additional Garmin evidence groups (sleep detail,
- * HRV baseline, dated VO2 max, Body Battery, stress buckets, activity Body
- * Battery delta/running dynamics, snowboard per-type split summaries and FIT
- * lap HR zones). Vendor field names stop in the official adapters; every value
- * is nullable unless a successful source reply makes a status meaningful.
- */
-
 export type ExtraDataGroup =
   | "sleep"
   | "hrv"
@@ -18,12 +10,6 @@ export type ExtraDataGroup =
   | "lap_hr_zones"
   | "snow_run_lift_splits";
 
-/**
- * `populated`: stored evidence exists. `empty`: the source replied successfully
- * without this evidence. `unavailable`: the source cannot supply it for this
- * subject (no original file, ambiguous references, stored laps differ).
- * `failed`: the read failed; nothing is inferred. No row: not backfilled.
- */
 type ExtraCoverageStatus = "populated" | "empty" | "unavailable" | "failed";
 
 export type ExtraCoverage = {
@@ -31,17 +17,14 @@ export type ExtraCoverage = {
   subjectType: "date" | "activity";
   subjectId: string;
   status: ExtraCoverageStatus;
-  /** Closed short code, never vendor text. */
   reason: string | null;
 };
 
 export type SleepDetail = {
   startGmtMs: number | null;
   endGmtMs: number | null;
-  /** Source local wall clock (`YYYY-MM-DDTHH:MM:SS`), never host-timezone derived. */
   startLocal: string | null;
   endLocal: string | null;
-  /** Local minus GMT from the source's own timestamps. */
   utcOffsetMinutes: number | null;
   awakeCount: number | null;
   avgSleepStress: number | null;
@@ -69,7 +52,6 @@ export type SleepScoreComponentName = (typeof SLEEP_SCORE_COMPONENTS)[number];
 
 export type SleepScoreComponent = {
   component: SleepScoreComponentName;
-  /** Only overall/deep/light/REM carry a numeric source value. */
   value: number | null;
   qualifier: string | null;
   optimalStart: number | null;
@@ -106,17 +88,14 @@ export type BodyBatteryDay = {
 };
 
 export type BodyBatteryEvent = {
-  /** Deterministic identity over normalized fields; no source event ID exists. */
   eventKey: string;
   eventType: string | null;
   startGmt: string | null;
   startLocal: string | null;
   durationSeconds: number | null;
-  /** Signed level change attributed to the event. */
   impact: number | null;
   feedbackType: string | null;
   shortFeedback: string | null;
-  /** Only when the source itself names an activity; never matched by time. */
   sourceActivityId: string | null;
 };
 
@@ -131,7 +110,6 @@ export type StressDay = {
   lowSeconds: number | null;
   mediumSeconds: number | null;
   highSeconds: number | null;
-  /** 0–1 fractions, or null when the source scale was not self-consistent. */
   restFraction: number | null;
   activityFraction: number | null;
   uncategorizedFraction: number | null;
@@ -140,11 +118,6 @@ export type StressDay = {
   highFraction: number | null;
 };
 
-/**
- * One day's additional evidence. `undefined` group: not part of this read;
- * `null`: the source replied without it. Child arrays are replaced only when
- * present (non-null) so an omitted source object never erases prior rows.
- */
 export type DailyExtras = {
   date: string;
   sleep?: {
@@ -157,7 +130,6 @@ export type DailyExtras = {
     events: BodyBatteryEvent[] | null;
   } | null;
   stress?: StressDay | null;
-  /** Sparse dated measurements for exactly this date; undefined when not read. */
   vo2?: Vo2Reading[];
   coverage: ExtraCoverage[];
 };
@@ -181,7 +153,6 @@ export const SNOWBOARD_SPLIT_TYPES = [
 ] as const;
 type SnowboardSplitType = (typeof SNOWBOARD_SPLIT_TYPES)[number];
 
-/** Per-type aggregate (e.g. all runs together), never an individual run. */
 export type SplitTypeSummary = {
   splitType: SnowboardSplitType;
   count: number | null;
@@ -198,10 +169,8 @@ export type SplitTypeSummary = {
   numClimbSends: number | null;
 };
 
-/** Activity-list evidence; cadence steps/min, stride centimetres. */
 export type ActivityListExtras = {
   garminId: string;
-  /** Signed delta over the activity, not an absolute level. */
   bodyBatteryDelta: number | null;
   avgRunCadenceSpm: number | null;
   maxRunCadenceSpm: number | null;
@@ -215,16 +184,10 @@ export type ActivityListExtras = {
   avgGroundContactBalancePct: number | null;
   avgVerticalRatioPct: number | null;
   avgGradeAdjustedSpeedMps: number | null;
-  /** Null when the row carried no split summaries array. */
   splits: SplitTypeSummary[] | null;
   coverage: ExtraCoverage[];
 };
 
-/**
- * FIT session/lap dynamics. Cadence is FIT cycles per minute (one cycle is a
- * stride for foot sports, a revolution for cycling) including the fractional
- * part; it is never blindly doubled.
- */
 export type FitDynamics = {
   avgCadenceCpm: number | null;
   maxCadenceCpm: number | null;
@@ -238,7 +201,6 @@ export type FitDynamics = {
 };
 
 export type LapHrZoneBucket = {
-  /** Source bucket index: 0 below zone 1, 1–5 zones, 6+ above. */
   bucket: number;
   zone: 1 | 2 | 3 | 4 | 5 | null;
   kind: "below" | "zone" | "above";
@@ -255,7 +217,6 @@ export type LapHrZones = {
   buckets: LapHrZoneBucket[];
 };
 
-/** Explicit supported stored sport names, not fuzzy terrain classification. */
 export const SNOW_ACTIVITY_SPORTS = [
   "skiing",
   "alpine_skiing",
@@ -291,7 +252,6 @@ export type SnowSplit = {
   endLon: number | null;
 };
 
-/** All-or-nothing source set: ambiguous/oversized reads never reconcile children. */
 export type SnowSplitEvidence = {
   rows: SnowSplit[];
   status: ExtraCoverageStatus;
@@ -299,10 +259,8 @@ export type SnowSplitEvidence = {
 };
 
 export type FitActivityExtras = {
-  /** Optional only for compatibility with older/test producers; absent = not read. */
   snowSplits?: SnowSplitEvidence;
   session: FitDynamics;
-  /** Lap dynamics in file order; lapNumber matches the stored lap number. */
   laps: Array<{
     lapNumber: number;
     startTime: string | null;

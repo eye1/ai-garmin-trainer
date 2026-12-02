@@ -9,7 +9,6 @@ import { SQL_LIMITS } from "./contracts";
 import { ANALYTICAL_SCHEMA } from "./schema";
 import { EXTRA_ANALYTICAL_SCHEMA } from "./extra-schema";
 
-// Fixed allowlisted date-keyed relations; names never come from input.
 const DATED_EXTRA_TABLES = new Set(
   Object.values(EXTRA_ANALYTICAL_SCHEMA)
     .filter((table) => table.columns[0]?.name === "date")
@@ -29,8 +28,6 @@ function registerCalculatedGrade(
   let invocations = 0;
   let source: Database.Database | undefined;
   const sourceDb = () => {
-    // SQLite cannot re-enter the executing connection from a virtual-table callback.
-    // Own one lazy readonly snapshot for all section reads in this query session.
     if (!source) {
       source = new Database(path, {
         readonly: true,
@@ -127,7 +124,6 @@ function readonlyDb(): { db: Database.Database; close: () => void } {
   }
 }
 
-// Outer adapter only. Production tools receive the guarded facade, not this port.
 export function createSqliteAnalyticalExecution(): AnalyticalExecution {
   return {
     openQuery() {
@@ -148,8 +144,6 @@ export function createSqliteAnalyticalExecution(): AnalyticalExecution {
       try {
         const tables = Object.values(ANALYTICAL_SCHEMA).map(
           (descriptor): [string, AnalyticalTableStatistics] => {
-            // Parameterized grade has no static rows. Do not derive or scan streams
-            // for discovery, and never confuse that count with evidence availability.
             const row =
               descriptor.name === "activity_calculated_grade"
                 ? { count: 0 }
@@ -168,8 +162,6 @@ export function createSqliteAnalyticalExecution(): AnalyticalExecution {
               descriptor.name === "daily_health" ||
               DATED_EXTRA_TABLES.has(descriptor.name)
             ) {
-              // Date-keyed relations report their own span: sparse VO2 or a
-              // partial backfill must not borrow daily_health's range.
               dateRange = db
                 .prepare(
                   `select min(date) as min, max(date) as max from ${descriptor.name}`,

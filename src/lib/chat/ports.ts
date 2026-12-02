@@ -64,7 +64,6 @@ export type ChatTurnPorts = {
     content: string;
     grounding?: ChatGrounding | null;
   }): StoredChatMessage;
-  // Selection is request-time and precedes context reads; no SDK model crosses this port.
   selectGeneration(assertCurrent?: () => void): ChatGenerator;
   buildSystemContext(
     message: string,

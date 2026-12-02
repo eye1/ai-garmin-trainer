@@ -5,7 +5,6 @@ type DashboardOverview = ReturnType<typeof projectDashboardOverview>;
 const ACTIVITY_PANELS = ["heartRate", "elevation", "speed", "route"] as const;
 export type ActivityPanel = (typeof ACTIVITY_PANELS)[number];
 
-/** Captured synchronously with the numerical projection. Never printable evidence. */
 export type ActivityVisualInput = Pick<
   ActivityDashboardDetail,
   "charts" | "route"
@@ -37,7 +36,6 @@ export type ActivityVisualResult = {
 
 const ACTIVITY_IMAGE_MAX_BYTES = 1024 * 1024;
 
-/** Closed, local PNG contract; no URLs, paths, SVG, arbitrary dimensions or bytes. */
 export function validActivityImage(image: ActivityPanelImage): boolean {
   const bytes = image.bytes;
   if (

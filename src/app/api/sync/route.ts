@@ -11,7 +11,6 @@ import {
 import { historicalIntentAdmitted } from "@/lib/garmin/sync-policy";
 import { localFailureResponse } from "../local-failure";
 
-/** Explicit connection check: one official request with the saved key. */
 export async function GET() {
   try {
     const verification = await verifyGarminConnection();
@@ -23,14 +22,11 @@ export async function GET() {
   }
 }
 
-/** Stop the active Sync at its next safe point; committed data is kept. */
 export async function DELETE() {
   return NextResponse.json({ cancelled: cancelGarminSync() });
 }
 
 export async function POST(request?: Request) {
-  // Bodyless legacy callers keep their bounded interactive semantics. New UI
-  // callers always name one intent; reject unknown inputs before capabilities.
   let intent: import("@/lib/garmin/sync-policy").SyncIntent | undefined;
   let body: string;
   try {
@@ -63,8 +59,6 @@ export async function POST(request?: Request) {
       );
     }
   }
-  // The only alternate envelope strictly lowers admission for native/API smoke.
-  // It grants no private-input/account authority and never changes normal UI Sync.
   const budget = request?.headers.get("x-trainer-sync-budget");
   if (budget && budget !== "finite-live-smoke")
     return NextResponse.json(

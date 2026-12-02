@@ -176,7 +176,6 @@ function hasFiniteRollupMetric(
   });
 }
 
-// Deep, Light and REM are stacked in SleepStagesChart; these stay scalar charts.
 const SEPARATE_SLEEP_FIELDS = SLEEP_STAGE_FIELDS.filter(
   ([label]) => label === "Awake" || label === "Nap",
 );
@@ -268,7 +267,6 @@ function DailyComparison({
     key: slot.date,
     label: label(slot.date),
   }));
-  // Supplements follow the selected dates, never today's or the latest scalar.
   const extras = supplementIndex(supplements ?? null);
   const slotExtras = (key: string) => extras.get(key);
   const slotKeys = slots.map((slot) => ({ key: slot.key, label: slot.label }));

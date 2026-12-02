@@ -1,6 +1,3 @@
-// Pure selected-activity transformations over already selected, ordered normalized rows.
-// No storage, input normalization, or side effects belong in this owner.
-
 type ActivityDashboardChartPoint = {
   elapsedSec: number;
   sourceElapsedSec: number;
@@ -499,7 +496,6 @@ export function buildActivityDashboardCharts(
       index,
     ) => ({
       ...point,
-      // Display timing may be timestamp-derived; GPS retains the stored key.
       sourceElapsedSec: rows[index].elapsedSec,
       speedKmh: speedSeries.values[index] ?? null,
       gradePct: smoothedActivityDashboardGradeReadoutPct(

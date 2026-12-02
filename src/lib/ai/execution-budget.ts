@@ -1,4 +1,3 @@
-// Combined admitted attempts, not diagnostic steps or successful-result quotas.
 export const TRAINER_EXECUTION_POLICY = {
   hardLimit: 30,
   softTarget: 20,

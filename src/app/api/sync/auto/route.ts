@@ -4,7 +4,6 @@ import {
   runGarminAutoSync,
 } from "@/lib/garmin/composition";
 
-/** Fixed private launcher tick; not another public Sync intent or renderer timer. */
 export async function POST(request: Request) {
   try {
     if (
@@ -22,8 +21,6 @@ export async function POST(request: Request) {
     const result = await runGarminAutoSync(request.signal);
     return NextResponse.json({ status: result?.status ?? "idle" });
   } catch {
-    // Preserve existing checkpoints and failure/recovery. No private exceptions
-    // or speculative success, and no immediate automatic replay.
     return NextResponse.json({ status: "blocked" }, { status: 409 });
   }
 }

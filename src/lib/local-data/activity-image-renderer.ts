@@ -11,11 +11,8 @@ import {
   type ActivityVisualResult,
 } from "./activity-visuals";
 
-// resvg does not map generic families to loaded fonts reliably, so name them.
 const SANS = "Helvetica, Segoe UI, DejaVu Sans, sans-serif";
 const MONOSPACE = "Menlo, Consolas, DejaVu Sans Mono, monospace";
-// Fonts are read from the OS, never redistributed or downloaded. macOS and
-// Windows are the product platforms; the DejaVu pair serves Linux CI hosts.
 const windowsFonts = join(process.env.SystemRoot ?? "C:\\Windows", "Fonts");
 const FONT_FILES =
   process.platform === "win32"
@@ -27,13 +24,10 @@ const FONT_FILES =
         "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
       ];
 let fonts: Promise<Uint8Array[]> | undefined;
-// The Wasm package is a server-external singleton that refuses a second
-// initWasm(), so share its initialization across re-evaluated modules.
 const RASTERIZER_WASM = "node_modules/@resvg/resvg-wasm/index_bg.wasm";
 const WASM = Symbol.for("garmin-trainer.resvg-wasm");
 const shared = globalThis as { [WASM]?: Promise<void> };
 
-/** One-time font and Wasm load; a failure is retried by the next render. */
 async function loadRasterizer(): Promise<Uint8Array[]> {
   fonts ??= Promise.all(
     FONT_FILES.map((path) =>
@@ -43,12 +37,10 @@ async function loadRasterizer(): Promise<Uint8Array[]> {
     const available = loaded.flatMap((font) =>
       font ? [new Uint8Array(font)] : [],
     );
-    // Without fonts resvg silently drops every label; refuse instead.
     if (available.length === 0) throw new Error("No system font available.");
     return available;
   });
   shared[WASM] ??= initWasm(
-    // The runtime root holds the package; next.config traces its Wasm file.
     readFile(join(/* turbopackIgnore: true */ process.cwd(), RASTERIZER_WASM)),
   );
   const loading = fonts;
@@ -166,8 +158,6 @@ function chart(
 
 function route(input: ActivityVisualInput) {
   if (input.route.status !== "available") return null;
-  // Deliberately use the existing offline fallback: never fetch tiles on behalf
-  // of a model. This image is not a topographic map and says so visibly.
   const points = offlineRouteCoordinates(input.route, 800, 250, 0, {
     x: 0,
     y: 0,
@@ -223,7 +213,6 @@ export function activityImageSource(input: ActivityVisualInput): string {
   return createHash("sha256").update(JSON.stringify(input)).digest("hex");
 }
 
-/** Finite raster adapter over captured dashboard owners; no DOM, URL, file or service input. */
 export async function renderActivityImages(
   input: ActivityVisualInput,
   panels: readonly ActivityPanel[],
@@ -271,7 +260,6 @@ export async function renderActivityImages(
       result.images.push(image);
       result.panels.push({ panel, status: "available" });
     } catch {
-      // Neither private SVG/data nor upstream diagnostic strings enter evidence.
       result.panels.push({
         panel,
         status: "unavailable",

@@ -84,8 +84,6 @@ export function readCrossChatSummary(content = false, conversationId?: string) {
           models: densifyModels(),
           review: summaryLifetime().densify?.inspect() ?? null,
         },
-        // Empty compatible projections: ordinary Memory no longer reads or ships
-        // archive excerpts or offers the obsolete selective-import workflow.
         legacy: [],
         historical: summaryImportInspection(false),
         rebuild: readRebuildInspection(),
@@ -131,7 +129,6 @@ function readRebuildInspection(selection?: SummaryRebuildSelection) {
     operation: summaryRebuildStatus(`${boot ?? ""}:${live.generation}`),
   };
 }
-// An explicit adoption request may wait, passive GET and answer completion never do.
 export async function catchUpCrossChatSummary(): Promise<void> {
   const lifetime = summaryLifetime();
   const identity = liveConfigurationStatus().boot;
@@ -171,7 +168,7 @@ export async function catchUpCrossChatSummary(): Promise<void> {
       }),
     ]);
     clearTimeout(timer);
-    if (!completed) return; // Late global work cannot replace an adopted chat pin.
+    if (!completed) return;
     const after = summaryStorage.status(Date.now());
     if (
       !after.enabled ||
@@ -293,13 +290,11 @@ export async function executeSummaryCommand(command: SummaryCommand) {
     command.action === "densify-discard" ||
     command.action === "densify-cancel"
   ) {
-    // Original server-owned candidate authority, never a refreshed client revision.
     return { densify: densifyOwner().act(command.action, command.id) };
   }
   return applySummaryCommand(await prepareSummaryAdoption(command));
 }
 function applySummaryCommand(command: SummaryCommand) {
-  // Synchronous compare and mutation; no await can admit a stale client action.
   if (
     JSON.stringify(summaryStorage.version()) !==
     JSON.stringify(command.expected)

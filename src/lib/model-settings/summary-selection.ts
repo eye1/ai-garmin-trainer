@@ -1,8 +1,6 @@
 import { validateChatCatalog } from "./catalog";
 import type { ChatCatalog, ChatEntry } from "./contracts";
 
-/** The existing restart-only scalar carries a versioned exact choice. Legacy
- * values remain readable without passive migration or a catalog default. */
 export function summarySelection(raw: string): ChatEntry | null {
   if (!raw || raw === "unselected") return null;
   if (raw === "gpt-6-luna")
@@ -57,7 +55,6 @@ export function resolveSummarySelection(
   return selected;
 }
 
-/** Manual overrides are exact catalog choices, never the legacy default scalar. */
 export function parseSummaryOverride(value: unknown): string | null {
   if (typeof value !== "string") return null;
   try {

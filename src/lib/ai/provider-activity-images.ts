@@ -1,7 +1,6 @@
 import { validActivityImage } from "../local-data/activity-visuals";
 import type { TrainerNativeExchange } from "./orchestration-ports";
 
-/** Conservative exact local support, not remote availability or a capability probe. */
 export function supportsActivityImages(model: unknown): boolean {
   const identity = model as { provider?: string; modelId?: string } | null;
   if (!identity) return false;
@@ -31,7 +30,6 @@ export function supportsActivityImages(model: unknown): boolean {
   );
 }
 
-/** Responses supports file tool content. Chat-completions needs a paired user image message. */
 export function activityExchangeMessages(
   model: unknown,
   exchange: TrainerNativeExchange,

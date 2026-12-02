@@ -3,7 +3,6 @@ import type { ActivityLapDetail } from "../garmin/detail-types";
 import type { ActivitySupplement } from "./supplement-contracts";
 import { projectSplitHeartRate } from "./split-heart-rate";
 
-/** Explicit nonlocation run projection; timestamps, source indexes and raw rows stay internal. */
 export function dashboardSupplement(
   supplement: ActivitySupplement,
 ): ActivitySupplement {
@@ -30,7 +29,6 @@ export function dashboardSupplement(
   };
 }
 
-/** Shared numerical display semantics; no route, storage or UI dependency. */
 export function dashboardActivity(activity: NormalizedActivity) {
   const startedAt = activity.startedAt.toISOString();
   const date = startedAt.slice(0, 10);

@@ -60,8 +60,6 @@ export function useSyncFeature({
   const [detailGarminId, setDetailGarminId] = useState("");
 
   const [summaryKnown, setSummaryKnown] = useState(false);
-  // Once a separate server operation is observed, its current summary owns
-  // presentation; a previous local success/failure is only a retained log.
   const [backendObserved, setBackendObserved] = useState(false);
   const [technicalOpen, setTechnicalOpen] = useState(false);
   const summaryKnownRef = useRef(false);
@@ -88,7 +86,6 @@ export function useSyncFeature({
     return () => clearInterval(timer);
   }, []);
   function cancelSync() {
-    // Tell the server directly; a dropped stream alone may not reach it.
     fetch("/api/sync", { method: "DELETE" }).catch(() => undefined);
     abortRef.current?.abort();
   }
@@ -273,8 +270,6 @@ export function useSyncFeature({
       });
       setStatus({ kind: finalKind, message: finalMessage });
     } catch (error) {
-      // A lost response is unknown effect, never authority to replay POST.
-      // Reconcile the live claim and durable cursor even on transport failure.
       await loadImportSummary("sync", false);
       if (abortRef.current?.signal.aborted) {
         const message =

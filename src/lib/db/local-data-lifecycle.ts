@@ -20,7 +20,6 @@ export function clearChatAndProfile(): string[] {
   return ["messages", "conversations", "trainer_profile"];
 }
 
-// Additional Garmin evidence relations are Garmin data too.
 const GARMIN_EXTRA_TABLES = [
   "daily_sleep_detail",
   "daily_sleep_score_component",

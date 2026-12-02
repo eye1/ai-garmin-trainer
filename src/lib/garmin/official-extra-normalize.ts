@@ -18,11 +18,6 @@ import {
   type Vo2Reading,
 } from "./extra-types";
 
-/**
- * Pure translation of the additional documented Personal API fields. Vendor
- * names stop here; feedback is kept as bounded codes, never prose. Invalid
- * values become null rather than a guessed or zero value.
- */
 type Row = Record<string, unknown>;
 
 const MAX_EVENTS_PER_DAY = 200;
@@ -61,7 +56,6 @@ function seconds(milliseconds: unknown): number | null {
   const parsed = nonNegative(milliseconds);
   return parsed === null ? null : parsed / 1000;
 }
-/** Bounded vendor enum code; free text and long values are dropped. */
 function sourceCode(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -71,7 +65,6 @@ function sourceCode(value: unknown): string | null {
     ? trimmed
     : null;
 }
-/** Bounded ISO-like source timestamp text, or epoch ms rendered as UTC ISO. */
 function timestampText(value: unknown): string | null {
   const epoch = num(value);
   if (epoch !== null && epoch > 0) {
@@ -103,8 +96,6 @@ function coverage(
     reason: populated ? null : "source-empty",
   };
 }
-
-// ---- sleep ----
 
 const SLEEP_COMPONENT_KEYS: Record<SleepScoreComponentName, string> = {
   overall: "overall",
@@ -154,7 +145,6 @@ function sleepComponents(scores: Row | null): SleepScoreComponent[] | null {
   return components;
 }
 
-/** Source GMT/local epoch-ms pair; never interpreted in the host timezone. */
 function sleepTiming(sleep: Row) {
   const startGmt = numeric(sleep.sleepStartTimestampGMT);
   const endGmt = numeric(sleep.sleepEndTimestampGMT);
@@ -177,7 +167,6 @@ function sleepTiming(sleep: Row) {
   if (startLocal !== null && endLocal !== null) {
     const startOffset = Math.round((startLocal - startGmt) / 60_000);
     const endOffset = Math.round((endLocal - endGmt) / 60_000);
-    // A DST change inside the window is allowed; anything else is inconsistent.
     if (
       Math.abs(startOffset) <= MAX_OFFSET_MINUTES &&
       Math.abs(endOffset) <= MAX_OFFSET_MINUTES &&
@@ -221,8 +210,6 @@ function sleepDetail(sleep: Row): {
   };
 }
 
-// ---- HRV ----
-
 function hrvDetail(hrv: Row): HrvDetail {
   const baseline = row(hrv.baseline);
   return {
@@ -235,8 +222,6 @@ function hrvDetail(hrv: Row): HrvDetail {
     feedbackCode: sourceCode(hrv.feedbackPhrase),
   };
 }
-
-// ---- Body Battery ----
 
 function feedbackEvent(value: unknown) {
   const event = row(value);
@@ -259,7 +244,6 @@ function bodyBatteryEvents(list: unknown): BodyBatteryEvent[] | null {
     const durationMs = nonNegative(
       event.durationInMillis ?? event.durationInMilliseconds,
     );
-    // Without a start instant there is no stable identity: skip, never invent one.
     if (!startGmt) continue;
     const eventKey = `${type ?? "UNKNOWN"}|${startGmt}|${durationMs ?? ""}`;
     if (events.has(eventKey)) continue;
@@ -315,8 +299,6 @@ function bodyBattery(value: Row): {
   };
 }
 
-// ---- stress ----
-
 const STRESS_BUCKETS = [
   ["rest", "restDurationInMillis", "restProportion"],
   ["activity", "activityDurationInMillis", "activityProportion"],
@@ -326,11 +308,6 @@ const STRESS_BUCKETS = [
   ["high", "highStressDurationInMillis", "highStressProportion"],
 ] as const;
 
-/**
- * The proportion scale (0–1 or percent) is not documented, so it is accepted
- * only when it agrees with the same row's own duration/total ratio for every
- * bucket that carries both; otherwise fractions stay unknown (null).
- */
 function stressFractionScale(stress: Row, total: number | null): number | null {
   if (total === null || total <= 0) return null;
   let scale: number | null = null;
@@ -346,7 +323,6 @@ function stressFractionScale(stress: Row, total: number | null): number | null {
         : Math.abs(proportion / 100 - ratio) <= 0.02
           ? 100
           : null;
-    // A zero ratio is consistent with both scales and decides nothing.
     if (ratio === 0 && proportion === 0) continue;
     if (candidate === null || (scale !== null && candidate !== scale))
       return null;
@@ -374,7 +350,6 @@ function stressDay(stress: Row): StressDay {
   const average = num(stress.avgLevel);
   const maximum = num(stress.maxLevel);
   return {
-    // Garmin uses negative sentinels for "not enough data": unknown, not zero.
     avgLevel: average !== null && average >= 0 ? Math.round(average) : null,
     maxLevel: maximum !== null && maximum >= 0 ? Math.round(maximum) : null,
     qualifier: sourceCode(stress.qualifier),
@@ -386,13 +361,10 @@ function stressDay(stress: Row): StressDay {
   };
 }
 
-// ---- daily assembly ----
-
 export type OfficialExtraSources = {
   summary: Row | undefined;
   sleep: Row | undefined;
   hrv: Row | undefined;
-  /** Readings for this date, or "failed" when the VO2 range read failed. */
   vo2: Vo2Reading[] | "failed" | undefined;
 };
 
@@ -455,8 +427,6 @@ export function officialDailyExtras(
   };
 }
 
-// ---- VO2 max ----
-
 const VO2_BRANCHES: Vo2Branch[] = ["generic", "cycling", "rowing"];
 
 function vo2Value(value: unknown): number | null {
@@ -464,7 +434,6 @@ function vo2Value(value: unknown): number | null {
   return parsed !== null && parsed <= 100 ? parsed : null;
 }
 
-/** Sparse dated readings keyed by date; a missing date is not a reading. */
 export function parseVo2Range(
   payload: unknown,
   startDate: string,
@@ -509,8 +478,6 @@ export function parseVo2Range(
   return byDate;
 }
 
-// ---- activity list ----
-
 const SPLIT_TYPES = new Set<string>(SNOWBOARD_SPLIT_TYPES);
 
 function splitSummaries(value: unknown): SplitTypeSummary[] | null {
@@ -519,7 +486,6 @@ function splitSummaries(value: unknown): SplitTypeSummary[] | null {
   for (const item of value.slice(0, MAX_SPLIT_SUMMARIES)) {
     const split = row(item);
     const type = typeof split?.splitType === "string" ? split.splitType : null;
-    // Only verified per-type snowboard summaries; other split kinds are ignored.
     if (!split || !type || !SPLIT_TYPES.has(type)) continue;
     if (byType.has(type)) {
       byType.set(type, "ambiguous");
@@ -551,7 +517,6 @@ function splitSummaries(value: unknown): SplitTypeSummary[] | null {
   );
 }
 
-/** Additional evidence on one activity-list row (or its `summaryDTO`). */
 export function officialActivityListExtras(
   garminId: string,
   list: Row,

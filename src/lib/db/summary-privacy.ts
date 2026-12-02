@@ -1,8 +1,6 @@
 import { getDatabase } from "./connection";
 import type { SummarySource, SummaryCandidate } from "../memory/summary-policy";
 
-/** Existing suppression namespace, with stable original identity across edits.
- * No generation/control increment: new-input exclusion cannot erase prior state. */
 export function summarySourceRestricted(
   sourceId: string,
   messageId: string,
@@ -27,8 +25,6 @@ export function summarySourceRestricted(
       ),
   );
 }
-/** Called only by the current writer transaction, after all validation/staging.
- * Successful staged privacy remains durable even if a later rebuild chunk fails. */
 export function restrictSummaryInputs(
   sources: SummarySource[],
   candidate: SummaryCandidate,

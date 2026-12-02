@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getDatabase } from "./connection";
 
-/** Durable attempt receipt, not a spending/attempt gate. Old liabilities remain. */
 export function reserveTitleSpend(): string | null {
   const db = getDatabase();
   return db.transaction(() => {

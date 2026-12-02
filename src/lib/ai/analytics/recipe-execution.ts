@@ -12,7 +12,6 @@ import type {
 import { ANALYTICAL_SCHEMA } from "./schema";
 import { validateRecipeSql } from "./policy";
 
-/** Hard bounds for unattended saved measurements; not model-selectable. */
 const RECIPE_LIMITS = {
   recipeMs: 2000,
   totalMs: 8000,
@@ -22,8 +21,6 @@ const RECIPE_LIMITS = {
   basisRows: 2000,
 };
 
-// Only allowlisted normalized columns become visible, as temp views that shadow
-// the real tables. The parameterized grade virtual table is not registered.
 function allowedViews(): string[] {
   return Object.values(ANALYTICAL_SCHEMA)
     .filter((table) => table.name !== "activity_calculated_grade")
@@ -33,14 +30,10 @@ function allowedViews(): string[] {
     );
 }
 
-// Imported-data basis for one window, computed in the same read snapshot as the
-// recipes. Any successful sync settlement or correction of a window row changes it.
 const BASIS_SQL = [
   "select id, finished_at from main.sync_run where status = 'completed' order by finished_at desc, id desc limit 1",
   `select * from main.activity where started_at >= :week_start_ms and started_at < :week_end_ms order by garmin_id limit ${RECIPE_LIMITS.basisRows}`,
   `select * from main.daily_health where date >= :week_start_date and date <= :week_last_date order by date limit ${RECIPE_LIMITS.basisRows}`,
-  // Additional evidence relations: a backfill or refresh of these child facts
-  // must not leave saved measurements falsely current.
   ...[
     "daily_sleep_detail",
     "daily_sleep_score_component",
@@ -63,17 +56,11 @@ const BASIS_SQL = [
   ),
 ];
 
-// Latest activity coverage can change without a normal Sync settlement.
 BASIS_SQL.push(
-  // All split facts participate: a capped prefix would miss later corrections.
-  // Existing worker heap/deadline bounds still apply; this is never tool output.
   `select s.* from main.activity_snow_split s join main.activity a on a.garmin_id=s.garmin_id where a.started_at >= :week_start_ms and a.started_at < :week_end_ms order by s.garmin_id, s.split_key`,
   `select c.* from main.garmin_data_coverage c join main.activity a on c.subject_type='activity' and a.garmin_id=c.subject_id where a.started_at >= :week_start_ms and a.started_at < :week_end_ms order by c.data_group, c.subject_id`,
 );
 
-// Runs in a fresh child with an empty environment. A watchdog thread ends the
-// child when the parent disappears or the total deadline passes, even while the
-// main thread is blocked inside a native SQLite call.
 const CHILD = String.raw`
 const { Worker } = require("node:worker_threads");
 const { createHash } = require("node:crypto");
@@ -155,7 +142,6 @@ function basisParams(window: KpiMeasurementWindow) {
     week_start_ms: window.startMs,
     week_end_ms: window.endMs,
     week_start_date: window.weekStart,
-    // Last civil date inside the measured window (week end or as-of day).
     week_last_date: civil(window.endMs - 1, window.timeZone),
   };
 }
@@ -242,12 +228,6 @@ function runChild(
   });
 }
 
-/**
- * Bounded execution for saved weekly measurement recipes. Each run re-admits
- * every recipe, executes in one short-lived child process with a hard SIGKILL
- * deadline, and isolates a timed-out/crashed recipe by rerunning the remaining
- * ones in a fresh child, so all published outcomes share one read snapshot.
- */
 export function createKpiRecipeExecution(): KpiMeasurementExecution {
   return {
     async run(recipes, window) {
@@ -298,8 +278,6 @@ export function createKpiRecipeExecution(): KpiMeasurementExecution {
           }
           break;
         }
-        // Isolate the recipe that hung or exhausted resources; discard partial
-        // results and rerun the rest so they share one fresh snapshot.
         const culprit = result.stuck;
         if (culprit === null) {
           for (const recipe of pending)

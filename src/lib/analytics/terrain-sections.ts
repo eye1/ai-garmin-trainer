@@ -1,6 +1,5 @@
 import { TERRAIN_TUNING_DEFAULTS, type TerrainTuning } from "./terrain-tuning";
 
-/** Mechanical elevation-profile evidence, never a terrain/difficulty judgment. */
 const TERRAIN_PARAMETERS = {
   maxPoints: 100000,
   maxRows: 100,
@@ -129,7 +128,6 @@ function anchorsFor(run: Run): Anchor[] {
   const samples = run.samples.map((sample, i) => {
     const before = run.samples[i - 1],
       after = run.samples[i + 1];
-    // Reject an isolated >10m excursion bracketed by agreeing (<2m) neighbors.
     return before &&
       after &&
       Math.abs(before.z - after.z) < 2 &&
@@ -209,7 +207,6 @@ function kindFor(
     return "descent";
   return "flat";
 }
-// Windows slide at every anchor; they are evidence for a change, never output tiles.
 function trendAt(
   anchors: Anchor[],
   index: number,
@@ -327,7 +324,6 @@ function trendBoundaries(
     if (anchors[boundary].d - anchors[start].d >= minimumSectionMeters)
       boundaries.push({ index: boundary, trend: next });
     else boundaries.at(-1)!.trend = next;
-    // A short initial/transient piece is absorbed, never emitted or padded.
     trend = next;
     pendingKind = null;
   }
@@ -442,7 +438,6 @@ function splitByGrade(
   )
     return [section];
 
-  // Traverse the recursive partition left-first without growing the call stack.
   const pending = [{ start: span.start, end: span.end }];
   const pieces: TerrainSection[] = [];
   while (pending.length) {
@@ -480,8 +475,6 @@ function geometrySections(run: Run, tuning: TerrainTuning): TerrainSection[] {
       distance = b.d - a.d,
       previousSpan = spans.at(-1),
       previous = previousSpan?.section;
-    // Integrated gain/loss alone cannot turn one absorbed short hill into
-    // a rolling section: rolling must also be the sustained detected trend.
     const kind = kindFor(
       distance,
       up,

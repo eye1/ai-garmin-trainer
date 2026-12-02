@@ -12,7 +12,6 @@ import {
 
 const MUTATING_WEEKLY_TOOLS = ["saveWeeklyKpis", "saveWeeklyDocuments"];
 
-/** Trainer evidence stays bounded to 12 weeks; the app view may read more. */
 const KPI_PROGRESS_TOOL_MAX_WEEKS = 12;
 export function executeWeeklyTool(
   input: TrainerToolExecutionInput,
@@ -51,8 +50,6 @@ export function executeWeeklyTool(
             !input.input.setId
           )
             throw error;
-          // The exact target is still unavailable. Canonical week evidence is
-          // obtained now, not delegated to another model-selected correction.
           const canonical = weekly.readKpis(input.input.weekStart);
           return {
             ...base,
@@ -113,12 +110,6 @@ export function executeWeeklyTool(
   }
 }
 
-/**
- * Typed domain rejection happened before any write: `rejected`, with its exact
- * path and rule, and one corrected attempt may follow. Anything else after the
- * operation began keeps its own safe detail but stays `failed` and is never
- * replayed, because the write may have committed.
- */
 function weeklyFailureStep(
   base: Pick<TrainerToolStep, "index" | "tool" | "privacy">,
   input: TrainerToolExecutionInput,
@@ -132,7 +123,6 @@ function weeklyFailureStep(
       status: "rejected",
       reason: error.code,
       detail,
-      // A superseded turn cannot be corrected; every other typed rejection can.
       ...(mutation && error.code !== "weekly_turn_superseded"
         ? { correctionAllowed: true }
         : {}),
@@ -166,11 +156,6 @@ function describeWeekTotal(total: KpiWeekTotal | null, weekStart: string) {
       : `${weekStart}: ${total.status}${missing ? ` — missing ${missing}` : total.reason ? ` — ${total.reason}` : ""}`;
 }
 
-/**
- * Add each affected week's resulting total to a successful save, read from the
- * shared projection after the save (and any best-effort refresh) settled. It
- * never changes the save outcome; a read failure reports the total as pending.
- */
 export function attachWeekTotals(
   step: TrainerToolStep,
   weeks: string[],
@@ -187,7 +172,6 @@ export function attachWeekTotals(
   const incomplete = totals.some(({ total }) => total?.status !== "available");
   const notice =
     "Say in the reply that this week's total is missing or Partial, name what is missing or counted as 0, and do not call the change done.";
-  // Saved-step evidence renders the result, so the notice travels with it.
   step.result = {
     ...(step.result as object),
     weekTotals: totals.map(
@@ -198,7 +182,6 @@ export function attachWeekTotals(
   step.summary += ` Resulting week total — ${totals.map(({ weekStart, total }) => describeWeekTotal(total, weekStart)).join("; ")}.${incomplete ? ` ${notice}` : ""}`;
 }
 
-/** Measurement-only effects: recipes and stored actuals, never points. */
 export async function executeMeasurementTool(
   input: TrainerToolExecutionInput,
   measurements: TrainerToolPorts["measurements"],

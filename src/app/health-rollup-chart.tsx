@@ -27,7 +27,6 @@ function compactPeriod(key: string) {
       });
 }
 
-/** Library-specific presentation only; aggregation and paging remain dashboard-owned. */
 export function HealthRollupChart<T extends Period>({
   rollups,
   metric,
@@ -51,9 +50,7 @@ export function HealthRollupChart<T extends Period>({
   emptyMessage?: string;
   presentation?: "rollup" | "daily";
   pointDetail?: (period: T) => string | null;
-  /** Extra context for the readout, tooltip and accessible name only, not the compact button. */
   readoutDetail?: (period: T) => string | null;
-  /** Optional source-provided range drawn behind a line; null leaves a gap, never a guess. */
   band?: (period: T) => { low: number; high: number } | null;
   bandLabel?: string;
 }) {

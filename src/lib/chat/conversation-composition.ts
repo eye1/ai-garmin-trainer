@@ -14,7 +14,6 @@ import {
 import { getAppMetadata, setAppMetadata } from "@/lib/db/repository";
 import { isLlmDebugTraceEnabled } from "@/lib/env";
 
-// Empty string represents a resolved empty DB. No schema/browser migration.
 const selectionKey = "chat.active_conversation.v1";
 import { createConversationUseCases } from "./conversations";
 

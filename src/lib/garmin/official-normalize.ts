@@ -5,12 +5,6 @@ import { officialProtocol } from "./official-error";
 import { dailyHealthAvailability } from "./normalize";
 import type { NormalizedDailyHealth } from "./types";
 
-/**
- * Pure translation of documented Personal API replies into the shapes the
- * existing normalizers and import application already consume. Wire field names
- * stop here. Missing never becomes zero, and a malformed reply is a protocol
- * failure, never a silent empty success.
- */
 type Row = Record<string, unknown>;
 
 function row(value: unknown): Row | null {
@@ -33,7 +27,6 @@ function isDate(value: unknown): value is string {
   return discoveryDate(value);
 }
 
-/** Range replies: a raw array, `{data: []}`, or an empty body; anything else is malformed. */
 function rows(payload: unknown, key?: string): Row[] {
   if (payload === null || payload === undefined) return [];
   const list = Array.isArray(payload)
@@ -85,9 +78,6 @@ export function parseSleepRange(
   startDate: string,
   endDate: string,
 ) {
-  // Garmin can include a dateless entry (`calendarDate: null`) carrying only
-  // nap/sleep-need metadata. It belongs to no day, so it is skipped rather
-  // than guessed onto a neighbour; dated rows keep the strict range checks.
   return keyedByDate(
     rows(payload).filter(
       (item) => item.calendarDate !== null && item.calendarDate !== undefined,
@@ -117,7 +107,6 @@ export function parseBodyBatteryRange(
   return keyedByDate(rows(payload), "date", startDate, endDate);
 }
 
-/** First and last timestamp-ordered levels of one day's body-battery report. */
 function bodyBatteryLevels(report: Row | undefined): {
   morning: number | null;
   evening: number | null;
@@ -212,7 +201,6 @@ export function officialDailyHealth(
   return { date, ...fields, availability: dailyHealthAvailability(fields) };
 }
 
-/** Chronology of one day's summary, or the closed reason it carries none. */
 export function summaryCoverageEvidence(
   summary: Row | undefined,
 ): DayCoverageEvidence {
@@ -256,11 +244,6 @@ export function summaryCoverageEvidence(
   };
 }
 
-/**
- * Discovery hint from a full run of daily summaries ending at `endDate`. Every
- * requested date must be present: a null, truncated or partial range is unknown,
- * not an observed empty year. A reply of zero rows is source-emptiness.
- */
 export function officialDiscoveryHint(
   payload: unknown,
   endDate: string,
@@ -275,7 +258,6 @@ export function officialDiscoveryHint(
       "Discovery range was truncated; coverage is unknown.",
     );
   const positive: string[] = [];
-  // Seven-day buckets counted back from the end date, like the weekly hint did.
   const weeks = new Set<number>();
   const endDay = Date.parse(`${endDate}T00:00:00Z`) / 86_400_000;
   for (const [date, summary] of byDate) {
@@ -293,7 +275,6 @@ export function officialDiscoveryHint(
   };
 }
 
-/** Official activity-list/summary row mapped to the shape `normalizeActivity` reads. */
 export function officialActivityPayload(list: Row): Record<string, unknown> {
   const summary = row(list.summaryDTO) ?? {};
   const pick = (key: string) => list[key] ?? summary[key];
@@ -303,7 +284,6 @@ export function officialActivityPayload(list: Row): Record<string, unknown> {
     activityId: list.activityId,
     activityName: list.activityName,
     activityType: type?.typeKey,
-    // `YYYY-MM-DD HH:MM:SS` is local wall-clock text, kept as local, never read as UTC.
     startTimeLocal:
       typeof local === "string" ? local.replace(" ", "T") : undefined,
     duration: pick("duration"),
@@ -323,7 +303,6 @@ export function officialActivityPayload(list: Row): Record<string, unknown> {
   };
 }
 
-/** Exact per-activity HR zone seconds the activity list carries, or null. */
 export function listHrZoneSeconds(list: Row): number[] | null {
   const seconds = [1, 2, 3, 4, 5].map((zone) =>
     nonNegative(list[`hrTimeInZone_${zone}`]),
@@ -333,7 +312,6 @@ export function listHrZoneSeconds(list: Row): number[] | null {
     : null;
 }
 
-/** Weights arrive in grams with epoch-millisecond timestamps. */
 function kilograms(grams: unknown): number | null {
   const value = nonNegative(grams);
   return value === null ? null : Number((value / 1000).toFixed(3));
@@ -375,7 +353,6 @@ export function officialBodyHistory(payload: unknown): unknown {
   return { dateWeightList };
 }
 
-/** Settings plus configured HR zones as the athlete normalizer's profile payload. */
 export function officialProfile(settings: unknown, zones: unknown): unknown {
   const root = row(settings);
   if (settings !== null && settings !== undefined && !root)

@@ -147,7 +147,6 @@ export function SummaryFailureDetails({
   );
 }
 
-/** Durable lost-coverage fact, shown independently of transient reasons. */
 export function memoryCoverageNote(memory: SummaryInspection) {
   return memory.enabled &&
     memory.coverageLost &&

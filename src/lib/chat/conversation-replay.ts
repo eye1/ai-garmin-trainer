@@ -2,12 +2,10 @@ import type { StoredChatMessage } from "./contracts";
 import { summaryPinInput, type SummaryPin } from "./summary-pin";
 import { SUMMARY_MODEL_CONTEXT } from "../memory/summary-policy";
 
-/** Neutral visible continuity. Never a historical tool/evidence archive. */
 export type ConversationRequest = {
   history: ReplayMessage[];
   allowSoftLimit: boolean;
   memoryTokens?: number;
-  /** Only the sealed global pin; retain this route's existing local context. */
   memoryOnly?: boolean;
 };
 export type ReplayMessage = { role: "user" | "assistant"; content: string };
@@ -16,7 +14,6 @@ export type ConversationAdmission = {
   conversationId: string;
   sourceAdmissionSeq: number;
   privacyGeneration: number;
-  /** Captured Profile values; timestamps are not factual changes. */
   profileSnapshot?: string;
   summaryAuthority?: { control: number; manual: number };
   summaryPin?: SummaryPin | null;
@@ -125,9 +122,6 @@ export const CONVERSATION_POLICY_ID =
   "conversation-v1/openai.responses/gpt-6-luna";
 const CONVERSATION_INPUT_LIMIT = 27033;
 const CONVERSATION_OUTPUT_LIMIT = 4096;
-/** Preserve the existing non-memory allocation. Add only the exact measured pin,
- * capped by the qualified context after unchanged output and safety reserves.
- */
 export function conversationInputLimit(memoryTokens = 0): number {
   if (
     !Number.isSafeInteger(memoryTokens) ||
@@ -141,19 +135,12 @@ export function conversationInputLimit(memoryTokens = 0): number {
   );
 }
 export const COMPACTION_INPUT_LIMIT = 8192;
-// T0269 operator-approved whole-operation ceiling after measured 5s live timeouts.
 export const COMPACTION_TIMEOUT_MS = 30_000;
 export const CONTEXT_CAPACITY_MESSAGE =
   "This conversation cannot fit safely within the model context budget. Its transcript has been preserved. Retry when compaction is available, or explicitly start a New chat; shorten the current request/required evidence if it also cannot fit. No earlier context was silently dropped.";
 
 export function assertVisibleText(text: string): void {
-  if (
-    text.length > 12000 ||
-    /[\uD800-\uDFFF]/u.test(
-      // Valid surrogate pairs are represented as one code point under /u.
-      text,
-    )
-  )
+  if (text.length > 12000 || /[\uD800-\uDFFF]/u.test(text))
     throw new Error("conversation_text_limit");
 }
 
@@ -182,8 +169,6 @@ export function replayMessages(replay: ConversationReplay): ReplayMessage[] {
   ];
 }
 
-/** Same finite envelope as the compaction transport, not a semantic size target.
- * Storage remains opaque text, so prior sealed JSON-lines compacts stay readable. */
 export const COMPACTION_TEXT_LIMIT = 65536;
 export function validCompactText(text: string): boolean {
   return (
@@ -193,7 +178,6 @@ export function validCompactText(text: string): boolean {
   );
 }
 
-/** Structural validity is not semantic faithfulness or speaker verification. */
 export function validateCompaction(value: unknown): string | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const candidate = value as Record<string, unknown>;

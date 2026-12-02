@@ -44,7 +44,6 @@ export class ChatgptRequestError extends Error {
     this.requestId = this.failure.requestId;
   }
 }
-/** Shared error recognition; never parse dynamic SDK/provider error strings. */
 export function chatgptGenerationFailure(error: unknown): ChatgptRequestError {
   let current = error;
   for (let depth = 0; depth < 3; depth += 1) {
@@ -82,11 +81,6 @@ type Receipt = {
   text: string;
   calls: ReceiptCall[];
 };
-/**
- * Closed structural explanation of an SDK/receipt disagreement, or undefined
- * when both agree exactly. Values are compared internally only; the result
- * carries no text, arguments, IDs or hashes.
- */
 function receiptMismatch(
   receipt: Pick<Receipt, "text" | "calls"> | undefined,
   text: string,
@@ -105,7 +99,6 @@ function receiptMismatch(
             : "different";
   const differences = new Set<string>();
   if (calls.length !== receipt.calls.length) differences.add("count");
-  // Receipt call IDs are already unique; pair observed calls by ID.
   const positions = new Map(receipt.calls.map((call, i) => [call.id, i]));
   const seen = new Set<string>();
   let previous = -1;
@@ -258,10 +251,6 @@ function validatedStream(
   let pending = "",
     total = 0,
     completed = false;
-  // Completed output items in output_index order. The subscription backend's
-  // terminal event may omit `output` (the official Codex client also builds
-  // its result only from output_item.done), so these provider-supplied items
-  // are the receipt when the terminal output is empty.
   const done: Record<string, unknown>[] = [];
   function event(text: string): string {
     const lines = text.split(/\r?\n/);
@@ -317,12 +306,6 @@ function validatedStream(
             value.item.status !== "completed"))
       )
         throw new ChatgptRequestError("unsupported_tool_call");
-      // The Responses protocol makes a function_call item `id` optional
-      // (call_id/name/arguments stay required), but the locked SDK schema
-      // requires it and otherwise silently drops the whole call. The item id
-      // is only SDK reference metadata (unused with store=false), so supply
-      // the decoder its own call_id; identity, name and arguments still come
-      // solely from the provider and are compared against the receipt.
       if (
         value.item.type === "function_call" &&
         value.item.id === undefined &&
@@ -374,9 +357,6 @@ function validatedStream(
             input: item.arguments as string,
           })),
       });
-      // The locked SDK's SSE schema requires both totals. Supply decoder-only
-      // placeholders; doStream below replaces EVERY usage field with actual
-      // observed presence before the SDK/application can account for it.
       value.response.usage = {
         ...usage,
         input_tokens: counter(usage.input_tokens) ?? 0,
@@ -613,7 +593,6 @@ function chatgptFetch(
       );
     }
     current();
-    // Disconnect/reconnect must cancel even a response whose remote socket is idle.
     const timer = setInterval(() => {
       if (polling) return;
       polling = true;
@@ -663,7 +642,6 @@ function chatgptFetch(
       current();
       if (!response.ok) {
         stop();
-        // Never expose raw admission detail/error text or echoed prompts/tokens.
         let code = `http_${response.status}`;
         const reader = response.body?.getReader();
         if (reader) {
@@ -700,9 +678,6 @@ function chatgptFetch(
         .toLowerCase();
       if (!response.body || (media && media !== "text/event-stream"))
         throw await unsupportedResponse(response);
-      // Absent metadata is not proof of a non-stream body. Always require the
-      // SAME closed SSE/terminal/namespace validation and locked-SDK receipt;
-      // never accept JSON, EOF or merely SSE-looking prefixes as success.
       const reader = validatedStream(
         response,
         names,
@@ -854,10 +829,6 @@ export function chatgptModel(
             if (part.type === "raw") {
               settleRaw();
               const raw = part.rawValue;
-              // Locked SDK 4.0.15: these exact branches ALWAYS emit a part if
-              // parsed; fallback emits none. Bracket actual handler output,
-              // not a second schema. Restrict item branches to message/call;
-              // valid ignored event/item kinds and future kinds are not drops.
               if (record(raw)) {
                 if (raw.type === "response.output_text.delta")
                   pendingKind = raw.type;
@@ -869,10 +840,10 @@ export function chatgptModel(
                 )
                   pendingKind = raw.type;
               }
-              return; // Raw values never cross the adapter boundary.
+              return;
             }
             if (part.type === "finish") settleRaw();
-            else pendingKind = undefined; // Actual emitted output/error: not fallback.
+            else pendingKind = undefined;
             if (part.type === "error")
               part = { ...part, error: diagnostic(part.error) };
             if (part.type === "text-start") activeText.add(part.id);
@@ -889,7 +860,7 @@ export function chatgptModel(
                     ),
                   ),
                 });
-                return; // ai would emit a private-ID missing-part string here.
+                return;
               }
               if (part.type === "text-end") activeText.delete(part.id);
             }
@@ -964,15 +935,11 @@ export function chatgptModel(
             if (part.done) out.close();
             else out.enqueue(part.value);
           } catch (error) {
-            // A typed upstream failure happens after the preceding synchronous
-            // SDK handler returned. Its pending no-output raw event is fallback,
-            // not a handler exception. Never infer this for an unknown SDK throw.
             if (
               error instanceof ChatgptRequestError &&
               !["generation", "sdk_decode"].includes(error.failure.stage)
             )
               settleRaw();
-            // Transport/currentness precedence remains authoritative.
             out.error(diagnostic(error));
           }
         },

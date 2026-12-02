@@ -93,7 +93,7 @@ function hash(
     .digest("hex");
 }
 function currentValue(row: State, cap: number): SummaryValue {
-  summaryCap(cap); // Configuration validity is independent of generated text size.
+  summaryCap(cap);
   if (row.format_version !== 2)
     throw new LocalFailure(
       "summary_unknown_version",
@@ -280,8 +280,6 @@ function spend(now: number) {
 }
 
 function summaryCostObservations(day: string) {
-  // Aggregate in SQLite rather than materializing an ever-growing attempt log
-  // on every passive status read. Malformed/partial historical usage stays unknown.
   return getDatabase()
     .prepare(
       `with counters as (
@@ -312,7 +310,6 @@ function summaryCostObservations(day: string) {
   };
 }
 
-/** One relevant attempt only; old/configuration-unrelated history is not current failure. */
 function currentProviderFailure(c: Control, s: State) {
   if (!c.reason || c.job_id || !c.enabled || !summaryModelAvailable(c.model))
     return undefined;
@@ -362,7 +359,6 @@ function writeValue(value: SummaryValue, now: number): void {
     revision: s.revision + 1,
     payload: JSON.stringify(value),
   };
-  // Match the existing serialized read envelope, independently of the target.
   if (next.payload.length > 1024 * 1024)
     throw new Error("summary_input_capacity");
   getDatabase()
@@ -371,8 +367,6 @@ function writeValue(value: SummaryValue, now: number): void {
     )
     .run(next.revision, next.payload, hash(next), now);
 }
-// Bounded local debugging history: never an input to chat, generation, import
-// or rebuild. Rows are written only inside the committing writer transaction.
 const DEBUG_REVISIONS = 50;
 type DebugRecord = {
   kind:
@@ -388,7 +382,6 @@ type DebugRecord = {
   first?: number | null;
   last?: number | null;
   count: number;
-  /** Committed generated text; null when this revision did not change it. */
   text: string | null;
 };
 function recordDebugRevision(
@@ -433,7 +426,6 @@ function purgeDebugPayloads(now: number): void {
     )
     .run(now);
 }
-/** Preference text is never archived; generated text is unchanged. */
 function writePreferenceRevision(now: number): void {
   const parent = state().revision;
   writeValue(currentValue(state(), control().cap), now);
@@ -475,7 +467,6 @@ function preferences(): ManualPreference[] {
   return rows;
 }
 
-// Completion notification only records pending age; no provider or timer in SQL.
 export function noteSummaryActivity(now: number): void {
   getDatabase()
     .prepare(
@@ -516,7 +507,6 @@ export const summaryDensifyStorage: DensifyStorage = {
       const c = control(),
         s = state();
       const jobId = `densify_${id}`;
-      // Unique durable identity refuses replay even after process restart.
       getDatabase()
         .prepare(
           "insert into summary_attempt(job_id,started_at,outcome,reserved,policy_identity,source_ids_json,upper_event,prior_revision,privacy_generation,control_generation) values(?,?,'admitted',0,?,'[]',?,?,?,?)",
@@ -575,7 +565,6 @@ export const summaryDensifyStorage: DensifyStorage = {
           "update summary_attempt set outcome=?,finished_at=? where job_id=? and outcome in ('admitted','densify_previewed')",
         )
         .run(outcome, now, batch.jobId);
-      // Do not change routine failures/retry/frontier or any newer writer.
       getDatabase()
         .prepare(
           "update summary_control set job_id=null,lease_until=0 where id=1 and job_id=?",
@@ -641,7 +630,6 @@ export const summaryStorage: SummaryStorage = {
       invalidateManualJobs(now);
       const parent = state().revision;
       writeValue(value, now);
-      // A direct replacement keeps only its own new committed text.
       purgeDebugPayloads(now);
       recordDebugRevision(parent, now, {
         kind: "manual-edit",
@@ -712,8 +700,6 @@ export const summaryStorage: SummaryStorage = {
     } catch {
       return false;
     }
-    // Ordinary publication is intentionally NOT an invalidation. A future pin
-    // owner retains/seals its own immutable revision; this checks authority only.
     return (
       stamp.version === 1 &&
       c.enabled === 1 &&
@@ -729,15 +715,13 @@ export const summaryStorage: SummaryStorage = {
     const db = getDatabase();
     db.transaction(() => {
       const c = control();
-      currentValue(state(), c.cap); // Never reset corrupt/newer state through configuration.
+      currentValue(state(), c.cap);
       if (
         c.configured_enabled === Number(enabled) &&
         c.model === model &&
         c.cap === cap
       )
         return;
-      // A smaller drafting target preserves the complete valid publication.
-      // Configuration generation still invalidates old in-flight authority.
       db.prepare(
         "update summary_control set enabled=?,configured_enabled=?,model=?,cap=?,generation=generation+1,job_id=null,lease_until=0 where id=1",
       ).run(Number(enabled), Number(enabled), model, cap);
@@ -827,7 +811,6 @@ export const summaryStorage: SummaryStorage = {
       const previous = currentValue(s, c.cap);
       if (c.job_id) {
         if (c.lease_until > now) return null;
-        // A manual request is never routine backlog or a retry candidate.
         if (c.job_id.startsWith("densify_")) {
           db.prepare(
             "update summary_attempt set outcome='densify_unknown',finished_at=? where job_id=? and outcome='admitted'",
@@ -837,7 +820,6 @@ export const summaryStorage: SummaryStorage = {
           ).run();
           return null;
         }
-        // An expired admitted provider effect is uncertain, never blind replay.
         const attempt = db
           .prepare("select reserved from summary_attempt where job_id=?")
           .get(c.job_id) as { reserved: number } | undefined;
@@ -884,8 +866,6 @@ export const summaryStorage: SummaryStorage = {
       db.prepare("update summary_control set pending_since=? where id=1").run(
         since,
       );
-      // The native lifetime coalesces activity; storage independently bounds
-      // dispatch even for concurrent explicit catch-up callers or clock rollback.
       if (
         now - c.last_started < SUMMARY_DEBOUNCE_MS ||
         now - since < SUMMARY_DEBOUNCE_MS
@@ -938,7 +918,6 @@ export const summaryStorage: SummaryStorage = {
   reserve(batch, now) {
     const db = getDatabase();
     return db.transaction(() => {
-      // Refuse obsolete callers requesting a secondary effect at runtime too.
       if (arguments.length !== 2 || !current(batch, now)) return false;
       const requestId = batch.jobId;
       const attempt = db
@@ -946,8 +925,6 @@ export const summaryStorage: SummaryStorage = {
         .get(requestId) as { reserved: number } | undefined;
       if (!attempt || attempt.reserved) return false;
       const budget = spend(now);
-      // Admission history remains durable, but no app-imposed spending or
-      // attempt cap/reservation. Historical monetary liabilities stay intact.
       db.prepare(
         "insert into summary_spend(day,attempts,reserved_usd) values(?,1,?) on conflict(day) do update set attempts=attempts+1,reserved_usd=reserved_usd+excluded.reserved_usd",
       ).run(budget.day, 0);
@@ -992,11 +969,8 @@ export const summaryStorage: SummaryStorage = {
         )
       )
         return false;
-      // Preferences are independent: generation cannot rewrite them or count
-      // their text toward the generated-summary-only drafting target.
       preferences();
       const value = candidate.value;
-      // Refuse before staging/publication rather than creating unreadable state.
       if (JSON.stringify(value).length > 1024 * 1024)
         throw new Error("summary_input_capacity");
       const staged =
@@ -1028,9 +1002,6 @@ export const summaryStorage: SummaryStorage = {
         payload,
       };
       if (batch.rebuild) {
-        // The sealed full-pool inventory also accounted for excluded completions.
-        // Advance routine coverage only in the final replacement transaction,
-        // never by pretending an excluded event was exported or represented.
         const rows = db
           .prepare(
             "select e.event_seq,t.turn_id||':'||t.source_version as source_id from conversation_completion e join conversation_turn t on t.turn_id=e.turn_id where e.event_seq>? and e.event_seq<=? order by e.event_seq",
@@ -1094,7 +1065,6 @@ export const summaryStorage: SummaryStorage = {
                 text: value.text,
               },
       );
-      // Only a completed explicit reviewed history update settles known loss.
       if (batch.rebuild)
         db.prepare(
           "update summary_control set coverage_lost=0 where id=1",
@@ -1145,8 +1115,6 @@ export const summaryStorage: SummaryStorage = {
     db.transaction(() => {
       if (batch.rebuild) interruptSummaryRebuild(reason, batch.rebuild.id);
       const safe = safeFailureDiagnostic(providerFailure);
-      // json_set preserves actual usage/rejection/value metadata. Invalid old
-      // envelopes remain untouched, never replaced with fabricated usage.
       const metadata = safe ? JSON.stringify(safe) : null;
       db.prepare(
         `update summary_attempt set outcome=?,finished_at=?,usage_json=

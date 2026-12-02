@@ -25,28 +25,13 @@ import type {
   FitActivityExtras,
 } from "./extra-types";
 
-// Named read capabilities, not an arbitrary MCP tool dispatcher. Wire parsing,
-// FIT process supplements and redacted raw archival belong to the outer reader.
 export interface GarminReader {
-  /** Provenance of facts this reader produces; absent means the MCP reader. */
   source?: GarminDataSource;
-  /** Label stored with a discovery hint; absent means `get_weekly_steps`. */
   hintSource?: "get_weekly_steps" | "official_daily_summaries";
-  /**
-   * Optional no-I/O hint of the dates the application will read next, so a
-   * range-backed reader can batch them. Never required for correctness, and a
-   * reader must not fetch outside the dates it is given.
-   */
   planDailyHealth?(dates: string[]): void;
-  /**
-   * Optional daily read that also returns the source's coverage chronology.
-   * Only the official reader provides it; its presence selects coverage-based
-   * finality in place of primary-upload finality.
-   */
   dailyHealthEvidence?(date: string): Promise<{
     day: NormalizedDailyHealth;
     coverage: DayCoverageEvidence;
-    /** Additional groups translated from the same range replies. */
     extras?: DailyExtras;
   }>;
   start(): Promise<void>;
@@ -61,7 +46,6 @@ export interface GarminReader {
     page: number,
   ): Promise<{
     activities: NormalizedActivity[];
-    /** Additional list-row evidence for the same activities. */
     extras?: ActivityListExtras[];
     hasMore: boolean;
     nextPage?: number;
@@ -69,8 +53,6 @@ export interface GarminReader {
   activityEffort(garminId: string): Promise<NormalizedActivity | null>;
   fitBaseline(garminIds: string[]): Promise<unknown>;
   primaryUpload?(): Promise<import("./primary-upload").PrimaryUpload>;
-  /** `floor` is the selected history limit; only a range reader that would
-   * otherwise read below it uses it, so no request leaves the chosen bounds. */
   weeklySteps?(
     endDate: string,
     weeks: number,
@@ -79,10 +61,8 @@ export interface GarminReader {
   dailyHealth(date: string): Promise<NormalizedDailyHealth>;
   activityDetail(garminId: string): Promise<{
     recognized: boolean;
-    /** An admitted read whose original could not be decoded is not source-empty. */
     fitFailure?: "invalid-original-file";
     detail: NormalizedActivityDetail;
-    /** Lap/session dynamics and lap HR zones from the same decoded file. */
     fitExtras?: FitActivityExtras;
   }>;
   activityHrZoneTime(
@@ -119,7 +99,6 @@ export interface BaselineStore {
   }): void;
 }
 
-/** Optional so legacy test stores remain valid; production wires all three. */
 interface ExtraDataStore {
   upsertDailyExtras?(days: DailyExtras[]): number;
   upsertActivityListExtras?(items: ActivityListExtras[]): number;
@@ -165,7 +144,6 @@ interface GarminImportStore extends BaselineStore, DetailStore {
     oldestWithMetrics: string | null;
   };
   getCheckpoint(key: string): string | null;
-  /** Atomic: all entries commit together or none do. */
   saveCheckpoints(entries: [key: string, value: string][]): void;
   listRecentActivities(limit: number): { garminId: string }[];
   listStoredDailyHealthDates(): string[];

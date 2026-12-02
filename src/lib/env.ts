@@ -37,11 +37,9 @@ const optionalEnvSchema = z.object({
     ])
     .default("auto"),
   AI_MODEL: z.string().default("gpt-6-luna"),
-  // Native metadata/admission only. No tokens or owner capabilities in env.
   CHATGPT_CONNECTIONS: z.string().optional(),
   CHATGPT_REGISTRATION: z.string().optional(),
   CHATGPT_MODEL: z.string().optional(),
-  // Private startup adapter only; never an editable scalar/build configuration.
   CHAT_MODEL_CATALOG: z.string().optional(),
   CHAT_SELECTION_COMPATIBILITY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
@@ -54,7 +52,6 @@ const optionalEnvSchema = z.object({
     .min(1)
     .default("nvidia/nemotron-3.5-lightning:free"),
   ANTHROPIC_API_KEY: z.string().optional(),
-  // Set only from the selected catalog entry; never a desktop env input.
   ANTHROPIC_MODEL: z.string().trim().min(1).optional(),
   OLLAMA_MODEL: z.string().default("qwen3.5:4b"),
   OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434/v1"),
@@ -142,9 +139,6 @@ type ConfigurationCell = {
   extractionProvider?: "openai" | "deepseek" | null;
   active?: LiveConfiguration;
 };
-// The launcher and compiled Next routes are separate bundles in ONE Node process.
-// A process-owned, narrowly named cell (not a module singleton) crosses that boundary.
-// No private values are written to process.env, build config or disk on live Save.
 function configurationCell(): ConfigurationCell {
   const owner = process as typeof process & {
     __trainerLiveConfigurationV1?: ConfigurationCell;
@@ -196,7 +190,7 @@ export function chatgptAdmissionCurrent(
   model: string,
 ): boolean {
   const cell = configurationCell();
-  if (!cell.boot) return true; // Non-serving adapter tests/CLI still require the native credential capability.
+  if (!cell.boot) return true;
   try {
     const raw = cell.active?.env.CHATGPT_CONNECTIONS;
     return (

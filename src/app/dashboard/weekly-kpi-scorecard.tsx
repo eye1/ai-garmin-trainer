@@ -36,7 +36,6 @@ export function kpiValue(
       return (
         [
           hours ? `${hours} h` : "",
-          // Never skip a middle unit: "3 h 46 s" would read as 3 h 46 min.
           minutes || (hours && seconds) ? `${minutes} min` : "",
           seconds ? `${kpiNumber(seconds)} s` : "",
         ]
@@ -60,7 +59,6 @@ export function kpiTarget(track: KpiTrack): string {
   ];
   return `${prefix}${kpiValue(value, track.unit)}${upper === undefined ? "" : ` – ${kpiValue(upper, track.unit)}`}`;
 }
-/** Compact provenance of one shared actual; never implies points changed. */
 export function kpiActualStatus(
   point: NonNullable<ReturnType<typeof kpiActual>>,
 ): string {
@@ -68,7 +66,6 @@ export function kpiActualStatus(
     ? "Measurement failed"
     : `${point.source === "measured" ? "Measured" : "Assessed"}${point.incomplete ? ", incomplete" : ""}${point.stale ? ", stale" : ""}`;
 }
-/** Bounded, readable list of the scored tracks a Partial total counts as 0. */
 export function kpiUnknownNote(
   unknown: ReturnType<typeof latestKpiScore>["unknown"],
 ): string {
@@ -107,8 +104,6 @@ type KpiRow =
     }
   | { kind: "legacy"; item: KpiItem; available: number };
 
-/** Scored rows (including unmapped legacy pools) precede monitoring rows,
- * each group in stored order; an item's evidence shows on its first row. */
 function kpiRows(items: KpiItem[]): KpiRow[] {
   const rows = items.flatMap((item): KpiRow[] => {
     const units = kpiScoredUnits(item);

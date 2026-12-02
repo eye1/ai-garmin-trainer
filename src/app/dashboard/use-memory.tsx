@@ -143,22 +143,16 @@ export function useMemoryFeature({
       if (conversationId !== undefined && selected.current !== conversationId) {
         selected.current = conversationId;
         sequence.current++;
-        // Resolving/selecting a conversation is a passive metadata read, not a
-        // revocation of global memory or its editor. Discard only the old chat
-        // projection and confirmation identity; privacy mutations still clear all.
         if (currentInspection.current) {
           const global = { ...currentInspection.current, selectedChat: null };
           currentInspection.current = global;
           setMemory(global);
         }
       }
-      // Global memory changes revoke every selected-chat projection. A read made
-      // before commit must not repopulate the hidden snapshot, even after failure.
       if (changing.current) return;
       if (reading.current === sequence.current) return;
       const request = ++sequence.current;
       reading.current = request;
-      // Passive observation never blanks, disables or inserts a loading row.
       setIsMemoryLoading(currentInspection.current === null);
       try {
         const query = new URLSearchParams({ view: "content" });
@@ -169,7 +163,6 @@ export function useMemoryFeature({
           }),
           true,
         );
-        // Optional diagnostics are projected independently of usable historical rows.
         result.providerFailure = safeFailureDiagnostic(result.providerFailure);
         const processing = result.processing;
         if (
@@ -245,8 +238,6 @@ export function useMemoryFeature({
           setStatus({ kind: "ok", message: "Memory inspected locally." });
       } catch (error) {
         if (request !== sequence.current) return;
-        // Keep the last observed content/operation visibly marked as stale.
-        // All mutations are refused until a successful read restores authority.
         setIsMemoryReadUnavailable(true);
         setMemoryMessage(
           `Connection lost or memory unavailable. ${memoryFailure(error)} Shown progress is last known; no update is repeated.`,
@@ -263,8 +254,6 @@ export function useMemoryFeature({
     },
     [setStatus],
   );
-  // Pending is an observation cue, not evidence that generation is running.
-  // Blocking/unknown reasons need explicit recovery, never an automatic Retry.
   const observeOrdinary =
     !!memory?.enabled &&
     memory.pending > 0 &&
@@ -278,7 +267,6 @@ export function useMemoryFeature({
       !memory?.historical.manifests.some((m) => m.state === "active")
     )
       return;
-    // Status reconciliation only. Never replay Start or unknown mutations.
     const timer = setInterval(() => {
       loadMemories(false).catch(() => setIsMemoryReadUnavailable(true));
     }, 2000);
@@ -427,7 +415,6 @@ export function useMemoryFeature({
       );
       setEditingMemoryId(null);
       setEditingMemoryText("");
-      // Clear/Forget also affect a chat selected while this mutation was pending.
       await onChangeCommitted?.(selected.current);
       changing.current = false;
       await loadMemories(false);
@@ -471,7 +458,6 @@ export function useMemoryFeature({
       setMemoryMessage(
         `Memory change failed or outcome unknown. ${memoryFailure(error)} Reload and review; nothing was retried.`,
       );
-      // Do not permit another mutation against an uncertain saved snapshot.
       setMemory(null);
       setIsMemoryReadUnavailable(true);
     } finally {

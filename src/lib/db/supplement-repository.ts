@@ -15,13 +15,6 @@ import {
   interpretHealthSupplements,
 } from "../local-data/supplement-policy";
 
-/**
- * Read-only, bounded reads of the normalized additional Garmin evidence for the
- * Health and Activity views. Every child relation is queried on its own real key
- * and joined in the interpretation policy, so one parent never multiplies rows.
- * Raw Garmin payloads, locations and free text are never selected.
- */
-
 type CoverageRow = {
   subjectId: string;
   group: string;
@@ -29,7 +22,6 @@ type CoverageRow = {
   reason: string | null;
 };
 
-/** Closed short codes only; anything else is dropped rather than shown. */
 function closedCode(value: string | null): string | null {
   return value !== null && /^[A-Za-z0-9_.-]{1,64}$/.test(value) ? value : null;
 }
@@ -47,10 +39,6 @@ function coverageBy(rows: CoverageRow[]) {
   return bySubject;
 }
 
-/**
- * Dated supplements over the same bounded window as the Health daily rows (the
- * newest `dayLimit` rows, oldest..latest date); null when no daily rows exist.
- */
 export function getHealthSupplements(
   dayLimit: number,
 ): HealthSupplements | null {
@@ -161,7 +149,6 @@ export function getHealthSupplements(
   });
 }
 
-/** Known-ID read for one activity; lap-zone rows are bounded by the lap bound. */
 export function getActivitySupplement(garminId: string): ActivitySupplement {
   const db = getDatabase();
   const metrics = db

@@ -37,8 +37,6 @@ export function useTerrainTuning(initial: TerrainAnalysis | undefined) {
     [],
   );
 
-  // Commit an outstanding edit before reading a new activity. It owns new
-  // results; responses for the old activity can no longer update this view.
   function beforeActivityRead() {
     activityGeneration.current++;
     setRecomputed(undefined);
@@ -80,8 +78,6 @@ export function useTerrainTuning(initial: TerrainAnalysis | undefined) {
     if (pending.current) clearTimeout(pending.current.timer);
     const submit = () => {
       pending.current = null;
-      // Do not race PUTs: a late old request must not overwrite newer intent
-      // on the backend, even if its response would be ignored by the UI.
       const write = writes.current.then(async () => {
         if (generation !== writeGeneration.current) return;
         await readJsonResponse<TerrainTuning>(

@@ -4,8 +4,6 @@ export const DISCOVERY_LIMITS = {
   operations: 480,
   dispatchIntervalMs: 1_000,
 };
-// Fixed safety-reducing envelope for explicitly authorized native/API evidence.
-// Never an alternative permission grant or a configurable larger budget.
 export const LIVE_SMOKE_LIMITS = { milliseconds: 180_000, operations: 150 };
 export type StepsHint = {
   startDate: string;
@@ -18,13 +16,7 @@ export type GarminDiscoveryState = {
   limit: string | null;
   nextHintEnd: string | null;
   positiveDates: string[];
-  /**
-   * Automatic scope only: a full 52-week steps read before this date was
-   * empty, so older discovery stops here. Garmin activity/health history is
-   * treated as starting at this date; it is not a remote account boundary.
-   */
   noDataBefore?: string;
-  /** Oldest day of a positive steps week seen by automatic discovery. */
   oldestPositive?: string;
   hint: {
     source: "get_weekly_steps" | "official_daily_summaries";

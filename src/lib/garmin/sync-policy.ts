@@ -8,8 +8,6 @@ import {
   type HistoricalRecovery,
 } from "./scope-policy";
 
-// "discover" is the explicit visible action that continues date-limited
-// progress into automatic discovery; it is recorded as a history operation.
 export type SyncIntent = "latest" | "history" | "discover";
 export const LATEST_CHECKPOINT = "garmin_latest_v1";
 export const SYNC_CHECKPOINT = "garmin_sync_v1";
@@ -41,7 +39,6 @@ export type SyncOperation = {
   healthDaysRefreshed?: number;
 };
 
-/** Absent legacy state is unknown, never evidence of detail exhaustion. */
 export function syncOperation(raw: string | null): SyncOperation | null {
   if (!raw) return null;
   const value = JSON.parse(raw) as SyncOperation;
@@ -104,9 +101,7 @@ export type HistoricalAction = {
     page?: number;
   } | null;
   limit: string | null;
-  /** Automatic discovery found a full empty year before this date. */
   noDataBefore: string | null;
-  /** Scope of saved progress; differs from `limit` only for discover/blocked. */
   savedLimit: string | null;
   recovery: HistoricalRecovery | null;
   remoteLowerBound: null;
@@ -114,7 +109,6 @@ export type HistoricalAction = {
   reason: string;
 };
 
-/** Closed server/client admission: explicit intents never cross over. */
 export function historicalIntentAdmitted(
   historical: HistoricalAction | undefined,
   intent: SyncIntent | undefined,
@@ -125,9 +119,6 @@ export function historicalIntentAdmitted(
     return (
       historical?.state === "available" && historical.action !== "discover"
     );
-  // Bodyless legacy callers keep their bounds but never reset or reconcile
-  // saved progress whose scope differs from the current configuration.
-  // Same-scope failed state keeps the established bounded legacy behavior.
   return (
     historical?.action !== "discover" &&
     historical?.recovery !== "inconsistent" &&
@@ -142,13 +133,11 @@ export type SyncState = {
   historical: HistoricalAction;
 };
 
-/** Executable work only; unknown inception and detail availability are not backlog. */
 export function nextHistoricalWork(
   history: GarminHistoryState,
   discovery: GarminDiscoveryState | null,
   repairs: string[],
 ): HistoricalAction["next"] {
-  // A discovered empty year bounds automatic exploration like a limit.
   const limit = automaticFloor(history, discovery);
   const repair = [...history.unresolvedHealth, ...repairs]
     .filter((date) => historyDateAllowed(date, limit))
@@ -231,7 +220,6 @@ export function historicalAction({
       reason: recoveryReason(scope.recovery),
     };
   if (scope.kind === "reconcilable") {
-    // Eligibility means executable work after the planned transition.
     const planned = reconcileToAutomatic(history, discovery);
     const next = nextHistoricalWork(
       planned.history,

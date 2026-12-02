@@ -25,8 +25,6 @@ export function createModelSettings(ports: {
         config,
       );
       ports.initializeChoice(JSON.stringify(choice));
-      // Read the committed winner, never the in-memory candidate: concurrent
-      // explicit selection and failed initialization must not be clobbered.
       raw = ports.readChoice();
       if (raw === null)
         throw new Error("Trainer choice could not be initialized.");
@@ -59,7 +57,7 @@ export function createModelSettings(ports: {
       throw new ModelSettingsValidationError(
         "That entry is absent or ineligible. Refresh the activated catalog; confirm live application in native Settings.",
       );
-    current(config); // Refuse unsupported authority, including before replacement.
+    current(config);
     ports.writeChoice(JSON.stringify(choice));
     return modelSettingsSnapshot(current(config), config);
   }

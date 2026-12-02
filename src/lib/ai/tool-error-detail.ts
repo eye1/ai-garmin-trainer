@@ -2,7 +2,6 @@ import { WeeklyValidationError } from "../weekly/validation-error";
 import { boundedText } from "./tool-evidence";
 import type { TrainerToolStepDetail } from "./tool-types";
 
-/** Domain rejection: raised before any write, so its path and rule are exact. */
 export function isDomainRejection(
   error: unknown,
 ): error is WeeklyValidationError {
@@ -18,12 +17,6 @@ export function rejectionDetail(
   };
 }
 
-/**
- * Safe, bounded description of an unexpected exception: class, message with
- * paths and key-like values redacted, and the driver code when it has one.
- * `withholdMessage` is for connector paths whose messages may carry
- * credentials; they keep class and code only.
- */
 export function exceptionDetail(
   error: unknown,
   withholdMessage = false,

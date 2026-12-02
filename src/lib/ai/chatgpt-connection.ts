@@ -1,4 +1,3 @@
-// Private native-to-owned-backend capability. Never exported by a client DTO.
 import { request } from "node:http";
 import { Readable } from "node:stream";
 import { applyChatgptConnections } from "../env";
@@ -80,8 +79,6 @@ function nativeBrokerRequest(
   body: string,
   signal: AbortSignal,
 ): Promise<Response> {
-  // Browser Fetch injects Sec-Fetch-Mode even in Node. Keep the native
-  // browser-header denial; this fixed private wire is not browser traffic.
   return new Promise((resolve, reject) => {
     const refuse = () => reject(new Error("chatgpt_connection_unavailable"));
     const pending = request(
@@ -191,8 +188,6 @@ export async function nativeChatgptCredential(
         Object.keys(value).sort().join() === "code,connections" &&
         value.code === "chatgpt_connection_unavailable"
       ) {
-        // An authenticated native refusal carries current secret-free truth,
-        // not a new credential grant or a replay of the failed inference.
         applyChatgptConnections(value.connections);
       }
       throw new Error("chatgpt_connection_unavailable");

@@ -18,13 +18,9 @@ import {
   noteLocalFailure,
 } from "../diagnostics/local-failure";
 
-// A cooperative admission lease, not a SQLite transaction or a multi-user lock.
-// Never steal a stale lease: PID reuse and delayed writers make that unsafe.
 const registryKey = Symbol.for("ai-garmin-trainer.database-writers.v1");
 
 function processLeases(): Map<string, string> {
-  // Next chunks, development reloads and isolated module reloads share one
-  // process owner, not one listener/lease per module evaluation.
   const shared = globalThis as typeof globalThis & {
     [registryKey]?: Map<string, string>;
   };
@@ -41,10 +37,6 @@ function removeOwnedLease(path: string, identity: string): void {
     unlinkSync(path);
 }
 
-/** Only at process exit or synchronously immediately before killing our own group.
- * Never use this to switch a live database or to recover another/stale owner.
- * Exact identities stay authoritative; replacement/foreign leases are preserved.
- */
 export function releaseDatabaseWritersForProcessExit(): void {
   const leases = processLeases();
   for (const [path, identity] of leases) removeOwnedLease(path, identity);
@@ -52,8 +44,6 @@ export function releaseDatabaseWritersForProcessExit(): void {
 }
 
 function exclusiveProbe(database: string): void {
-  // libuv UV_FS_O_EXLOCK (include/uv/win.h) opens with a zero Windows share
-  // mode. Reading only; never truncates, creates or locks beyond this instant.
   const EXCLUSIVE = 0x10000000;
   let fd: number;
   try {
@@ -78,10 +68,6 @@ export function acquireDatabaseWriter(databasePath: string): () => void {
     if (!stat.isFile() || stat.nlink !== 1)
       throw new Error("Database must be a regular, unaliased local file.");
   }
-  // Source mode retains conventional /var -> /private/var parent semantics;
-  // canonicalizing the lease prevents alias-based concurrent writer admission
-  // (Windows: case, 8.3, junction and subst spellings share one lease).
-  // Desktop's stricter explicit-reference preflight remains independent.
   const database = exists
     ? realLocalPath(requested)
     : join(realLocalPath(dirname(requested)), basename(requested));
@@ -121,9 +107,6 @@ export function acquireDatabaseWriter(databasePath: string): () => void {
     if (leases.get(path) === identity) leases.delete(path);
   };
   try {
-    // Windows has no lsof: an exclusive no-sharing probe open fails while any
-    // other process holds the database open (SQLite always shares handles),
-    // and never modifies or locks the file beyond this instant.
     if (process.platform === "win32" && existsSync(database))
       exclusiveProbe(database);
     if (process.platform === "darwin" && existsSync(database)) {

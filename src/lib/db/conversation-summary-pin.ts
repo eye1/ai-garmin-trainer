@@ -19,7 +19,6 @@ export function summaryAuthority(): { control: number; manual: number } {
     .get() as { control: number; manual: number };
 }
 
-/** Called only inside the conversation owner's creation/adoption transaction. */
 export function adoptSummaryPin(conversationId: string, replace = false): void {
   const db = getDatabase();
   if (
@@ -35,7 +34,6 @@ export function adoptSummaryPin(conversationId: string, replace = false): void {
     )
     .get(conversationId) as
     { format_version: number; payload: string; seal: string } | undefined;
-  // Adoption is not authority to repair unsupported/corrupt saved bytes.
   if (
     existing &&
     (existing.format_version !== 2 ||
@@ -74,7 +72,6 @@ export function adoptSummaryPin(conversationId: string, replace = false): void {
   )
     return;
   const payload = JSON.stringify(pin);
-  // Preserve the existing sealed-envelope reader bound, not a text target.
   if (payload.length > 1024 * 1024) throw new Error("summary_input_capacity");
   db.prepare(
     `insert into conversation_summary_pin(conversation_id,format_version,payload,seal,reason) values(?,2,?,?,?)
@@ -103,7 +100,6 @@ export function readSummaryPin(conversationId: string): SummaryPin | null {
   if (row.payload.length > 1024 * 1024)
     return unreadable("Pinned summary exceeds its storage limit.");
   if (row.payload === "null") return null;
-  // Corruption preserves bytes and refuses consumption; it is not reset authority.
   if (seal(row.payload) !== row.seal)
     return unreadable("Pinned summary seal does not match.");
   try {
@@ -180,7 +176,6 @@ export function conversationSummaryStatus(conversationId: string) {
       !grounding.conversationContext.summaryRevoked,
     );
   } catch (error) {
-    // Unreadable old observation is not evidence of use.
     noteLocalFailure("Decode prior summary-use observation", error);
   }
   return {
