@@ -32,6 +32,21 @@ pub(crate) fn project_url(destination: &str) -> Result<&'static str, ()> {
 pub fn project_page(destination: &str) -> Result<(), ()> {
     fixed(project_url(destination)?)
 }
+pub fn folder(path: &std::path::Path) -> Result<(), ()> {
+    #[cfg(target_os = "macos")]
+    return std::process::Command::new("/usr/bin/open")
+        .arg(path)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(drop)
+        .and_then(|status| if status.success() { Ok(()) } else { Err(()) });
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        Err(())
+    }
+}
 fn fixed(url: &'static str) -> Result<(), ()> {
     #[cfg(target_os = "macos")]
     return std::process::Command::new("/usr/bin/open")

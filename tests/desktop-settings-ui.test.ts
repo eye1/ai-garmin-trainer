@@ -119,6 +119,38 @@ describe("trusted local desktop settings UI", () => {
       ),
     );
   });
+  it("reveals only the fixed native diagnostics folder and reports the outcome", async () => {
+    const original = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, args) =>
+      command === "reveal_diagnostics"
+        ? "Opened the diagnostics folder in Finder."
+        : original(command, args),
+    );
+    fireEvent.click(
+      within(document.getElementById("diagnostics-section")!).getByRole(
+        "button",
+        { name: "Show diagnostics in Finder" },
+      ),
+    );
+    await waitFor(() =>
+      expect(document.getElementById("diagnostics-status")?.textContent).toBe(
+        "Opened the diagnostics folder in Finder.",
+      ),
+    );
+    expect(invoke.mock.calls.map(([name]) => name)).toContain(
+      "reveal_diagnostics",
+    );
+    invoke.mockImplementation(async (command, args) => {
+      if (command === "reveal_diagnostics") throw new Error("private detail");
+      return original(command, args);
+    });
+    fireEvent.click(document.getElementById("reveal-diagnostics")!);
+    await waitFor(() =>
+      expect(document.getElementById("diagnostics-status")?.textContent).toBe(
+        "Diagnostics folder could not open.",
+      ),
+    );
+  });
   async function savedKeys() {
     let sent: unknown;
     const original = invoke.getMockImplementation()!;

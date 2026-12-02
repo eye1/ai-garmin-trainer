@@ -301,6 +301,168 @@ describe("complete-text real SQLite lifecycle", () => {
       ),
     ).not.toContain("private-provider-message");
   });
+  it("retries transient provider failures at about 1, 5 and 30 minutes, then parks until Retry grants a fresh budget", async () => {
+    complete();
+    noteSummaryActivity(now);
+    now += 3000;
+    const records: unknown[] = [];
+    const generate = vi.fn(async () => {
+      throw Object.assign(Error("private-provider-message"), {
+        failure: { category: "stream_interrupted", stage: "upstream_read" },
+      });
+    });
+    const engine = createSummaryEngine({
+      storage,
+      now: () => now,
+      identity: () => `transient-${generate.mock.calls.length}`,
+      current: () => true,
+      jitter: () => 7000,
+      recordFailure: (record) => records.push(record),
+      generation: {
+        generate,
+        failure: (error) =>
+          safeFailureDiagnostic((error as { failure: unknown }).failure),
+      },
+    });
+    for (const delay of [60_000, 300_000, 1_800_000]) {
+      await engine.tick(new AbortController().signal);
+      expect(storage.status(now).processing).toEqual({
+        state: "delayed",
+        retryAt: now + delay + 7000,
+      });
+      const calls = generate.mock.calls.length;
+      storage.status(now + delay);
+      await engine.tick(new AbortController().signal);
+      expect(generate).toHaveBeenCalledTimes(calls);
+      now += delay + 7000;
+    }
+    await engine.tick(new AbortController().signal);
+    expect(generate).toHaveBeenCalledTimes(4);
+    expect(storage.status(now)).toMatchObject({
+      reason: "summary_provider_failure",
+      processing: { state: "parked" },
+      pending: 1,
+      unpricedAttempts: 4,
+    });
+    expect(records).toEqual([
+      expect.objectContaining({ attempt: 1, outcome: "retry_scheduled" }),
+      expect.objectContaining({ attempt: 2, outcome: "retry_scheduled" }),
+      expect.objectContaining({ attempt: 3, outcome: "retry_scheduled" }),
+      expect.objectContaining({ attempt: 4, outcome: "parked" }),
+    ]);
+    now += 86_400_000;
+    await engine.tick(new AbortController().signal);
+    expect(generate).toHaveBeenCalledTimes(4);
+    storage.control("retry", now);
+    await engine.tick(new AbortController().signal);
+    expect(generate).toHaveBeenCalledTimes(5);
+    expect(storage.status(now).processing).toEqual({
+      state: "delayed",
+      retryAt: now + 60_000 + 7000,
+    });
+  });
+
+  it("a successful publication resets the transient retry count", async () => {
+    complete();
+    noteSummaryActivity(now);
+    now += 3000;
+    let fail = true;
+    const generate = vi.fn(async () => {
+      if (fail)
+        throw Object.assign(Error("x"), {
+          failure: {
+            category: "http_503",
+            stage: "upstream_request",
+            status: 503,
+          },
+        });
+      return {
+        patch: {
+          summary: "Short weekdays because of caregiving.",
+          exclude: [],
+        },
+        usage: { input: 1, output: 1, cached: 0 },
+      };
+    });
+    const engine = createSummaryEngine({
+      storage,
+      now: () => now,
+      identity: () => `reset-${generate.mock.calls.length}`,
+      current: () => true,
+      jitter: () => 0,
+      generation: {
+        generate,
+        failure: (error) =>
+          safeFailureDiagnostic((error as { failure: unknown }).failure),
+      },
+    });
+    await engine.tick(new AbortController().signal);
+    now += 60_000;
+    await engine.tick(new AbortController().signal);
+    expect(storage.status(now).processing).toEqual({
+      state: "delayed",
+      retryAt: now + 300_000,
+    });
+    now += 300_000;
+    fail = false;
+    await engine.tick(new AbortController().signal);
+    expect(storage.status(now)).toMatchObject({ reason: null, pending: 0 });
+    complete("later", "Prefers morning runs on weekends.");
+    noteSummaryActivity(now);
+    now += 3000;
+    fail = true;
+    await engine.tick(new AbortController().signal);
+    expect(storage.status(now).processing).toEqual({
+      state: "delayed",
+      retryAt: now + 60_000,
+    });
+  });
+
+  it.each([
+    [{ category: "http_401", stage: "upstream_request", status: 401 }],
+    [{ category: "http_400", stage: "upstream_request", status: 400 }],
+    [{ category: "connection_unavailable", stage: "native_credential" }],
+    [
+      {
+        category: "insufficient_quota",
+        stage: "upstream_request",
+        status: 429,
+      },
+    ],
+    [
+      {
+        category: "unsupported_output",
+        stage: "stream_validation",
+        status: 200,
+      },
+    ],
+  ])("parks non-transient provider failure %j immediately", async (failure) => {
+    complete();
+    noteSummaryActivity(now);
+    now += 3000;
+    const records: unknown[] = [];
+    const engine = createSummaryEngine({
+      storage,
+      now: () => now,
+      identity: () => "parked",
+      current: () => true,
+      jitter: () => 0,
+      recordFailure: (record) => records.push(record),
+      generation: {
+        generate: async () => {
+          throw Object.assign(Error("x"), { failure });
+        },
+        failure: (error) =>
+          safeFailureDiagnostic((error as { failure: unknown }).failure),
+      },
+    });
+    await engine.tick(new AbortController().signal);
+    expect(storage.status(now).processing).toEqual({ state: "parked" });
+    expect(records).toEqual([
+      expect.objectContaining({ attempt: 1, outcome: "parked" }),
+    ]);
+  });
+
   it("requests one advisory target without hidden word/percentage ceilings", async () => {
     storage.configure(true, "gpt-6-luna", 6000);
     complete();

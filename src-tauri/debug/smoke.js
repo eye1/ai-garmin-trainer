@@ -2976,6 +2976,128 @@
       }
     }
   }
+  const titleMemoryPrompt = "T0435 authored recovery week question";
+  const titleMemoryGenerated = "Authored generated title";
+  const memoryNoticeCopy =
+    "Memory updates are paused after a provider failure.";
+  function titleMemoryElements() {
+    const notices = document.querySelector(".chat-header-notices");
+    const bar = notices?.querySelector(":scope > .chat-title-bar");
+    const notice = notices?.querySelector(":scope > .memory-paused-notice");
+    const action = bar?.querySelector(".chat-title-action");
+    const dots = [
+      ...document.querySelectorAll(
+        ".app-nav .attention-dot, .app-menu-toggle .attention-dot",
+      ),
+    ].filter(visible);
+    return { notices, bar, notice, action, dots };
+  }
+  function titleMemoryObservation(action) {
+    const state = titleMemoryElements();
+    const retry = state.notice
+      ? [...state.notice.querySelectorAll("button")].find(
+          (el) => name(el) === "Retry memory updates",
+        )
+      : null;
+    return {
+      ok: true,
+      action,
+      trustedInput: false,
+      titleAction:
+        visible(state.action) &&
+        !state.action.disabled &&
+        name(state.action) === "Generate title",
+      titleRunning:
+        visible(state.action) && name(state.action) === "Generating title…",
+      titleFailed: visible(state.bar?.querySelector(".chat-title-error")),
+      authoredExcerpt:
+        state.bar?.querySelector(".chat-title-text")?.textContent ===
+        titleMemoryPrompt,
+      noticeVisible:
+        visible(state.notice) &&
+        state.notice.querySelector(":scope > span")?.textContent ===
+          memoryNoticeCopy,
+      noticeRetryEnabled: visible(retry) && !retry.disabled,
+      attention: state.dots.length > 0,
+      contained: document.documentElement.scrollWidth <= innerWidth,
+    };
+  }
+  async function titleMemoryAction(command) {
+    if (
+      !globalThis.__trainerOrdinaryIsolated ||
+      Object.keys(command).sort().join(",") !== "action,type" ||
+      !["observe", "generate-title", "memory-retry"].includes(command.action)
+    )
+      throw Error("Unsupported title/memory action");
+    if (observe().view !== "Trainer") throw Error("Trainer chat required");
+    const before = titleMemoryObservation(command.action);
+    if (command.action === "generate-title") {
+      if (!before.titleAction || !before.authoredExcerpt)
+        throw Error("Authored eligible title action required");
+      titleMemoryElements().action.click();
+    } else if (command.action === "memory-retry") {
+      if (!before.noticeVisible || !before.noticeRetryEnabled)
+        throw Error("Paused memory notice required");
+      target("Retry memory updates").click();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    return titleMemoryObservation(command.action);
+  }
+  function revealTitleMemory() {
+    const state = titleMemoryElements();
+    if (!state.notices) throw Error("Chat header unavailable");
+    const leaves = [];
+    if (state.bar) {
+      const text = state.bar.querySelector(".chat-title-text");
+      if (
+        ![titleMemoryPrompt, titleMemoryGenerated].includes(text?.textContent)
+      )
+        throw Error("Noncanonical chat title refused");
+      leaves.push(text, state.action);
+      const error = state.bar.querySelector(".chat-title-error");
+      if (error) {
+        if (
+          error.textContent !== "Title unavailable right now. Try again later."
+        )
+          throw Error("Noncanonical title error refused");
+        leaves.push(error);
+      }
+    }
+    if (state.notice) {
+      const span = state.notice.querySelector(":scope > span");
+      if (span?.textContent !== memoryNoticeCopy)
+        throw Error("Noncanonical memory notice refused");
+      leaves.push(span, ...state.notice.querySelectorAll(":scope > button"));
+    }
+    for (const el of document.querySelectorAll(
+      ".app-nav button, .app-menu-toggle",
+    ))
+      if (visible(el) && ["Memory", "Menu"].includes(name(el))) leaves.push(el);
+    for (const leaf of leaves) {
+      if (
+        !leaf ||
+        [...leaf.children].some((child) => !child.matches(".attention-dot"))
+      )
+        throw Error("Unsafe chat header element");
+      leaf.setAttribute("data-smoke-reveal", "");
+      for (
+        let node = leaf.parentElement;
+        node && node !== document.body;
+        node = node.parentElement
+      ) {
+        if (
+          [...node.childNodes].some(
+            (child) =>
+              child.nodeType === Node.TEXT_NODE && child.textContent.trim(),
+          )
+        )
+          throw Error("Private chat header ancestor refused");
+        node.setAttribute("data-smoke-reveal", "");
+      }
+      for (const dot of leaf.querySelectorAll(":scope > .attention-dot"))
+        dot.setAttribute("data-smoke-reveal", "");
+    }
+  }
   const ordinaryChatAnswer =
     "Authored weekday hike: 6543 m in 4321 s, 321 m ascent, mean HR 123. The elevation section averages 10% across 1000 m. Keep weekday climbing practice manageable; surface and technicality remain unknown.";
   function revealOrdinaryChat() {
@@ -4695,6 +4817,7 @@
       composer: "Trainer",
       conversation: "Trainer",
       "ordinary-chat": "Trainer",
+      "chat-header": "Trainer",
       memory: "Memory",
       sync: "Sync",
       profile: "Profile & data",
@@ -4965,6 +5088,7 @@
     if (command.view === "conversation") revealConversations();
     if (command.view === "tables") revealTables();
     if (command.view === "ordinary-chat") revealOrdinaryChat();
+    if (command.view === "chat-header") revealTitleMemory();
     if (command.view === "terrain") revealTerrain();
     if (command.view === "snowRuns") {
       if (snowNavigation) revealSnowNavigation();
@@ -5664,6 +5788,8 @@
         return terrainAction(command);
       case "activityLabels":
         return labelsAction(command);
+      case "titleMemory":
+        return titleMemoryAction(command);
       case "weeklyKpis":
         return weeklyKpiAction(command);
       case "click": {

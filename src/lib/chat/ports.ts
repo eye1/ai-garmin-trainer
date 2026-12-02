@@ -48,7 +48,11 @@ export type ChatGenerator = ((
 export type ChatTurnPorts = {
   history?: ConversationHistoryPorts;
   claimConversationTitle?(message: StoredChatMessage): boolean;
-  generateConversationTitle?(firstPrompt: string): Promise<string | null>;
+  generateConversationTitle?(
+    firstPrompt: string,
+    options?: { retry?: () => boolean },
+  ): Promise<string | null>;
+  conversationTitlePending?(message: StoredChatMessage): boolean;
   finishConversationTitle?(
     message: StoredChatMessage,
     title: string | null,
