@@ -11,6 +11,7 @@ import {
   TOKEN_PATH,
   type Account,
 } from "./official-api-fixture";
+import { integrationTimeoutMs } from "./test-timeouts";
 
 const KEY = "synthetic-wiring-key-0001";
 let directory: string;
@@ -397,91 +398,95 @@ describe("KPI measurements through real composition (T0328)", () => {
     expect(refresh.mock.calls[0]).toHaveLength(1);
   });
 
-  it("recomputes stored actuals in a real bounded child via explicit POST only, never on GET or points", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-09-22T12:00:00Z"));
-    const { store, timeZone } = await seed();
-    const { upsertActivities } = await import("./storage-fixture");
-    upsertActivities([
-      {
-        garminId: "w1",
-        name: "Authored run",
-        sport: "running",
-        startedAt: new Date("2026-09-21T12:00:00"),
-        durationSec: 1800,
-      } as Parameters<typeof upsertActivities>[0][number],
-    ]);
-    const before = JSON.stringify([
-      store.readKpis("2026-09-21"),
-      store.readKpis("2026-09-14"),
-    ]);
-    const weeklyRoute = await import("../src/app/api/weekly/route");
-    const read = async () =>
-      (
-        (await weeklyRoute
-          .GET(
-            new Request(
-              `http://localhost/api/weekly?view=progress&from=2026-09-21&through=2026-09-21&timeZone=${encodeURIComponent(timeZone)}`,
-            ),
-          )
-          .json()) as { weeks: { kpis: { measured: unknown } }[] }
-      ).weeks[0].kpis.measured;
-    expect(await read()).toBeNull();
-    const post = (body: unknown) =>
-      weeklyRoute.POST(
-        new Request("http://localhost/api/weekly", {
-          method: "POST",
-          body: JSON.stringify(body),
-        }),
-      );
-    expect(
-      await (await post({ action: "refresh-current-week", timeZone })).json(),
-    ).toEqual({
-      weekStart: "2026-09-21",
-      status: "refreshed",
-      previous: { weekStart: "2026-09-14", status: "refreshed" },
-      failed: 0,
-    });
-    expect(
-      store.readMeasurements("2026-09-14")?.concepts["authored-sessions"]
-        .success?.values,
-    ).toEqual({ count: 0 });
-    upsertActivities([
-      {
-        garminId: "late-previous",
-        name: "Authored late run",
-        sport: "running",
-        startedAt: new Date("2026-09-20T12:00:00"),
-        durationSec: 6480,
-      } as Parameters<typeof upsertActivities>[0][number],
-    ]);
-    expect(
-      (await post({ action: "refresh-current-week", timeZone })).status,
-    ).toBe(200);
-    expect(
-      store.readMeasurements("2026-09-14")?.concepts["authored-sessions"]
-        .success?.values,
-    ).toEqual({ count: 1 });
-    const measured = store.readMeasurements("2026-09-21");
-    expect(measured?.concepts["authored-sessions"].success).toMatchObject({
-      recipeVersion: 1,
-      status: "measured",
-      values: { count: 1 },
-    });
-    expect(await read()).toEqual(measured);
-    expect(store.readMeasurements("2026-09-21")?.revision).toBe(
-      measured?.revision,
-    );
-    expect((await post({ action: "rescore", timeZone })).status).toBe(400);
-    expect(
-      (await post({ action: "refresh-current-week", timeZone: "invalid" }))
-        .status,
-    ).toBe(400);
-    expect(
-      JSON.stringify([
+  it(
+    "recomputes stored actuals in a real bounded child via explicit POST only, never on GET or points",
+    async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-09-22T12:00:00Z"));
+      const { store, timeZone } = await seed();
+      const { upsertActivities } = await import("./storage-fixture");
+      upsertActivities([
+        {
+          garminId: "w1",
+          name: "Authored run",
+          sport: "running",
+          startedAt: new Date("2026-09-21T12:00:00"),
+          durationSec: 1800,
+        } as Parameters<typeof upsertActivities>[0][number],
+      ]);
+      const before = JSON.stringify([
         store.readKpis("2026-09-21"),
         store.readKpis("2026-09-14"),
-      ]),
-    ).toBe(before);
-  }, 30000);
+      ]);
+      const weeklyRoute = await import("../src/app/api/weekly/route");
+      const read = async () =>
+        (
+          (await weeklyRoute
+            .GET(
+              new Request(
+                `http://localhost/api/weekly?view=progress&from=2026-09-21&through=2026-09-21&timeZone=${encodeURIComponent(timeZone)}`,
+              ),
+            )
+            .json()) as { weeks: { kpis: { measured: unknown } }[] }
+        ).weeks[0].kpis.measured;
+      expect(await read()).toBeNull();
+      const post = (body: unknown) =>
+        weeklyRoute.POST(
+          new Request("http://localhost/api/weekly", {
+            method: "POST",
+            body: JSON.stringify(body),
+          }),
+        );
+      expect(
+        await (await post({ action: "refresh-current-week", timeZone })).json(),
+      ).toEqual({
+        weekStart: "2026-09-21",
+        status: "refreshed",
+        previous: { weekStart: "2026-09-14", status: "refreshed" },
+        failed: 0,
+      });
+      expect(
+        store.readMeasurements("2026-09-14")?.concepts["authored-sessions"]
+          .success?.values,
+      ).toEqual({ count: 0 });
+      upsertActivities([
+        {
+          garminId: "late-previous",
+          name: "Authored late run",
+          sport: "running",
+          startedAt: new Date("2026-09-20T12:00:00"),
+          durationSec: 6480,
+        } as Parameters<typeof upsertActivities>[0][number],
+      ]);
+      expect(
+        (await post({ action: "refresh-current-week", timeZone })).status,
+      ).toBe(200);
+      expect(
+        store.readMeasurements("2026-09-14")?.concepts["authored-sessions"]
+          .success?.values,
+      ).toEqual({ count: 1 });
+      const measured = store.readMeasurements("2026-09-21");
+      expect(measured?.concepts["authored-sessions"].success).toMatchObject({
+        recipeVersion: 1,
+        status: "measured",
+        values: { count: 1 },
+      });
+      expect(await read()).toEqual(measured);
+      expect(store.readMeasurements("2026-09-21")?.revision).toBe(
+        measured?.revision,
+      );
+      expect((await post({ action: "rescore", timeZone })).status).toBe(400);
+      expect(
+        (await post({ action: "refresh-current-week", timeZone: "invalid" }))
+          .status,
+      ).toBe(400);
+      expect(
+        JSON.stringify([
+          store.readKpis("2026-09-21"),
+          store.readKpis("2026-09-14"),
+        ]),
+      ).toBe(before);
+    },
+    integrationTimeoutMs,
+  );
 });

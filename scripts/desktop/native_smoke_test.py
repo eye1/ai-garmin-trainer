@@ -273,17 +273,72 @@ class OwnershipTests(unittest.TestCase):
                 run.command({'type': 'click', 'target': 'Save Profile'})
             self.assertEqual(run.http.call_count, 1)
 
+    def test_daily_health_captures_require_both_boxes_in_each_size(self):
+        from unittest.mock import Mock
+
+        def masked(box, **changes):
+            return {'box': box, 'color': 'rgba(0, 0, 0, 0)', 'textShadow': 'none'} | changes
+
+        run = Run.__new__(Run)
+        good = {'ok': True, 'maskedText': [masked('status'), masked('help')]}
+        run.command = Mock(return_value=good)
+        self.assertEqual(run.health_captures(daily=True), {'narrow': good, 'wide': good})
+        for entry, error in [
+            (masked('help', textShadow='rgb(255, 0, 0) 1px 1px 0px'), 'text shadow is not none'),
+            (masked('help', textShadow=''), 'text shadow is not none'),
+            (masked('help', color='rgb(255, 0, 0)'), 'color is not transparent'),
+            (None, 'masked box missing'),
+        ]:
+            with self.subTest(error=error, entry=entry):
+                incomplete = [masked('status')] + ([entry] if entry else [])
+                run.command = Mock(side_effect=[good, {'ok': True, 'maskedText': incomplete}])
+                with self.assertRaisesRegex(ValueError, f'^Health capture-wide help: {error}$'):
+                    run.health_captures(daily=True)
+                self.assertEqual(run.command.call_count, 2)
+        run.command = Mock(return_value={'ok': True})
+        with self.assertRaisesRegex(
+            ValueError, '^Health capture-narrow status: masked box missing$'
+        ):
+            run.health_captures(daily=True)
+        run.command.assert_called_once_with({'type': 'health', 'action': 'capture-narrow'})
+
     def test_health_scenario_is_finite_and_never_retries_failed_actions(self):
         from unittest.mock import Mock
 
+        def command_result(command):
+            nonlocal mode
+            action = command.get('action')
+            if action in ['daily', 'weekly', 'monthly']:
+                mode = action
+            if action in ['capture-narrow', 'capture-wide']:
+                return daily_capture if mode == 'daily' else {'ok': True}
+            return {'ok': True, 'healthPreviousEnabled': True}
+
+        mode = 'daily'
+        daily_capture = {
+            'ok': True,
+            'maskedText': [
+                {'box': box, 'color': 'rgba(0, 0, 0, 0)', 'textShadow': 'none'}
+                for box in ['status', 'help']
+            ],
+        }
         run = Run.__new__(Run)
         run.root = Path('/unused')
         run.wait = Mock()
-        run.command = Mock(return_value={'ok': True, 'healthPreviousEnabled': True})
+        run.command = Mock(side_effect=command_result)
         with patch('native_smoke.private_json') as receipt:
             run.health_scenario(synthetic_calories=True)
-            self.assertTrue(receipt.call_args.args[1]['rangeTabsAwayBack'])
-            self.assertTrue(receipt.call_args.args[1]['syntheticCalories'])
+            result = receipt.call_args.args[1]
+            self.assertTrue(result['rangeTabsAwayBack'])
+            self.assertTrue(result['syntheticCalories'])
+            for case in ['calories', 'sleep-daily']:
+                self.assertEqual(
+                    result['captures'][case], dict.fromkeys(['narrow', 'wide'], daily_capture)
+                )
+            for case in ['sleep-weekly', 'sleep-monthly']:
+                self.assertEqual(
+                    result['captures'][case], dict.fromkeys(['narrow', 'wide'], {'ok': True})
+                )
         actions = [call.args[0] for call in run.command.call_args_list]
         self.assertEqual(
             [action['action'] for action in actions if action['type'] == 'health'],

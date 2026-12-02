@@ -11,6 +11,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { TrainerDashboard } from "../src/app/trainer-dashboard";
 import { stubNativeDialog } from "./native-dialog-stub";
+import { integrationTimeoutMs } from "./test-timeouts";
 
 afterEach(() => {
   cleanup();
@@ -156,14 +157,18 @@ it.each([false, true])(
   },
 );
 
-it("bounds unresolved title refresh to four reads even after server shutdown", async () => {
-  const app = await setup(false);
-  const reads = app.listReads();
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 5500));
-  });
-  expect(app.listReads()).toBe(reads + 4);
-}, 10000);
+it(
+  "bounds unresolved title refresh to four reads even after server shutdown",
+  async () => {
+    const app = await setup(false);
+    const reads = app.listReads();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5500));
+    });
+    expect(app.listReads()).toBe(reads + 4);
+  },
+  integrationTimeoutMs,
+);
 
 it("does not start a title refresh if the response arrives after unmount", async () => {
   const app = await setup(false, false);

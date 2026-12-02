@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import type { KpiMeasurementWindow } from "../src/lib/weekly/kpi-contracts";
 import { validateRecipeSql } from "../src/lib/ai/analytics/policy";
+import { integrationTimeoutMs } from "./test-timeouts";
 
 const window: KpiMeasurementWindow = {
   weekStart: "2026-11-09",
@@ -174,40 +175,44 @@ it("avoids HR-zone join fan-out and keeps missing ascent unknown, not zero", asy
   ]);
 });
 
-it("hard-stops expensive and allocation-heavy recipes and isolates them from valid ones", async () => {
-  await load();
-  const { createKpiRecipeExecution } =
-    await import("../src/lib/ai/analytics/recipe-execution");
-  const execution = createKpiRecipeExecution();
-  const valid = {
-    conceptId: "count",
-    sql: "select count(*) as n from activity where started_at >= :week_start_ms and started_at < :week_end_ms",
-    tracks: [{ key: "n", signature: "s" }],
-  };
-  const forever = {
-    conceptId: "forever",
-    sql: "with recursive c(x) as (select 1 union all select x+1 from c) select count(*) as n from c left join activity on 0 where :week_start_ms < :week_end_ms",
-    tracks: [{ key: "n", signature: "s" }],
-  };
-  const heavy = {
-    conceptId: "heavy",
-    sql: "with recursive c(x) as (select 1 union all select x+1 from c limit 5000000) select length(group_concat(hex(randomblob(64)))) as n from c left join activity on 0 where :week_start_ms < :week_end_ms",
-    tracks: [{ key: "n", signature: "s" }],
-  };
-  const started = Date.now();
-  let ticks = 0;
-  const interval = setInterval(() => (ticks += 1), 50);
-  const run = await execution.run([forever, valid, heavy], window);
-  clearInterval(interval);
-  expect(Date.now() - started).toBeLessThan(8000);
-  expect(ticks).toBeGreaterThan(10);
-  expect(run.outcomes).toEqual([
-    { conceptId: "forever", status: "failed", reason: "resource_limit" },
-    { conceptId: "count", status: "measured", values: { n: 0 } },
-    expect.objectContaining({ conceptId: "heavy", status: "failed" }),
-  ]);
-  expect(run.basis).toMatch(/^[0-9a-f]{64}$/);
-}, 20000);
+it(
+  "hard-stops expensive and allocation-heavy recipes and isolates them from valid ones",
+  async () => {
+    await load();
+    const { createKpiRecipeExecution } =
+      await import("../src/lib/ai/analytics/recipe-execution");
+    const execution = createKpiRecipeExecution();
+    const valid = {
+      conceptId: "count",
+      sql: "select count(*) as n from activity where started_at >= :week_start_ms and started_at < :week_end_ms",
+      tracks: [{ key: "n", signature: "s" }],
+    };
+    const forever = {
+      conceptId: "forever",
+      sql: "with recursive c(x) as (select 1 union all select x+1 from c) select count(*) as n from c left join activity on 0 where :week_start_ms < :week_end_ms",
+      tracks: [{ key: "n", signature: "s" }],
+    };
+    const heavy = {
+      conceptId: "heavy",
+      sql: "with recursive c(x) as (select 1 union all select x+1 from c limit 5000000) select length(group_concat(hex(randomblob(64)))) as n from c left join activity on 0 where :week_start_ms < :week_end_ms",
+      tracks: [{ key: "n", signature: "s" }],
+    };
+    const started = Date.now();
+    let ticks = 0;
+    const interval = setInterval(() => (ticks += 1), 50);
+    const run = await execution.run([forever, valid, heavy], window);
+    clearInterval(interval);
+    expect(Date.now() - started).toBeLessThan(8000);
+    expect(ticks).toBeGreaterThan(10);
+    expect(run.outcomes).toEqual([
+      { conceptId: "forever", status: "failed", reason: "resource_limit" },
+      { conceptId: "count", status: "measured", values: { n: 0 } },
+      expect.objectContaining({ conceptId: "heavy", status: "failed" }),
+    ]);
+    expect(run.basis).toMatch(/^[0-9a-f]{64}$/);
+  },
+  integrationTimeoutMs,
+);
 
 it("re-admits every execution, hides unlisted columns and reports schema drift honestly", async () => {
   await load();
