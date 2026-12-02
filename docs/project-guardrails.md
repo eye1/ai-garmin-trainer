@@ -2,6 +2,26 @@
 
 [Validation](validation.md) owns setup and execution profiles. After pinned setup, `npm ci && CI=true npm run validate` is comprehensive local validation; push `validate:ci` omits the production build. Checks do not rewrite source. Fix formatting explicitly with Prettier, pinned rustfmt or Ruff; type generation/build create ignored output.
 
+## Comments
+
+New comments are not allowed. A comment that restates the code, describes a past implementation or excuses a workaround does not belong in the source. Put a durable decision in a guide or an [ADR](adr/README.md), and fix a workaround instead of explaining it. Python docstrings are strings, not comments, and Markdown is out of scope.
+
+`npm run comments` scans every tracked `.ts .tsx .js .mjs .cjs .py .rs .css .sh .swift .html .yml .yaml .toml` file with a language-aware tokenizer, so text in strings, templates, regexes and URLs is never counted. It compares per-file counts of non-exempt comments with `scripts/comment-baseline.json` and blocks in `validate` and `validate:ci`. It fails for a comment in a file that is not in the baseline, for a count above its baseline and for a baseline entry above the actual count, naming file and line.
+
+Exempt, in this exact functional form only:
+
+- a first-line shebang `#!`;
+- `eslint-disable*`, `@ts-expect-error`, `@ts-ignore` and `prettier-ignore`;
+- `@vitest-environment <name>`;
+- `@public <reason>` for Knip dynamic contracts;
+- `# noqa: <code>` with an optional reason and `# fmt: skip|off|on`;
+- `/* turbopackIgnore: true */`;
+- `// SAFETY: <reason>` on Rust `unsafe`, with its continuation lines.
+
+A new exemption needs a tool that reads the comment, and is added to `scripts/check-comments.mjs`, its tests and this list.
+
+The baseline holds the comments that remain. It only goes down: `npm run comments:lower` lowers counts and drops cleared files, and never raises a count or adds a file. Lower the baseline in the same change that removes a comment. Raising it, or adding a file, needs an explicit decision recorded with the change.
+
 ## Lint selection
 
 ESLint 9 uses Next 16 core-web-vitals/React hooks, TypeScript recommended, no explicit `any` and no unused variables (underscore arguments are intentional). SonarJS 4 blocks identical functions/branches/conditions, overwritten elements, extra arguments, ignored returns, inverted boolean checks, collection-size misuse, redundant jumps and use of empty returns. Duplicate-string and cognitive-complexity are not selected: repeated vocabulary need not duplicate knowledge, and there is no measured numerical complexity budget. This grants no baseline/debt waiver.
