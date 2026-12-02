@@ -91,7 +91,7 @@ class IntegratedMemoryLiveTests(unittest.TestCase):
             self.assertEqual((envelope.root / 'effect-0.json').read_bytes(), original)
             self.assertEqual((envelope.root / 'approval.json').read_bytes(), approval)
             with self.assertRaises(ValueError):
-                live.Envelope(root, current, path)  # Stale snapshot cannot hide new claims.
+                live.Envelope(root, current, path)
 
     def test_unsettled_wrong_scope_missing_or_understated_receipt_never_reopens(self):
         for mutation in ['unsettled', 'source', 'scope', 'claims', 'budget', 'success']:
@@ -158,7 +158,7 @@ class IntegratedMemoryLiveTests(unittest.TestCase):
             )
             before = {p.name: p.read_bytes() for p in old.root.iterdir()}
             with self.assertRaises(ValueError):
-                live.read_receipt(success)  # Lineage recovery still refuses success.
+                live.read_receipt(success)
             with self.assertRaises(ValueError):
                 live.Envelope(root, BINDING, success, approved_reallocation=True)
             continued = live.Envelope(
@@ -400,9 +400,9 @@ class IntegratedMemoryLiveTests(unittest.TestCase):
             for name, value in original.items():
                 self.assertEqual((budget.root / name).read_bytes(), value)
             for _ in range(8):
-                budget.claim('boot')  # Beyond both original and seven-boot caps.
+                budget.claim('boot')
             for _ in range(30):
-                budget.claim('chat')  # Beyond seven, twelve AND proposed28.
+                budget.claim('chat')
             self.assertEqual(budget.total, 4511)
             self.assertTrue(budget.has_capacity(0, 6))
             self.assertFalse(budget.has_capacity(0, 7))
@@ -424,13 +424,9 @@ class IntegratedMemoryLiveTests(unittest.TestCase):
             )
             self.assertEqual(restored.total, 4997)
             with self.assertRaises(ValueError):
-                live.Envelope(
-                    root, BINDING, prior, approved_reallocation=True, budget_only=True
-                )  # Stale.
+                live.Envelope(root, BINDING, prior, approved_reallocation=True, budget_only=True)
             with self.assertRaises(ValueError):
-                live.Envelope(
-                    root, BINDING, latest, approved_reallocation=True
-                )  # Explicit current authority required.
+                live.Envelope(root, BINDING, latest, approved_reallocation=True)
             amendment = budget.root / 'amendment-v2-budget-only.json'
             changed = json.loads(amendment.read_text())
             changed['maximumMilliUsd'] = 6000
@@ -445,9 +441,7 @@ class IntegratedMemoryLiveTests(unittest.TestCase):
                 live.Envelope(root, BINDING, budget_only=True)
             self.assertFalse((root / 't0272-integrated-memory-approved-usd200').exists())
             envelope = live.Envelope(root, BINDING)
-            envelope.limits = (
-                live.BUDGET_ONLY
-            )  # Unit-test admission at exact arithmetic boundary only.
+            envelope.limits = live.BUDGET_ONLY
             for _ in range(25):
                 envelope.claim('boot')
             self.assertEqual(envelope.total, 5000)
@@ -842,7 +836,7 @@ class IntegratedMemoryLiveTests(unittest.TestCase):
             loaded = live.Envelope(root, BINDING, continued, approved_reallocation=True)
             self.assertEqual(loaded.total, 1967)
             with self.assertRaises(ValueError):
-                live.Envelope(root, BINDING, continued)  # File/unused dollars are not authority.
+                live.Envelope(root, BINDING, continued)
             value = json.loads((old.root / 'amendment-v1.json').read_text())
             value['priorClaimSha256'][0] = '0' * 64
             (old.root / 'amendment-v1.json').write_text(json.dumps(value))
@@ -1038,7 +1032,6 @@ class IntegratedMemoryLiveTests(unittest.TestCase):
             for binding in [{}, {**BINDING, 'source': 'unknown'}, {**BINDING, 'extra': 'c' * 64}]:
                 with self.assertRaises(ValueError):
                     live.Envelope(Path(folder), binding)
-        # Current standard prices, conservatively treating every input as a 12h write.
         self.assertLess(6 * (27033 * 0.25 + 4096 * 0.50) / 1_000_000 + 0.01, 0.08)
         self.assertLess((8000 * 0.25 + 2048 * 0.50) / 1_000_000, 0.01)
         self.assertLess((2048 * 0.25 + 120 * 0.50) / 1_000_000, 0.001)

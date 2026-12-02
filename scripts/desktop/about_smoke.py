@@ -23,13 +23,11 @@ def about(run):
     initial = wait_about(run, 'ready', True)
     if not initial['visible'] or not initial['closeFocused']:
         raise ValueError('About must be visible with Close focused inside its own WebView')
-    run.command({'type': 'about', 'action': 'open'})  # Reuse existing window.
+    run.command({'type': 'about', 'action': 'open'})
     capture = run.command({'type': 'about', 'action': 'capture'})
     run.capture_results.append(
         {'view': 'about', 'state': 'opened', 'runId': run.id, 'boot': run.boot, **capture}
     )
-    # Quiet smoke checks actual hrefs against the native fixed destinations;
-    # browser activation belongs only to the explicitly presented check.
     if not initial['linksMatch']:
         raise ValueError('About link destinations do not match fixed native routes')
     run.command({'type': 'about', 'action': 'escape'})

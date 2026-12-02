@@ -17,9 +17,6 @@ export type ReviewedKpiSourceMapping = {
   planRevisions: Record<string, string>;
 };
 
-/** Explicit maintenance only: finite reviewed mappings, never extraction,
- * startup, rescoring, or model invocation. The outer owner admits the target.
- */
 export function backfillWeeklyKpis(
   store: WeeklyStore,
   mappings: ReviewedKpiMapping[],
@@ -120,8 +117,6 @@ export function backfillWeeklyKpis(
   });
 }
 
-/** Separate existing-state maintenance: source bindings only, never replacement
- * values, identity remapping, rescoring or an overwrite mode on backfill. */
 export function reconcileKpiSources(
   store: WeeklyStore,
   mappings: ReviewedKpiSourceMapping[],
@@ -178,10 +173,8 @@ export function reconcileKpiSources(
 }
 
 export type ReviewedKpiPointMapping = {
-  /** Exact current narrative record and structured state, as reviewed. */
   source: WeeklyRecord;
   expected: WeeklyKpis;
-  /** Reviewed per-measurement replacement and matching narrative text. */
   replacement: { record: WeeklyRecord; state: WeeklyKpis };
   newRevision: string;
 };
@@ -213,7 +206,6 @@ function sameNarrativeIdentity(
   before: WeeklyRecord,
   after: WeeklyRecord,
 ): boolean {
-  // Only document text may change; revisions, titles and bindings stay exact.
   const shape = (record: WeeklyRecord) =>
     JSON.stringify([
       record.weekStart,
@@ -228,9 +220,6 @@ function sameNarrativeIdentity(
   return shape(before) === shape(after);
 }
 
-/** Explicit maintenance only: replace reviewed legacy item-level point pools
- * with operator-approved per-measurement points and matching narrative text.
- * Never chooses weights, touches unlisted weeks or replays a changed source. */
 export function mapKpiPoints(
   store: WeeklyStore,
   mappings: ReviewedKpiPointMapping[],

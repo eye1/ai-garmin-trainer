@@ -14,13 +14,6 @@ import {
   type GarminReadControl,
 } from "./history-policy";
 
-/**
- * Explicit, resumable maintenance backfill of the additional Garmin evidence
- * over stored history. Fresh official reads only; it shares the reader and
- * normalizers with foreground Sync, writes only extras/coverage plus its own
- * checkpoint, never creates days/activities and never touches sync/finality
- * state. Every invocation is separately authorized by its caller.
- */
 const EXTRA_BACKFILL_CONTRACT = "garmin-extra-backfill-v1";
 const DAILY_BLOCK_DAYS = 31;
 const ACTIVITY_WINDOW_DAYS = 90;
@@ -48,7 +41,6 @@ type Checkpoint = {
   endDate: string;
   pass: number;
   phase: Phase;
-  /** Next date (daily/activities) or last processed `startedAt|garminId` (details). */
   cursor: string;
 };
 
@@ -79,7 +71,6 @@ export type ExtraBackfillStorePort = {
 export type ExtraBackfillInput = {
   startDate: string;
   endDate: string;
-  /** Opaque identity of the selected target (never key material). */
   target: string;
   schemaVersion: number;
   cancelled?: () => boolean;
@@ -121,7 +112,6 @@ function minDate(a: string, b: string): string {
   return a < b ? a : b;
 }
 
-/** Auth, rate limiting, cancellation and budget end the invocation. */
 function fatal(error: unknown): boolean {
   return (
     error instanceof SyncPause ||
@@ -155,11 +145,6 @@ function parseCheckpoint(raw: string | null): Checkpoint | null | "corrupt" {
   }
 }
 
-/**
- * Serial, paced, finite request admission for one maintenance invocation:
- * a hard request and wall-clock budget plus a minimum spacing between
- * requests. Exhaustion is a resumable stop, never a retry loop.
- */
 export function createBackfillControl(options: {
   maxRequests: number;
   maxMs: number;
@@ -230,7 +215,6 @@ export function createExtraBackfill(deps: {
     if (saved === "corrupt") return refused("checkpoint-corrupt");
     let state: Checkpoint;
     if (saved && saved.phase !== "done") {
-      // An unfinished operation resumes only under its exact original binding.
       if (
         saved.schemaVersion !== input.schemaVersion ||
         saved.target !== input.target ||
@@ -287,7 +271,6 @@ export function createExtraBackfill(deps: {
           state.endDate,
         );
         const next = shiftDate(end, 1);
-        // Only stored days, and only those not already settled for every group.
         const stored = store.storedDates(start, end);
         const pending = stored.filter((date) =>
           DAILY_GROUPS.some((group) => !store.settled(group, [date]).has(date)),
@@ -312,7 +295,6 @@ export function createExtraBackfill(deps: {
             }
             if (evidence.extras) days.push(evidence.extras);
           }
-          // Account guard: stored step history must recognisably match.
           if (compared >= 3 && matched === 0)
             throw new Refusal("account-or-target-mismatch");
         } catch (error) {
@@ -366,8 +348,6 @@ export function createExtraBackfill(deps: {
         }
         const extras: ActivityListExtras[] = [];
         const seen = new Set<string>();
-        // Garmin lists by local start date; stored dates are UTC. One day of
-        // padding on each side keeps edge activities inside some window.
         const listStart = shiftDate(start, -1);
         const listEnd = shiftDate(end, 1);
         try {
@@ -408,8 +388,6 @@ export function createExtraBackfill(deps: {
         }
         consecutiveFailures = 0;
         counts.listWindows += 1;
-        // Account guard: stored activities must recognisably reappear in the
-        // fresh list (deleted-on-Garmin activities may be missing, not most).
         const found = stored.filter((activity) => seen.has(activity.garminId));
         if (
           found.length === 0 ||
@@ -427,7 +405,6 @@ export function createExtraBackfill(deps: {
         counts.sourceNotLocal += extras.filter(
           (item) => !local.has(item.garminId),
         ).length;
-        // Extras never create activities; unknown IDs are ignored by storage.
         save({ cursor: next }, () =>
           store.upsertActivityListExtras(
             extras.filter((item) => local.has(item.garminId)),
@@ -445,8 +422,6 @@ export function createExtraBackfill(deps: {
         }));
       while (state.phase === "details") {
         checkStop();
-        // A stable key cursor: activities synced between invocations neither
-        // shift nor skip remaining work.
         const current = stored.find((activity) => activity.key > state.cursor);
         if (!current) {
           save({ phase: "done", cursor: "" });

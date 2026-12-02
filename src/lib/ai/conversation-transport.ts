@@ -6,7 +6,6 @@ import {
 } from "../chat/conversation-replay";
 import { LocalFailure } from "../diagnostics/local-failure";
 
-/** Internal per-request declaration; removed before either provider call. */
 const CONVERSATION_BUDGET_HEADER = "x-pivan-conversation-budget";
 
 async function countResponseInput(
@@ -96,7 +95,6 @@ export function conversationTextCounter(
   };
 }
 
-/** Exact post-SDK Responses boundary. No token guess or extra credential owner. */
 export function countedConversationFetch(
   transport: typeof fetch = fetch,
   assertCurrent?: () => void,
@@ -178,7 +176,6 @@ export function countedConversationFetch(
         )
       )
         throw new Error("conversation_serialization_unsupported");
-      // Same policy/tools/fresh tail, removing only the neutral historical input.
       const base = await countResponseInput(transport, countedInit, {
         ...payload,
         input: [
@@ -187,8 +184,6 @@ export function countedConversationFetch(
         ],
       });
       assertCurrent?.();
-      // Memory is immutable continuity, never a same-conversation compaction
-      // source. Its measured allowance must not manufacture repeated H compaction.
       const memory = declaration.memoryTokens ?? 0;
       const history = Math.max(0, tokens - base - memory);
       if (history >= 0.8 * Math.max(0, limit - base - memory))

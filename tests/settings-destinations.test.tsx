@@ -281,15 +281,12 @@ it.each([
       "Clear chat/profile",
       "Disconnect Garmin/delete data",
     ]);
-    // jsdom does not model closed-details layout, tab order or trusted key defaults.
-    // Assert the native hiding boundary for every body node, not DOM text absence.
     for (const element of [...paragraphs, ...actions]) {
       expect(element.closest("details:not([open])")).toBe(disclosure);
       expect(summary.contains(element)).toBe(false);
     }
     summary.focus();
     expect(document.activeElement).toBe(summary);
-    // A zero-detail click is the activation-equivalent seam, not native keyboard proof.
     fireEvent.click(summary, { detail });
     expect(disclosure.open).toBe(true);
     for (const element of [...paragraphs, ...actions]) {

@@ -2,11 +2,6 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-/**
- * The official Personal API reader is the product's only Garmin path: no
- * connector, Python helper, external tool search or Garmin child process may
- * remain reachable from product source, packaging or activation.
- */
 function files(root: string): string[] {
   return readdirSync(root).flatMap((name) => {
     const path = join(root, name);
@@ -24,7 +19,6 @@ const product = [
   "src-tauri/ui/index.html",
 ];
 
-/** Executable text only: comments and Rust unit-test modules are excluded. */
 function code(path: string): string {
   let text = readFileSync(path, "utf8");
   if (path.endsWith(".rs")) text = text.split("#[cfg(test)]\nmod tests")[0];

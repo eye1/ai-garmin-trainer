@@ -334,7 +334,6 @@ describe("finite representative authored smoke recipe", () => {
       expect(() => recipe(bad, name, "2026-11-01")).toThrow();
     for (const bad of ["../escape", "ordinary", "/absolute"])
       expect(() => recipe(root, bad, "2026-11-01")).toThrow();
-    // A hardlinked existing output never becomes a replacement target.
     linkSync(output.path, join(root, "hardlink"));
     expect(() => recipe(root, name, "2026-11-01")).toThrow();
     chmodSync(root, 0o755);
@@ -349,13 +348,11 @@ describe("finite representative authored smoke recipe", () => {
       populate(db, "2026-11-01");
       expect(verify(db, "synthetic").coverage).toBe("ok");
       const one = (sql: string) => db.prepare(sql).get();
-      // Dates relative to the anchor: index 0 is 2026-11-01.
       expect(
         one(
           "select weekly_avg_ms as w, baseline_balanced_low_ms as lo, baseline_balanced_upper_ms as hi from daily_hrv_detail where date='2026-11-01'",
         ),
       ).toEqual({ w: 46, lo: 40, hi: 55 });
-      // A lower-only baseline and a dateless gap exist so no band is drawn for them.
       expect(
         one(
           "select baseline_balanced_upper_ms as hi from daily_hrv_detail where date='2026-10-29'",
@@ -366,7 +363,6 @@ describe("finite representative authored smoke recipe", () => {
           "select count(*) as n from daily_hrv_detail where date='2026-10-28'",
         ),
       ).toEqual({ n: 0 });
-      // Measured zero versus null stays distinguishable.
       expect(
         one(
           "select medium_seconds as m, high_seconds as h from daily_stress where date='2026-11-01'",
@@ -385,7 +381,6 @@ describe("finite representative authored smoke recipe", () => {
       expect(one("select count(*) as n from vo2_max_reading")).toEqual({
         n: 4,
       });
-      // Every coverage state is represented, including failure and source-unavailable.
       expect(
         db
           .prepare(
@@ -398,7 +393,6 @@ describe("finite representative authored smoke recipe", () => {
         { status: "populated" },
         { status: "unavailable" },
       ]);
-      // Lap zones: laps 1,2 recorded, lap 3 absent (unknown), lap 4 recorded all-zero.
       expect(
         db
           .prepare(
@@ -415,7 +409,6 @@ describe("finite representative authored smoke recipe", () => {
           "select body_battery_delta as d, fit_avg_cadence_cpm as c from activity_extra_metrics where garmin_id='synthetic-run'",
         ),
       ).toEqual({ d: -9, c: 81.5 });
-      // Aggregate totals (12 runs) are deliberately not the five stored individual rows.
       expect(
         one(
           "select split_count as n from activity_split_summary where split_type='SKI_RUN_SPLIT'",
@@ -459,8 +452,6 @@ describe("finite representative authored smoke recipe", () => {
         [null, "no-window-samples", "heart-rate-unavailable"],
         [null, "invalid-window", "heart-rate-unavailable"],
       ]);
-      // Authored derived split HR through the real read route: two supported
-      // runs, and run 4 with no measured end stays unavailable.
       const derived = deriveActivitySplitHeartRates(db, "synthetic-snow")
         .filter((split) => split.splitType === "run")
         .map((split) => [

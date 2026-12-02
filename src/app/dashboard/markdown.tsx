@@ -92,8 +92,6 @@ function parseMarkdownTableBlock(
 }
 
 function compactTableCellClass(text: string): string | undefined {
-  // Bound by source length, not header names/column positions or score semantics.
-  // Longer Markdown (including link destinations) conservatively stays wrappable.
   return text.length <= 24 ? "assistant-table-compact" : undefined;
 }
 
@@ -137,7 +135,6 @@ export function AssistantContent({ content }: { content: string }) {
   const blocks: ReactNode[] = [];
   const lines = content.split(/\r?\n/);
   let paragraph: string[] = [];
-  // A list stays open across blank lines; any other block flushes it.
   let list: {
     ordered: boolean;
     start: number;

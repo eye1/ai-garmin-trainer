@@ -35,8 +35,6 @@ import { createChatTurns } from "./turn";
 import { generateConversationTitle } from "./title-adapter";
 import { noteLocalFailure } from "../diagnostics/local-failure";
 
-// Factories bind capabilities only. DB, memory, environment and provider reads
-// stay at their original request-time boundaries, never at composition/import.
 const buildSystemContext = createChatContext({
   dataCounts,
   getGarminAthleteBaseline,
@@ -47,7 +45,6 @@ const buildSystemContext = createChatContext({
   listTrainerRecoveryPreview,
   trainingPlanStatus,
   now: () => new Date(),
-  // Preserved legacy vectors are inspection-only, never a second active source.
   searchMemories: async () => [],
 });
 
@@ -118,11 +115,6 @@ const turns = createChatTurns({
   },
 });
 
-// Prepared work owns credentials through retrieval, answer ingestion and deferred
-// title completion even when delivery invokes those phases after a newer Save.
-// The WeakMap retains no transcript/configuration after the prepared turn dies.
-// Delivery may spread PreparedChatTurn for streaming; its userRecord identity
-// survives that copy, unlike the outer object. Keep the admitted config bound.
 const admitted = new WeakMap<PreparedChatTurn["userRecord"], AppEnv>();
 const admittedChecks = new WeakMap<
   PreparedChatTurn["userRecord"],
@@ -154,8 +146,6 @@ export const completeChatTurn: typeof turns.completeChatTurn = (...args) => {
           notifySummaryActivity();
         } catch (error) {
           noteLocalFailure("Notify memory of committed chat answer", error);
-          // A summary notification cannot undo a committed answer. The existing
-          // native discovery tick recovers durable journal backlog without replay.
         }
         return result;
       }),

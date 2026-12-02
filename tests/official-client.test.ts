@@ -47,7 +47,6 @@ describe("official transport", () => {
     expect(api.requests.map((r) => r.method)).toEqual(["POST", "GET", "GET"]);
     expect(api.requests[0].authorization).toBe(`ApiKey ${KEY}`);
     expect(api.requests[1].authorization).toBe(`Bearer ${bearer}`);
-    // The exchange and every download consume admission: actual requests only.
     expect(admit).toHaveBeenCalledTimes(3);
     expect(client.stats()).toEqual({
       total: 3,

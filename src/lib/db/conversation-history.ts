@@ -164,7 +164,6 @@ function read(admission: ConversationAdmission): ConversationReplay {
   })();
 }
 
-/** Genuine revocation: history freshness and published-memory authority. */
 export function invalidateConversationHistory(): void {
   getDatabase()
     .prepare(
@@ -173,18 +172,11 @@ export function invalidateConversationHistory(): void {
     .run();
 }
 
-/**
- * Ordinary chat deletion inside the caller's transaction: history/source
- * freshness is invalidated, but published generated memory and preferences
- * stay usable (approved deletion-only exception). The deletion marker scopes
- * the conversation's own derived cleanup and is cleared by `endConversationDeletion`.
- */
 export function beginConversationDeletion(conversationId: string): void {
   const db = getDatabase();
   db.prepare(
     "update conversation_history_control set deleting_conversation=? where id=1",
   ).run(conversationId);
-  // An absent target changes no source and needs no invalidation at all.
   if (
     db
       .prepare(
@@ -268,7 +260,6 @@ export function refreshConversationSummary(
   })();
 }
 
-/** Synchronous storage owner. Generation never holds this transaction. */
 export const conversationHistory: ConversationHistoryPorts = {
   admit(conversationId, userText) {
     assertVisibleText(userText);
@@ -276,8 +267,6 @@ export const conversationHistory: ConversationHistoryPorts = {
     conversationId = safeConversationId(conversationId);
     const db = getDatabase();
     return db.transaction(() => {
-      // Native's exclusive DB writer lease establishes a process epoch. After a
-      // crash, a different boot cannot leave a permanent busy turn behind.
       db.prepare(
         "update conversation_turn set status='aborted' where conversation_id=? and status='admitted' and boot_id<>?",
       ).run(conversationId, boot());
@@ -294,9 +283,6 @@ export const conversationHistory: ConversationHistoryPorts = {
         role: "user",
         content: userText,
       });
-      // Busy exclusion above owns this atomic between-turn boundary. Capture
-      // latest available memory once, including replacing a stale/null pin;
-      // ordinary publication cannot swap the snapshot of an admitted request.
       adoptSummaryPin(userRecord.conversationId, true);
       const pin = readSummaryPin(userRecord.conversationId);
       const privacyGeneration = generation();
@@ -356,7 +342,6 @@ export const conversationHistory: ConversationHistoryPorts = {
     const db = getDatabase();
     return db.transaction(() => {
       assertCurrent(admission);
-      // Duplicate completion reads the committed record, never adds another event.
       const existing = db
         .prepare(
           "select m.id,m.content,m.grounding_json as grounding,m.created_at as createdAt from conversation_turn t join message m on m.id=t.assistant_id where t.turn_id=? and t.status='completed'",
@@ -394,11 +379,8 @@ export const conversationHistory: ConversationHistoryPorts = {
       db.prepare("insert into conversation_completion(turn_id) values(?)").run(
         admission.turnId,
       );
-      // Capture committed authority without treating ordinary correction prose
-      // as a global privacy operation.
       admission.summaryAuthority = summaryAuthority();
       admission.summaryPin = readSummaryPin(admission.conversationId);
-      // Deliver actual committed grounding, not a pre-transaction copy.
       const persisted = db
         .prepare("select grounding_json from message where id=?")
         .get(assistant.id) as { grounding_json: string | null };
@@ -430,8 +412,6 @@ export const conversationHistory: ConversationHistoryPorts = {
       db.prepare(
         "insert into conversation_compaction_spend(day,attempts,reserved_usd) values(?,0,0) on conflict(day) do nothing",
       ).run(day);
-      // Preserve historical reservations; new attempts have no monetary cap or
-      // invented worst-case price. This receipt is not an invoice.
       return (
         db
           .prepare(

@@ -560,9 +560,6 @@ vi.mock("ai", async (importOriginal) => ({
   tool: (definition: unknown) => definition,
 }));
 
-// This supplied-evidence orchestration suite must not read a checkout DB.
-// Weekly context was the one unmocked composition seam; use its real calendar
-// with empty supplied document presence, matching the intended test boundary.
 vi.mock("@/lib/weekly/composition", async () => {
   const { weeklyCalendar } = await import("@/lib/weekly/calendar");
   return {
@@ -611,8 +608,6 @@ vi.mock("@/lib/garmin/composition", () => ({
   backfillActivityDetail,
 }));
 
-// Bind new admission/completion to the existing supplied message store, not a
-// real default-path DB. Durable semantics have separate actual SQLite coverage.
 vi.mock("@/lib/db/conversation-history", async () => {
   const store = await import("@/lib/db/conversation-repository");
   return {
@@ -797,9 +792,6 @@ vi.mock("@/lib/db/repository", () => ({
     stream: [],
   }),
 }));
-// Reference interpretation now belongs to the local-data application. Keep this
-// orchestration test's supplied evidence seam there; real reference/storage
-// wiring and pure matching are covered in local-data suites.
 vi.mock("@/lib/local-data/composition", async (original) => ({
   ...(await original<typeof import("@/lib/local-data/composition")>()),
   verifyActivityReference,
@@ -1488,7 +1480,7 @@ describe("chat route LLM tool orchestration", () => {
     expect(describeGarminDatabase).not.toHaveBeenCalled();
     expect(runReadOnlySql).not.toHaveBeenCalled();
     expect(payload.toolSteps).toEqual([]);
-    expect(payload.toolEvidence).toBeNull(); // prior failures are context, not new tool executions
+    expect(payload.toolEvidence).toBeNull();
     expect(payload.assistant.content).toContain(
       "model selected multiple tools",
     );

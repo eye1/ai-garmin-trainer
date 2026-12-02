@@ -89,7 +89,7 @@ class Envelope:
         self.binding, self.claims, self.total = binding, [], 0
         self.root = evidence / 't0274-capacity-usd50-ledger'
         if continuation is None:
-            self.root.mkdir(mode=0o700)  # Existing/partial ledger refuses; never resets.
+            self.root.mkdir(mode=0o700)
             durable_claim(self.root / 'approval.json', APPROVAL)
         else:
             _, receipt = document(continuation)
@@ -163,9 +163,6 @@ def qualify(seed):
     automatic = math.ceil((BOOT_SECONDS + SETTLEMENT_SECONDS) / (POLICY['debounceMs'] / 1000)) + 1
     maximum_attempts = automatic + ADOPTIONS * 4
     summary_usd = maximum_attempts * POLICY['reservedUsd']
-    # New-chat pins are deliberately unmeasured until the first real request.
-    # Reserve the whole model context for three finite calls at worst long-input
-    # cache-write/output prices, plus independent H/title. Never guess its count.
     chat_usd = 3 * (POLICY['modelContext'] * 0.50 + 4096 * 0.75) / 1_000_000 + 0.011
     if summary_usd * 1000 > COSTS['boundedBoot'] or chat_usd * 1000 > APPROVAL['chatMilliUsd']:
         raise ValueError('Changed finite effects/prices require requalification before use')
@@ -286,7 +283,7 @@ class RetainedCapacity:
             'unknownAttemptsResumed': False,
         }
         self.verify_current()
-        resources.guard(self.verify_current)  # Borrowed input is never enrolled for deletion.
+        resources.guard(self.verify_current)
 
     def verify_current(self):
         lease = Path(str(self.database) + '.trainer-writer')
@@ -416,9 +413,9 @@ def api(run, method, path, body=None, envelope=None):
     if time.monotonic() >= run.activity_deadline:
         raise TimeoutError('Activity ended during identity check')
     if adoption:
-        run.adoptions += 1  # Unknown effects consume the technical opportunity.
+        run.adoptions += 1
     if path == '/api/chat':
-        envelope.claim('chat', run.id)  # Durable before opening the paid-effect socket.
+        envelope.claim('chat', run.id)
     connection = http.client.HTTPConnection(
         '127.0.0.1', int(run.origin.rsplit(':', 1)[1]), timeout=60
     )
@@ -486,7 +483,7 @@ def wait_summary(run, frontier):
             }
         if meta.get('reason') not in (None, 'summary_invalidated', 'summary_correction_pending'):
             raise ValueError('Summary unavailable; preserve adverse metadata, never replay')
-        time.sleep(0.25)  # Read-only bounded observation, never an inference retry.
+        time.sleep(0.25)
     raise TimeoutError('Summary publication deadline')
 
 
@@ -547,7 +544,6 @@ def answer(run, conversation, message, envelope, *, facts=False):
     for index, step in enumerate(trace.get('toolSteps', [])):
         if index < len(observed['tools']) and step.get('reason') == 'tool_budget_exceeded':
             observed['tools'][index]['reason'] = 'tool_budget_exceeded'
-    # The actual turn owner performs and persists exact SDK measurement once.
     try:
         projected = large_pin(run, conversation)
     except ValueError:
@@ -583,8 +579,6 @@ def answer(run, conversation, message, envelope, *, facts=False):
 def boot(run, envelope, receipt, action):
     envelope.claim('boundedBoot', run.id)
     try:
-        # One alarm bounds startup, all reads/slow trickles, SQLite/renderer work
-        # and activity. No competing nested timer or unbounded helper runs.
         with request_deadline(BOOT_SECONDS):
             receipt['credentialSourceUnchanged'] = 'unavailable-during-activation'
             run.start(run.binary, timeout=100)
@@ -602,8 +596,6 @@ def boot(run, envelope, receipt, action):
             if not receipt['credentialSourceUnchanged']:
                 raise ValueError('Credential source changed; no further effects')
     finally:
-        # First action after an alarm/failure: stop only this live owned handle.
-        # Do not perform potentially slow observations before provider settlement.
         run.stop()
         run.verify_settled()
 

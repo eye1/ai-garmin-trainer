@@ -1,4 +1,3 @@
-/** Authored in-memory Personal API: routes by method+path, records every request. */
 export type Recorded = {
   method: string;
   path: string;
@@ -9,7 +8,6 @@ type Responder = (request: Recorded) => Response | Promise<Response>;
 
 const TOKEN_HEADER = Buffer.from('{"alg":"none"}').toString("base64url");
 
-/** Synthetic compact bearer with an `exp` claim, never a real credential. */
 export function syntheticBearer(expiresAtMs: number, tag = "a"): string {
   const payload = Buffer.from(
     JSON.stringify({ exp: Math.floor(expiresAtMs / 1000), t: tag }),

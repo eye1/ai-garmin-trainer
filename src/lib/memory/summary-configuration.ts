@@ -60,7 +60,6 @@ function summaryCatalog(env: AppEnv) {
   return { configured, catalog };
 }
 
-/** Read-only manual options: never initialize or save the Trainer preference. */
 export function densifyModels(env: AppEnv = getOptionalEnv()): DensifyModels {
   const { configured, catalog } = summaryCatalog(env);
   let label = "Unselected memory model";
@@ -93,8 +92,6 @@ export function densifyModels(env: AppEnv = getOptionalEnv()): DensifyModels {
   };
 }
 
-/** Capture identity, connection and credentials together, independently of the
- * Trainer preference. Resolution is local metadata only, never a provider probe. */
 export function summaryConfiguration(env: AppEnv = getOptionalEnv()) {
   const { configured, catalog } = summaryCatalog(env);
   const entry = resolveSummarySelection(env.SUMMARY_MODEL, catalog);

@@ -1,4 +1,3 @@
-// Closed metadata projection: no settings/URLs/models/errors or memory records.
 export function memoryStatusProjection(input: {
   configuredEnabled: boolean;
   userDisabled: boolean;

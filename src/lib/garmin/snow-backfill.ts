@@ -13,7 +13,6 @@ type SnowBackfillStore = {
 };
 const CONTRACT = "snow-run-lift-backfill-v1";
 
-/** Split-only maintenance: reader/admission/lease/request control stay with existing owners. */
 export async function runSnowBackfill(input: {
   store: SnowBackfillStore;
   reader: Pick<GarminReader, "activityPage" | "activityDetail" | "close">;
@@ -53,8 +52,6 @@ export async function runSnowBackfill(input: {
       input.endDate,
     );
     counts.selected = candidates.length;
-    // Private operational checkpoint only, never analytical or printed. Exact
-    // canonical selection comparison avoids a new hashing capability/adapter.
     const selection = JSON.stringify(candidates);
     const binding = {
       contract: CONTRACT,
@@ -104,8 +101,6 @@ export async function runSnowBackfill(input: {
       let listed = checkedDays.get(day);
       if (!listed) {
         listed = new Set<string>();
-        // UTC/local date padding and finite pagination as in T0352. Listing is
-        // account/target admission only; none of its facts are persisted.
         for (let page = 0; page < 20; page++) {
           const reply = await reader.activityPage(
             shiftDate(day, -1),
@@ -120,8 +115,6 @@ export async function runSnowBackfill(input: {
         }
         checkedDays.set(day, listed);
       }
-      // Stronger than a majority heuristic: every subject must reappear before
-      // its file read/write. Missing/deleted subjects need explicit reconciliation.
       if (!listed.has(candidate.garminId))
         return result("refused", "account-or-target-mismatch");
       let operation = "Read snow activity FIT evidence";
@@ -164,7 +157,6 @@ export async function runSnowBackfill(input: {
             }),
           checkpoint,
         );
-        // Preserve original failing subject and stop, no implicit retry storm.
         return result(
           "stopped",
           "read-or-store-failed",

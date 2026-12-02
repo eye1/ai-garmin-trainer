@@ -1,7 +1,5 @@
 import { execFileSync } from "node:child_process";
 
-// Exercise the real activation entrypoint in an isolated process, as the existing
-// desktop runtime tests do. Its environment/umask/Next overlay never leaks here.
 export function activateConfiguration(
   fields: Record<string, string>,
   extra: Record<string, unknown> = {},

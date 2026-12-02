@@ -162,17 +162,15 @@ class PreparationTests(unittest.TestCase):
                 with patch.dict(
                     os.environ, {'PATH': '/reviewed/bin:/reviewed/bin:/system/bin:/system/bin'}
                 ):
-                    self.assertEqual(ordered, key())  # Nested npm duplicates preserve resolution.
+                    self.assertEqual(ordered, key())
                 with patch.dict(os.environ, {'PATH': '/system/bin:/reviewed/bin'}):
                     self.assertNotEqual(ordered, key())
             with patch.object(smoke_build.subprocess, 'check_output', return_value=b'tool v2'):
                 self.assertNotEqual(initial, key())
             with patch.object(smoke_build.platform_files, 'WINDOWS', True):
                 windows = key()
-                # npm.cmd's own child-only launcher variable is not a build input...
                 with patch.dict(os.environ, {'NODE_EXE': 'C:\\node\\node.exe'}):
                     self.assertEqual(windows, key())
-                # ...while other Node configuration still is.
                 with patch.dict(os.environ, {'NODE_OPTIONS': '--max-old-space-size=1'}):
                     self.assertNotEqual(windows, key())
             alias = dependencies / 'foreign'
@@ -214,7 +212,7 @@ class PreparationTests(unittest.TestCase):
 
         initial = current()
         before = first.stat()
-        first.write_bytes(b'modified')  # Same size and restored mtime cannot hide content.
+        first.write_bytes(b'modified')
         os.utime(first, ns=(before.st_atime_ns, before.st_mtime_ns))
         self.assertNotEqual(initial, current())
         first.write_bytes(b'original')
@@ -363,7 +361,7 @@ class PreparationTests(unittest.TestCase):
             first.start()
             self.assertTrue(entered.wait(5))
             second.start()
-            time.sleep(0.02)  # Local lock assertion, not remote-CI polling.
+            time.sleep(0.02)
             release.set()
             first.join(5)
             second.join(5)

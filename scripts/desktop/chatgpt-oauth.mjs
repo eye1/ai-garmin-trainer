@@ -1,5 +1,3 @@
-// Public-client network/crypto adapter. Native owns lifetime, storage and commit.
-// This module never reads settings, writes credentials or prints network errors.
 import { createHash, createPublicKey, randomBytes, verify } from "node:crypto";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
@@ -150,9 +148,6 @@ export async function validateIdentity(
     return fail("identity", "header");
   if (claims.iss !== ISSUER) return fail("identity", "issuer");
   if (!opaque(claims.sub, 256)) return fail("identity", "subject");
-  // OIDC represents even a single audience as an array. Require the issued
-  // client in either representation; keep the explicit party binding for
-  // multiple audiences and reject any conflicting azp, including string aud.
   const audiences = typeof claims.aud === "string" ? [claims.aud] : claims.aud;
   if (
     !Array.isArray(audiences) ||
@@ -315,8 +310,6 @@ async function tokens(parameters, registration, nonce, transport) {
           ? "invalid-client"
           : "network",
     );
-  // OAuth refresh may omit an unchanged scope; only that omission retains the
-  // previously verified grant. An explicit malformed/narrowed scope never does.
   const scope =
     body.scope === undefined && nonce === undefined && registration
       ? registration.scopes.join(" ")
@@ -434,8 +427,6 @@ export async function models(registration, transport = fetch) {
   }
   let body;
   try {
-    // Model catalogs include rich provider metadata, unlike credential replies.
-    // Bound that read separately; only validated visible names/ids leave here.
     body = await boundedJson(response, 2 * 1024 * 1024);
   } catch (error) {
     return fail(
@@ -470,9 +461,6 @@ function officialAuthorization(url) {
     !url.hash
   );
 }
-// Windows: no helper-spawned shell/argv/file may carry the URL. One bounded
-// frame goes over the native owner's private stdout pipe; the native host
-// re-validates the single official route and opens it in-process.
 export function requestNativeBrowser(
   url,
   write = (line) => process.stdout.write(line),
@@ -490,9 +478,6 @@ export function openSystemBrowser(
   if (platform === "win32") return requestNativeBrowser(url);
   if (platform !== "darwin") return Promise.reject(new Error("browser"));
   return new Promise((resolve, reject) => {
-    // NSWorkspace is the native URL-opening API. Use the OS Objective-C bridge,
-    // not AppleEvents/UI automation, and send its fixed program over stdin: an
-    // ID-token hint must never appear in process arguments or diagnostic output.
     const child = launch("/usr/bin/osascript", ["-l", "JavaScript"], {
       stdio: ["pipe", "ignore", "ignore"],
       env: { PATH: "/usr/bin:/bin" },
@@ -529,7 +514,6 @@ export async function signIn(
   const result = new Promise((resolve, reject) => {
     settle = { resolve, reject };
   });
-  // A denial/timeout may arrive while the browser launcher is still settling.
   result.catch(() => {});
   const lifetime = new AbortController();
   const authTransport = (url, init) =>
@@ -577,7 +561,6 @@ export async function signIn(
       response
         .writeHead(400)
         .end("Sign-in callback refused. Return to Outbeat.");
-      // Wrong-state traffic cannot cancel or consume the genuine pending attempt.
       if (error.message === "denied") {
         accepted = true;
         settle.reject(error);
@@ -649,7 +632,6 @@ async function main() {
     input.fill(0);
   }
 }
-// Public failure projection is deliberately closed even for unexpected errors.
 export function failureResult(error) {
   const code = [
     "protocol",
@@ -687,7 +669,6 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  // Only closed diagnostics ever leave this private protocol; no error body/URL.
   main().catch((error) => {
     process.stdout.write(JSON.stringify(failureResult(error)));
     process.exitCode = 1;

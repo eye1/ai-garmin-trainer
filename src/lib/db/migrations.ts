@@ -36,8 +36,6 @@ const WEEKLY_KPI_MEASUREMENT_SQL = [
   `create table weekly_kpi_measurement (week_start text primary key, state_json text not null check(json_valid(state_json)))`,
 ];
 
-// Additive Garmin evidence relations. Repeated facts use small keyed child
-// tables so analytical `select *` stays within the guarded column bound.
 const GARMIN_EXTRA_DATA_SQL = [
   `create table daily_sleep_detail (date text primary key, start_gmt_ms integer, end_gmt_ms integer, start_local text, end_local text, utc_offset_minutes integer, awake_count integer, avg_sleep_stress real, avg_heart_rate real, unmeasurable_seconds integer, window_confirmation_type text, overall_score integer, overall_qualifier text, feedback_code text, insight_code text, personalized_insight_code text, fetched_at integer not null)`,
   `create table daily_sleep_score_component (date text not null, component text not null check(component in ('overall','deep','light','rem','total_duration','stress','awake_count','restlessness')), value integer, qualifier text, optimal_start real, optimal_end real, ideal_start_seconds real, ideal_end_seconds real, primary key (date, component))`,
@@ -323,8 +321,6 @@ const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
         update summary_control set generation=generation+1,job_id=null,lease_until=0,reason='summary_invalidated' where id=1;
         update summary_attempt set outcome='invalidated' where outcome='admitted';
        end`,
-      // A narrow explicit correction signal, not an arbitrary-language classifier.
-      // H has no global consumer; its own accepted answer must not invalidate itself.
       `create trigger summary_explicit_correction after insert on conversation_completion when exists(select 1 from conversation_turn t join message m on m.id=t.user_id where t.turn_id=new.turn_id and (lower(m.content) like 'actually %' or lower(m.content) like 'correction:%')) begin
         update summary_state set payload='{"version":1,"items":[],"text":""}',checksum='',published_at=null,revision=revision+1 where id=1;
         update summary_control set generation=generation+1,job_id=null,lease_until=0,reason='summary_correction_pending' where id=1;
@@ -363,7 +359,6 @@ const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
       `alter table summary_attempt add column reserved_usd real`,
       `alter table summary_attempt add column spend_day text`,
       `alter table summary_attempt add column price_basis text`,
-      // Preserve old liabilities exactly; no usage-derived refund or replay.
       `update summary_attempt set reserved_usd=0.01,price_basis='legacy-flat-reservation' where reserved=1`,
     ],
   },
@@ -371,8 +366,6 @@ const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
     version: 22,
     name: "staged_history_rebuild",
     statements: [
-      // Prior Clear operations did not record original-message authority. Do not
-      // retrospectively grant export to unlinked originals by timestamp.
       `create table summary_original_boundary(id integer primary key check(id=1),floor integer not null)`,
       `insert into summary_original_boundary select 1,coalesce(max(rowid),0) from message`,
       `create table summary_rebuild(id text primary key,format_version integer not null default 1,boot text not null,snapshot text not null,selection_json text not null,authority_json text not null,candidate_json text not null,candidate_checksum text not null,dispositions_json text not null default '[]',position integer not null default 0,state text not null,reason text,created_at integer not null,deadline integer not null,checksum text not null)`,
@@ -384,8 +377,6 @@ const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
     version: 23,
     name: "reviewed_legacy_recovery",
     statements: [
-      // Historical floor mixes migration and Clear: do not invent a receipt.
-      // Only future recorded Clear operations advance this independently.
       `alter table summary_original_boundary add column clear_floor integer not null default 0`,
     ],
   },
@@ -415,8 +406,6 @@ const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
     version: 25,
     name: "memory_freshness_without_erasure",
     statements: [
-      // Ordinary corrections are new learning, not privacy commands. Profile
-      // freshness is compared by current owners, not global derivative erasure.
       `drop trigger summary_explicit_correction`,
       `drop trigger conversation_profile_insert`,
       `drop trigger conversation_profile_update`,
@@ -435,15 +424,11 @@ const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
     version: 27,
     name: "memory_survives_source_deletion",
     statements: [
-      // History/source freshness (privacy_generation) still advances for every
-      // source change. Authority to use published generated memory is separate:
-      // ordinary deletion is classified row-locally and never erases it.
       `alter table conversation_history_control add column memory_generation integer not null default 0`,
       `alter table conversation_history_control add column deletion_generation integer not null default 0`,
       `alter table conversation_history_control add column deleting_conversation text`,
       `update conversation_history_control set memory_generation=privacy_generation`,
       `alter table summary_control add column coverage_lost integer not null default 0`,
-      // Bounded local debugging only: never read by chat, generation, import or rebuild.
       `create table summary_debug_revision(revision integer primary key,parent_revision integer not null,recorded_at integer not null,kind text not null,model text,memory_generation integer not null,control_generation integer not null,source_domain text not null,source_first integer,source_last integer,source_count integer not null,payload text,purged_at integer)`,
       `create table summary_debug_event(id integer primary key autoincrement,recorded_at integer not null,kind text not null,revision integer not null)`,
       `drop trigger conversation_message_delete`,
@@ -454,8 +439,6 @@ const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
         update conversation_turn set source_version=source_version+1,status='aborted' where user_id=old.id or assistant_id=old.id;
         update conversation_history_control set privacy_generation=privacy_generation+1,deletion_generation=deletion_generation+1 where id=1;
        end`,
-      // Only the conversation lifecycle's own derived cleanup is deletion; any
-      // other semantic-memory edit/removal remains a genuine revocation.
       `create trigger conversation_memory_edit after update of text,status on semantic_memory when old.text<>new.text or old.status<>new.status begin
         update conversation_history_control set privacy_generation=privacy_generation+1,
           deletion_generation=deletion_generation+coalesce(old.text=new.text and new.status='deleted' and new.kind='conversation' and new.source_conversation_id=deleting_conversation,0)
@@ -475,8 +458,6 @@ const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
       `create trigger summary_pin_privacy after update of memory_generation on conversation_history_control begin
         update conversation_summary_pin set payload='null',seal='',reason='invalidated';
        end`,
-      // Deletion keeps active memory but conservatively purges prior debug text.
-      // Repeated per-row deletion at one revision coalesces into one event.
       `create trigger summary_source_deletion after update of deletion_generation on conversation_history_control when new.deletion_generation<>old.deletion_generation begin
         update summary_debug_revision set payload=null,purged_at=cast((julianday('now')-2440587.5)*86400000 as integer) where payload is not null;
         insert into summary_debug_event(recorded_at,kind,revision) select cast((julianday('now')-2440587.5)*86400000 as integer),'source-deleted',s.revision from summary_state s where s.id=1
@@ -494,14 +475,11 @@ const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
   {
     version: 28,
     name: "weekly_kpi_measurements",
-    // Additive measurement-only state; assessments and points are untouched.
     statements: WEEKLY_KPI_MEASUREMENT_SQL,
   },
   {
     version: 29,
     name: "garmin_extra_data",
-    // Additive only: existing activity/health/lap facts are not rewritten and
-    // absent coverage rows mean not yet backfilled.
     statements: GARMIN_EXTRA_DATA_SQL,
   },
   {
@@ -519,7 +497,6 @@ const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
         source text not null default 'garmin_official_fit', fetched_at integer not null,
         primary key (garmin_id, split_key), unique (garmin_id, message_index)
       )`,
-      // SQLite CHECK domains require a copy; preserve every older coverage row.
       `alter table garmin_data_coverage rename to garmin_data_coverage_v29`,
       `create table garmin_data_coverage (data_group text not null check(data_group in ('sleep','hrv','vo2_max','body_battery','stress','activity_body_battery','running_dynamics','snowboard_splits','lap_hr_zones','snow_run_lift_splits')), subject_type text not null check(subject_type in ('date','activity')), subject_id text not null, status text not null check(status in ('populated','empty','unavailable','failed')), reason text, updated_at integer not null, primary key (data_group, subject_type, subject_id))`,
       `insert into garmin_data_coverage select * from garmin_data_coverage_v29`,
@@ -528,7 +505,6 @@ const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
   },
 ];
 
-// Compatibility admission only: never used by current generation or consumption.
 function legacySummary(db: Database.Database) {
   const row = db.prepare("select * from summary_state where id=1").get() as {
     format_version: number;
@@ -697,9 +673,6 @@ function validateLegacySummaryState(db: Database.Database): void {
       item.expiresAt !== null
     )
       throw new Error("summary_legacy_authored_decision_required");
-    // A manual-looking source prefix alone does not prove a valid authored row.
-    // Preserve unsupported/corrupt metadata transactionally, never launder it
-    // into an asserted preference by ignoring the rest of the old contract.
     if (
       Object.keys(item).sort().join() !==
         "category,expiresAt,id,priority,reviewAt,sourceIds,stance,text" ||
@@ -893,7 +866,6 @@ function transitionWholeSummary(db: Database.Database): void {
   db.prepare(
     "update summary_control set generation=generation+1,manual_revision=manual_revision+1,job_id=null,lease_until=0 where id=1",
   ).run();
-  // New invalidation trigger scrubs old staged derivatives, not original sources/receipts/costs.
   db.prepare(
     "update conversation_summary_pin set format_version=2,payload='null',seal='',reason='format-transition'",
   ).run();

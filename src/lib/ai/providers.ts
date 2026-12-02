@@ -409,7 +409,6 @@ export function selectedModel(
     const modelName = env.ANTHROPIC_MODEL;
     if (!apiKey || !modelName)
       throw new Error("Anthropic provider key or model is missing.");
-    // Fixed default Messages endpoint; no user-configurable base URL.
     const anthropic = createAnthropic({
       apiKey,
       ...(transport ? { fetch: transport } : {}),
@@ -441,8 +440,6 @@ export function selectedModel(
 }
 
 export function memoryExtractionSelection(env: AppEnv = getOptionalEnv()) {
-  // Metadata only. Share selection with construction; never initialize an SDK
-  // merely to disclose the active extraction boundary.
   const active = extractionConfiguration(env);
   const extractionEnv: AppEnv =
     active && ["ollama", "openrouter", "anthropic"].includes(active.AI_PROVIDER)

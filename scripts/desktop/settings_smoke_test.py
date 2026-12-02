@@ -277,7 +277,7 @@ class SettingsCaptureTests(unittest.TestCase):
                     self.assertFalse(predicate({'saved': False, 'editsCancelled': False}))
                     self.assertTrue(predicate({'saved': False, 'editsCancelled': True}))
                 if label == 'stale startup Save':
-                    self.assertFalse(closes)  # A refused Save must stay open.
+                    self.assertFalse(closes)
                 else:
                     self.assertTrue(closes)
                 return {'liveApplied': True, 'restartVisible': False}
@@ -311,7 +311,6 @@ class SettingsCaptureTests(unittest.TestCase):
                     'captureRestartWide',
                     'captureRestartNarrow',
                     'restartEscape' if escape else 'restartDismiss',
-                    # Dismissing the notice closes Settings; reopen like the menu.
                     'open',
                 ],
             )

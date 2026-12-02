@@ -32,8 +32,6 @@ function project(files) {
   return root;
 }
 function diagnostics(files) {
-  // These original regressions isolate runtime policy; erased ownership is
-  // intentionally stricter and has its own positive/negative fixtures below.
   return checkArchitecture(project(files))
     .diagnostics.filter((message) => !message.startsWith("layer-"))
     .join("\n");

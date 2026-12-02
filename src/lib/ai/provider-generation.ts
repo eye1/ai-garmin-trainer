@@ -20,11 +20,6 @@ const count = (value: unknown): number | undefined =>
     ? value
     : undefined;
 
-/**
- * `normalized` is for adapters whose raw usage has a different meaning from the
- * OpenAI shapes (Anthropic reports `input_tokens` without cache reads/writes).
- * Use the SDK-normalized counts and never inspect the raw object.
- */
 function tokenUsage(
   usage?: LanguageModelUsage,
   normalized = false,
@@ -42,8 +37,6 @@ function tokenUsage(
     details && typeof details === "object" && !Array.isArray(details)
       ? details
       : {};
-  // The installed adapters default missing counts to zero. Raw presence is the
-  // authority when available; never persist the raw object itself.
   const inputTokens = count(
     raw
       ? responses
@@ -103,7 +96,6 @@ function tokenUsage(
     : undefined;
 }
 
-/** Only verified current direct Responses models support this cache contract. */
 function explicitCaching(model: unknown): boolean {
   if (!model || typeof model !== "object") return false;
   const candidate = model as { provider?: string; modelId?: string };
@@ -115,7 +107,6 @@ function explicitCaching(model: unknown): boolean {
   );
 }
 
-/** Anthropic Messages models accept one explicit ephemeral cache breakpoint. */
 function isAnthropicModel(model: unknown): boolean {
   return (
     Boolean(model) &&
@@ -182,7 +173,6 @@ export function createConversationCompactionGeneration(
   };
 }
 
-/** Bind the already-selected model; no selection, retries or disconnect signal. */
 export function createTrainerGeneration(model: unknown): TrainerGeneration {
   return async (request) => {
     const hasImages =
@@ -220,8 +210,6 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
       const openaiCache = structuredSystem && explicitCaching(model);
       const anthropicCache = structuredSystem && isAnthropicModel(model);
       const cachePolicy = openaiCache || anthropicCache;
-      // Tools render before system, so one breakpoint on the stable policy
-      // covers tools plus policy; volatile context stays after it.
       const policyBreakpoint = anthropicCache
         ? ANTHROPIC_CACHE_BREAKPOINT
         : OPENAI_CACHE_BREAKPOINT;
@@ -297,7 +285,6 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
               },
             }
           : {
-              // Plain text only: no action tools or response certificate.
               ...(openaiCache || hasImages
                 ? {
                     providerOptions: {
@@ -340,7 +327,6 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
           : {}),
         abortSignal: controller.signal,
       };
-      // Preserve the existing SDK compatibility boundary and raw call shapes.
       const result = (
         generateText as unknown as (
           options: Record<string, unknown>,
@@ -356,19 +342,13 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
       return {
         text: generated.text,
         toolCalls: generated.toolCalls,
-        // SDK totalUsage/usage aggregation drops raw presence and can turn
-        // missing cache counters into adapter-default zeroes. One generation
-        // has one SDK step here; retain that step's observed wire usage.
         tokenUsage: isAnthropicModel(model)
           ? tokenUsage(observedUsage ?? generated.usage, true)
           : tokenUsage(observedUsage?.raw ? observedUsage : generated.usage),
       };
     } catch (error) {
-      // Subscription errors are already closed/sanitized and retain actionable
-      // quota/admission codes even on linked-history requests.
       if (isChatgptModel(model) && error instanceof ChatgptRequestError)
         throw error;
-      // A rejection may echo the request. Never retain image-bearing diagnostics.
       if (hasImages && !request.conversation) {
         if (
           error instanceof Error &&
@@ -398,7 +378,6 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
           ].includes(error.message))
       )
         throw error;
-      // Linked history must never enter the diagnostic, even as an upstream echo.
       if (error instanceof LocalFailure) throw error;
       throw new ProviderRequestFailure(
         "conversation_provider_unavailable",

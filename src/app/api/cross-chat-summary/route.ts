@@ -10,7 +10,6 @@ import { parseSummaryCommand } from "@/lib/memory/summary-controls";
 import { LocalFailure } from "@/lib/diagnostics/local-failure";
 import { localFailureResponse } from "../local-failure";
 
-// Closed domain codes: never copy arbitrary memory or provider error text.
 const controlFailures = new Map<string, { rule: string; stale?: true }>([
   [
     "summary_stale_action",

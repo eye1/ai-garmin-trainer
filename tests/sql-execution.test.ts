@@ -43,7 +43,6 @@ it("uses real readonly/fileMustExist handles, query_only and the 750ms busy time
   expect(() =>
     session.readRows("delete from activity returning garmin_id"),
   ).toThrow(/readonly/);
-  // Defense in depth: disabling query_only cannot turn the readonly file writable.
   db.pragma("query_only = OFF");
   expect(() =>
     session.readRows("delete from activity returning garmin_id"),
@@ -115,8 +114,6 @@ it("inspection reads only fixed allowlisted counts/ranges and closes on failure"
     return prepare.call(this, query);
   });
   const description = describeGarminDatabase();
-  // One count per static table plus one range per dated table (activity,
-  // daily_health and each date-keyed relation report their own span).
   expect(queries).toHaveLength(
     description.tables.length -
       1 +

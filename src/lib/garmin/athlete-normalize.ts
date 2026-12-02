@@ -160,8 +160,6 @@ function deriveHeartRateZonesFromMax(maxHeartRate: number | null) {
   };
 }
 
-/** Configured zone floors from the official zones endpoint, validated as a strictly
- * increasing five-zone ladder; anything else is ignored rather than guessed. */
 function configuredZones(
   profilePayload: unknown,
   source: GarminDataSource,
@@ -244,7 +242,6 @@ export function normalizeGarminAthleteBaseline(input: {
   const cyclingFtpWatts =
     !sport || sport === "cycling" || sport === "bike" || sport === "biking"
       ? (boundedInteger(ftp.functional_threshold_power_watts, 50, 700) ??
-        // A cycling FIT's zones target may carry the threshold when no FTP read exists.
         boundedInteger(fit.functional_threshold_power, 50, 700))
       : null;
   const values: GarminAthleteBaselineValues = {
@@ -278,7 +275,6 @@ export function normalizeGarminAthleteBaseline(input: {
   };
 }
 
-/** Missing/skipped/failed sources never erase usable facts from other sources. */
 export function mergeGarminAthleteBaseline(
   previous: GarminAthleteBaselineValues,
   incoming: GarminAthleteBaselineSnapshot,

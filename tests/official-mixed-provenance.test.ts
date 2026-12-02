@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/** Mixed MCP-era and official provenance through the real repository and SQLite. */
 let directory: string;
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), "official-mixed-"));
@@ -45,7 +44,6 @@ describe("archive repair across old and official labels", () => {
     r.upsertDailyHealth(
       ["2026-09-01", "2026-09-02", "2026-09-03", "2026-09-04"].map(missing),
     );
-    // 09-01: MCP stats+sleep. 09-02: official stats+sleep. 09-03: mixed. 09-04: stats only.
     archive(r, "get_stats", "2026-09-01", "stats");
     archive(r, "get_sleep_summary", "2026-09-01", "sleep");
     archive(r, "official_daily_summary", "2026-09-02", "stats");
@@ -111,11 +109,9 @@ describe("archive repair across old and official labels", () => {
     }
     const trailing = r.listDailyHealthTrailingCandidateDates({
       startDate: "2026-08-01",
-      // Today and yesterday always refresh, so keep the archived dates older than both.
       endDate: "2026-08-05",
       mutableTrailingDays: 0,
     });
-    // All three kinds exist for each date in any label mix: none is re-selected for archive reasons.
     expect(trailing).not.toContain("2026-08-01");
     expect(trailing).not.toContain("2026-08-02");
     expect(trailing).not.toContain("2026-08-03");

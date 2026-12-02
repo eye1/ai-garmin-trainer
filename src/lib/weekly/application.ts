@@ -40,7 +40,6 @@ export function createWeekly(
     const record = store.read(weekStart);
     return { weekStart, record };
   }
-  /** Whether a week has saved plan notes or saved KPI targets (the latestPlanWeek test). */
   function hasPlan(weekStart: string): boolean {
     if (!validWeek(weekStart))
       throw new Rejection(
@@ -220,7 +219,6 @@ export function createWeekly(
       return null;
     return proposal;
   }
-  // Shared transaction body: direct writes never manufacture proposal authority.
   function saveChanges(changes: WeeklyChange[], timeZone: string) {
     const reviewedRevisions = new Map(
       changes.map((change) => [
@@ -281,8 +279,6 @@ export function createWeekly(
       measured: store.readMeasurements(weekStart),
     };
     const projected = { ...read, points: kpiPointsProjection(read) };
-    // The existing complete-read budget includes additive measured/point
-    // evidence too. Never turn a clipped object into write authority.
     if (JSON.stringify(projected).length > 60000) {
       const incomplete: KpiRead = {
         ...read,
@@ -302,8 +298,6 @@ export function createWeekly(
       ? readKpis(weekStart, header.latestPlanSetId)
       : { ...header, sets: [], assessments: [], availableSets: [] };
   }
-  /** maxWeeks is the caller's inclusive bound: the app Progress view allows
-   * PROGRESS_MAX_WEEKS, while the trainer tool keeps its narrower limit. */
   function progress(
     from: string,
     through: string,
@@ -391,8 +385,6 @@ export function createWeekly(
             `week ${change.weekStart} changed after it was read; read it again`,
           );
       }
-      // Validate and stage structured writes inside the same synchronous
-      // transaction as narrative. A later rejection rolls back signatures too.
       const structured = kpiChanges.map((change, index) => ({
         weekStart: change.weekStart,
         state: applyKpiChange(

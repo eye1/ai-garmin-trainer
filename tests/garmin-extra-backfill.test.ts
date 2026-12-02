@@ -20,11 +20,6 @@ import {
   newAccount,
 } from "./official-api-fixture";
 
-/**
- * Disposable populated rehearsal of the explicit extra-data backfill: legacy
- * schema 28 with MCP-era and official rows, explicit migration, first,
- * interrupted/resumed, crashed and repeated runs. Authored inputs only.
- */
 let directory: string;
 let db: Database.Database;
 beforeEach(() => {
@@ -49,8 +44,6 @@ function seedLegacy() {
     "insert into daily_health(date,steps,sleep_minutes,hrv_ms,stress_avg,body_battery_avg,availability) values (?,?,?,?,?,?,'complete')",
   );
   for (let i = 0; i < DAYS; i += 1)
-    // MCP-era facts: stored values differ from what the source now reports
-    // for sleep/HRV; the backfill must not touch them.
     day.run(addDays(FIRST, i), 5000 + i, 400, 51, 30, 44);
   const activity = db.prepare(
     "insert into activity(id,garmin_id,name,sport,started_at,duration_sec,steps) values (?,?,?,?,?,?,?)",
@@ -70,8 +63,6 @@ function seedLegacy() {
       1800,
       4000,
     );
-    // Authored files start at the fixture FIT epoch. 8001 stores an earlier
-    // reader's zone-less text; 8005 has a different lap set (mismatch).
     lap.run(id, 1, i === 1 ? "2021-09-08T01:46:40" : LAP_START[0], 140);
     if (i !== 5) lap.run(id, 2, LAP_START[1], 150);
   }
@@ -233,7 +224,6 @@ describe("explicit extra-data backfill rehearsal", () => {
       applied: ["29:garmin_extra_data", "30:snow_run_lift_splits"],
     });
     expect(preservedState()).toBe(before);
-    // Interrupted first pass: cancellation after a few admitted requests.
     const source = account();
     const interrupted = await backfill(source, 1000, 4).run;
     expect(interrupted).toMatchObject({
@@ -251,7 +241,6 @@ describe("explicit extra-data backfill rehearsal", () => {
       ).value,
     );
     expect(partial).toMatchObject({ pass: 1, phase: "daily" });
-    // Budget-limited continuation, then a completing resume of the same pass.
     const limited = await backfill(source, 5).run;
     expect(limited).toMatchObject({
       status: "stopped",
@@ -284,7 +273,6 @@ describe("explicit extra-data backfill rehearsal", () => {
     expect(
       db.prepare("select count(*) as n from activity_lap_hr_zone_time").get(),
     ).toEqual({ n: 4 * 2 * 7 });
-    // Lap dynamics attach to matching stored laps without altering them.
     expect(
       db
         .prepare(
@@ -295,7 +283,6 @@ describe("explicit extra-data backfill rehearsal", () => {
       { lap_number: 1, avg_heart_rate: 140, fit_avg_cadence_cpm: 78 },
       { lap_number: 2, avg_heart_rate: 150, fit_avg_cadence_cpm: 80 },
     ]);
-    // Repeat: a new pass skips settled subjects (no reads) and changes nothing.
     const after = extraState();
     const repeat = backfill(source);
     expect(await repeat.run).toMatchObject({ status: "completed", pass: 2 });
@@ -326,7 +313,6 @@ describe("explicit extra-data backfill rehearsal", () => {
       "vo2_max:empty": DAYS - 1,
     });
     expect(coverage()["vo2_max:failed"]).toBeUndefined();
-    // Only daily blocks with a failed group were reread; no activity work.
     expect(
       retry.api.requests.some((r) => r.path.includes("download-service")),
     ).toBe(false);
@@ -342,7 +328,6 @@ describe("explicit extra-data backfill rehearsal", () => {
       ...store,
       commit(work: () => void, checkpoint: string) {
         commits += 1;
-        // The data/checkpoint transaction is atomic: a crash leaves neither.
         if (commits === 4) {
           db.transaction(() => {
             work();

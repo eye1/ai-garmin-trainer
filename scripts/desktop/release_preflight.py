@@ -8,7 +8,6 @@ from release_metadata import REPOSITORY, git, version_value
 from ordinary_identity import document
 
 SCHEMA_PATH = 'src/lib/db/migrations.ts'
-# Narrow, documented literal assertions, not a semantic grader for arbitrary notes.
 WINDOWS = (
     'Windows x64 alpha',
     'no Authenticode verified publisher',
@@ -61,7 +60,6 @@ def context(root, path, version):
     ):
         raise ValueError('Preflight baseline needs full commit, version and integer schema')
     version_value(baseline['version'])
-    # Explicit immutable input only: no tag/Latest lookup, network or DB access.
     commit = baseline['commit']
     git(root, 'merge-base', '--is-ancestor', commit, 'HEAD')
     prior = json.loads(git(root, 'show', commit + ':package.json'))['version']
@@ -122,8 +120,6 @@ def validate(root, notes, version, path):
 
 def preview(root, notes, version, path):
     value = validate(root, notes, version, path)
-    # Use the publisher itself, not a parallel public-body template. Unresolved
-    # values cannot masquerade as selected source/artifact identities.
     from release_remote import release_body, set_body
     from release_artifact import SIGNING as MACOS_SIGNING
     from windows_release import SIGNING as WINDOWS_SIGNING

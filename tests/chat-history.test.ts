@@ -135,7 +135,6 @@ describe("local chat history repository", () => {
         toolSteps: [],
         finalAnswer: "Authored failure",
       });
-      // Simulate oversized adjacent historical debug material; retention caps stay authoritative.
       trace.providerCalls.push({
         index: 2,
         purpose: "planner",

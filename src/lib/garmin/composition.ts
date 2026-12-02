@@ -55,10 +55,6 @@ import { createActivityDetailRequests } from "./detail-requests";
 import { kpiMeasurements } from "../weekly/composition";
 import { autoSyncLifetime } from "./auto-sync-lifetime";
 
-// Bind functions only: no environment validation, DB opening, clock capture or
-// reader construction until the corresponding invocation reaches that step.
-// The official Personal API reader is the only Garmin path; the key is read
-// from the startup capability only when a request is actually admitted.
 const createReader = (
   control?: Parameters<typeof createOfficialReader>[0]["control"],
 ) =>
@@ -125,8 +121,6 @@ const imports = createGarminImports({
   },
 });
 
-// After a completed sync, maintain current and previous week measurements against
-// the settled import. Measurement failure never changes the sync outcome.
 async function measuredAfterSync<T extends { status: string }>(
   work: Promise<T>,
 ): Promise<T> {
@@ -141,7 +135,6 @@ export const runGarminSync = ((onProgress, options) =>
   measuredAfterSync(
     imports.runGarminSync(onProgress, options ?? {}),
   )) as typeof imports.runGarminSync;
-/** Only the ready native launcher's exact boot may ask for an automatic tick. */
 export function garminAutoSyncOwner(identity: string | null): boolean {
   try {
     return (
@@ -152,7 +145,6 @@ export function garminAutoSyncOwner(identity: string | null): boolean {
     return false;
   }
 }
-/** Desktop owner only: local configuration and lifetime precede all DB/network work. */
 export async function runGarminAutoSync(signal: AbortSignal) {
   if (
     autoSyncLifetime().stopping ||
@@ -173,12 +165,10 @@ export const {
 } = imports;
 export const isGarminSyncRunning = imports.isSyncRunning;
 export const cancelGarminSync = imports.requestCancel;
-/** Explicit user action only (one official request); never startup/summary. */
 export const verifyGarminConnection = createConnectionCheck(
   createReader,
   reportGarminFailure,
 );
-/** Local presence preflight before Sync; no network and no key readback. */
 export const garminConnectionReady = () =>
   garminKeyConfigured()
     ? { ok: true, detail: "Garmin Personal API key configured." }

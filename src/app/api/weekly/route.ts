@@ -50,8 +50,6 @@ export function GET(request: Request) {
   }
 }
 
-/** Explicit recomputation of current and previous week actuals; GET stays a
- * saved read. Points and assessments are never changed. */
 export async function POST(request: Request) {
   let body: { action?: unknown; timeZone?: unknown } | null;
   try {

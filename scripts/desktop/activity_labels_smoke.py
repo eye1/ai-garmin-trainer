@@ -29,7 +29,7 @@ def wait_labels(run, key):
         value = run.command({'type': 'activityLabels', 'action': 'observe'})
         if value[key]:
             return value
-        time.sleep(0.1)  # Read-only polling only.
+        time.sleep(0.1)
     private_json(
         run.root / ('labels-failure-' + str(uuid.uuid4()) + '.json'),
         {'key': key, 'observation': value},

@@ -106,7 +106,6 @@ describe("Tauri-only product launch contract", () => {
       join(root, "scripts/desktop/ordinary_identity.py"),
       "utf8",
     );
-    // Full native build semantics are executed/asserted by ordinary_identity_test.py.
     expect(ordinaryBuild).toContain(
       "run_build(['npm', 'run', 'desktop:resources']",
     );
@@ -114,7 +113,6 @@ describe("Tauri-only product launch contract", () => {
     expect(ordinaryBuild).toMatch(
       /'--bundles',\s*'app',\s*'--no-sign',\s*'--no-binary-patching',\s*'--ci'/,
     );
-    // Windows: the same unsigned full build, producing only the per-user NSIS installer.
     expect(ordinaryBuild).toContain("'node_modules/.bin/tauri.cmd'");
     expect(ordinaryBuild).toMatch(
       /'--bundles',\s*'nsis',\s*'--no-sign',\s*'--no-binary-patching',\s*'--ci'/,
@@ -128,7 +126,6 @@ describe("Tauri-only product launch contract", () => {
       expect(existsSync(join(root, "scripts", name))).toBe(false);
     for (const name of ["doctor", "db:status", "db:migrate"])
       expect(scripts[name]).toMatch(/^tsx scripts\//);
-    // Garmin access is native Settings only: no terminal sign-in command.
     expect(scripts["garmin:auth"]).toBeUndefined();
     expect(existsSync(join(root, "scripts/garmin-auth.ts"))).toBe(false);
   });
@@ -177,7 +174,6 @@ describe("explicit non-serving source setup", () => {
       needsMigration: true,
     });
     expect(existsSync(target)).toBe(false);
-    // migrate.ts deliberately uses process env, not automatic dotenv adoption.
     expect(command("scripts/migrate.ts", cwd, target)).toMatchObject({
       ok: true,
       schemaVersionAfter: LATEST_SCHEMA_VERSION,
@@ -204,7 +200,6 @@ describe("explicit non-serving source setup", () => {
     command("scripts/migrate.ts", cwd, original);
     const source = new Database(original);
     source.pragma("journal_mode=WAL");
-    // Migration29 is additive Garmin evidence; removing it reconstructs28.
     removeGarminExtraFixtureSchema(source);
     source.exec(
       "insert into activity(id,garmin_id,sport,started_at,steps) values('garmin-9001','9001','running',1,4321)",
@@ -233,7 +228,7 @@ describe("explicit non-serving source setup", () => {
     source
       .prepare("insert into weekly_kpi values(?,?)")
       .run("2026-11-09", JSON.stringify({ authored: "KPI commitments" }));
-    await source.backup(target); // Includes committed WAL while original stays open.
+    await source.backup(target);
     source.close();
     const before = logicalDatabase(original);
     expect(logicalDatabase(target)).toEqual(before);
@@ -260,7 +255,6 @@ describe("explicit non-serving source setup", () => {
         saved.prepare(`select * from ${table}`).all(),
       );
     }
-    // Existing lap facts survive; the added FIT dynamics columns start unknown.
     expect(
       upgraded
         .prepare(
@@ -276,14 +270,12 @@ describe("explicit non-serving source setup", () => {
       },
     ]);
     expect(upgraded.pragma("foreign_key_check")).toEqual([]);
-    // No coverage row: history is "not yet backfilled", never empty/complete.
     expect(
       upgraded.prepare("select count(*) as n from garmin_data_coverage").get(),
     ).toEqual({ n: 0 });
     upgraded.close();
     saved.close();
     const backup = new Database(String(result.backupPath), { readonly: true });
-    // Restore into a fresh destination, never overwrite original or upgraded data.
     expect(existsSync(restore)).toBe(false);
     await backup.backup(restore);
     backup.close();
@@ -312,7 +304,7 @@ describe("explicit non-serving source setup", () => {
     removeGlobalSummaryFixtureSchema(db);
     db.prepare(
       "update app_metadata set value=? where key='schema_version'",
-    ).run("18"); // Fixture helper reconstructs the exact pre-S schema18.
+    ).run("18");
     db.close();
     const before = logicalDatabase(target);
     const output = command("scripts/migrate.ts", cwd, target);
@@ -324,8 +316,6 @@ describe("explicit non-serving source setup", () => {
     });
     const backup = String(output.backupPath);
     expect(resolve(backup).startsWith(`${cwd}/backups/`)).toBe(true);
-    // Online backup may change SQLite file-header bytes; recovery requires
-    // every original schema/row plus integrity, not a live main-file raw copy.
     expect(logicalDatabase(backup)).toEqual(before);
     expect(readdirSync(join(cwd, "backups"))).toHaveLength(1);
     const upgraded = new Database(target, { readonly: true });

@@ -26,8 +26,6 @@ let observation: { ready: boolean; at: number } | null = null;
 
 function trainerMemoryStore(): TrainerMemoryStore {
   const env = getOptionalEnv();
-  // Only credentials rotate here. Native live state retains the entire startup
-  // nonlive base; no Save-time store construction, migration or readiness probe.
   if (
     credentialSnapshot &&
     [
@@ -83,7 +81,6 @@ function trainerMemoryStore(): TrainerMemoryStore {
     const health = store.health.bind(store);
     store.health = async () => {
       const result = await health();
-      // A superseded check cannot repopulate a reset singleton's observation.
       if (singleton === store)
         observation = { ready: result.ready, at: Date.now() };
       return result;
@@ -100,7 +97,7 @@ function resetTrainerMemoryStore(): void {
 }
 
 export function activeMemoryStatus() {
-  trainerMemoryStore(); // Config + existing metadata only; no health/list/migration.
+  trainerMemoryStore();
   const config = activeConfig!;
   const selection = memoryExtractionSelection();
   return memoryStatusProjection({

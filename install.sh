@@ -1,22 +1,12 @@
 #!/bin/bash
-# Installs or updates Outbeat on an Apple Silicon Mac.
-#
-# See README.md → Installation for the download-and-run command.
-#
-# Downloads the disk image and its checksum from this repository's latest GitHub
-# release, verifies the checksum and copies the app into /Applications, or into
-# the directory given as the only argument. It needs no sudo, does not open the
-# app and never touches your database or settings.
 set -euo pipefail
 
 REPOSITORY='eye1/ai-garmin-trainer'
 LATEST_RELEASE="https://api.github.com/repos/$REPOSITORY/releases/latest"
 DOWNLOADS="https://github.com/$REPOSITORY/releases/download/"
 IMAGE_SUFFIX='-macos-arm64.dmg'
-# The executable kept this name when the app was renamed, so one check covers all names.
 PROCESS='garmin-trainer-desktop'
 CURRENT_APP='Outbeat.app'
-# Earlier bundle names of the same app; they share its data and identifier.
 FORMER_APPS=('AI Trainer for Garmin Connect.app' 'Garmin Trainer.app')
 
 work=''
@@ -47,8 +37,6 @@ refuse_while_running() {
   fi
 }
 
-# Everything runs from main, called on the last line, so that an interrupted
-# download of this script cannot execute half of it.
 main() {
   [ "$#" -le 1 ] || fail 'usage: install.sh [destination directory]'
   local destination="${1:-/Applications}"

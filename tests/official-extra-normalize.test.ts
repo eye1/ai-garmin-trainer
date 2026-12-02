@@ -7,12 +7,10 @@ import {
 import { decodeActivityFit } from "../src/lib/garmin/official-fit";
 import { buildFit, buildZip } from "./official-fit-fixture";
 
-/** Authored Personal API shapes only; no recorded personal payloads. */
 const SLEEP = {
   calendarDate: "2026-11-02",
   sleepStartTimestampGMT: Date.parse("2026-11-01T22:30:00Z"),
   sleepEndTimestampGMT: Date.parse("2026-11-02T06:15:00Z"),
-  // Local = GMT + 60 minutes; the window crosses local midnight.
   sleepStartTimestampLocal: Date.parse("2026-11-01T23:30:00Z"),
   sleepEndTimestampLocal: Date.parse("2026-11-02T07:15:00Z"),
   awakeCount: 2,
@@ -79,7 +77,6 @@ const SUMMARY = {
         feedbackType: "EXERCISE_TRAINING",
         shortFeedback: "HIGHLY_ACTIVE",
       },
-      // Exact duplicate (same identity) collapses; no start instant is skipped.
       {
         eventType: "ACTIVITY",
         eventStartTimeGmt: "2026-11-02T16:00:00.0",
@@ -132,7 +129,6 @@ describe("daily extras translation", () => {
       (extras.sleep?.components ?? []).map((c) => [c.component, c]),
     );
     expect(byName.deep).toMatchObject({ value: 22, idealEndSeconds: 9207 });
-    // Out-of-range value is unknown, not clamped; its qualifier is retained.
     expect(byName.rem).toMatchObject({ value: null, qualifier: "INVALID" });
     for (const name of ["total_duration", "stress", "restlessness"])
       expect(byName[name].value).toBeNull();
@@ -172,7 +168,6 @@ describe("daily extras translation", () => {
       drained: 70,
       latestLevel: 33,
       endOfDayLevel: null,
-      // A non-numeric level is unknown, not invented.
       feedbackLevel: null,
       feedbackShortCode: "DRAINING_FAST",
     });
@@ -185,7 +180,6 @@ describe("daily extras translation", () => {
       durationSeconds: 3600,
       sourceActivityId: null,
     });
-    // VO2 was not part of this read: no coverage claim either way.
     expect(extras.coverage.some((c) => c.group === "vo2_max")).toBe(false);
   });
 
@@ -383,7 +377,6 @@ describe("activity-list extras", () => {
         { splitType: "INTERVAL_ACTIVE", noOfSplits: 3 },
       ],
     });
-    // True zero delta is kept, not dropped as missing.
     expect(extras.bodyBatteryDelta).toBe(0);
     expect(extras.splits?.map((s) => [s.splitType, s.count])).toEqual([
       ["SKI_RUN_SPLIT", 14],
@@ -417,7 +410,6 @@ describe("FIT lap zones and dynamics through the actual parser", () => {
           sessionCadence: { avg: 81, max: 92, fraction128: 32 },
           sessionZones: [0, 10, 20, 30, 40, 50],
           highBoundaries: [100, 115, 130, 145, 160, 175],
-          // Out of file order: lap 1's message first.
           lapZoneMessages: [
             {
               reference: 1,
@@ -471,7 +463,6 @@ describe("FIT lap zones and dynamics through the actual parser", () => {
       [5, "zone", 5, 5, 170, 185],
       [6, "above", null, 6, 185, null],
     ]);
-    // Session zones are unchanged and separate.
     expect(decoded.zoneSeconds).toEqual([0, 10, 20, 30, 40, 50]);
   });
 

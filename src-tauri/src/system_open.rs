@@ -1,18 +1,8 @@
-//! Fixed system-browser destinations. Never a generic arbitrary-URL command.
-//!
-//! macOS keeps its existing routes (fixed `/usr/bin/open` usage page; the OAuth
-//! helper's own NSWorkspace bridge). Windows opens both through the in-process
-//! ShellExecuteExW API: no app-spawned shell, argv, environment or file carries
-//! the URL. Windows then hands the URL to the user's registered browser itself.
-
 pub const USAGE_PAGE: &str = "https://chatgpt.com/settings/usage";
-/// Garmin Connect's own key-creation page. The user signs in and creates the
-/// key in their browser; the app never automates or observes that session.
 pub const GARMIN_KEY_PAGE: &str = "https://connect.garmin.com/app/settings/personalApiToken";
 const AUTHORIZE_ORIGIN: &str = "https://auth.openai.com";
 const AUTHORIZE_PATH: &str = "/api/accounts/authorize";
 
-/// The single official OAuth authorization route, re-validated natively.
 pub fn authorization_url(value: &str) -> bool {
     let Ok(url) = tauri::Url::parse(value) else {
         return false;
@@ -55,7 +45,6 @@ fn fixed(url: &'static str) -> Result<(), ()> {
     return windows::open(url);
 }
 
-/// Windows OAuth route only; macOS opens through the helper's own bridge.
 pub fn authorization(url: &str) -> Result<(), ()> {
     if !authorization_url(url) {
         return Err(());
@@ -80,7 +69,6 @@ mod windows {
 
     pub fn open(url: &str) -> Result<(), ()> {
         let url: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
-        // A dedicated COM-initialized thread, per ShellExecuteEx requirements.
         std::thread::spawn(move || unsafe {
             let initialized = CoInitializeEx(
                 std::ptr::null(),

@@ -1,5 +1,3 @@
-/** Legacy title-only compatibility. This deliberately limited pre-call guard
- * must not decide admission or privacy for cross-chat memory. */
 function titlePrivacyRestricted(text: string): boolean {
   const unquoted = text
     .replace(/"[^"]*"|“[^”]*”|‘[^’]*’|`[^`]*`|(?<!\w)'[^'\n]*'(?!\w)/g, " ")

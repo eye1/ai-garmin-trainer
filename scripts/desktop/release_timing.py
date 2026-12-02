@@ -27,7 +27,7 @@ def unavailable(error):
     try:
         print('Release timing evidence unavailable: ' + type(error).__name__, file=sys.stderr)
     except OSError:
-        pass  # A closed diagnostic stream must not replace the owner's result.
+        pass
 
 
 def emit(value):
@@ -42,7 +42,6 @@ class Recorder:
         self.path = None
         self.open = []
         self.started = time.monotonic()
-        # A hard kill leaves this start state on disk: unknown, not success or zero time.
         self.value = {
             'schemaVersion': 1,
             'kind': 'release-timing',
@@ -71,7 +70,7 @@ class Recorder:
                 output.write('\n')
             os.replace(temporary, self.path)
         except OSError as error:
-            self.path = None  # One bounded warning; the owner operation continues unchanged.
+            self.path = None
             unavailable(error)
 
 
@@ -92,8 +91,6 @@ def recording(action, *, report=False, **correlation):
         )
         recorder.save()
         if report:
-            # Safe log observation only; private paths/references/correlation are
-            # deliberately omitted. Nested spans are not independent runner cost.
             emit(
                 {
                     'timingObservation': {

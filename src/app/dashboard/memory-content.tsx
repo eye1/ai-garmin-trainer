@@ -140,8 +140,6 @@ export function MemoryContent({
       rowAfterSave.current = null;
       beforeAdd.current = null;
     }
-    // A successful save hides the prior projection until its read completes.
-    // Retain the exit transition so that read can return focus to the saved row.
     if (editingMemoryId || memory) previousEditing.current = editingMemoryId;
   }, [editingMemoryId, memory]);
   const go = (next: View) => {

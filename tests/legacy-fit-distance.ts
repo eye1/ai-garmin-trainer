@@ -1,5 +1,3 @@
-// Test-only legacy MCP detail supplement merge (retired product path). No process launch.
-
 const DISTANCE_RECORD_KEYS = [
   "distance",
   "distance_m",

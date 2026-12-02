@@ -148,7 +148,6 @@ it("wires manual HTTP and guarded tool operations to the same synchronous SQLite
     status: "rejected",
     reason: "complete_plan_read_required",
   });
-  // Manual overwrite remains independent of tool snapshot authorization.
   expect(
     (await route.PUT(request({ content: "manual overwrite" }))).status,
   ).toBe(200);

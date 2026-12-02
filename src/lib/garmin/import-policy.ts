@@ -51,8 +51,6 @@ export function classifyDetailError(
   const message =
     error instanceof Error ? error.message : "detail backfill failed";
   const normalized = message.toLowerCase();
-  // Transport/protective messages are not stable source absence. In particular
-  // "service is unavailable" must remain eligible for explicit recovery.
   const failureClass = historyFailureClass(error);
   const stableUnsupported =
     !["auth", "rate-limit", "network", "timeout"].includes(failureClass) &&

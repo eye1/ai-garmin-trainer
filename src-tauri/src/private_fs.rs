@@ -1,16 +1,3 @@
-//! Owner-private filesystem mechanisms shared by the native private-state owners.
-//!
-//! Policy (which checks apply, size limits, user-facing messages) stays with the
-//! callers. This module only provides no-follow, handle-relative primitives with
-//! real OS identities:
-//! - Unix: descriptor-relative POSIX calls, uid and mode bits, `flock`.
-//! - Windows: NT handle-relative opens that never traverse reparse points,
-//!   protected current-user DACLs from creation, volume/file-ID identity, renames
-//!   of an already-open handle relative to the pinned parent, and a per-directory
-//!   current-user lock object released on handle close or process death.
-//!
-//! Same-user and privileged processes (root; SYSTEM/Administrators) and backups
-//! can still read private objects. Nothing here encrypts or repairs permissions.
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io;
@@ -26,7 +13,6 @@ pub struct FileId {
 pub enum Kind {
     File,
     Directory,
-    /// Links, reparse points, devices, pipes and other non-regular objects.
     Other,
 }
 
@@ -36,18 +22,10 @@ pub struct Meta {
     pub kind: Kind,
     pub links: u64,
     pub len: u64,
-    /// Owned by the current user (Windows also accepts the token's default owner).
     pub owned: bool,
-    /// No access for ordinary foreign principals. Unix: `mode & 0o077 == 0`.
-    /// Windows: protected or inherited DACL whose applicable allow entries name
-    /// only the current user, SYSTEM or Administrators.
     pub restricted: bool,
-    /// Unix exact `0600` file / `0700` directory. Windows: equal to `restricted`.
     pub exact: bool,
-    /// May be traversed as an ancestor: trusted owner and no foreign principal can
-    /// replace its children (Unix: no group/other write unless root sticky).
     pub ancestor_safe: bool,
-    /// Modification and change stamps for opaque revision tokens.
     stamp: [i64; 4],
 }
 
@@ -58,7 +36,6 @@ impl Meta {
     pub fn private_dir(&self) -> bool {
         self.kind == Kind::Directory && self.owned && self.restricted
     }
-    /// Opaque, content-free revision token (Unix format is unchanged).
     pub fn revision(&self) -> String {
         format!(
             "{}-{}-{}-{}-{}-{}-{}",
@@ -73,17 +50,11 @@ impl Meta {
     }
 }
 
-/// Failure classes of a pinned traversal; callers own the wording.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Walk {
-    /// Not an absolute local canonical-form path, or it contains `..`, `.`,
-    /// unsupported names, prefixes or drive types.
     Alias,
-    /// A missing component could not be created exclusively.
     Create,
-    /// A component is missing, a link/reparse point or otherwise not openable.
     Missing,
-    /// A component has unsafe ownership or foreign replacement rights.
     Unsafe,
 }
 
@@ -92,8 +63,6 @@ pub use os::{
     rename_at, sync_dir, try_lock, unlock, Lock,
 };
 
-/// Pin an absolute directory, optionally creating missing components as private.
-/// No component may be a link/reparse point; every component must be a safe ancestor.
 pub fn walk(path: &Path, create: bool) -> Result<File, Walk> {
     if !path.is_absolute() || path.as_os_str().len() > 4096 || !os::local_form(path) {
         return Err(Walk::Alias);
@@ -129,13 +98,10 @@ pub fn walk(path: &Path, create: bool) -> Result<File, Walk> {
     current.ok_or(Walk::Alias)
 }
 
-/// True only when `path` is already the absolute, local, canonical spelling of an
-/// existing object (Windows: exact final-path case, no 8.3/junction/subst alias).
 pub fn canonical(path: &Path) -> bool {
     os::local_form(path) && os::canonical(path)
 }
 
-/// The held object is still the one `path` names, without following links.
 pub fn same_object(path: &Path, held: &File) -> bool {
     match (path_meta(path), id(held)) {
         (Ok(current), Ok(held)) => current.id == held,
@@ -143,7 +109,6 @@ pub fn same_object(path: &Path, held: &File) -> bool {
     }
 }
 
-/// A single leaf name usable relative to a pinned directory on every platform.
 pub fn valid_name(name: &OsStr) -> bool {
     let Some(text) = name.to_str() else {
         return cfg!(unix) && !name.is_empty() && !name.as_encoded_bytes().contains(&0);
@@ -182,8 +147,6 @@ pub fn valid_name(name: &OsStr) -> bool {
     true
 }
 
-/// Create a new private file at an absolute path whose parent is a safe pinned
-/// directory. Exclusive: an existing object is never replaced.
 pub fn create_private_file(path: &Path) -> io::Result<File> {
     let refused = || io::Error::new(io::ErrorKind::PermissionDenied, "unsafe parent");
     let parent = walk(path.parent().ok_or_else(refused)?, false).map_err(|_| refused())?;
@@ -322,7 +285,6 @@ mod os {
             error => Err(error),
         }
     }
-    /// Rename `from` (whose open handle is `_source`) to `to` within `dir`.
     pub fn rename_at(
         dir: &File,
         from: &OsStr,
@@ -345,7 +307,6 @@ mod os {
         }
         Ok(())
     }
-    /// Remove `name` only while it still identifies `expected`.
     pub fn remove_at(dir: &File, name: &OsStr, expected: &File) -> io::Result<()> {
         if id(&open_at(dir, name)?)? != id(expected)? {
             return Err(io::ErrorKind::Other.into());
@@ -359,14 +320,11 @@ mod os {
     pub fn sync_dir(dir: &File) -> bool {
         dir.sync_all().is_ok()
     }
-    /// The lock lives with the descriptor; `unlock` releases it explicitly.
     pub struct Lock(());
     pub fn try_lock(dir: &File) -> Option<Lock> {
         (unsafe { libc::flock(dir.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0)
             .then_some(Lock(()))
     }
-    // Explicit unlock matters when another thread forks while a transaction owns
-    // the fd: CLOEXEC closes inherited fds only after exec, not at parent close.
     pub fn unlock(dir: &File) {
         unsafe {
             libc::flock(dir.as_raw_fd(), libc::LOCK_UN);
@@ -434,14 +392,13 @@ mod os {
     const SHARE_ALL: u32 = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
     const DIR_ACCESS: u32 =
         FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE;
-    // Rights that let a foreign principal replace, delete or re-permission children.
     const REPLACE_RIGHTS: u32 = DELETE
         | FILE_DELETE_CHILD
         | WRITE_DAC
         | WRITE_OWNER
         | GENERIC_ALL
         | GENERIC_WRITE
-        | 0x0200_0000; // MAXIMUM_ALLOWED
+        | 0x0200_0000;
     const TRUSTED_INSTALLER: &str =
         "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
 
@@ -549,7 +506,6 @@ mod os {
         unsafe { EqualSid(sid, expected.as_ptr() as PSID) != 0 }
     }
 
-    /// (owned, restricted, ancestor_safe) from the object's own owner and DACL.
     fn security(object: HANDLE) -> (bool, bool, bool) {
         let Some(sids) = sids() else {
             return (false, false, false);
@@ -578,7 +534,7 @@ mod os {
                 || equal(owner, &sids.admins)
                 || equal(owner, &sids.installer);
             if dacl.is_null() {
-                return (owned, false, false); // A NULL DACL grants everyone everything.
+                return (owned, false, false);
             }
             let mut size: ACL_SIZE_INFORMATION = unsafe { zeroed() };
             if unsafe {
@@ -600,7 +556,7 @@ mod os {
                 }
                 let ace = unsafe { &*(ace as *const ACCESS_ALLOWED_ACE) };
                 if u32::from(ace.Header.AceFlags) & INHERIT_ONLY_ACE != 0 {
-                    continue; // Applies only to future children, not this object.
+                    continue;
                 }
                 match u32::from(ace.Header.AceType) {
                     ACCESS_DENIED_ACE_TYPE => {}
@@ -619,7 +575,6 @@ mod os {
                         }
                     }
                     _ => {
-                        // Object/callback/conditional entries are not interpreted: fail closed.
                         restricted = false;
                         ancestor = false;
                     }
@@ -712,8 +667,6 @@ mod os {
         }
         meta(&unsafe { File::from_raw_handle(object as _) })
     }
-    /// Drive-letter absolute paths on fixed/removable/RAM volumes only: no UNC,
-    /// device, verbatim or relative-drive forms, no `/` spellings or bad names.
     pub(super) fn local_form(path: &Path) -> bool {
         let Some(text) = path.to_str() else {
             return false;
@@ -739,7 +692,6 @@ mod os {
         )
     }
     pub(super) fn canonical(path: &Path) -> bool {
-        // Final-path normalization resolves case, 8.3 names, junctions and subst.
         std::fs::canonicalize(path)
             .ok()
             .and_then(|full| full.to_str().map(str::to_owned))
@@ -776,9 +728,6 @@ mod os {
             unsafe { LocalFree(self.0 as _) };
         }
     }
-    /// Protected DACL: only the current user and SYSTEM, explicit user owner.
-    /// Directory entries are inheritable so files written later by owned Node/
-    /// Python descendants are private from creation (umask has no Windows meaning).
     fn private_descriptor(directory: bool) -> io::Result<Descriptor> {
         let user = &sids().ok_or(io::ErrorKind::PermissionDenied)?.user_sddl;
         let inherit = if directory { "OICI" } else { "" };
@@ -897,8 +846,6 @@ mod os {
         )
     }
     pub fn create_at(dir: &File, name: &OsStr) -> io::Result<File> {
-        // No DELETE access on held handles: SQLite and other readers open
-        // without FILE_SHARE_DELETE and would otherwise hit sharing violations.
         nt_open(
             dir,
             name,
@@ -922,9 +869,6 @@ mod os {
             Err(error) => Err(error),
         }
     }
-    /// Rename the object held as `source` to `to`, both relative to the pinned
-    /// `dir` handle, never by path. A short-lived DELETE handle is opened by
-    /// name and must be the same file ID as `source` before it is renamed.
     pub fn rename_at(
         dir: &File,
         from: &OsStr,
@@ -981,7 +925,6 @@ mod os {
         }
         Ok(())
     }
-    /// Delete `name` through a handle proven to be `expected`: no name race.
     pub fn remove_at(dir: &File, name: &OsStr, expected: &File) -> io::Result<()> {
         let target = nt_open(
             dir,
@@ -1013,7 +956,6 @@ mod os {
         Ok(())
     }
     pub fn sync_dir(dir: &File) -> bool {
-        // An empty name reopens the pinned directory itself with write access.
         nt_open(
             dir,
             OsStr::new(""),
@@ -1025,9 +967,6 @@ mod os {
         .map(|writable| unsafe { FlushFileBuffers(handle(&writable)) } != 0)
         .unwrap_or(false)
     }
-    /// Exclusive per-directory lock: a current-user named object keyed by the
-    /// directory's volume/file identity. Released when the handle closes,
-    /// including on process death; contention fails closed (no stealing).
     pub struct Lock(#[allow(dead_code)] OwnedHandle);
     pub fn try_lock(dir: &File) -> Option<Lock> {
         let identity = id(dir).ok()?;
@@ -1114,20 +1053,17 @@ mod os {
     }
 }
 
-/// Test fixtures for owner-private roots and files on the host platform.
 #[cfg(test)]
 pub mod testing {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    /// The host temp root in its canonical local spelling (no `\\?\` prefix).
     pub fn temp_root() -> PathBuf {
         let temp = fs::canonicalize(std::env::temp_dir()).unwrap();
         #[cfg(windows)]
         let temp = PathBuf::from(temp.to_str().unwrap().strip_prefix(r"\\?\").unwrap());
         temp
     }
-    /// A fresh canonical owner-private directory under the host temp root.
     pub fn private_root(prefix: &str) -> PathBuf {
         let name = format!("{prefix}-{}", uuid::Uuid::new_v4());
         #[cfg(unix)]
@@ -1146,7 +1082,6 @@ pub mod testing {
             temp.join(name)
         }
     }
-    /// A private subdirectory (exclusive).
     pub fn private_dir(path: &Path) {
         #[cfg(unix)]
         {
@@ -1160,7 +1095,6 @@ pub mod testing {
             super::create_dir_at(&parent, path.file_name().unwrap()).unwrap();
         }
     }
-    /// Write bytes to a private file, creating it private when absent.
     pub fn write_private(path: &Path, bytes: &[u8]) {
         if !path.exists() {
             drop(super::create_private_file(path).unwrap());
@@ -1168,7 +1102,6 @@ pub mod testing {
         fs::write(path, bytes).unwrap();
         make_private(path);
     }
-    /// Restore owner-only access (Unix 0600/0700; Windows protected user+SYSTEM DACL).
     pub fn make_private(path: impl AsRef<Path>) {
         let path = path.as_ref();
         #[cfg(unix)]
@@ -1180,7 +1113,6 @@ pub mod testing {
         #[cfg(windows)]
         super::os::set_dacl(path, "D:P(A;;FA;;;{user})(A;;FA;;;SY)");
     }
-    /// Grant ordinary other users read access (Unix 0644/0755; Windows Everyone read).
     pub fn make_shared(path: impl AsRef<Path>) {
         let path = path.as_ref();
         #[cfg(unix)]
@@ -1192,7 +1124,6 @@ pub mod testing {
         #[cfg(windows)]
         super::os::set_dacl(path, "D:P(A;;FA;;;{user})(A;;FA;;;SY)(A;;FR;;;WD)");
     }
-    /// Remove a symbolic link (Windows directory links are directories).
     pub fn remove_link(link: impl AsRef<Path>) {
         let link = link.as_ref();
         #[cfg(windows)]
@@ -1201,9 +1132,6 @@ pub mod testing {
         }
         fs::remove_file(link).unwrap();
     }
-    /// Rename a directory that may hold an open handle elsewhere. Windows refuses
-    /// renaming a directory while any handle to it is open, which is itself a
-    /// stronger guarantee than the Unix parent-swap race these tests model.
     pub fn try_swap_dir(from: &Path, to: &Path) -> bool {
         match fs::rename(from, to) {
             Ok(()) => true,
@@ -1213,8 +1141,6 @@ pub mod testing {
             Err(error) => panic!("{error}"),
         }
     }
-    /// A symbolic link (Windows test hosts need symlink privilege, as on CI;
-    /// a missing Windows target is linked as a file).
     pub fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> std::io::Result<()> {
         #[cfg(unix)]
         return std::os::unix::fs::symlink(target, link);

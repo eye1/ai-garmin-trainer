@@ -17,7 +17,6 @@ import {
 } from "../src/lib/db/migrations";
 import { acquireDatabaseWriter } from "../src/lib/db/writer-ownership";
 
-// Explicit maintenance, never native settings discovery or startup migration.
 async function main() {
   const target = process.env.DATABASE_PATH;
   if (
@@ -71,13 +70,9 @@ async function main() {
         `trainer-schema-backup-${new Date().toISOString().replace(/[:.]/g, "-")}.sqlite`,
       );
       closeSync(openSync(backupPath, "wx", 0o600));
-      // SQLite's online backup includes committed WAL state. A raw main-file
-      // copy is not a recovery backup. Failed/partial output is retained.
       await db.backup(backupPath);
       const backup = new Database(backupPath, { fileMustExist: true });
       try {
-        // The new private backup is ours alone. Publish a standalone recovery
-        // file, not a WAL-mode header that requires backup-side sidecars.
         backup.pragma("journal_mode = DELETE");
         if (
           runIntegrityCheck(backup) !== "ok" ||

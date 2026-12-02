@@ -153,8 +153,6 @@ it("wires real chat completion, Profile routes, singleton reset and memory-only 
     "user",
     "assistant",
   ]);
-  // Ordinary completion no longer ingests vector facts. Explicit legacy adapter
-  // invocation below only preserves its independent maintenance contract.
   expect(db.prepare("select count(*) as n from semantic_memory").get()).toEqual(
     { n: 0 },
   );

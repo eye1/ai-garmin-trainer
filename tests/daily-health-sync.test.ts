@@ -613,7 +613,6 @@ describe("Garmin daily health adaptive freshness", () => {
       availability: "complete",
     });
 
-    // An identical same-day refresh neither erases prior fields nor adds rows.
     mcpState.calls = [];
     await runGarminSync();
     expect(fetchedHealthDates("get_stats")).toHaveLength(2);
@@ -638,7 +637,6 @@ describe("Garmin daily health adaptive freshness", () => {
       totalCalories: 2600,
     });
 
-    // Stable earlier responses do not finalize a day; accept lower/zero corrections.
     vi.setSystemTime(new Date("2026-07-24T12:00:00Z"));
     mcpState.calls = [];
     mcpState.statsByDate.set("2026-07-20", {
@@ -682,7 +680,6 @@ describe("Garmin daily health adaptive freshness", () => {
     getDatabase()
       .prepare("delete from garmin_raw_payload where subject_id = ?")
       .run("2026-07-20:sleep");
-    // Payload history can contain multiple hashes for one tool, not three tools.
     upsertGarminRawPayload({
       sourceTool: "get_stats",
       subjectType: "daily_health",
@@ -704,7 +701,6 @@ describe("Garmin daily health adaptive freshness", () => {
     expect(candidates()).toHaveLength(4);
     vi.setSystemTime(new Date("2026-07-24T12:00:00Z"));
     expect(candidates()).toEqual(dateRange("2026-07-10", "2026-07-23"));
-    // A lower limit remains a hard bound; no dates precede the history start.
     expect(
       listDailyHealthTrailingCandidateDates({
         startDate: "2026-07-21",

@@ -1,10 +1,3 @@
-/**
- * Official daily-health coverage evidence: pure judgement of whether a source
- * read covered an entire local day. This is coverage evidence, never proof of a
- * watch upload; unknown or ambiguous interpretation is never guessed as full.
- */
-
-/** Wire-neutral chronology a reader extracted from one validated daily summary. */
 export type DayCoverageEvidence =
   | {
       kind: "chronology";
@@ -25,7 +18,6 @@ const QUARTER_HOUR_MS = 900_000;
 const WALL_CLOCK =
   /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z?$/;
 
-/** Wall-clock text as epoch milliseconds of the same digits read as UTC. */
 function wallClockMs(value: unknown): number | null {
   if (typeof value !== "string") return null;
   const match = WALL_CLOCK.exec(value);
@@ -44,12 +36,6 @@ function wallClockMs(value: unknown): number | null {
     : null;
 }
 
-/**
- * `date` is the requested calendar day. Local timestamps give the day boundaries
- * in the account's own clock; GMT timestamps give the real instants, so a
- * 23- or 25-hour DST day is validated from the offset difference rather than by
- * trusting an 86,400,000 ms duration.
- */
 export function dayCoverage(
   date: string,
   evidence: DayCoverageEvidence,

@@ -3,6 +3,7 @@
   "entry": [
     "eslint.config.mjs!",
     "scripts/architecture-check.mjs!",
+    "scripts/check-comments.mjs!",
     "scripts/backfill-activity-effort.ts!",
     "scripts/backfill-garmin-extra.ts!",
     "scripts/backfill-weekly-kpis.ts!",

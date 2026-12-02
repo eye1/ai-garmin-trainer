@@ -66,7 +66,6 @@ export const OFFICIAL_RANGE_LIMITS = {
 
 export type OfficialReaderDeps = {
   control?: GarminReadControl;
-  /** Explicit key capability for this reader's lifetime. */
   apiKey: () => string | Promise<string>;
   fetch: typeof fetch;
   archive(input: {
@@ -139,7 +138,6 @@ export function createOfficialReader(
     }
   }
 
-  /** Auth, rate limiting and cancellation never degrade into an empty success. */
   function fatal(error: unknown): boolean {
     return (
       error instanceof SyncPause ||
@@ -147,7 +145,6 @@ export function createOfficialReader(
     );
   }
 
-  // ---- operation-local, per-reader caches (never shared across accounts) ----
   let planned: string[] = [];
   const ranges = new Map<string, Promise<Maps>>();
   const vo2Ranges = new Map<
@@ -163,17 +160,11 @@ export function createOfficialReader(
     if (!pending) {
       pending = load();
       ranges.set(key, pending);
-      // A failed range is retried by the next caller, never cached as a result.
       pending.catch(() => ranges.delete(key));
     }
     return pending;
   }
 
-  /**
-   * The 31-day block of planned dates containing `date` (or `date` alone when it
-   * was not planned). Blocks span only the hull of dates the application chose,
-   * never a wider window, so ranges are fetched only inside the selected bounds.
-   */
   function block(date: string): { start: string; end: string } {
     const dates = [...new Set([...planned, date])].sort();
     let start = dates[0];
@@ -191,7 +182,6 @@ export function createOfficialReader(
   async function dailySources(date: string) {
     const { start, end } = block(date);
     const key = `${start}:${end}`;
-    // Strictly serial: pacing, admission and cancellation see one request at a time.
     const summaries = await range(`summary:${key}`, async () =>
       parseDailySummaries(
         await client.json(
@@ -236,8 +226,6 @@ export function createOfficialReader(
         end,
       ),
     );
-    // Sparse dated VO2 shares the planned block. A non-fatal failure is cached
-    // as failed coverage for this block, never retried per date or read as empty.
     let vo2 = vo2Ranges.get(key);
     if (!vo2) {
       vo2 = (async () => {
@@ -318,13 +306,11 @@ export function createOfficialReader(
         }
       })();
       decodes.set(garminId, pending);
-      // Transport failures retry on the next caller; deterministic refusals are cached.
       pending.catch(() => decodes.delete(garminId));
     }
     return pending;
   }
 
-  /** Same `startTimeLocal` semantics as the MCP path, so a row read by either source is identical. */
   function normalizedList(list: Row): NormalizedActivity {
     return normalizeActivity(officialActivityPayload(list));
   }
@@ -333,7 +319,6 @@ export function createOfficialReader(
     source: "garmin_official",
     hintSource: "official_daily_summaries",
     requestStats: () => client.stats(),
-    // No startup probe: the key is first used by the first admitted request.
     start: async () => undefined,
     close: () => cancellation.abort(),
 
@@ -361,12 +346,10 @@ export function createOfficialReader(
             "Read optional configured heart-rate zones",
             error,
           );
-          // Configured zones are optional; settings alone remain a usable profile.
         }
         return officialProfile(settings, zones);
       });
     },
-    // The Personal API has no FTP endpoint; FTP arrives only from a cycling FIT.
     cyclingFtp: async () => ({}),
 
     bodyComposition: (startDate, endDate) =>
@@ -427,7 +410,6 @@ export function createOfficialReader(
           const zones = listHrZoneSeconds(item);
           if (zones) listZones.set(activity.garminId, zones);
         }
-        // An exactly full final page just yields an empty next page.
         const hasMore = list.length >= limit;
         return {
           activities,
@@ -461,7 +443,6 @@ export function createOfficialReader(
               zones_target: {
                 max_heart_rate: fit.zonesTarget.max_heart_rate,
                 threshold_heart_rate: fit.zonesTarget.threshold_heart_rate,
-                // FTP is a per-sport threshold: only a cycling file may supply it.
                 functional_threshold_power: cycling
                   ? fit.zonesTarget.functional_threshold_power
                   : null,
@@ -474,7 +455,6 @@ export function createOfficialReader(
               "Read optional athlete baseline for activity detail",
               error,
             );
-            // Best-effort baseline recovery, distinct from detail attempt policy.
           }
         }
         return undefined;
@@ -491,7 +471,6 @@ export function createOfficialReader(
           throw officialProtocol(
             "Discovery range is invalid; no read admitted.",
           );
-        // Never read below the selected limit; the cursor then continues from it.
         const bounded =
           floor && floor > shiftDate(endDate, -(days - 1))
             ? span(floor, endDate)
@@ -564,7 +543,6 @@ export function createOfficialReader(
           const exact = exactZoneTime(garminId, fit, fetchedAt);
           if (exact) return exact;
         }
-        // Exact buckets the activity list already carried: stronger than sampling.
         const listed = listZones.get(garminId);
         if (listed)
           return {
@@ -582,7 +560,6 @@ export function createOfficialReader(
               sourceLowerBpm: null,
             })),
           };
-        // Approximate only with boundaries stored in this file; otherwise unavailable.
         return "missing" in fit
           ? null
           : estimatedZoneTime(garminId, fit, fetchedAt);

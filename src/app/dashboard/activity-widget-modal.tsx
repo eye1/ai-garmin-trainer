@@ -15,7 +15,6 @@ export type EnlargeHandler = (
 
 export type WidgetBodySize = { width: number; height: number };
 
-/** Icon-only header control that asks the Activity dashboard to enlarge a widget. */
 export function EnlargeWidgetButton({
   title,
   onEnlarge,
@@ -47,11 +46,6 @@ export function EnlargeWidgetButton({
   );
 }
 
-/**
- * One near-window native modal for an enlarged Activity widget. It consumes
- * Escape (capture phase and native cancel) so the shell's window handler never
- * closes the dashboard behind it, and hands the measured body size to its content so a map can grow its viewport.
- */
 export function ActivityWidgetModal({
   title,
   opener,
@@ -92,8 +86,6 @@ export function ActivityWidgetModal({
     } else {
       window.addEventListener("resize", measure);
     }
-    // Capture-phase so Escape closes only this modal wherever focus sits, and
-    // never reaches the shell's window handler that would close the dashboard.
     const consumeEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();

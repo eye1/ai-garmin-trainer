@@ -68,7 +68,6 @@ export type ChatGrounding = {
   }>;
 };
 
-// Explicit server facts for generation, never inferred from transcript prose.
 export type ChatTurnContext = {
   currentDate?: string;
   previousFailures?: Array<

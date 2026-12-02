@@ -1,5 +1,3 @@
-// Explicit operator-approved per-measurement point mapping; no automatic startup,
-// weight choice or rescoring. Narrative and structured source bytes are hash-bound.
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";

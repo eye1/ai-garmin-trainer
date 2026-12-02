@@ -1,7 +1,6 @@
 import type { GarminDiscoveryState } from "./discovery-policy";
 import { shiftDate, type GarminHistoryState } from "./history-policy";
 
-/** Closed reasons why saved historical scope cannot run as configured. */
 export type HistoricalRecovery =
   "unsupported" | "inconsistent" | "scope-changed" | "failed" | "no-progress";
 
@@ -16,11 +15,6 @@ export type HistoryScope =
 
 const CALENDAR_FLOOR = "0001-01-01";
 
-/**
- * Classify validated saved progress against the backend's current scope.
- * Only date-limited progress continuing into automatic discovery is
- * reconcilable; every other mismatch is explained, never repaired.
- */
 export function historyScope({
   history,
   discovery,
@@ -54,7 +48,6 @@ export function historyScope({
         history.recoveryReason === "no-progress" ? "no-progress" : "failed",
       savedLimit,
     };
-  // A null cursor under a finite limit is ambiguous, not remote exhaustion.
   const cursors = [
     history.health.nextDate,
     history.activities.nextDate,
@@ -69,15 +62,6 @@ export function historyScope({
   return { kind: "reconcilable", savedLimit };
 }
 
-/**
- * Plan the explicit finite-limit -> automatic transition from validated saved
- * progress. Family cursors, counters, unresolved dates and imported coverage
- * are kept. Two boundary adjustments prevent gaps:
- * - an active activity window that the old limit clamped keeps that lower
- *   bound while paging (page numbers belong to the original query);
- * - a weekly-steps hint that already reached below the old limit dropped
- *   positives there, so the next hint restarts just below the old limit once.
- */
 export function reconcileToAutomatic(
   history: GarminHistoryState,
   discovery: GarminDiscoveryState | null,
@@ -125,11 +109,6 @@ export function recoveryReason(recovery: HistoricalRecovery): string {
   }
 }
 
-/**
- * Automatic-scope floor once discovery found an empty year: never older than
- * the oldest real evidence (imported records or positive steps weeks). A
- * stale empty-hint chain can otherwise place the stop decades too early.
- */
 export function automaticFloor(
   history: GarminHistoryState,
   discovery: GarminDiscoveryState | null,

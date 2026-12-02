@@ -16,8 +16,6 @@ function isCurrent(version: number): boolean {
 }
 
 function readMemoryUserDisabled(db: Database.Database): boolean {
-  // An older schema may not have metadata yet; actual read failures must reach
-  // the redacted status error boundary rather than silently enabling memory.
   const table = db
     .prepare(
       "select name from sqlite_master where type = 'table' and name = 'app_metadata'",

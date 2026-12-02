@@ -29,7 +29,7 @@ def terrain_wait(run, predicate, label):
         result = run.command({'type': 'terrain', 'action': 'observe'})
         if predicate(result):
             return result
-        time.sleep(0.1)  # Read-only bounded readiness; never repeat an action.
+        time.sleep(0.1)
     private_json(
         run.root / ('terrain-failure-' + str(uuid.uuid4()) + '.json'),
         {'assertion': label, 'observation': result},
@@ -90,7 +90,6 @@ def scenario(run, *, tuning_captures_only=False):
             lambda value: not value['selected'] and not value['highlighted'],
             'row/elevation toggled off',
         )
-        # Leave selected for the next activity reset proof.
         run.command({'type': 'terrain', 'action': 'toggle'})
         terrain_wait(
             run, lambda value: value['selected'] and value['highlighted'], 'selected before reset'

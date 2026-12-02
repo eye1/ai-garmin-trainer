@@ -65,11 +65,8 @@ export function useChatFeature({
     };
   }, []);
 
-  // One ordered HTTP lane for bootstrap, selection, create and delete. Generation
-  // guards alone cannot prevent an older write from winning in SQLite.
   function queueSelection<T>(work: () => Promise<T>): Promise<T> {
     const result = selectionQueueRef.current.then(work);
-    // A handled failure must not poison subsequent explicit retry/intent.
     selectionQueueRef.current = result.then(
       () => undefined,
       () => undefined,
@@ -239,7 +236,6 @@ export function useChatFeature({
       const payload = await readJsonResponse<ConversationListPayload>(
         await fetch("/api/conversations", { method: "GET" }),
       );
-      // Keep list membership/order fresh, but an older GET cannot undo a PATCH.
       if (!mountedRef.current || request !== listRequestRef.current) return;
       const reconciled = (payload.conversations ?? [])
         .filter((item) => !deletedIdsRef.current.has(item.id))
@@ -283,8 +279,6 @@ export function useChatFeature({
       timer: undefined as ReturnType<typeof setTimeout> | undefined,
     };
     titleRefreshRef.current = refresh;
-    // after() starts after response delivery. Stop on settlement, navigation,
-    // unmount, or four reads over five seconds, even after a server shutdown.
     const delays = [250, 750, 1500, 2500];
     function schedule(index: number) {
       if (refresh.cancelled || index >= delays.length) return;
@@ -327,7 +321,6 @@ export function useChatFeature({
       if (!mountedRef.current || chatHistoryRequestRef.current !== requestId)
         return;
       if (response.status === 404) {
-        // Reads never create or resurrect a missing ID, even through legacy chat.
         applySelection(null);
         await resolveConversationSelection();
         await loadConversations(false);
@@ -535,7 +528,6 @@ export function useChatFeature({
             (item) => !deletedIdsRef.current.has(item.id),
           ),
         );
-        // Compare *current* intent, not the selection captured before DELETE.
         if (selectedIdRef.current === targetId) {
           rememberTranscriptFollowIntent();
           applySelection(payload.nextConversationId);

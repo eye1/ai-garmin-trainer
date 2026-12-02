@@ -21,10 +21,7 @@ from release_timing import stage
 
 PRODUCT = 'Outbeat'
 BINARY = 'garmin-trainer-desktop.exe'
-# 7-Zip's full extractor at its fixed install location (never PATH). A
-# prerequisite like the MSVC toolchain; its version is bound into build identity.
 SEVEN_ZIP_DIRS = ('ProgramFiles', 'ProgramW6432')
-# Members NSIS itself adds for the installer UI/uninstaller, never app payload.
 INSTALLER_ONLY = re.compile(r'^(\$PLUGINSDIR|\$TEMP|uninstall\.exe$|\[NSIS\]\.nsi$)', re.I)
 MAX_MEMBERS = 60_000
 MAX_BYTES = 2 * 1024 * 1024 * 1024

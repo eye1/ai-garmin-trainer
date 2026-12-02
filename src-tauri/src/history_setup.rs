@@ -1,5 +1,3 @@
-//! Finite keyless history-setup controls in an explicitly scoped ordinary run.
-//! Local WebKit completion only; never a trainer settings/auth grant.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{sync::mpsc, time::Duration};
@@ -211,8 +209,6 @@ pub fn execute(app: &tauri::AppHandle, action: Action) -> Result<Value, String> 
                 .map_err(|_| "Summary viewport refused")?;
             Some(previous)
         };
-        // Window resize and WebKit layout are asynchronous. Settle the fixed
-        // viewport before evaluating its scroll/mask, not only before PNG capture.
         if previous.is_some() {
             std::thread::sleep(Duration::from_millis(150));
         }
@@ -243,7 +239,6 @@ pub fn execute(app: &tauri::AppHandle, action: Action) -> Result<Value, String> 
     }
     let mut value = serde_json::to_value(evaluate(&window, &action)?)
         .map_err(|_| "History setup encoding".to_owned())?;
-    // Native-owned compile-time error text only; never renderer/vendor payloads.
     let runtime = app.state::<crate::Runtime>();
     let failure = *runtime
         .setup_failure

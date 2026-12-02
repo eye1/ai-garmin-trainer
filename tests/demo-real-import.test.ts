@@ -31,7 +31,6 @@ import {
 } from "../scripts/demo/real_source";
 
 const repository = resolve(import.meta.dirname, "..");
-// Fabricated place and a fabricated "home" 1 km from it: no real location.
 const HOME: Home = { lat: 47.0, lon: 8.0, radiusMeters: 1000 };
 const DAY = 86_400_000;
 const T0 = Date.parse("2026-03-10T00:00:00Z");
@@ -42,7 +41,6 @@ function scratch() {
   return root;
 }
 
-/** A straight fabricated route from `start`, moving north by `step` degrees. */
 function route(startLat: number, startLon: number, points = 40, step = 0.001) {
   return Array.from({ length: points }, (_, index) => ({
     lat: startLat + index * step,
@@ -66,7 +64,6 @@ const FAKES: Fake[] = [
     day: 2,
     points: route(46.97, 8.0, 40, 0.001).concat([{ lat: 47.0, lon: 8.0 }]),
   },
-  // Passes within the radius mid-route, but starts and ends far away.
   {
     id: "REAL-ID-PASS",
     day: 3,
@@ -97,7 +94,7 @@ function fabricate(path: string) {
       T0 + fake.day * DAY + 8 * 3_600_000,
       3600,
       5000,
-      0, // zero means missing
+      0,
       150,
       fake.day === 0 ? "AEROBIC_BASE" : "Real free text label",
     );
@@ -115,7 +112,6 @@ function fabricate(path: string) {
       ),
     );
   }
-  // Private columns that must never reach a fixture.
   db.prepare(
     "insert into activity_lap (garmin_id, lap_number, start_time, duration_sec, distance_meters) values (?,?,?,?,?)",
   ).run("REAL-ID-FAR", 1, "2026-03-10T08:00:00.000Z", 1800, 2500);
@@ -218,10 +214,8 @@ describe("real-data import helper (fabricated database)", () => {
     expect(list.candidates).toHaveLength(3);
     expect(sports).toContainEqual(["strength_training", false]);
     expect(list.candidates.filter((c) => c.passesNearHome)).toHaveLength(1);
-    // Private ids, names and the home itself never appear in the list.
     const text = JSON.stringify(list);
     expect(text).not.toMatch(/REAL-ID|Home Street|radius/i);
-    // No candidate sits within the home radius, even by its rounded start area.
     expect(text).not.toContain("47.0,");
     expect(list.candidates.find((c) => c.hasRoute)!.startArea).toMatch(
       /^\d+\.\d, \d+\.\d$/,
@@ -231,7 +225,6 @@ describe("real-data import helper (fabricated database)", () => {
   it("refuses to import an activity that starts or ends at home", () => {
     const real = new Database(backup.path, { readonly: true });
     try {
-      // Same derivation as the importer: the handle is a hash of the id.
       const sha = (id: string) =>
         createHash("sha256").update(`ref:${id}`).digest("hex").slice(0, 10);
       const selection = selectionSchema.parse({
@@ -325,7 +318,6 @@ describe("real-data import helper (fabricated database)", () => {
       const root = scratch();
       const dataset = join(root, "demo-fixtures/datasets/real-test");
       mkdirSync(dataset, { recursive: true });
-      // The fabricated dataset has none of the committed script's activities.
       mkdirSync(join(root, "demo-fixtures/chat"), { recursive: true });
       writeFileSync(
         join(root, "demo-fixtures/chat/outbeat-demo.json"),
@@ -384,7 +376,6 @@ describe("real-data import helper (fabricated database)", () => {
         excluded: 0,
         passThrough: 1,
       });
-      // The same files fail the check against a home that sits on a route start.
       expect(
         checkFixturesAwayFromHome(dataset, {
           lat: 46.5,
@@ -441,7 +432,6 @@ describe("committed sanitized real-data dataset", () => {
       scratch: scratch(),
       anchor: "2026-11-30",
     });
-    // 36 imported activities plus 31 generated outings (generated.json).
     expect(built.coverage).toMatchObject({
       activities: 67,
       routes: 34,

@@ -17,7 +17,6 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const inputs = JSON.parse(
   await readFile(join(root, "scripts/desktop/runtime-inputs.json"), "utf8"),
 );
-// Native-host builds only: the finite target map selects exactly one target.
 const targets = Object.entries(inputs.targets ?? {}).filter(
   ([, entry]) =>
     entry.host[0] === process.platform && entry.host[1] === process.arch,
@@ -29,7 +28,6 @@ if (inputs.version !== 2 || targets.length !== 1)
 const [platformId, target] = targets[0];
 const windows = platformId === "windows-x64";
 const python = windows ? "python" : "python3";
-// UTF-8 mode: Windows Python would otherwise decode text files as cp1252.
 const pythonFlags = windows ? ["-X", "utf8"] : [];
 const identity = JSON.parse(
   execFileSync(
@@ -61,14 +59,12 @@ if (sha(await readFile(archive)) !== target.nodeSha256)
   throw new Error(
     "Pinned Node checksum mismatch; cached input retained for diagnosis.",
   );
-// The OS archivers only, never a PATH lookup (Windows 10+ ships bsdtar).
 execFileSync(
   windows
     ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
     : "/usr/bin/tar",
   [windows ? "-xf" : "-xzf", archive, "-C", cache],
 );
-// This is a fixed generated build directory, never task data/worktree cleanup.
 await rm(resources, { recursive: true, force: true });
 await mkdir(runtime, { recursive: true });
 for (const path of [".next", "node_modules", "package.json"]) {
@@ -77,12 +73,6 @@ for (const path of [".next", "node_modules", "package.json"]) {
     dereference: true,
   });
 }
-// Next's generated standalone trace targets its stock server.js, not the
-// documented custom-server API. Include the pinned production Next package so
-// app.prepare() cannot fall through to the developer checkout, minus content
-// the production server never loads: source maps, type declarations,
-// development-only runtimes, docs, the bundle analyzer and the unused
-// next/og (ImageResponse) renderer. dist/esm stays: client manifests name it.
 const unusedNext = (path) =>
   /\.(map|d\.ts)$|\.runtime\.dev\.js$/.test(path) ||
   /^dist\/(docs|bundle-analyzer|compiled\/@vercel\/og)(\/|$)/.test(path);
@@ -94,9 +84,6 @@ await cp(nextSource, join(runtime, "node_modules/next"), {
   filter: (path) =>
     !unusedNext(path.slice(nextSource.length + 1).replaceAll("\\", "/")),
 });
-// Next traces its optional sharp image optimizer; images are unoptimized in
-// the desktop configuration and activity images use @resvg/resvg-wasm, so
-// sharp and its native libvips must not ship (nor their source corpus).
 for (const path of ["sharp", "@img"])
   await rm(join(runtime, "node_modules", path), {
     recursive: true,
@@ -121,8 +108,6 @@ try {
 } catch (error) {
   if (error.code !== "ENOENT") throw error;
 }
-// The only packaged helper script. Garmin access is in-process (official
-// HTTPS reader and FIT decoder in runtime.cjs); no Python is ever packaged.
 await mkdir(join(runtime, "scripts"));
 await cp(
   join(root, "scripts/desktop/chatgpt-oauth.mjs"),
@@ -134,7 +119,6 @@ await cp(
   join(cache, target.nodeRoot, "LICENSE"),
   join(resources, "NODE-LICENSE.txt"),
 );
-// The project's own Apache-2.0 license, unchanged; third-party terms stay separate.
 await cp(join(root, "LICENSE"), join(resources, "FIRST-PARTY-LICENSE.txt"));
 await build({
   entryPoints: [join(root, "scripts/desktop/runtime.ts")],
@@ -145,9 +129,6 @@ await build({
   target: "node22",
   external: ["next", "better-sqlite3", "@next/env"],
 });
-// Prove bundled runtime/SQLite ABI before native packaging; system Node cannot
-// mask a missing binary. No application DB is opened by this in-memory probe.
-// Windows Node needs its system root even with an otherwise cleared environment.
 const system = windows
   ? Object.fromEntries(
       ["SystemRoot", "SystemDrive", "windir", "TEMP", "TMP"].flatMap((key) =>
@@ -197,7 +178,6 @@ if (
   throw new Error(
     "Packaged fresh-only initializer failed; no selected file was opened.",
   );
-// Preserve the reviewed conditions with the actual payload, not only in source docs.
 await cp(
   join(root, "docs/redistribution.md"),
   join(resources, "REDISTRIBUTION-REVIEW.txt"),
@@ -218,7 +198,6 @@ async function inventory(dir, relative = "") {
     if (item.isDirectory()) await inventory(join(dir, item.name), path);
     else if (item.isFile())
       files.push({
-        // Portable record paths: "/" separators on every platform.
         path: path.split(sep).join("/"),
         sha256: sha(await readFile(join(dir, item.name))),
       });
@@ -239,7 +218,6 @@ await writeFile(
   join(resources, "THIRD-PARTY-NOTICES.txt"),
   `Unsigned build. Notices are not redistribution authorization.\nFirst-party code and assets: Apache-2.0, see FIRST-PARTY-LICENSE.txt. Third-party components keep their own terms.\nNode and embedded components: see NODE-LICENSE.txt.\nActual npm/native/upstream license texts: see redistribution/NOTICES.txt.\nSources and exact input digests: see redistribution/index.json and redistribution/sources/.\nSee REDISTRIBUTION-REVIEW.txt for the first-party license scope, attribution, rebuild directions and remaining publication gates.\nProduction npm dependency metadata (conservative superset, not legal certification):\n${notices}\n`,
 );
-// Bind the generated notices and source corpus as well as runtime resources.
 await inventory(resources);
 await writeFile(
   join(resources, "provenance.json"),

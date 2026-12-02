@@ -94,7 +94,6 @@ export function createActivityDashboard(
   return (id: string) => capture(id)?.overview ?? null;
 }
 
-/** Consumer-owned synchronous reads and complete atomic lifecycle capabilities. */
 export interface LocalDataReads {
   listActivitiesForDashboard(
     options?: ActivitySearch,
@@ -102,7 +101,6 @@ export interface LocalDataReads {
   getActivityDashboardDetail(garminId: string): ActivityDashboardDetail | null;
   listRecentDailyHealth(limit?: number): NormalizedDailyHealth[];
   listTrainerRecoveryPreview(): TrainerRecoveryDay[];
-  /** Null when no daily-health window exists. */
   getHealthSupplements(dayLimit: number): HealthSupplements | null;
   getActivitySupplement(garminId: string): ActivitySupplement;
   listRecentActivities(limit?: number): NormalizedActivity[];

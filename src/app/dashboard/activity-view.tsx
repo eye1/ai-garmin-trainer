@@ -123,8 +123,6 @@ function activityPresentation(dashboard: ActivityDashboardPayload) {
       isFiniteMetric(activity.maxHeartRate),
     ),
     field("Steps", numberLabel(activity.steps), isFiniteMetric(activity.steps)),
-    // Additional Garmin evidence appears only when stored; gaps are explained by
-    // the coverage disclosure, not by a row of "Unavailable" cells.
     ...supplementSummary(supplement, activity.sport).filter(
       (item) => item.available,
     ),
@@ -199,7 +197,6 @@ function activityPresentation(dashboard: ActivityDashboardPayload) {
           isFiniteMetric(bucket.seconds) && isFiniteMetric(bucket.percent),
       ));
 
-  // Pick one column set for every row; null cells stay blank, never shift left.
   const lapRows = laps.map((lap) => {
     const pace = paceLabel(lap.durationSec, lap.distanceMeters);
     const speedLabel = averageSpeedLabel(lap.avgSpeedMps);
@@ -254,7 +251,6 @@ function activityPresentation(dashboard: ActivityDashboardPayload) {
               (lap) => isFiniteMetric(lap.avgSpeedMps) && lap.avgSpeedMps > 0,
             ))),
     );
-  // Zone evidence is keyed by stored lap number; a lap without rows stays blank.
   const zonesByLap = new Map(
     (supplement?.lapZones ?? []).map((zone) => [zone.lapNumber, zone]),
   );

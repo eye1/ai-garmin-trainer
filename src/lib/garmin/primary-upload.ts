@@ -2,9 +2,7 @@ export type PrimaryUpload =
   | {
       kind: "known";
       primaryId: string;
-      /** Earliest possible upload instant. */
       uploadedAt: string;
-      /** Latest possible instant when the source rendered whole seconds only. */
       uploadedThrough?: string;
       via?: "last-used";
     }

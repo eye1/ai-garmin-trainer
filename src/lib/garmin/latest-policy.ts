@@ -6,12 +6,10 @@ export const FRESHNESS_CHECKPOINT = "garmin_latest_freshness_v1";
 type HealthDownload =
   | { final: true; source: "legacy" }
   | {
-      /** Official reader: final only after a validated whole-local-day read. */
       final: boolean;
       source: "coverage";
       downloadedAt: string;
       coverage: DayCoverage["kind"];
-      /** Closed reason when the read did not prove whole-day coverage. */
       reason?: string;
     }
   | {
@@ -21,7 +19,6 @@ type HealthDownload =
       dayEndedAt: string;
       primaryId: string | null;
       uploadedAt: string | null;
-      /** Latest possible upload when the source had whole-second precision. */
       uploadedThrough?: string;
     };
 export type LatestFreshness = {
@@ -31,11 +28,9 @@ export type LatestFreshness = {
   profileDay: string | null;
   ftpDay: string | null;
   fitActivity: string | null;
-  /** Set once by the coverage-based reader's first run; absent for MCP state. */
   coverageTransition?: { version: 1; at: string; recheckedFrom: string };
 };
 
-/** Only latest health/cadence uses the desktop's local calendar. */
 export function localDate(date: Date): string {
   return `${date.getFullYear().toString().padStart(4, "0")}-${(date.getMonth() + 1).toString().padStart(2, "0")}-${date.getDate().toString().padStart(2, "0")}`;
 }
@@ -58,7 +53,6 @@ function record(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
-/** Absence initializes once; unsupported/corrupt bytes are never rewritten. */
 export function latestFreshness(
   raw: string | null,
   storedDates: string[],
@@ -141,8 +135,6 @@ export function latestFreshness(
   };
 }
 
-/** Complete selection, without the old trailing/query cap. Oldest mutable work
- * follows today's foreground read, so a bounded interruption cannot starve it. */
 export function latestHealthDates(
   state: LatestFreshness,
   storedDates: string[],
@@ -163,10 +155,6 @@ export function latestHealthDates(
     .sort();
 }
 
-/** Called only after a successful normalized write. A newly observed upload
- * cannot finalize an older download. Calendar construction handles DST. An
- * imprecise upload is an interval: its earliest instant must follow day end
- * and its latest instant must precede the download; uncertainty fails closed. */
 export function downloadedHealth(
   date: string,
   upload: PrimaryUpload,
@@ -197,8 +185,6 @@ export function downloadedHealth(
   };
 }
 
-/** Coverage evidence for a successfully normalized read. Never proves an upload;
- * today and any day the source did not prove whole stay retryable. */
 export function coveredHealth(
   date: string,
   coverage: DayCoverage,
@@ -226,13 +212,6 @@ export function coveredHealth(
   };
 }
 
-/**
- * First official run over MCP-era state: the recent 14 local dates lose any
- * upload-based finality so they are rechecked, older upload-based finals stay as
- * explicit legacy evidence, and non-final days remain non-final. A pure,
- * idempotent function of saved state, so an interrupted transition replays; the
- * caller persists the result before reading. Corrupt state never reaches here.
- */
 export function transitionToCoverage(
   state: LatestFreshness,
   today: string,

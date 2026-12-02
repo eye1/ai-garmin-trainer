@@ -423,7 +423,6 @@ it.each([
 ])(
   "persists an exact latest-plan review from executed SQL/math: $expected points",
   async ({ hikingMeters, ascent, cyclingSeconds, expected }) => {
-    // Illustrative model-selected commitments, NOT a universal runtime rubric.
     const originalMarkdown =
       "| KPI | Target | Points | Rule |\n|---|---|---|---|\n| Hiking | 20000 m | 60 | proportional |\n| Ascent | 1000 m | 40 | proportional |";
     app.apply(draft([change(originalMarkdown)]).id, turn);
@@ -439,7 +438,6 @@ it.each([
     );
     insert.run("hike", "hike", "hiking", startedAt, hikingMeters, ascent, 7200);
     insert.run("ride", "ride", "cycling", startedAt, 30000, 0, cyclingSeconds);
-    // Outside the stored local-week boundary: must not enter the result.
     insert.run(
       "outside",
       "outside",
@@ -571,7 +569,6 @@ it.each([
     expect(app.read("2026-09-21").record?.review?.contentMarkdown).toBe(
       reviewMarkdown,
     );
-    // Reload from persistence with a new application instance, not an in-memory response.
     const reloaded = createWeekly(
       weeklyStore,
       () => now,
@@ -782,9 +779,6 @@ it("does not admit a same-batch weekly read as a prior planner snapshot", async 
       executeTool: async (input) => executeWeeklyTool(input, app),
     },
   );
-  // The same-batch read is no prior-pass evidence: the first save is refused
-  // with that exact reason and nothing is written. The corrected attempt only
-  // succeeds after a genuinely earlier read in a later planner pass.
   const saves = result.toolSteps.filter(
     (step) => step.tool === "saveWeeklyDocuments",
   );
@@ -854,7 +848,6 @@ it("paginates metadata without document content", () => {
   expect(app.history(page.next!, 2).items[0].weekStart).toBe("2026-09-07");
 });
 it("reports the upcoming week as planned only with saved notes or KPI targets", () => {
-  // now is 2026-09-27, so the upcoming week is 2026-09-28.
   const doc = {
     title: "Plan",
     contentMarkdown: "Notes",

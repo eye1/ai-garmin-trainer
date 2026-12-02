@@ -160,7 +160,6 @@ def package(repo, release_dir, source, verified, inventory, scratch):
     if os.path.lexists(output):
         raise ValueError('Artifact output exists; never overwrite')
     with stage('package-copy'):
-        # A byte copy of the stamped producer output, never a rebuild or relabel.
         verify_ordinary(repo, release_dir, source, inventory, workspace)
         with produced.open('rb') as source_stream, output.open('xb') as stream:
             shutil.copyfileobj(source_stream, stream)

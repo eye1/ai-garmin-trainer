@@ -5,13 +5,9 @@ import {
   type SyncRunState,
 } from "./contracts";
 
-// Match the existing redacted server vocabulary, never incidental auth/token words.
-// Keep this client-only allowlist separate from error severity and rendered prose.
 export function syncFailureRecovery(
   detail: string | undefined,
 ): SyncRunState["recovery"] {
-  // Fixed official-reader vocabulary (official-error.ts / connection.ts) only;
-  // an optional trailing " (HTTP nnn)" status is the sole variable part.
   const safeDetail = detail?.replace(/ \(HTTP \d{3}\)$/, "");
   switch (safeDetail) {
     case "Garmin rate limit reached (HTTP 429); retry later.":
@@ -153,8 +149,6 @@ export function formatSyncOutcome(
   }
 }
 
-// Final messages can also contain raw HTTP/transport diagnostics. Only the
-// application-owned outcome vocabulary belongs in the primary status line.
 export function formatSyncRunStatus(run: SyncRunState): string {
   const outcomes =
     run.kind === "completed"
@@ -300,7 +294,6 @@ export function formatDetailCoverageSummary(
   return `${coverage.available} available, ${coverage.partial} partial, ${coverage.unsupported} unsupported, ${coverage.pending} pending, ${coverage.retryableFailures} retryable activity details`;
 }
 
-/** Short safe next step for blocked older history; never reset or login. */
 export function historyRecoveryHint(
   recovery: import("@/lib/garmin/scope-policy").HistoricalRecovery,
   savedLimit: string | null,

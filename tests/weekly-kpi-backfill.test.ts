@@ -134,8 +134,6 @@ it("explicit migration refuses live ownership and creates a verified online back
       env: { ...process.env, DATABASE_PATH: path },
       timeout: 20000,
     });
-  // Unleased legacy-writer detection is an additional macOS lsof boundary,
-  // not a portable SQLite-open-file lock. Keep its original native assertion.
   if (process.platform === "darwin") {
     const legacy = new Database(path);
     try {
@@ -144,7 +142,6 @@ it("explicit migration refuses live ownership and creates a verified online back
       legacy.close();
     }
   }
-  // Normal app writers use this cooperative owner on every supported test OS.
   const release = acquireDatabaseWriter(path);
   const live = new Database(path);
   try {
@@ -155,7 +152,6 @@ it("explicit migration refuses live ownership and creates a verified online back
     live.close();
     release();
   }
-  // Dead writer intentionally leaves a committed WAL without an open owner.
   const writer = spawnSync(
     process.execPath,
     [

@@ -1,4 +1,3 @@
-// Mechanical evidence, not a steepness classification or dashboard calculation.
 const GRADE_METHOD = "altitude_distance_sections_v1";
 const GRADE_TARGET_SECONDS = 180;
 export const GRADE_MAX_POINTS = 100_000;
@@ -36,8 +35,6 @@ function finite(value: number | null): value is number {
 }
 
 function timestampSeconds(timestamp: string | null): number | null {
-  // Garmin also stores timezone-less calendar timestamps. Parse them as relative
-  // clock coordinates, never using the host timezone or asserting an absolute UTC time.
   if (
     !timestamp ||
     !/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)?$/i.test(
@@ -77,7 +74,6 @@ function continuityStatus(points: readonly TimedSample[]): string | null {
   for (let i = 1; i < points.length; i += 1) {
     const previous = points[i - 1];
     const current = points[i];
-    // Missing values are handled before this pairwise check.
     if (current.absoluteTime !== previous.absoluteTime) return "invalid_timing";
     const gap = current.seconds! - previous.seconds!;
     if (gap <= 0) return "invalid_timing";
@@ -143,9 +139,6 @@ function section(
   };
 }
 
-// Input is in stored elapsed order. Never sort timestamps to hide bad ordering.
-// Sections share an endpoint; count valid sections / all sections for coverage,
-// not summed samples (which are not a unique-stream coverage denominator).
 export function calculateGradeSections(
   samples: readonly GradeSample[],
 ): CalculatedGradeSection[] {

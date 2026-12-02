@@ -1,5 +1,3 @@
-// no-floating-promises checks statements; a returned `void promise` in a
-// concise arrow is otherwise a loophole. Reject that erasure with real types.
 const noVoidPromise = {
   meta: {
     type: "problem",

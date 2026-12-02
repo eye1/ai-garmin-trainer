@@ -10,7 +10,6 @@ import release_note_fragments as fragments
 
 REPOSITORY = 'eye1/ai-garmin-trainer'
 PRODUCT = 'Outbeat'
-# Notes prepared under former names keep their heading; they are never rewritten.
 FORMER_PRODUCTS = ('AI Trainer for Garmin Connect', 'Garmin Trainer')
 WARNINGS = (
     'Unsigned and not notarized; macOS may refuse to open this app.\n'
@@ -127,8 +126,6 @@ def prepare(root, version, reviewed='', *, preflight_context=None):
         if name == 'package-lock.json':
             value['packages']['']['version'] = version
         changes[path] = json.dumps(value, indent=2) + '\n'
-    # The Tauri file is hand-formatted with non-ASCII text: change only its one
-    # version token, then prove the parsed document differs in nothing else.
     path = root / 'src-tauri/tauri.conf.json'
     text, count = re.subn(
         r'("version": ")' + re.escape(old) + '"',
@@ -145,7 +142,6 @@ def prepare(root, version, reviewed='', *, preflight_context=None):
         path = root / name
         text = path.read_text()
         reader(text)
-        # Scope the replacement to the owned crate, never dependency versions.
         text, count = re.subn(
             r'(name = "garmin-trainer-desktop"\nversion = ")[^"]+("\n)',
             lambda match: match[1] + version + match[2],
@@ -180,7 +176,6 @@ def exact_source(root, commit, repository):
         'https://github.com/' + repository,
     ):
         raise ValueError('Unexpected source remote')
-    # Explicitly refreshed origin/main is a prerequisite; do not retarget HEAD to its tip.
     subprocess.run(
         ['git', 'merge-base', '--is-ancestor', commit, 'origin/main'],
         cwd=root,

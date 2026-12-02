@@ -12,8 +12,6 @@ beforeEach(async () => {
     "utf8",
   ).replace(/<script[^>]*>.*?<\/script>/gs, "");
   listeners = {};
-  // jsdom lacks dialog presentation. Production uses WebKit showModal/close;
-  // this shim models open/close plus focus for observable lifecycle assertions.
   const dialog = document.getElementById(
     "restart-required",
   ) as HTMLDialogElement;
@@ -1523,8 +1521,6 @@ describe("trusted local desktop settings UI", () => {
       expect(input("GARMIN_HISTORY_START_DATE").closest("label")?.hidden).toBe(
         false,
       );
-      // Direct handler dispatch proves full serializer/native refusal retains
-      // invalid saved text too. Normal requestSubmit is blocked as required.
       fireEvent.submit(document.getElementById("settings")!);
       await waitFor(() => expect(captured).toHaveLength(1));
       await waitFor(() => expect(input("save").disabled).toBe(false));

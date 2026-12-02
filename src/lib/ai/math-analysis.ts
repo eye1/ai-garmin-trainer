@@ -144,8 +144,6 @@ function columnRejection(
   rows: AnalysisRow[],
 ): MathAnalysisResult {
   const result = reject("unknown_column", inputResult, operation, resultName);
-  // Only actual, common fields; never echo rejected arguments or row values.
-  // ASCII identifiers: at most 16 x 48 bytes plus fixed guidance (<1100 bytes).
   const columns = Object.keys(rows[0] ?? {})
     .filter(
       (field) =>

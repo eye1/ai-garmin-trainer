@@ -22,7 +22,6 @@ import fields from "../src-tauri/ui/settings-fields.json";
 
 const roots: string[] = [];
 function baseline() {
-  // The canonical final-path spelling the desktop validators require.
   const root = realpathSync.native(
     mkdtempSync(join(tmpdir(), "trainer-settings-")),
   );
@@ -54,7 +53,7 @@ it("bounds the two-document v4 frame without widening legacy commands or bypassi
   const bytes = Buffer.from(JSON.stringify(payload));
   expect(bytes.length).toBeGreaterThan(128 * 1024);
   expect(decodePrivateFrame(bytes)).toEqual(payload);
-  expect(() => activationEnvironment(decodePrivateFrame(bytes))).toThrow(); // Framing is not schema admission.
+  expect(() => activationEnvironment(decodePrivateFrame(bytes))).toThrow();
   for (const version of [1, 2, 3, 5])
     expect(() =>
       decodePrivateFrame(Buffer.from(JSON.stringify({ ...payload, version }))),
@@ -154,7 +153,6 @@ describe("desktop editable settings", () => {
       { DATABASE_PATH: "relative.sqlite" },
       { DATABASE_PATH: alias },
       { DATABASE_PATH: "$HOME/db" },
-      // Retired connector fields are not editable settings at all.
       { GARMIN_MCP_TOKEN_DIR: base.root },
       { GARMIN_MCP_COMMAND: "uvx" },
       { GARMIN_FIT_SPEED_COMMAND: "uv" },
@@ -215,7 +213,7 @@ describe("desktop editable settings", () => {
     };
     const activated = activationEnvironment(frame);
     expect(JSON.parse(activated.CHAT_MODEL_CATALOG)).toEqual(frame.chatCatalog);
-    expect(activated.AI_PROVIDER).toBe("openai"); // extraction intent, not chat
+    expect(activated.AI_PROVIDER).toBe("openai");
     const configured = {
       ...frame,
       chatCatalog: {
@@ -420,8 +418,6 @@ describe("desktop editable settings", () => {
   });
   it("packages no Python helper, and preserves native liveness/remote capability exclusions", () => {
     const assembly = readFileSync("scripts/desktop/assemble.mjs", "utf8");
-    // Build-time developer Python (redistribution corpus) may run; no Python
-    // file is ever copied into the packaged runtime.
     expect(assembly).not.toMatch(/garmin_auth|garmin_fit_|garmin_token/);
     expect(assembly).not.toMatch(/cp\([^)]*\.py/);
     const supervisor = readFileSync("src-tauri/src/supervisor.rs", "utf8");

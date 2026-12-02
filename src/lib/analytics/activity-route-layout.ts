@@ -1,6 +1,5 @@
 import type { ActivityDashboardRoute } from "./activity-dashboard-calculations";
 
-/** Existing offline map projection, shared by interactive and finite image views. */
 export function offlineRouteCoordinates(
   route: ActivityDashboardRoute,
   width: number,

@@ -23,7 +23,6 @@ const incrementSchema = z.strictObject({
   addition: z.string(),
 });
 
-/** Exact independent route; no fallback, source-fate schema or generated IDs. */
 export function createSummaryGeneration(
   configuration: string | AppEnv,
   transport: typeof fetch = fetch,
@@ -42,8 +41,6 @@ export function createSummaryGeneration(
   if (!selected) throw new Error("summary_model_unselected");
   const applicationCurrent = current;
   current = () => applicationCurrent() && summaryConnectionCurrent(env);
-  // Validate the configured drafting target independently of output validity.
-  // Never force decoder termination or buy another inference to meet it.
   summaryCap(cap ?? Number(env.SUMMARY_CHAR_LIMIT));
   const guardedFetch: typeof fetch = async (url, init) => {
     if (!current() || init?.signal?.aborted)
@@ -143,8 +140,6 @@ export function createSummaryGeneration(
                   }
                 : {}),
             }).catch((error: unknown) => {
-              // The SDK can reject before our validator runs. Retain actual usage
-              // for normal maintenance without persisting private error/draft text.
               if (
                 format === "maintenance" &&
                 NoObjectGeneratedError.isInstance(error)

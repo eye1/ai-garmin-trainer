@@ -77,7 +77,6 @@ def scenario(run):
                 raise ValueError('Narrow Snow runs must use its local table scroller')
             capture_selected(run, variant, preset, edge)
         if variant == 'populated':
-            # Derived-zone Times disclosures: open for one checked capture, then closed again.
             run.command({'type': 'setViewport', 'preset': 'wide'})
             run.command({'type': 'snowRuns', 'action': 'times'})
             for preset, edge in [('wide', 'start'), ('narrow', 'end')]:

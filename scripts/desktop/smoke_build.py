@@ -46,8 +46,6 @@ def tree_digest(root, *, dependencies=False):
         for name in sorted(dirs + files):
             path = parent / name
             digest.update((prefix + name).encode() + b'\0')
-            # Classify this entry once, but still read/hash every file's bytes.
-            # No stat/mtime result substitutes for content or survives this walk.
             info = path.lstat()
             if stat.S_ISLNK(info.st_mode):
                 if not dependencies or not path.resolve(strict=True).is_relative_to(root):
@@ -64,7 +62,6 @@ def tree_digest(root, *, dependencies=False):
 def toolchain(mode):
     """Actual native toolchain identity commands for the host platform."""
     if platform_files.WINDOWS:
-        # npm is a .cmd shim on Windows; resolve it explicitly, never via a shell.
         tools = [
             ['node', '--version'],
             ['npm.cmd', '--version'],
@@ -99,7 +96,6 @@ def build_inputs(repo, source, mode):
             .strip()
             for command in tools
         ]
-    # Include installed bytes, not only lockfile/HEAD or npm's installed-lock claim.
     dependencies = repo / 'node_modules'
     if not (dependencies / '.package-lock.json').is_file():
         raise ValueError('Locked local npm installation required')
@@ -108,18 +104,13 @@ def build_inputs(repo, source, mode):
         for key, value in os.environ.items()
         if re.match(
             r'^(PATH$|SDKROOT$|DEVELOPER_DIR$|TOOLCHAINS$|MACOSX_DEPLOYMENT_TARGET$|SOURCE_DATE_EPOCH$|ARCHFLAGS$|CC$|CXX$|CFLAGS$|CXXFLAGS$|CPPFLAGS$|LDFLAGS$|CCACHE|CMAKE|PKG_CONFIG|RUST|CARGO|NODE_|NEXT_|TAURI_|TRAINER_|npm_config_|CI$|PYTHON|UV_|BABEL_ENV$|BROWSERSLIST|LANG$|LC_|TZ$|TMPDIR$|'
-            # Windows MSVC/SDK selection inputs (rustc locates MSVC itself otherwise).
             r'VCToolsVersion$|VCINSTALLDIR$|WindowsSdkVersion$|WindowsSDKVersion$|INCLUDE$|LIB$|LIBPATH$|Platform$)',
             key,
             re.I if platform_files.WINDOWS else 0,
         )
-        # npm's Windows .cmd shim exports its own node path to children only;
-        # it is a launcher detail (nested npm.cmd sets it, PowerShell npm does not).
         and not (platform_files.WINDOWS and key.upper() == 'NODE_EXE')
     }
     if 'PATH' in environment:
-        # Nested npm run prepends the same search directories repeatedly. Removing
-        # later exact duplicates preserves resolution/order, unlike dropping PATH.
         environment['PATH'] = os.pathsep.join(dict.fromkeys(environment['PATH'].split(os.pathsep)))
     identity = repo.stat()
     return {
@@ -156,7 +147,7 @@ def prepare(
         if source_identity() != source:
             raise ValueError('Source changed before preparation')
         if resources_ready:
-            verify_resources(source)  # Explicit mismatch always refuses, even with an old stamp.
+            verify_resources(source)
         key = build_key(repo, source, mode)
         stamp = dist / ('smoke-build-' + mode + '.json')
         binary = repo / (
@@ -176,8 +167,6 @@ def prepare(
                 and saved.get('key') == key
                 and saved.get('binary') != current_binary
             ):
-                # Cargo may call a manually corrupted existing output "fresh". Do not
-                # turn its unchanged timestamp cache into a new integrity certificate.
                 raise RuntimeError(
                     'Prepared native executable changed; refuse unverified incremental output'
                 )
@@ -245,8 +234,6 @@ def observer_binary(repo, *, preparation_locked=False):
     dist.mkdir(exist_ok=True)
     if dist.is_symlink() or dist.resolve(strict=True) != dist:
         raise ValueError('Canonical observer preparation directory required')
-    # Ordinary execution already holds this exact lock through the whole run.
-    # Reopening/flocking another fd would deadlock rather than add protection.
     with contextlib.nullcontext() if preparation_locked else preparation_lock(dist):
         source = repo / 'scripts/desktop/native_observer.swift'
         compiler = subprocess.check_output(['xcrun', 'swiftc', '--version'], timeout=20)

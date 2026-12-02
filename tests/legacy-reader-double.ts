@@ -1,8 +1,3 @@
-/**
- * Test-only legacy MCP-shaped GarminReader double (the retired product adapter).
- * Application-policy suites use it to exercise source-independent sync policy
- * and the persisted mixed MCP/official transition; no product code imports it.
- */
 import type { GarminReader } from "../src/lib/garmin/import-ports";
 import { type PrimaryUpload } from "../src/lib/garmin/primary-upload";
 import {
@@ -17,7 +12,6 @@ import {
   type GarminReadControl,
   historyFailureClass,
 } from "../src/lib/garmin/history-policy";
-/** Retired MCP connector's closed failure vocabulary, kept for policy tests. */
 export function safeConnectorFailure(raw: string): string {
   if (/429|rate.?limit|too many requests/i.test(raw))
     return "Garmin service rate-limited the request; retry later, not reauthentication.";
@@ -51,7 +45,6 @@ import {
   mergeFitSpeedRecords,
 } from "./legacy-fit-speed";
 
-/** Retired MCP tool vocabulary (still the source label of older archive rows). */
 type GarminReadOperation =
   | "list_activities"
   | "get_sleep"
@@ -92,8 +85,6 @@ type GarminConnector = {
 export type GarminReaderAdapters = {
   control?: GarminReadControl;
   connector: GarminConnector;
-  /** Dedicated UTC process for the single last-used read, or null when its
-   * time conversion is unproven (for example an unreviewed connector). */
   lastUsedConnector?: () => GarminConnector | null;
   fit: {
     baseline(garminIds: string[], options?: FitOptions): Promise<unknown>;
@@ -250,8 +241,6 @@ export function createGarminReader({
       const text = await bounded(() => connector.callTool("get_devices", {}));
       if (text.trim() === "No devices found.")
         return { kind: "unknown", reason: "no-devices" };
-      // Missing/malformed device evidence is non-final, but genuine auth/rate
-      // failures retain the same fatal admission semantics as other reads.
       if (!text.trim().startsWith("[")) {
         fatalTextReply(text);
         return { kind: "unknown", reason: "unrecognized-reply" };
@@ -265,8 +254,6 @@ export function createGarminReader({
       if (selection.kind === "unselected")
         return { kind: "unknown", reason: selection.reason };
       if (selection.upload.kind === "known") return selection.upload;
-      // Only a validated selected identity with unusable direct time may make
-      // one last-used read; it must match that identity, never select one.
       return lastUsed(selection.primaryId);
     },
     async weeklySteps(endDate, weeks) {
@@ -280,8 +267,6 @@ export function createGarminReader({
         throw new Error(
           "Garmin weekly steps request is invalid; no read admitted.",
         );
-      // This reviewed operation has its own exact no-data and curated schema.
-      // Do not broaden the generic parser or archive raw range/profile replies.
       const text = await bounded(() =>
         connector.callTool("get_weekly_steps", { end_date: endDate, weeks }),
       );
@@ -364,7 +349,6 @@ export function createGarminReader({
             ["auth", "rate-limit"].includes(historyFailureClass(error))
           )
             throw error;
-          // Best-effort baseline recovery, distinct from detail attempt policy.
         }
       }
       return bounded((options) =>
@@ -372,8 +356,6 @@ export function createGarminReader({
       );
     },
     async dailyHealth(date) {
-      // All reads precede all parsing, which precedes all archives. A malformed
-      // earlier payload must not prevent the later read calls made historically.
       function rejectFatalReply(text: string): void {
         if (!/^Error\b/i.test(text.trim())) return;
         const error = new Error(safeConnectorFailure(text));
@@ -422,9 +404,6 @@ export function createGarminReader({
           )
         );
       }
-      // Pinned curated stats/sleep also contain non-normalized metadata. A
-      // reviewed, typed metadata-only reply is successful but contributes no
-      // normalized metrics; it is not a protocol error or remote inception.
       const metadataNumbers = [
         /^(?:daily_step_goal|distance_meters|floors_ascended|floors_descended|highly_active_seconds|active_seconds|sedentary_seconds|sleeping_seconds|intensity_minutes_goal|min_heart_rate_bpm|max_heart_rate_bpm|last_7_days_avg_resting_hr|max_stress_level|body_battery_charged|body_battery_drained|body_battery_lowest|avg_spo2_percent|lowest_spo2_percent|avg_waking_respiration|highest_respiration|lowest_respiration)$/,
         /^(?:sleep_start|sleep_end|awake_count|restless_moments_count|avg_sleep_stress|avg_spo2_percent|lowest_spo2_percent|deep_sleep_percent|light_sleep_percent|rem_sleep_percent|sleep_hours)$/,
@@ -454,9 +433,6 @@ export function createGarminReader({
           return false;
         });
       }
-      // The pinned battery tool can return a valid charged/drained summary
-      // without any level metric. That must not discard valid stats/sleep or
-      // invent a battery value; malformed summaries still remain unresolved.
       const batterySummaryKeys = new Set([
         "date",
         "charged",

@@ -1,4 +1,3 @@
-// Match every edit against the original document, never the preceding edit's output.
 export function applyPlanEdits(
   original: string,
   requested: { oldText: string; newText: string }[],

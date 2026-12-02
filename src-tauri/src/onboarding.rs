@@ -1,5 +1,3 @@
-//! Fresh-only setup. SQLite migrations run in memory, never on a selected file.
-//! All native mutation/publication uses a pinned parent dirfd and exclusive names.
 use crate::private_fs::{self, FileId, Walk};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -181,7 +179,6 @@ impl OwnedDatabase {
         Ok(())
     }
 }
-// Bounded private request, no inherited secrets, arbitrary command or vendor output.
 pub fn bundled(
     resources: &Path,
     mode: &str,
@@ -335,7 +332,6 @@ pub fn initialize(
         bytes.fill(0);
         stage = Some(file);
         written.map_err(|_| "Cannot persist fresh database. No destination was replaced.")?;
-        // Readonly compatibility verification of exact new output, never migration.
         let fields = BTreeMap::from([(
             "DATABASE_PATH".to_owned(),
             parent_path.join(&stage_name).to_string_lossy().into_owned(),
@@ -356,7 +352,6 @@ pub fn initialize(
         if private_fs::rename_at(&parent.file, &stage_name, file, &target_name, false).is_err() {
             return Err("Fresh database publication refused. Existing destination preserved.");
         }
-        // Record commit before durability/identity checks: failure is NOT rollback.
         *committed = Some(OwnedDatabase {
             path: target.to_owned(),
             id,

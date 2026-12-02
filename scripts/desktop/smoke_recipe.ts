@@ -1,4 +1,3 @@
-// Finite authored smoke input, not an application dataset or a migration path.
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -22,7 +21,6 @@ import {
   trainerProfile,
 } from "../../src/lib/db/schema";
 
-// Additive authored evidence keeps the version: other smoke owners pin it (Weekly KPI).
 export const RECIPE_VERSION = 1;
 
 export function anchorTime(anchor: string): number {
@@ -109,7 +107,7 @@ export function populate(db: Database.Database, anchor: string) {
       .run();
   }
   for (let index = 0; index < 21; index++) {
-    if (index === 10) continue; // Missing civil date, not an invented zero.
+    if (index === 10) continue;
     const partial = index === 9;
     store
       .insert(dailyHealth)
@@ -127,7 +125,6 @@ export function populate(db: Database.Database, anchor: string) {
         hrvMs: partial ? null : 42 + (index % 9),
         stressAvg: partial ? null : 20 + (index % 10),
         steps: index === 8 ? 0 : 6000 + index * 110,
-        // Fixed authored Calories evidence in the previous seven-date page.
         calories: index === 11 ? 1800 : partial || index === 12 ? null : 2100,
         activeCalories: index === 8 ? 0 : partial || index === 11 ? null : 400,
         restingCalories: index === 8 ? 0 : index === 11 ? null : 1700,
@@ -152,11 +149,6 @@ export function populate(db: Database.Database, anchor: string) {
   populateSupplements(db, time);
 }
 
-/**
- * Authored additional-Garmin evidence for the existing Health/Activity views:
- * populated, measured-zero, partial and absent cases beside source-coverage
- * states. Every value is fictional; absence is left absent on purpose.
- */
 function populateSupplements(db: Database.Database, time: number) {
   const date = (index: number) =>
     new Date(time - index * DAY).toISOString().slice(0, 10);
@@ -172,7 +164,6 @@ function populateSupplements(db: Database.Database, time: number) {
   const hrv = db.prepare(
     "insert into daily_hrv_detail (date, weekly_avg_ms, baseline_balanced_low_ms, baseline_balanced_upper_ms, feedback_code, fetched_at) values (?,?,?,?,?,?)",
   );
-  // Latest page: baseline on some dates, one lower-only (no band), one absent.
   [
     [0, 46, 40, 55],
     [1, 45, 40, 55],
@@ -217,7 +208,6 @@ function populateSupplements(db: Database.Database, time: number) {
   const stress = db.prepare(
     "insert into daily_stress (date, total_seconds, rest_seconds, low_seconds, medium_seconds, high_seconds, activity_seconds, uncategorized_seconds, fetched_at) values (?,?,?,?,?,?,?,?,?)",
   );
-  // Complete day with a genuine zero bucket, and a partial day that must not stack.
   stress.run(date(0), 86400, 36000, 18000, 0, 3600, 7200, 21600, time);
   stress.run(date(1), 86400, 40000, 15000, null, null, 6000, 25400, time);
   coverDate("stress", 0, "populated");
@@ -244,7 +234,6 @@ function populateSupplements(db: Database.Database, time: number) {
   coverDate("vo2_max", 1, "populated");
   coverDate("vo2_max", 4, "populated");
 
-  // Activities: one run with laps (zones on three of four), one snowboard day.
   const insertActivity = db.prepare(
     "insert into activity (id, garmin_id, name, sport, started_at, duration_sec, distance_meters, calories, avg_heart_rate, max_heart_rate, steps) values (?,?,?,?,?,?,?,?,?,?,?)",
   );
@@ -324,7 +313,6 @@ function populateSupplements(db: Database.Database, time: number) {
     [5, "zone", 5, 176, 190],
     [6, "above", null, 191, null],
   ] as const;
-  // Lap 3 has no recorded zones (unknown); lap 4 is recorded and entirely zero.
   const seconds: Record<number, number[]> = {
     1: [20, 40, 250, 220, 70, 0, 0],
     2: [0, 0, 60, 380, 160, 0, 0],
@@ -376,24 +364,17 @@ function populateSupplements(db: Database.Database, time: number) {
   db.prepare(
     "update activity_snow_split set avg_speed_mps = 10, ascent_meters = 0.5, timer_seconds = 190.4 where garmin_id = 'synthetic-snow' and split_key = 'index:2'",
   ).run();
-  // Measured windows for the two derivable runs (200 s and 215 s); run 4 keeps no
-  // end time, so its derived HR is honestly unavailable and no end is invented.
   const windowEnd = db.prepare(
     "update activity_snow_split set end_time = ? where garmin_id = 'synthetic-snow' and split_key = ?",
   );
   windowEnd.run(startSec(8 * 60 + 200), "index:2");
   windowEnd.run(startSec(26 * 60 + 215), "index:5");
-  // Actual legacy storage shape, with a genuine activity-start clock anchor,
-  // then 10 s cadence inside the two measured windows:
-  // run 1 supports 130/150/170 bpm for 40/50/70 s after the authored gap;
-  // run 3 holds 120 for 100 s then
-  // 165 for 115 s. Zone limits are the activity file's own, never today's baseline.
   const sample = db.prepare(
     "insert into activity_stream_point (garmin_id, elapsed_sec, timestamp, heart_rate) values ('synthetic-snow', ?, ?, ?)",
   );
   const storedTime = (value: string) =>
     value.replace("T", " ").replace(".000Z", "");
-  sample.run(0, storedTime(startSec(0)), null); // clock proof, not HR support
+  sample.run(0, storedTime(startSec(0)), null);
   const sampleRun = (
     firstSecond: number,
     lengthSec: number,
@@ -407,7 +388,6 @@ function populateSupplements(db: Database.Database, time: number) {
       );
   };
   sampleRun(8 * 60, 200, (o) => (o < 60 ? 130 : o < 130 ? 150 : 170));
-  // Reject the whole 40 s span 40..80: exact 80% coverage, no first-30 s hold.
   db.prepare(
     "delete from activity_stream_point where garmin_id='synthetic-snow' and elapsed_sec in (530,540,550)",
   ).run();
@@ -418,8 +398,6 @@ function populateSupplements(db: Database.Database, time: number) {
   [100, 120, 140, 160, 180].forEach((lower, index) =>
     fileZone.run(index + 1, time, lower),
   );
-  // Laps on every snow variant: redundant where individual runs are stored
-  // (populated, preserved), retained where none are (unknown, unsupported).
   const snowLap = db.prepare(
     "insert into activity_lap (garmin_id, lap_number, start_time, duration_sec, distance_meters, avg_speed_mps, avg_heart_rate, max_heart_rate, elevation_gain_meters, elevation_loss_meters) values (?,?,?,?,?,?,?,?,?,?)",
   );
@@ -443,7 +421,6 @@ function populateSupplements(db: Database.Database, time: number) {
         18,
         20,
       );
-  // Complete lap-file floors establish historical zones despite MCP-only session rows.
   for (let lapNumber = 1; lapNumber <= 3; lapNumber++)
     [100, 120, 140, 160, 180].forEach((lower, index) =>
       zone.run(
@@ -471,8 +448,6 @@ function populateSupplements(db: Database.Database, time: number) {
      distance_meters, descent_meters, max_speed_mps, fetched_at)
     values ('synthetic-snow-preserved', 'index:8', 8, 0, 'run', 12.5, 0, 0, 0, ?)`,
   ).run(time);
-  // Preserved rows retain the original invalid window and add two honest
-  // failures: supported HR without file limits, and no samples in the window.
   const reasonSplit = db.prepare(`insert into activity_snow_split
     (garmin_id, split_key, message_index, source_order, split_type, start_time, end_time,
      timer_seconds, distance_meters, descent_meters, fetched_at)
@@ -513,7 +488,6 @@ function populateSupplements(db: Database.Database, time: number) {
     unprovenAt(10),
     time,
   );
-  // First stored timestamp mismatches activity start by 1 s. Never guess/shift.
   reasonSample.run("synthetic-snow-unproven", 0, storedTime(unprovenAt(1)));
   reasonSample.run("synthetic-snow-unproven", 10, storedTime(unprovenAt(10)));
   coverActivity("synthetic-snow-unproven", "snow_run_lift_splits", "populated");
@@ -533,13 +507,11 @@ function populateSupplements(db: Database.Database, time: number) {
   coverActivity("synthetic-snow", "snow_run_lift_splits", "populated");
 }
 
-// Verify existing inputs read-only; never migrate a selected database.
 export function verify(db: Database.Database, route: "synthetic" | "private") {
   verifySchemaState(db, "Smoke schema/integrity/FK/inventory refused.");
   const allowed = new Set([
     "activity",
     "daily_health",
-    // Authored additional-Garmin evidence for the existing Health/Activity views.
     "garmin_data_coverage",
     "daily_hrv_detail",
     "daily_sleep_detail",
@@ -560,7 +532,6 @@ export function verify(db: Database.Database, route: "synthetic" | "private") {
     "summary_control",
     "summary_state",
     "summary_original_boundary",
-    // Bounded deletion metadata only; debug revision text must stay empty.
     "summary_debug_event",
     ...(route === "synthetic" ? ["conversation", "message"] : []),
   ]);
@@ -592,8 +563,6 @@ export function verify(db: Database.Database, route: "synthetic" | "private") {
             typeof value !== "number" ||
             !Number.isFinite(value) ||
             (column.type === "INTEGER" &&
-              // The importer preserves fractional duration/average-HR metrics;
-              // SQLite INTEGER affinity does not make those domain values counters.
               !(
                 name === "activity" &&
                 ["duration_sec", "avg_heart_rate"].includes(column.name)
@@ -855,9 +824,8 @@ export function recipe(
     }
     const checks = verify(db, "synthetic");
     if (emptyChat) {
-      // Author only this new in-memory fixture; never clear a published/selected input.
       db.exec("delete from message;delete from conversation");
-      verify(db, "private"); // Existing empty-chat data-shape checks, not private authority.
+      verify(db, "private");
     }
     const path = join(root, "synthetic.sqlite");
     publishPrivateFile(path, db.serialize());

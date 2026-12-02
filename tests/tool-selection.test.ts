@@ -166,7 +166,6 @@ describe("deterministic trainer tool selection", () => {
       ],
       order: [sql, math, schema, status],
     },
-    // Two priority-zero tools: provider order breaks ties, not a prerequisite gate.
     { history: [step("runReadOnlySql")], order: [math, schema, sql, status] },
   ])(
     "orders only from successful prior history: $history",

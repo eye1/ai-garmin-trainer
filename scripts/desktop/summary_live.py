@@ -35,7 +35,7 @@ class Envelope:
         self.root = evidence / 't0270-summary-approved-usd100'
         self.claims = []
         if continuation is None:
-            self.root.mkdir(mode=0o700)  # Existing/unknown scope never renews by replay.
+            self.root.mkdir(mode=0o700)
             private_json(self.root / 'approval.json', APPROVAL)
         else:
             private_directory(self.root)
@@ -184,7 +184,7 @@ def api(run, method, path, body=None, envelope=None):
     if method == 'POST' and path == '/api/chat':
         if envelope is None:
             raise ValueError('Unreserved paid chat refused')
-        envelope.claim('chat')  # Before opening the effect socket, including unknowns.
+        envelope.claim('chat')
     connection = http.client.HTTPConnection(
         '127.0.0.1', int(run.origin.rsplit(':', 1)[1]), timeout=60 if path == '/api/chat' else 5
     )
@@ -208,8 +208,6 @@ def api(run, method, path, body=None, envelope=None):
 
 
 def unendorsed_question(item):
-    # A user-stated QUESTION with explicit non-choice is not an endorsed preference.
-    # Require its unresolved meaning as well as category/stance; neither enum alone proves it.
     return (
         item['category'] in ['question', 'discussion']
         and item['stance'] in ['user-stated', 'discussed-not-endorsed']
@@ -233,9 +231,6 @@ def rejected_alternative(item):
             or any(word in text for word in ['reject', 'tried', 'stopped'])
         )
     )
-    # The real imported summary groups choice/rejection/rationale in one goal
-    # item. Its explicit failed-fit clause preserves rejection without requiring
-    # a separate category or exact verb. Do not accept hypothetical fit questions.
     failed_fit = (
         item['stance'] == 'user-stated'
         and item['category'] not in ('question', 'discussion')
@@ -302,7 +297,7 @@ def wait_summary(run, frontier, deadline):
             'summary_invalidated',
         ]:
             raise ValueError('Summary generation failed: ' + str(meta['reason']))
-        time.sleep(0.25)  # Read-only local foreground observation, never effect replay.
+        time.sleep(0.25)
     raise TimeoutError('Foreground summary publication deadline')
 
 
@@ -442,8 +437,6 @@ def main():
             raise ValueError('Credential source changed before provider shutdown')
         run.stop()
         provider_stopped = True
-        # No second private lookup: online-clone the stopped actual published state
-        # into an ordinary credential-free run before restart/clear/privacy work.
         run = OrdinaryRun(evidence, provider_run.database, source, bundle, inventory)
         runs.append(run)
         run.before_start = prepared.verify_current

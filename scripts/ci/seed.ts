@@ -1,4 +1,3 @@
-// Fresh synthetic input for CI and finite table smoke. Never imports normal state.
 import {
   closeSync,
   lstatSync,
@@ -31,7 +30,6 @@ import { simpleTableFixture, tableFixture } from "./table-fixture";
 import type { WeeklyRecord } from "../../src/lib/weekly/contracts";
 import { seedWeeklyKpis } from "./kpi-fixture";
 
-// Finite Terrain evidence only: actual normalized rows, no personal streams/GPS.
 export function seedTerrain(db: Database.Database) {
   const store = drizzle(db);
   for (const [index, variant] of ["supported", "partial", "capped"].entries()) {
@@ -112,7 +110,6 @@ export function seedActivityLabels(db: Database.Database) {
         garminId: `T0295-${sport}`,
         name: `T0295 synthetic ${sport}`,
         sport,
-        // Repository raw SQL reads started_at as epoch milliseconds.
         startedAt: sql`${Date.UTC(2026, 0, 3 - index)}`,
         durationSec: 1800,
         distanceMeters: 1000,
@@ -149,7 +146,7 @@ export function seed(
       "Explicit canonical owner-private scratch and unique seed required.",
     );
   const root = join(scratch, name);
-  mkdirSync(root, { mode: 0o700 }); // Exclusive: reused/aliased destination refuses.
+  mkdirSync(root, { mode: 0o700 });
   const path = join(root, "synthetic.sqlite");
   closeSync(openSync(path, "wx", 0o600));
   const db = new Database(path, { fileMustExist: true });
@@ -174,7 +171,6 @@ export function seed(
           id: "default",
           title: "T0243 synthetic disclosure",
           createdAt: new Date(0),
-          // Conversation repository raw SQL uses epoch milliseconds, not Drizzle seconds.
           updatedAt: sql`1000`,
         })
         .run();

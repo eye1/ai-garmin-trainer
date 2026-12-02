@@ -102,8 +102,6 @@ def seed(db):
     db.execute(
         "insert into activity_split_summary(garmin_id,split_type,split_count,fetched_at) values ('weekdayHike','SKI_RUN_SPLIT',9,1)"
     )
-    # Seed the latest existing legacy day too: default preview must not discover
-    # older extra-only dates or require an operator-provided SQL query.
     latest = db.execute('select max(date) from daily_health').fetchone()[0]
     if not latest:
         raise ValueError('Populated authored legacy health required')
@@ -129,8 +127,6 @@ def seed(db):
     db.executemany(
         'insert into activity_snow_split(garmin_id,split_key,message_index,source_order,split_type,start_time,end_time,distance_meters,fetched_at) values (?,?,?,?,?,?,?,?,1)',
         [
-            # Four consecutive 100 s windows over the run copy's 10 s HR samples
-            # (constant 123 bpm, activity start 2026-11-01T00:00:00Z).
             (
                 'weekdayHike',
                 'index:' + str(i),
@@ -147,7 +143,6 @@ def seed(db):
         ],
     )
     db.executemany(
-        # The recipe may already cover the newest day; the authored row must win, not collide.
         'insert or replace into garmin_data_coverage(data_group,subject_type,subject_id,status,reason,updated_at) values (?,?,?,?,?,1)',
         [
             ('sleep', 'date', '2026-11-02', 'populated', None),
@@ -260,7 +255,6 @@ def response(index, body):
         name, args = 'describeGarminDatabase', {}
     elif index == 2:
         evidence = _tool_messages(body)
-        # Actual production schema evidence must expose every new relation.
         if not all(table + ' columns:' in evidence for table in TABLES):
             raise ValueError('Actual schema evidence missing extra relations')
         if (
@@ -272,8 +266,6 @@ def response(index, body):
         name, args = 'runReadOnlySql', {'sql': SQL, 'resultName': 'extra_groups', 'maxRows': 5}
     elif index == 3:
         evidence = _tool_messages(body)
-        # Legacy context says "runReadOnlySql (succeeded)"; native carriers say
-        # "runReadOnlySql succeeded". The result handle line is common to both.
         if 'SQL result handle extra_groups' not in evidence:
             raise ValueError('Actual SQL result missing')
         for key, value in EXPECTED.items():

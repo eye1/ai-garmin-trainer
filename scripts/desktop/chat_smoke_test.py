@@ -493,7 +493,6 @@ class ChatSmokeTests(unittest.TestCase):
             'tool_calls'
         ][0]['function']
         self.assertEqual(json.loads(call['arguments'])['panels'], chat_smoke.PANELS)
-        # Header-only unit fixture is serialization validation, never renderer proof.
         raw = (
             b'\x89PNG\r\n\x1a\n'
             + bytes(8)

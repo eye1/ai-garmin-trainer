@@ -1,8 +1,6 @@
 import type { WeeklyProposal } from "../src/lib/weekly/contracts";
 import { addDays } from "../src/lib/weekly/calendar";
 
-// Authored display input for the existing confirmation API's legacy regression.
-// Rendering stays private; tests do not need a product export to arrange a turn.
 export function displayedWeeklyProposal(proposal: WeeklyProposal): string {
   const sections = proposal.changes.map((change) =>
     [

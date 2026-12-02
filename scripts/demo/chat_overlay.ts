@@ -1,5 +1,3 @@
-// The chat script a build replays: the dataset's committed script with every
-// overlay's `chat.turns` applied in order.
 import { FixtureError } from "./fixture_error";
 import {
   checkTurns,
@@ -10,12 +8,6 @@ import {
 import { fieldPath, type LoadedOverlay } from "./overlay";
 import type { ChatScript } from "./schema";
 
-/**
- * The dataset's chat script with every overlay's `chat.turns` applied in order:
- * a turn with an existing id replaces that turn in place, and new turns are
- * prepended so they win the first match. `chat.base` names another committed
- * script, or null for the overlay turns alone (the default for an empty base).
- */
 export function loadScriptWithOverlays(
   repositoryRoot: string,
   loaded: LoadedDataset,

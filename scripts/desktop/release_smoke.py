@@ -26,8 +26,6 @@ from native_smoke import (
     source_identity,
 )
 
-# Ordinary binaries contain supported opt-in control, not legacy debug admission.
-# Exclude precise legacy admission/grant/probe, native-input and setup-only markers.
 MARKERS = [
     b'Smoke must use its exact private config/HOME/temp',
     b'com.codexa.garmin-trainer.smoke.r',
@@ -38,8 +36,6 @@ MARKERS = [
     b'Local key deadline: effect unknown',
     b'Disclosure focus refused; no key dispatched',
 ]
-# Optimizers may encode CLI comparisons as instructions rather than contiguous strings.
-# Require the versioned identity contract actually serialized by the live endpoint instead.
 REQUIRED = [
     b'trainer-ordinary-isolated/v2',
     b'allow-isolated-result',
@@ -85,7 +81,6 @@ def audit(app, extra=None):
 
 def protect_resources(root):
     for file in root.rglob('*'):
-        # Read-only does not mean non-executable: bundled Node must still run.
         file.chmod(0o500 if file.is_dir() or file.stat().st_mode & 0o111 else 0o400)
 
 
@@ -121,7 +116,6 @@ def main():
     app = run.root / 'Release Denial Probe.app'
 
     def prepare_probe(copy):
-        # Only the newly exclusive probe copy is modified, before sealing its inventory.
         shutil.copy2(probe, copy / 'Contents/MacOS/garmin-trainer-desktop')
         protect_resources(copy / 'Contents/Resources')
 

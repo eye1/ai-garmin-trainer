@@ -1,4 +1,3 @@
-//! Explicit finite live-test credential handoff; never a renderer/export/settings-copy API.
 use crate::settings;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -29,7 +28,6 @@ impl Capture {
     }
 }
 
-// The platform's existing product config child, not a scan, supplied path or env-file lookup.
 pub fn production_directory() -> Result<PathBuf, &'static str> {
     let home = std::env::var_os("HOME").ok_or(DENIED)?;
     let path =
@@ -120,15 +118,14 @@ pub fn activation(
         .next()
         .is_some()
     {
-        return Err(DENIED); // This provider-only scope never admits copied Garmin credentials.
+        return Err(DENIED);
     }
     token_scope.verify().map_err(|_| DENIED)?;
-    // Existing native owner enforces pinned no-follow private-file reads. Nothing is copied to disk.
     let source = settings::selected(production);
     let revision = settings::revision(&source).map_err(|_| DENIED)?;
     let mut original = settings::load(&source).map_err(|_| DENIED)?;
     if ![2, 3].contains(&original.version) {
-        return Err(DENIED); // Never adopt/read legacy Keychain references.
+        return Err(DENIED);
     }
     let key = original.keys.remove("OPENAI_API_KEY").ok_or(DENIED)?;
     run.keys.insert("OPENAI_API_KEY".into(), key);
@@ -207,7 +204,6 @@ mod tests {
                 parsed["secrets"],
                 serde_json::json!({"OPENAI_API_KEY":"synthetic-openai-only"})
             );
-            // Retired connector metadata stays in the run file, never the frame.
             let mut forwarded = document["fields"].clone();
             forwarded
                 .as_object_mut()
@@ -405,7 +401,6 @@ mod tests {
         assert!(serde_json::from_value::<Mode>(serde_json::json!("arbitrary-export")).is_err());
         assert!(serde_json::from_value::<Mode>(serde_json::json!("t0269-openai-luna-025")).is_ok());
         assert!(serde_json::from_value::<Mode>(serde_json::json!("t0269-openai-luna-100")).is_ok());
-        // No arbitrary input/catalog/secret map can opt into this native-only handoff.
         let other = directory();
         let invalid = publish(
             &other,

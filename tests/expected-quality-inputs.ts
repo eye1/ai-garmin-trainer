@@ -1,4 +1,3 @@
-// Authored test inputs and expected policy values, not product exports.
 import type { ActivityPanel } from "../src/lib/local-data/activity-visuals";
 export const ACTIVITY_PANELS: readonly ActivityPanel[] = [
   "heartRate",

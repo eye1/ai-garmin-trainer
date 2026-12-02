@@ -2,7 +2,6 @@
 
 import { type ReactNode, useEffectEvent, useLayoutEffect, useRef } from "react";
 
-/** Native top-layer modality keeps navigation above the transcript and header. */
 export function MobileNavigationSheet({
   open,
   onDismiss,
@@ -107,7 +106,6 @@ export function MobileNavigationSheet({
         <nav
           aria-label="Mobile navigation"
           onClickCapture={(event) => {
-            // Release native modality before the shell focuses a destination.
             if (
               event.target instanceof Element &&
               event.target.closest("button:not(:disabled)")

@@ -1,15 +1,7 @@
-// Reads one fixture or overlay JSON file with the shared safety rules: regular
-// file, no link, size cap, duplicate-key scan, the sanitization denylist, then
-// the zod schema. Each refusal names the file and the field.
 import { lstatSync, readFileSync } from "node:fs";
 import { z } from "zod";
 import { FixtureError } from "./fixture_error";
 
-/**
- * Field names that real-data fixtures must never carry (the sanitization
- * denylist in docs/demo-fixtures.md: device or account identifiers, raw
- * payloads, FIT files, tokens). Keys compare lowercased without `-`/`_`.
- */
 const DENIED_KEYS = new Set([
   "deviceid",
   "devicename",
@@ -64,7 +56,6 @@ export function readJson(path: string, shown: string): unknown {
 }
 
 function duplicateKey(raw: string): string | null {
-  // Token-level scan: report the first key repeated inside the same object.
   const stack: Set<string>[] = [];
   let index = 0;
   const string = () => {
@@ -94,10 +85,6 @@ function duplicateKey(raw: string): string | null {
   return null;
 }
 
-/**
- * First forbidden field path, or null. `garminId` is a tool-argument name in
- * chat scripts: there it is allowed, but only with a synthetic `demo-` value.
- */
 function deniedPath(
   value: unknown,
   path: string,
@@ -127,7 +114,6 @@ function deniedPath(
   return null;
 }
 
-/** The first schema issue as a `FixtureError` naming `shown` and the field path. */
 function schemaRefusal(error: z.ZodError, shown: string, prefix: string) {
   const issue = error.issues[0]!;
   const field = issue.path
@@ -147,11 +133,6 @@ function schemaRefusal(error: z.ZodError, shown: string, prefix: string) {
   );
 }
 
-/**
- * Checks an already parsed value: the denylist first, so a forbidden name is
- * reported as such, then the schema. `prefix` is the value's field path inside
- * `shown` (an overlay section, say), so the refusal names the exact field.
- */
 export function parseValue<T extends z.ZodType>(
   schema: T,
   value: unknown,
@@ -172,7 +153,6 @@ export function parseValue<T extends z.ZodType>(
   throw schemaRefusal(parsed.error, shown, prefix);
 }
 
-/** Parsed JSON of one regular, size-capped file with no repeated key. */
 export function readValidJson(path: string, shown: string): unknown {
   const value = readJson(path, shown);
   const duplicate = duplicateKey(readFileSync(path, "utf8"));

@@ -19,9 +19,6 @@ import type {
   WeeklyKpis,
 } from "../src/lib/weekly/kpi-contracts";
 
-// Authored synthetic incident shape (no operator data): Monday 2026-11-30, with
-// the previous week 2026-11-23 planned around a gated long outing. Redefining
-// that rule minted replacement concepts, which were then assessed.
 const now = new Date("2026-11-30T12:00:00Z");
 const previous = "2026-11-23";
 const current = "2026-11-30";
@@ -170,10 +167,8 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 describe("incident regression: redefining an assessed, unreviewed previous week", () => {
-  /** The incident: replacement concepts were adapted in and then assessed. */
   async function incident() {
     const { weekly, measurements } = setup();
-    // The gated recipe was established on the current week (v1).
     await measurements.saveRecipes(
       current,
       [{ conceptId: "long-outing", sql, tracks: ["time"] }],
@@ -207,7 +202,6 @@ describe("incident regression: redefining an assessed, unreviewed previous week"
       (set) => set.id === redefined.latestPlanSetId,
     )!;
     expect(latest.items.map((item) => item.conceptId)).toEqual(["long-outing"]);
-    // A previous-week recipe for the new rule fills its points.
     const saved = await measurements.saveRecipes(
       previous,
       [
@@ -224,7 +218,6 @@ describe("incident regression: redefining an assessed, unreviewed previous week"
       status: "saved",
       saved: [{ conceptId: "long-outing", version: 2 }],
     });
-    // Verified on the target and its preceding week; only the target publishes.
     expect(runs.slice(-2).map((r) => r.weekStart)).toEqual([previous, older]);
     expect(createWeeklyStore(() => db).readMeasurements(older)).toBeNull();
     const after: KpiRead = weekly.readKpis(previous);
@@ -235,7 +228,6 @@ describe("incident regression: redefining an assessed, unreviewed previous week"
       value: 95,
     });
     expect(latestKpiScore(after).total).toBeCloseTo((95 / 120) * 40);
-    // The current week keeps measuring with the gated v1 it still matches.
     runs.length = 0;
     expect(await measurements.refresh("UTC", current)).toMatchObject({
       status: "refreshed",
@@ -244,7 +236,6 @@ describe("incident regression: redefining an assessed, unreviewed previous week"
     expect(currentRead.measured?.concepts["long-outing"].success).toMatchObject(
       { recipeVersion: 1, values: { time: 130 } },
     );
-    // Progress sees one concept across weeks with each week's own meaning.
     const progress = weekly.progress(older, current, 12);
     expect(
       progress.weeks.map(
@@ -363,11 +354,9 @@ describe("previous-week recipes", () => {
       turn,
       [weekly.readKpis(previous)],
     );
-    // v1 no longer matches the redefined previous week: nothing to measure.
     expect(await measurements.refresh("UTC", previous)).toMatchObject({
       status: "no_recipes",
     });
-    // The same SQL is a new version for the new meaning, not "unchanged".
     expect(
       await measurements.saveRecipes(
         previous,
@@ -376,7 +365,6 @@ describe("previous-week recipes", () => {
         [weekly.readKpis(previous)],
       ),
     ).toMatchObject({ saved: [{ version: 2 }], unchanged: 0 });
-    // Re-saving it for the current week is unchanged: v1 still applies there.
     expect(
       await measurements.saveRecipes(
         current,
@@ -494,7 +482,6 @@ describe("post-save resulting total", () => {
     const readKpis = toolPorts.weekly!.readKpis;
     let reads = 0;
     toolPorts.weekly!.readKpis = (week, setId) => {
-      // The snapshot read and the save succeed; the follow-up total read fails.
       if (++reads > 2) throw new Error("read failed");
       return readKpis(week, setId);
     };

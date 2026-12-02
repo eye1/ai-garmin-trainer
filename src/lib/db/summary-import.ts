@@ -106,7 +106,6 @@ function source(sourceId: string): SummarySource | null {
         contextSourceId: string;
       })
     | undefined;
-  // Export authoritative original message time, not an admission/review clock.
   if (
     !row ||
     summarySourceRestricted(sourceId, row.messageId) ||
@@ -229,8 +228,6 @@ export function createSummaryImport(ids: string[]): string {
       }),
       id,
     );
-    // This explicit reviewed selection is due, but existing native foreground
-    // lifetime/spacing/spend/one-writer rules still own the next admission.
     db.prepare(
       "update summary_control set pending_since=?,reason=null,retry_at=0 where id=1",
     ).run(Date.now() - 120001);
@@ -264,8 +261,6 @@ export function controlSummaryImport(
         action === "cancel" ? "cancelled" : "paused",
         id,
       );
-      // No provider wait or generation reset. Drop the current writer lease so
-      // an already-running candidate cannot commit after pause/cancel.
       const stopped = db
         .prepare(
           "update summary_attempt set outcome='interrupted' where job_id=(select job_id from summary_control where id=1) and outcome='admitted' and import_id=?",

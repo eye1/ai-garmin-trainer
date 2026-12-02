@@ -10,9 +10,6 @@ import {
   runIntegrityCheck,
 } from "../src/lib/db/migrations";
 
-// These historical column-focused fixtures previously omitted unrelated baseline
-// tables. Schema18's privacy triggers require those real historical owners too;
-// complete setup here, never auto-heal missing source tables in production.
 function completeHistoricalFoundation(db: Database.Database): void {
   db.exec(`
     create table if not exists message (id text primary key, conversation_id text not null, role text not null, content text not null, grounding_json text, created_at integer not null);

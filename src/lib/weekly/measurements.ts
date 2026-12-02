@@ -14,7 +14,6 @@ import type {
   KpiWeekMeasurements,
 } from "./kpi-contracts";
 
-/** Deliberate trainer history refresh shares the 12-week evidence bound. */
 const MEASUREMENT_HISTORY_WEEKS = 12;
 const MAX_QUEUED = 16;
 
@@ -25,7 +24,6 @@ export type MeasurementRefresh = {
   failed: string[];
 };
 
-/** A default refresh preserves each week's outcome, including queue/executor errors. */
 type RecentWeekRefresh =
   | MeasurementRefresh
   | {
@@ -49,7 +47,6 @@ function weekSet(store: WeeklyStore, weekStart: string): KpiSet | null {
   return state?.sets.find((set) => set.id === id) ?? null;
 }
 
-/** A recipe applies only where every track keeps its exact saved meaning. */
 function applicable(recipe: KpiRecipe, set: KpiSet): boolean {
   const item = set.items.find((value) => value.conceptId === recipe.conceptId);
   return Boolean(
@@ -65,10 +62,6 @@ function applicable(recipe: KpiRecipe, set: KpiSet): boolean {
   );
 }
 
-/**
- * Per concept, the newest immutable version that applies to this week's own
- * latest set. Redefining one week never blanks another week's measurement.
- */
 function recipesFor(store: WeeklyStore, set: KpiSet): KpiRecipe[] {
   const selected = new Map<string, KpiRecipe>();
   for (const recipe of store.recipeVersions())
@@ -106,7 +99,6 @@ export function createKpiMeasurements(
     return JSON.stringify(recipes.map((r) => [r.conceptId, r.version]).sort());
   }
 
-  /** Short conditional write: refuses when plan, recipes or imported data moved. */
   function publish(
     window: KpiMeasurementWindow,
     set: KpiSet,
@@ -174,7 +166,6 @@ export function createKpiMeasurements(
     if (!recipes.length)
       return { weekStart, status: "no_recipes", measured: null, failed: [] };
     const window = windowOf(weekStart, timeZoneOf(weekStart, timeZone));
-    // One bounded retry when imported data changed during execution.
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const run = await execution.run(recipes, window);
       const measured = publish(window, set, recipes, run);
@@ -191,7 +182,6 @@ export function createKpiMeasurements(
     return { weekStart, status: "superseded", measured: null, failed: [] };
   }
 
-  /** Serialized, coalescing queue: one execution at a time, one waiter per week. */
   function enqueue(weekStart: string, timeZone: string) {
     const key = `${weekStart}/${timeZone}`;
     const existing = waiting.get(key);
@@ -213,7 +203,6 @@ export function createKpiMeasurements(
     return work;
   }
 
-  /** Default triggers refresh both weeks; explicit history stays single-week. */
   function refresh(timeZone: string): Promise<RecentMeasurementRefresh>;
   function refresh(
     timeZone: string,
@@ -247,12 +236,6 @@ export function createKpiMeasurements(
     ]).then(([current, previous]) => ({ current, previous }));
   }
 
-  /**
-   * Establish or revise reusable recipes for an open week (current, upcoming or
-   * the unreviewed previous week). Each one must execute successfully on the
-   * target and its preceding week through the bounded path before atomic
-   * acceptance; only the target week then publishes from the same verified run.
-   */
   async function saveRecipes(
     weekStart: string,
     inputs: KpiRecipeInput[],
@@ -296,8 +279,6 @@ export function createKpiMeasurements(
         "weekStart",
         `a complete KPI read of ${weekStart} showing its latest set, in an earlier step of this turn, is required before saving recipes`,
       );
-    // Versions are global per concept; "unchanged" compares with the version
-    // this week's own set measures with now.
     const latestVersions = store.currentRecipes();
     const inUse = recipesFor(store, set);
     const candidates: KpiRecipe[] = inputs.map((input) => {

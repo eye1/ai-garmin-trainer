@@ -48,7 +48,7 @@ describe("closed complete-text policy and independent input/privacy boundaries",
     ).toBe(true);
     expect(
       validSummaryDiagnostic({ invariant: "unsafe-text", itemIndex: 3 }),
-    ).toBe(true); // historical decoding only
+    ).toBe(true);
     for (const value of [
       { invariant: "vendor error" },
       { invariant: "shape", sourceId: "private" },
@@ -244,7 +244,6 @@ describe("closed complete-text policy and independent input/privacy boundaries",
     );
   });
   it("instructs selection before compression without treating privacy exclusion as relevance", () => {
-    // Prompt-contract evidence only, not an assertion of model compliance.
     for (const instruction of [
       "BOTH previous text and new eligible input",
       "Prior inclusion alone is not evidence of importance or truth",

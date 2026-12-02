@@ -108,7 +108,6 @@ export function createChatTurns(ports: ChatTurnPorts) {
     };
   }
 
-  // Generation never commits an assistant: delivery still owns the abort boundary.
   async function generateChatTurn(
     input: PreparedChatTurn,
     options: {
@@ -165,8 +164,6 @@ export function createChatTurns(ports: ChatTurnPorts) {
         );
       }
     }
-    // Admission owns the privacy-valid immutable pin on every route. Counts
-    // sealed by old builds are historical metadata, never cross-model fit proof.
     const pin = replay?.segment.pinnedSummary ?? input.admission?.summaryPin;
     const memoryOnly =
       !replay && pin
@@ -337,7 +334,6 @@ export function createChatTurns(ports: ChatTurnPorts) {
     };
   }
 
-  // Call exactly once, only after delivery's existing completion checks.
   async function completeChatTurn(
     input: PreparedChatTurn,
     answer: ChatTurnAnswer,
@@ -386,7 +382,6 @@ export function createChatTurns(ports: ChatTurnPorts) {
     return Promise.resolve({ assistantRecord, messages });
   }
 
-  // Delivery schedules this separately; it is never awaited by answer completion.
   async function completeConversationTitle(
     input: PreparedChatTurn,
   ): Promise<void> {

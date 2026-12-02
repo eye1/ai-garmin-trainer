@@ -33,7 +33,6 @@ class OwnershipTests(unittest.TestCase):
                 self.assertTrue(prepared.exists())
                 self.assertFalse(run.database.exists())
                 before = prepared.stat().st_ino
-                # Model native's exclusive fresh publication, not target adoption.
                 with run.database.open('xb'):
                     pass
                 run.database.chmod(0o600)
@@ -173,7 +172,6 @@ class OwnershipTests(unittest.TestCase):
                 self.assertEqual(settings['keys'], {})
                 with contextlib.closing(readonly(run.database)) as copy:
                     self.assertEqual(fingerprint(copy), baseline)
-                # A receipt/PID is never shutdown authority without a live handle.
                 with patch('native_smoke.os.killpg') as kill:
                     run.pids = [1234]
                     run.stop()
@@ -341,7 +339,6 @@ class OwnershipTests(unittest.TestCase):
             run.supplement_scenario()
             self.assertTrue(receipt.call_args.args[1]['passed'])
         sent = [call.args[0] for call in run.command.call_args_list]
-        # Each evidence action is validated before its own two captures, nothing else.
         supplement = [item['action'] for item in sent if item['type'] == 'supplement']
         self.assertEqual(
             supplement,
@@ -380,7 +377,6 @@ class OwnershipTests(unittest.TestCase):
             ['Back to chat', 'Activities', 'Back to chat'],
         )
         self.assertFalse(any(item['type'] in ['input', 'assert'] for item in sent))
-        # A refused validation is never retried and never captured.
         run.command = Mock(side_effect=ValueError('Noncanonical authored evidence refused'))
         with self.assertRaises(ValueError):
             run.supplement_scenario()

@@ -1455,7 +1455,7 @@ describe("trainer orchestrator fail-closed policy", async () => {
       generateText.mock.calls.length + runReadOnlySql.mock.calls.length,
     ).toBe(30);
     expect(generateText.mock.calls[1][0].tools).toBeUndefined();
-    expect(result.toolSteps).toHaveLength(29); // 28 attempts + non-execution diagnostic
+    expect(result.toolSteps).toHaveLength(29);
     expect(result.toolSteps.at(-1)).toMatchObject({
       tool: "providerToolSelection",
       status: "rejected",
@@ -1799,7 +1799,7 @@ describe("trainer orchestrator fail-closed policy", async () => {
           "Preparing an answer from the available evidence, with its limits…",
         counters: { modelCalls: 2, toolsSucceeded: 28, toolsUnsuccessful: 0 },
       });
-      expect(result.toolSteps).toHaveLength(29); // Synthetic diagnostic is not an executed tool.
+      expect(result.toolSteps).toHaveLength(29);
       expect(replaceTrainingPlan).toHaveBeenCalledOnce();
       expect(dataCounts).toHaveBeenCalledTimes(27);
       expect(generateText).toHaveBeenCalledTimes(2);

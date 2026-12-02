@@ -229,7 +229,6 @@ describe("Activity widget enlarge modal", () => {
     expect(
       within(modal).getByRole("heading", { name: "Heart rate" }),
     ).toBeTruthy();
-    // The modal chart is interactive and does not offer a nested enlarge control.
     expect(within(modal).queryByRole("button", { name: /Enlarge/ })).toBeNull();
     const svg = within(modal).getByRole("img", {
       name: "Heart rate over elapsed time",
@@ -321,7 +320,6 @@ describe("Activity widget enlarge modal", () => {
       enlarged.querySelectorAll(".route-map-tiles image").length,
     ).toBeGreaterThan(inlineTiles);
     expect(within(modal).getByText(/Map data © OpenStreetMap/)).toBeTruthy();
-    // The enlarged map has its own zoom, pan and Fit, independent of the inline map.
     fireEvent.click(
       within(modal).getByRole("button", { name: "Zoom in route map" }),
     );

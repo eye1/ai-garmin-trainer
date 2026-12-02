@@ -89,7 +89,6 @@ describe("local daily-health finality", () => {
       uploadedThrough: new Date(Date.parse(second) + 999).toISOString(),
       via: "last-used" as const,
     });
-    // Local midnight after 2026-03-28 is 2026-03-28T23:00:00Z (CET); DST next day.
     const end = "2026-03-28T23:00:00Z";
     const at = (iso: string) => new Date(iso);
     expect(
@@ -106,7 +105,6 @@ describe("local daily-health finality", () => {
       uploadedAt: "2026-03-28T23:00:01.000Z",
       uploadedThrough: "2026-03-28T23:00:01.999Z",
     });
-    // Download inside the possible upload second, or exactly at its end, fails closed.
     for (const download of [
       "2026-03-28T23:00:01.500Z",
       "2026-03-28T23:00:01.999Z",
@@ -125,7 +123,6 @@ describe("local daily-health finality", () => {
         at("2026-03-28T23:00:02.000Z"),
       ).final,
     ).toBe(true);
-    // Persisted interval evidence round-trips through the validator.
     const state = {
       version: 1,
       startDate: "2026-03-20",

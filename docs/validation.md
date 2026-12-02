@@ -1,6 +1,6 @@
 # Local validation and smoke checklist
 
-After [tool setup](#local-tool-setup), run validation in the subshell shown there. PR/main Ubuntu `validate:ci` checks formatting, lint/dead code, architecture, both Knip modes, fresh types and Vitest/Python tests; full validate adds Next build. Required hosted checks must **succeed on exact PR head** before merge; pending/skipped/neutral is not success. [Guardrails](project-guardrails.md) owns individual rules.
+After [tool setup](#local-tool-setup), run validation in the subshell shown there. PR/main Ubuntu `validate:ci` checks formatting, lint/dead code, architecture, the comment ratchet, both Knip modes, fresh types and Vitest/Python tests; full validate adds Next build. Required hosted checks must **succeed on exact PR head** before merge; pending/skipped/neutral is not success. [Guardrails](project-guardrails.md) owns individual rules.
 
 ## Local tool setup
 
@@ -75,6 +75,7 @@ npm run lint:python
 npm run deadcode:python
 npm run lint
 npm run architecture
+npm run comments
 npm run knip
 npm run typecheck
 npm run test

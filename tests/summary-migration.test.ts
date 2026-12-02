@@ -34,7 +34,6 @@ function baseline(db: Database.Database) {
   `);
 }
 
-// Compare every original table/column, not just rows selected for the scenario.
 function snapshot(db: Database.Database) {
   const tables = db
     .prepare(
@@ -142,7 +141,6 @@ it("rehearses19→24 with exact derived-format/generation changes, preserves ori
     restored = new Database(join(root, "restored.sqlite"));
     expect(currentSchemaVersion(restored)).toBe(19);
     preserved(restored, before);
-    // Restore is a separate earlier state, not a downgrade/copy-back of new writes.
     expect(
       copy.prepare("select count(*) as count from summary_manual").get(),
     ).toEqual({ count: 1 });

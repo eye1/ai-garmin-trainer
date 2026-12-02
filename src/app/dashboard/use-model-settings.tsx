@@ -115,7 +115,6 @@ export function useModelSettings(open: boolean) {
   }
   const loadOnOpen = useEffectEvent(() => retry());
   useEffect(() => {
-    // Schedule the external read after navigation commits; cancel unopened work.
     const timer = open ? setTimeout(() => loadOnOpen(), 0) : undefined;
     return () => {
       clearTimeout(timer);
@@ -123,8 +122,6 @@ export function useModelSettings(open: boolean) {
     };
   }, [open]);
   useEffect(() => {
-    // Native emits no keys, paths or preference mutation. Existing request
-    // generations reject older reads; stream/transcript/focus remain untouched.
     const refresh = () => {
       if (saving.current) activationPending.current = true;
       else loadOnOpen();

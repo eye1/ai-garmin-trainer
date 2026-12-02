@@ -124,13 +124,11 @@ const schema = z.strictObject({
   schemaVersion: z.literal(1),
   dataset: slug,
   anchor: z.iso.date().optional(),
-  /** A mock overlay: an object, or `{ "file": "<path relative to this scene>" }`. */
   overlay: z.record(z.string(), z.unknown()).optional(),
   viewport,
   steps: z.array(step).min(1).max(100),
 });
 
-/** The demo renderer's model-picker label when a dataset names none. */
 export const DEFAULT_MODEL_LABEL = "Outbeat coach";
 
 type Activity = ReturnType<typeof loadDataset>["activities"][number];
@@ -167,7 +165,6 @@ function terrainCount(activity: Activity) {
   ).sections.length;
 }
 
-/** Weeks the History list can open: plans before the anchor's week, first page of 12. */
 function historyWeeks(dataset: ReturnType<typeof loadDataset>) {
   const anchor = new Date(`${dataset.dataset.anchor}T12:00:00Z`);
   const monday = new Date(
@@ -185,7 +182,6 @@ export function loadScene(
   repositoryRoot: string,
   file: string,
   only?: string,
-  /** Overlay files from `--overlay`; they apply after the scene's own overlay. */
   overlayFiles: string[] = [],
 ) {
   const { overlay: _inline, ...scene } = parseFile(schema, file, file);
@@ -197,7 +193,6 @@ export function loadScene(
     try {
       return loadDataset(repositoryRoot, scene.dataset, scene.anchor, overlays);
     } catch (error) {
-      // An overlay refusal already names the overlay file and field.
       if (
         error instanceof FixtureError &&
         overlays.some((overlay) => overlay.shown === error.file)
@@ -331,7 +326,6 @@ export function loadScene(
         }
       }
     }
-    // The runner types and checks the displayed numeric id, never a fixture id.
     return action.type === "activity"
       ? { ...action, garminId: garminIdFor(action.id) }
       : action;

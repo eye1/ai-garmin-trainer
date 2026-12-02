@@ -105,9 +105,6 @@ vi.mock("@/lib/memory/composition", () => ({
 vi.mock("@/lib/db/conversation-lifecycle", () => ({
   clearConversationHistory: vi.fn(),
 }));
-// Existing delivery characterization uses a supplied message store. Bind the
-// new storage seam to that same store; real journal/CAS/privacy is tested in
-// conversation-history.test.ts rather than accidentally opening a default DB.
 vi.mock("@/lib/db/conversation-history", async () => {
   const store = await import("@/lib/db/conversation-repository");
   return {

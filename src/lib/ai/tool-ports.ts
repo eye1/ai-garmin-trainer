@@ -22,7 +22,6 @@ import type {
   GarminSyncResult,
 } from "../garmin/import-contracts";
 
-/** Only guarded feature use cases are supplied, never SQL execution/storage. */
 export type AnalyticsToolPorts = {
   analyzeActivityTerrain: ReturnType<
     typeof import("../local-data/application").createTerrainAnalysis

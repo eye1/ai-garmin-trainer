@@ -75,8 +75,6 @@ export type NormalizedDailyHealth = {
   availability: "complete" | "partial" | "missing";
 };
 
-/** Which reader produced a stored fact. Existing `garmin_mcp` rows stay
- * readable historical provenance; new official-reader writes use `garmin_official`. */
 export type GarminDataSource = "garmin_mcp" | "garmin_official";
 
 export type GarminAthleteBaselineAvailability =
@@ -182,9 +180,6 @@ export type GarminBodyMetricsDto = {
   weighInAvailability: GarminWeighInAvailability;
 };
 
-/** Archive labels for payload classes read by the official reader. They map to
- * the same logical daily-health kinds as the retired MCP tool names still
- * stored in older archive rows (see repository repair SQL). */
 export type GarminOfficialArchiveTool =
   | "official_activity_list"
   | "official_daily_summary"

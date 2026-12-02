@@ -44,9 +44,6 @@ def debug_scenario(run):
             'bodiesVisible': [opened and inner[0], opened and inner[1]],
         }
         if keyboard:
-            # A deliberately non-key WebView has no document/:focus-visible state.
-            # Assert native key behavior AND nonactivation; keep active-window focus
-            # certification explicitly unavailable, not a pass inferred from DOM focus.
             expected.update(nativeKeyReceived=True, focused=True, documentFocused=False)
         observation = run.wait(
             lambda o: all(o.get('llmDebug', {}).get(k) == v for k, v in expected.items()), label

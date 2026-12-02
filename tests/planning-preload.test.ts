@@ -269,7 +269,6 @@ it("supports first-pass guarded exact edits, but still rejects concurrent edits"
       ? preload.trainingPlan.value
       : undefined,
   );
-  // Reuse of an externally changed snapshot is rejected by the existing owner.
   generate.mockReset().mockResolvedValueOnce({
     toolCalls: [
       {

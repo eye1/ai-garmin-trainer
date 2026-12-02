@@ -163,8 +163,6 @@ describe("explicit bounded historical transition sharing S", () => {
           ? "Please do not remember this discussion."
           : "Restricted latest option.",
       );
-      // Both hard suppression and a previously committed model decision use
-      // the durable native restriction owner; prose alone is not a restriction.
       if (["suppressed", "memory-private"].includes(restriction))
         db.prepare("insert into summary_suppression(source_id) values(?)").run(
           restricted,

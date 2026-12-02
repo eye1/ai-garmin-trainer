@@ -1,5 +1,3 @@
-//! Closed keyless Settings evidence for an already admitted debug run only.
-//! Native WebKit completion, not a new renderer IPC/result grant or auth bridge.
 use crate::smoke_config::Config;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -291,8 +289,6 @@ pub fn execute(app: &tauri::AppHandle, config: &Config, action: Action) -> Resul
         window
             .set_size(tauri::LogicalSize::new(width, 850.0))
             .map_err(|_| "Settings resize refused")?;
-        // Non-key WKWebViews can return from resize before their first compositor
-        // frame. Settle that transition before applying a scrolled privacy mask.
         std::thread::sleep(Duration::from_millis(250));
         return Ok(json!({"ok":true}));
     }
@@ -398,9 +394,6 @@ pub fn execute(app: &tauri::AppHandle, config: &Config, action: Action) -> Resul
                 }
                 .into());
             }
-            // Non-key WebKit can snapshot the prior scroll/status frame even
-            // after layout reports the new geometry. Keep this finite feedback
-            // compositor settle inside the five-second privacy-mask deadline.
             std::thread::sleep(Duration::from_millis(
                 if matches!(action, Action::CaptureLive) {
                     600
@@ -426,8 +419,6 @@ pub fn execute(app: &tauri::AppHandle, config: &Config, action: Action) -> Resul
     let mut value = serde_json::to_value(evaluate(&window, &action)?)
         .map_err(|_| "Settings result encoding")?;
     value["privateActionsDenied"] = json!(crate::private_setup_only(&window).is_err());
-    // Native window truth: a completed Save/Cancel hides Settings; the runner
-    // observes that closed state, then reopens through the same `show()` as the menu.
     value["windowVisible"] = json!(window.is_visible().unwrap_or(false));
     Ok(value)
 }

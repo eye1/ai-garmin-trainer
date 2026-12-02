@@ -94,7 +94,6 @@ export function renderToolSteps(steps: TrainerToolStep[]): string {
         string,
         unknown
       >;
-      // Coverage must precede slice content so a cap cannot hide pagination.
       lines.push(
         `Detail slice metadata (bounded slice, not full-route analysis): ${JSON.stringify(metadata)}`,
       );
@@ -116,8 +115,6 @@ export function renderToolSteps(steps: TrainerToolStep[]): string {
           ? ` Date range ${table.dateRange.min ?? "n/a"} to ${table.dateRange.max ?? "n/a"}.`
           : "";
         lines.push(`${table.name} columns: ${columns}.${dateRange}`);
-        // Meaning/unit caveats (sparse series, per-type totals, cycles vs
-        // steps, coverage semantics) live in descriptions, not column names.
         if (
           table.name !== "activity_calculated_grade" &&
           typeof table.description === "string"
@@ -125,8 +122,6 @@ export function renderToolSteps(steps: TrainerToolStep[]): string {
           lines.push(
             `${table.name} meaning: ${boundedText(table.description, 480)}`,
           );
-        // This relation has no static rows; its binding/quality contract must reach
-        // the model, not just the raw schema response. Zero is not availability.
         if (table.name === "activity_calculated_grade")
           lines.push(
             `Parameterized grade relation: ${boundedText(table.description, 1800)}`,
@@ -183,8 +178,6 @@ export function renderToolSteps(steps: TrainerToolStep[]): string {
                 ? ["score"]
                 : [];
         for (const [index, row] of evidence.rows.slice(0, 20).entries()) {
-          // Preserve row indexes and exact cells, but do not let a long input
-          // label hide the calculated value behind the existing evidence cap.
           const calculated = Object.fromEntries(
             calculatedFields.map((field) => [field, row[field]]),
           );

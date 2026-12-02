@@ -166,7 +166,6 @@ def seed_previous_week(run, week):
             'insert into weekly_kpi(week_start,state_json) values (?,?)',
             (previous, json.dumps(value)),
         )
-        # T0407: previous-week outings, 2 sessions / 100 minutes once measured.
         for index, (sport, seconds) in enumerate([('hiking', 4500), ('walking', 1500)]):
             db.execute(
                 'insert into activity(id,garmin_id,name,sport,started_at,duration_sec) values (?,?,?,?,?,?)',
@@ -616,7 +615,6 @@ def exercise_redefinition(run, provider, receipt):
             "select signature from weekly_kpi_track where concept_id='authored-sessions' and track_key='count'"
         ).fetchone()
     conversations = []
-    # 1. The incident: a replacement concept, assessed in the same save.
     conversation, summary = redefinition_turn(
         run,
         provider,
@@ -633,8 +631,6 @@ def exercise_redefinition(run, provider, receipt):
         or 'Resulting week total' not in summary
     ):
         raise ValueError('Assessed replacement-concept adaptation was not stored')
-    # 2. Same kind and unit: the assessed, unreviewed week takes the new rule
-    #    back on its original identity, and the reply states the partial total.
     conversation, summary = redefinition_turn(
         run,
         provider,
@@ -663,8 +659,6 @@ def exercise_redefinition(run, provider, receipt):
         or 'partial' not in summary
     ):
         raise ValueError('Same-identity redefinition or its partial total failed')
-    # 3. A previous-week recipe measures the redefined week; v1 stays in use
-    #    for the current week, whose meanings it still matches.
     conversation, summary = redefinition_turn(
         run,
         provider,

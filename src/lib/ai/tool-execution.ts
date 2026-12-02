@@ -12,7 +12,6 @@ import type { TrainerToolStep } from "./tool-types";
 import type { TrainerToolPorts } from "./tool-ports";
 import { describeDetail, exceptionDetail } from "./tool-error-detail";
 
-/** Executes an admitted, parsed call; orchestration retains all admission policy. */
 export async function executeTrainerTool(
   input: TrainerToolExecutionInput,
   ports: TrainerToolPorts,
@@ -32,9 +31,6 @@ export async function executeTrainerTool(
           ports.weekly &&
           ports.measurements
         ) {
-          // Save already committed. This one best-effort effect must never
-          // change its result or cause an uncertain/repeated weekly save; a
-          // refresh failure is only noted in the summary.
           const changes =
             input.toolName === "saveWeeklyKpis"
               ? [input.input]
@@ -66,7 +62,6 @@ export async function executeTrainerTool(
             step.summary += ` The saved change stands; the follow-up measurement refresh did not complete (${describeDetail(exceptionDetail(error))}).`;
           }
         }
-        // Read after the refresh settled; the status never changes the save.
         if (step.status === "succeeded" && ports.weekly)
           attachWeekTotals(
             step,
@@ -103,7 +98,6 @@ export async function executeTrainerTool(
         return executeTrainingPlanTool(input, ports.trainingPlan);
     }
   } catch (error) {
-    // Garmin connector errors can carry credentials; their detail is class/code only.
     const detail = exceptionDetail(
       error,
       input.toolName === "runGarminSync" ||

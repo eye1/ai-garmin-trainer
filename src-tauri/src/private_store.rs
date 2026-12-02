@@ -1,5 +1,3 @@
-//! Bounded native private documents. All IO is relative to a pinned parent handle.
-//! Values and IO errors must never be formatted into diagnostics.
 use crate::private_fs::{self, FileId};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -89,8 +87,6 @@ impl Drop for Parent {
         }
     }
 }
-/// A run keeps these handles alive, so path replacement cannot transfer authority.
-/// Directory locks are additional run ownership, never a replacement DB writer lease.
 pub struct PinnedDirectory(Parent);
 impl PinnedDirectory {
     pub fn open(path: &Path) -> Result<Self, &'static str> {
@@ -108,7 +104,6 @@ impl PinnedDirectory {
     }
 }
 
-/// Exact private object identity plus its bounded bytes.
 pub type Capture = (FileId, Vec<u8>);
 
 pub fn capture(path: &Path) -> Result<Capture, &'static str> {
@@ -133,8 +128,6 @@ pub fn read(path: &Path) -> Result<Vec<u8>, &'static str> {
     capture(path).map(|(_, bytes)| bytes)
 }
 
-/// Rename is the commit point. false means committed, but verification/durability
-/// uncertain. Never compensate or repeat a committed transaction automatically.
 pub fn publish(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> Result<bool, &'static str> {
     publish_with(path, bytes, expected, |_| Ok(()), false)
 }
@@ -165,8 +158,6 @@ fn publish_with(
         file.write_all(bytes)
             .and_then(|_| file.sync_all())
             .map_err(|_| "Cannot persist private settings; prior state unchanged.")?;
-        // Verify the staged bytes through the same handle before selecting
-        // this document as authority. A postrename failure is never rollback.
         file.seek(SeekFrom::Start(0))
             .map_err(|_| "Cannot verify staged settings; prior state unchanged.")?;
         let mut verified = Vec::new();
@@ -190,8 +181,6 @@ fn publish_with(
         {
             return Err("Settings identity changed; publication refused.");
         }
-        // Windows refuses replacing a file another handle has open without
-        // delete sharing; release our verification handle first.
         drop(prior);
         if private_fs::rename_at(&parent.file, &tmp, &file, &target, expected.is_some()).is_err() {
             return Err("Private settings publication refused; prior state preserved.");
@@ -256,7 +245,7 @@ mod tests {
             |_| {
                 reached.set(true);
                 fs::rename(&path, root.join("preserved")).unwrap();
-                assert!(publish(&path, b"raced", None).is_err()); // lock prevents second writer
+                assert!(publish(&path, b"raced", None).is_err());
                 symlink(root.join("preserved"), &path).unwrap();
                 Ok(())
             },
@@ -317,7 +306,6 @@ mod tests {
             assert_eq!(read(&retained.join("settings.json")).unwrap(), b"original");
             assert_eq!(fs::read_dir(&retained).unwrap().count(), 1);
         } else {
-            // Windows: the swap itself was refused; the original stays authoritative.
             assert_eq!(read(&path).unwrap(), b"original");
             assert_eq!(fs::read_dir(&parent).unwrap().count(), 1);
         }

@@ -64,7 +64,6 @@ class OrdinaryIdentityTests(unittest.TestCase):
         self.addCleanup(patch.stopall)
         patch('smoke_build.subprocess.check_output', side_effect=output).start()
         patch('ordinary_identity.run_build', side_effect=self.command).start()
-        # The macOS producer contract on any test host; host selection has its own tests.
         patch('platform_target.host', return_value='macos-arm64').start()
 
     def command(self, command, **kwargs):
@@ -132,7 +131,7 @@ class OrdinaryIdentityTests(unittest.TestCase):
                     '--ci',
                 ],
             ],
-        )  # Initial full resources and native packaging only; never replaced by reuse.
+        )
         report = json.loads(next(self.scratch.glob('ordinary-reuse-*.json')).read_text())
         self.assertEqual(report['decision'], 'hit')
         self.assertEqual(sum(report['stageRequests'].values()), 0)
@@ -190,8 +189,6 @@ class OrdinaryIdentityTests(unittest.TestCase):
         with patch('smoke_build.toolchain', return_value=[['synthetic-new-tool']]):
             with self.assertRaisesRegex(ValueError, 'mismatch: tools;'):
                 self.verify()
-        # A real legacy v2 build lacks diagnostic components. Exact identity is
-        # still required; the components never grant a compatible-key shortcut.
         value = self.produced.copy()
         value.pop('buildContextComponents')
         self.assertIn('unknown', identity.context_difference(value, {'components': {}}))
@@ -220,7 +217,6 @@ class OrdinaryIdentityTests(unittest.TestCase):
         self.assertEqual(message, 'environment (added: NEW_A, NEW_B; removed: GONE; changed: EDIT)')
         for private in ['secret', 'before', 'after', 'same', 'old']:
             self.assertNotIn(private, message)
-        # Category-only fallbacks: no names for malformed detail, tools stay unlabelled.
         for bad in ['not-a-map', {'X': 1}, None]:
             value['buildContextComponents']['environment'] = bad
             self.assertEqual(
@@ -252,7 +248,6 @@ class OrdinaryIdentityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'inputs/context'):
                 self.verify()
             path.unlink()
-        # An allowlisted spelling newly appearing as untracked must not be exempt.
         path = self.repo / 'docs/dev-bridge.md'
         tracked = subprocess.check_output
 
@@ -361,7 +356,7 @@ class OrdinaryIdentityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.verify()
         self.assertEqual(audit(self.bundle), inventory)
-        self.assertEqual(len(self.calls), 2)  # Refusal never requests a build or patches bytes.
+        self.assertEqual(len(self.calls), 2)
 
     def test_partial_or_concurrently_changed_build_never_publishes_stamp(self):
         self.mutate_during_build = True
@@ -429,13 +424,13 @@ class OrdinaryIdentityTests(unittest.TestCase):
             first.start()
             self.assertTrue(entered.wait(5))
             second.start()
-            time.sleep(0.02)  # Local flock assertion, not remote polling.
+            time.sleep(0.02)
             self.assertFalse(self.calls)
             release.set()
             first.join(5)
             second.join(5)
         self.assertFalse(errors)
-        self.assertEqual(len(self.calls), 4)  # Full build semantics never become skip-if-stamped.
+        self.assertEqual(len(self.calls), 4)
 
 
 if __name__ == '__main__':

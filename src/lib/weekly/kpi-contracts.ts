@@ -18,7 +18,6 @@ export type KpiPointsProjection = {
   available: number | null;
   percentage: number | null;
   provisional: boolean;
-  /** True when known scored amounts sum to a total and unknown tracks count as 0. */
   partial: boolean;
   automatic: boolean;
   reason: string | null;
@@ -34,24 +33,19 @@ export type KpiTrack = {
     value: number | boolean;
     upper?: number;
   } | null;
-  /** Numeric tracks only; absent/null = monitoring, 0 = scored with no points. */
   availablePoints?: number | null;
   pointsRule?: PointsRule;
-  /** Reviewed qualifying key in this same item; meaningful only with a rule. */
   requiresCondition?: string;
 };
 type KpiItem = {
   id: string;
   conceptId: string;
   label: string;
-  /** Legacy prose remains readable; omit duplication in new commitments. */
   definition?: string;
   selection?: string;
   evidenceRequired?: string;
   tracks: KpiTrack[];
-  /** Legacy item-level pool, read-only; new writes allocate per track. */
   availablePoints?: number | null;
-  /** Only a non-obvious agreed rubric, not a target/points restatement. */
   scoring?: string;
 };
 export type KpiSetInput = {
@@ -60,11 +54,9 @@ export type KpiSetInput = {
   items: Omit<KpiItem, "availablePoints">[];
 };
 export type KpiSet = Omit<KpiSetInput, "items"> & {
-  /** Stored legacy pools remain readable, but are not new-write input fields. */
   items: KpiItem[];
   id: string;
   savedAt: string;
-  /** Explicit narrative source, not an assessment revision or timestamp guess. */
   planRevision?: string | null;
 };
 export type KpiEvidence = {
@@ -82,7 +74,6 @@ export type KpiAssessmentInput = {
     actuals: {
       trackKey: string;
       value: number | boolean | null;
-      /** Present only for a scored track: awarded points, or null = unknown. */
       awardedPoints?: number | null;
     }[];
     explanation?: string;
@@ -100,7 +91,6 @@ export type KpiAssessmentInput = {
 };
 export type KpiAssessment = Omit<KpiAssessmentInput, "items"> & {
   items: (KpiAssessmentInput["items"][number] & {
-    /** Legacy item-level award for a saved legacy pool, read-only. */
     awardedPoints?: number | null;
   })[];
   revision: string;
@@ -123,18 +113,14 @@ export type KpiRead = {
   latestId: string | null;
   reviewDefinedId: string | null;
   complete: boolean;
-  /** Latest committed targets, or a source-matched legacy interpretation only. */
   latestPlanSetId?: string | null;
   sets: KpiSet[];
   assessments: KpiAssessment[];
   availableSets: { id: string; origin: KpiSet["origin"]; savedAt: string }[];
   narrowToSetIds?: string[];
-  /** Stored measurement-only actuals; independent of reviewed points. */
   measured?: KpiWeekMeasurements | null;
-  /** Pure derived evidence, never saved as an assessment or score. */
   points?: KpiPointsProjection;
 };
-/** Rejected exact lookup plus independent evidence, never target substitution. */
 export type KpiLookupRecovery = {
   requestedSetId: string;
   canonical: KpiRead;
@@ -149,14 +135,9 @@ export type KpiProgress = {
   through: string;
   weeks: { weekStart: string; kpis: KpiRead }[];
   latestPlan: KpiRead | null;
-  /** Current verified recipes for latest-plan concepts. */
   recipes?: KpiRecipe[];
 };
 
-/** A verified, reusable read-only measurement for one KPI concept. One row;
- * each named column is the value of one numeric track of that concept, so
- * related tracks share one selection. Optional missing_source > 0 marks the
- * source as incomplete. Targets and points are never part of a recipe. */
 export type KpiRecipe = {
   conceptId: string;
   version: number;
@@ -172,7 +153,6 @@ export type KpiRecipeInput = {
 export type KpiMeasurementWindow = {
   weekStart: string;
   timeZone: string;
-  /** Inclusive start, exclusive end and as-of cutoff (epoch ms). */
   startMs: number;
   endMs: number;
   asOfMs: number;
@@ -185,17 +165,14 @@ export type KpiRecipeOutcome =
     }
   | { conceptId: string; status: "failed"; reason: string };
 export type KpiMeasurementRun = {
-  /** Imported-data basis observed in the same read snapshot as the results. */
   basis: string;
   outcomes: KpiRecipeOutcome[];
 };
-/** Runs admitted recipes against one window; never throws for one recipe. */
 export type KpiMeasurementExecution = {
   run(
     recipes: Pick<KpiRecipe, "conceptId" | "sql" | "tracks">[],
     window: KpiMeasurementWindow,
   ): Promise<KpiMeasurementRun>;
-  /** Current basis, read synchronously for a conditional publication. */
   basis(window: KpiMeasurementWindow): string;
 };
 export type KpiConceptMeasurement = {
@@ -203,13 +180,11 @@ export type KpiConceptMeasurement = {
     recipeVersion: number;
     status: "measured" | "incomplete";
     values: Record<string, number | null>;
-    /** Track signatures at measurement; a changed meaning is not reused. */
     signatures: Record<string, string>;
     measuredAt: string;
     asOf: string;
     basis: string;
   };
-  /** Latest failed attempt; a retained success stays useful but stale. */
   failure?: { recipeVersion: number; reason: string; at: string };
 };
 export type KpiWeekMeasurements = {

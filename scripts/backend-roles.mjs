@@ -1,5 +1,3 @@
-// Reviewed ownership, not a folder-based inference or a legacy-debt allowlist.
-// Paths are relative to src. New backend modules require an explicit role.
 const groups = [
   [
     "ai",
@@ -356,9 +354,6 @@ export const backendRoles = Object.fromEntries(
   ),
 );
 
-// Explicit non-backend ownership prevents a new src/server.ts (or an orphan
-// helper outside lib) from silently escaping coverage. These are UI-only owners,
-// never valid inward dependencies of a backend module.
 export const presentationModules = new Set([
   "app/daily-calories-chart.tsx",
   "app/health-rollup-chart.tsx",
@@ -419,10 +414,7 @@ export const allowedLayers = {
   delivery: ["domain", "application", "composition", "delivery"],
 };
 
-// Existing schema-only use. This grants no package-wide or transitive purity.
 export function allowedExternalDependency(source, layer, specifier, runtime) {
-  // HTTP owns framework transport and its existing erased UI wire type only,
-  // not direct SQL/provider/connector packages bypassing feature composition.
   if (layer === "delivery")
     return specifier === "next/server" || (!runtime && specifier === "ai");
   if (!["domain", "application"].includes(layer)) return true;

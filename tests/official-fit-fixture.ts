@@ -1,21 +1,17 @@
 import { deflateRawSync } from "node:zlib";
 import { FitBaseType, FitEncoder } from "fit-file-parser/encoder";
 
-/** Authored synthetic FIT/ZIP builders. No personal data, no recorded files. */
-const BASE = 1_000_000_000; // FIT seconds
+const BASE = 1_000_000_000;
 
 type FitOptions = {
   records?: Array<{ at: number; hr?: number }>;
-  /** Session-referenced time_in_zone buckets (index 0 = below zone 1). */
   sessionZones?: number[];
-  /** Lap-referenced buckets, which must never be added to session totals. */
   lapZones?: number[];
   highBoundaries?: number[];
   zonesTarget?: { max?: number; threshold?: number; ftp?: number };
   sport?: number;
   sessions?: number;
   splitSummaryCount?: number;
-  /** Raw authored message 312 fields; units below match FIT wire scaling. */
   snowSplits?: Array<{
     index?: number;
     type: number;
@@ -36,11 +32,6 @@ type FitOptions = {
     endLat?: number;
     endLon?: number;
   }>;
-  /**
-   * Authored multi-lap file: each lap carries its own `message_index`, FIT
-   * cadence (cycles/min + 1/128 fraction), cycles and optional dynamics.
-   * Replaces the single default lap when given.
-   */
   laps?: Array<{
     index: number;
     startOffset: number;
@@ -50,7 +41,6 @@ type FitOptions = {
     stepLengthMm?: number;
     oscillationMm10?: number;
   }>;
-  /** Lap-referenced zone messages by referenced lap message_index. */
   lapZoneMessages?: Array<{
     reference: number;
     seconds: number[];
@@ -59,7 +49,6 @@ type FitOptions = {
     restingHr?: number;
     calcType?: number;
   }>;
-  /** Session cadence in FIT cycles/min with optional 1/128 fraction. */
   sessionCadence?: { avg: number; max?: number; fraction128?: number };
 };
 
@@ -382,7 +371,6 @@ export function buildFit(options: FitOptions = {}): Uint8Array {
   if (options.sessionZones)
     for (let index = 0; index < sessions; index += 1)
       zoneMessage(18, index, options.sessionZones);
-  // Boundaries without any buckets: the only way a file can carry zones for estimation.
   else if (options.highBoundaries) zoneMessage(18, 0);
   return encoder.close();
 }
@@ -407,7 +395,6 @@ type ZipOptions = {
   corruptData?: boolean;
 };
 
-/** Hand-built ZIP so tests can author malformed archives deterministically. */
 export function buildZip(
   fit: Uint8Array,
   options: ZipOptions = {},

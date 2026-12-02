@@ -69,7 +69,6 @@ function configuration(env: AppEnv): ModelConfiguration {
     );
   }
 }
-// Lazy binding; both original preference keys remain byte-for-byte intact.
 export const modelSettings = createModelSettings({
   readChoice: () => getAppMetadata("ai.chat_model.choice"),
   initializeChoice: (value) =>
@@ -80,8 +79,6 @@ export const modelSettings = createModelSettings({
   configuration: () => configuration(getOptionalEnv()),
 });
 
-// Resolve catalog, preference, credentials and connection once synchronously,
-// before context awaits. No process/global mutation or extractor retargeting.
 export function selectedTrainerModel(assertCurrent?: () => void) {
   const env = getOptionalEnv();
   const entry = modelSettings.selection(configuration(env));

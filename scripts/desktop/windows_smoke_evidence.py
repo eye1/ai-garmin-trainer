@@ -191,7 +191,6 @@ def png(data, expected):
 
 def validate(directory, *, expected_source=None, expected_run=None, expected_attempt=None):
     directory = state.canonical(Path(directory))
-    # Exact members, including directories/hidden files: never wildcard upload.
     if {path.name for path in directory.iterdir()} != FILES | {'manifest.json'}:
         raise ValueError('Evidence directory members differ from exact allowlist')
     manifest = json.loads(
@@ -284,7 +283,7 @@ def download_archive(archive, destination, *, expected_source, expected_run, exp
             limit = 32 * 1024 if item.filename == 'manifest.json' else 4 * 1024 * 1024
             if not 0 < item.file_size <= limit:
                 raise ValueError('Archive member bound')
-        destination.mkdir(mode=0o700)  # Existing is refusal; never overwrite.
+        destination.mkdir(mode=0o700)
         for item in members:
             with bundle.open(item) as stream:
                 content = stream.read(item.file_size + 1)

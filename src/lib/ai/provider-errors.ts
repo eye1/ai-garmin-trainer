@@ -25,7 +25,6 @@ const providerTypes = new Set([
   "context_length_exceeded",
 ]);
 
-/** A bounded SDK projection: no text, body, request fields or arbitrary identifiers. */
 function boundedStatus(error: unknown): {
   status?: number;
   errorType?: string;

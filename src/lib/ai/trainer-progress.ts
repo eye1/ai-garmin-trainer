@@ -11,7 +11,6 @@ export type TrainerProgress = {
   counters?: TrainerProgressCounters;
 };
 
-// Shared wire boundary: malformed diagnostics must not become visible counters.
 export function validProgressCounters(
   value: unknown,
 ): TrainerProgressCounters | undefined {
@@ -91,8 +90,6 @@ function metadata(value: unknown): Record<string, unknown> {
     : {};
 }
 
-// Only server-owned numeric/enum metadata is projected. Never use summaries,
-// reasons, rows, SQL, tool arguments, names, plan content, or result handles.
 export function modelWaitMessage(steps: TrainerToolStep[]): string {
   const step = [...steps]
     .reverse()

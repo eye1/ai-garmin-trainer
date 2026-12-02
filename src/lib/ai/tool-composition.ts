@@ -20,8 +20,6 @@ import { executeTrainerTool as execute } from "./tool-execution";
 import type { TrainerToolExecutionInput } from "./tool-execution-input";
 import type { TrainerToolPorts } from "./tool-ports";
 
-// Binding is inert. Feature adapters retain their existing lazy lifetimes and
-// synchronous compare/write boundaries; each turn still owns its own context.
 const ports: TrainerToolPorts = {
   weekly,
   measurements: kpiMeasurements,

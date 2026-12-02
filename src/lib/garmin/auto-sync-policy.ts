@@ -11,7 +11,6 @@ export type AutoSyncAttempt = {
   attemptedAt: string;
 };
 
-/** Additive admission metadata only. Unknown bytes are never repaired on read. */
 export function autoSyncAttempt(raw: string | null): AutoSyncAttempt | null {
   if (raw === null) return null;
   const value = JSON.parse(raw) as AutoSyncAttempt;
@@ -31,7 +30,6 @@ export function autoSyncAttempt(raw: string | null): AutoSyncAttempt | null {
   return value;
 }
 
-/** Only validated, successfully exhausted current-scope history unlocks latest. */
 export function dueAutoSync({
   history,
   discovery,
@@ -59,8 +57,6 @@ export function dueAutoSync({
     (sync.operation && sync.operation.outcome !== "settled")
   )
     return null;
-  // Running/failure timestamps cannot advance cadence. A legacy successful
-  // history checkpoint is sufficient when no operation checkpoint exists.
   const lastSuccessAt =
     sync.operation?.updatedAt ??
     (sync.latest?.outcome === "settled" &&

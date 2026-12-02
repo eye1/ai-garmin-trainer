@@ -38,7 +38,6 @@ def scenario(run, scratch):
             run.command({'type': 'setViewport', 'preset': preset})
             observation = run.command({'type': 'tables', 'surface': surface, 'edge': edge})
             image = run.command({'type': 'captureView', 'view': 'tables', 'preset': preset})
-            # Keep actual native capture and an exclusive canonical task screenshots copy.
             source = Path(image['capture'])
             if (
                 source.parent != run.root / 'screenshots'

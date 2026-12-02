@@ -26,7 +26,6 @@ function position(lat: unknown, lon: unknown): [number | null, number | null] {
     : [null, null];
 }
 
-/** Already-scaled parser values; no second unit/semicircle conversion. */
 export function snowSplitEvidence(
   messages: Fields[],
   sessionCount: number,
@@ -39,7 +38,6 @@ export function snowSplitEvidence(
   if (messages.length > MAX_SNOW_SPLITS) return unavailable("split-limit");
   if (!messages.length)
     return { rows: [], status: "empty", reason: "no-split-messages" };
-  // Message 312 has no session/lap reference. Never combine colliding sessions.
   if (sessionCount !== 1) return unavailable("ambiguous-sessions");
   const seen = new Set<number>();
   const rows: SnowSplit[] = [];

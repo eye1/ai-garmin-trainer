@@ -254,7 +254,6 @@ else:
         self.assertTrue(Path(json.loads(selection.read_text())['database']).exists())
 
     def test_authored_wal_rehearsal_restore_and_run_backup_keep_compact_evidence(self):
-        # Same allocator/category boundary as managed preparation; no production migration.
         with patch.dict(os.environ, self.env), contextlib.redirect_stdout(io.StringIO()):
 
             @resources.invocation

@@ -240,7 +240,6 @@ export function upsertDailyHealth(days: NormalizedDailyHealth[]): number {
   return days.length;
 }
 
-/** Commit related checkpoints together or not at all. */
 export function saveCheckpoints(entries: [key: string, value: string][]): void {
   const db = getDatabase();
   const upsert = db.prepare(
@@ -393,8 +392,6 @@ export function listDailyHealthTrailingCandidateDates(input: {
        order by candidate_dates.date asc
        limit ?`,
     )
-    // Coverage is not finality: today/yesterday always refresh; older complete
-    // days retry daily while in the tail, even after unchanged/empty responses.
     .all(
       startDate,
       input.endDate,
@@ -627,7 +624,6 @@ export function listRecentDailyHealth(limit = 14): NormalizedDailyHealth[] {
     .all(limit) as NormalizedDailyHealth[];
 }
 
-/** Normalized enum data only, never a free-text instruction channel. */
 function groundingCode(value: string | null): string | null {
   return value !== null && /^[A-Za-z0-9_.-]{1,64}$/.test(value) ? value : null;
 }
@@ -1210,9 +1206,6 @@ export function upsertActivityDetail(detail: NormalizedActivityDetail): void {
     db.prepare("delete from activity_lap where garmin_id = ?").run(
       detail.garminId,
     );
-    // Lap zones belong to the replaced lap set. Removing them with their
-    // coverage row truthfully means "not yet refreshed" until the same detail
-    // import writes the new file's lap evidence.
     db.prepare("delete from activity_lap_hr_zone_time where garmin_id = ?").run(
       detail.garminId,
     );
@@ -1357,8 +1350,6 @@ export function getActivityDetailAttempt(
     : null;
 }
 
-// No default ceiling: Sync drains every eligible known activity. Explicit
-// maintenance selections retain their bounded behavior.
 export function listActivityIdsNeedingDetail(limit?: number): string[] {
   const safeLimit =
     limit === undefined ? -1 : Math.min(Math.max(Math.trunc(limit), 1), 5000);
@@ -1517,7 +1508,6 @@ export function getActivityDetailForAnalytics(
   };
 }
 
-/** Selected normalized evidence only; cap+1 makes overflow observable. No archives. */
 export function getActivityTerrainInput(garminId: string) {
   const activity = getActivityByGarminId(garminId);
   const points =
@@ -1536,7 +1526,6 @@ export function getActivityTerrainInput(garminId: string) {
   return { sport: activity?.sport ?? null, points };
 }
 
-/** Known-ID normalized consumer read. Child sets are queried independently. */
 export function getActivityGroundingExtras(
   garminId: string,
 ): ActivityGroundingExtras {
@@ -1852,8 +1841,6 @@ export function importSummary(): LocalImportSummary {
       : null,
     healthStartDate: healthRange.start,
     healthEndDate: healthRange.end,
-    // Application projection reports recovery for unsupported bytes; summary
-    // counts remain readable and never repair or overwrite checkpoints.
     history: summaryCheckpoint(history),
     discovery: summaryCheckpoint(discovery),
   };

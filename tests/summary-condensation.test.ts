@@ -26,10 +26,8 @@ beforeEach(() => {
   storage.editSummary(storage.version(), "Previous valid publication.", now);
 });
 afterEach(() => db.close());
-// Exact Unicode-scalar regressions of the attributed 6578 / 6399 at6000 failure.
 const authored = (n: number) => "😀".repeat(n - 1) + ".";
 const response = (summary: string) => ({
-  // Supplied complete output tests size mechanics, not semantic quality.
   patch: { summary, exclude: [] },
   usage: { input: 30, output: 20, cached: 0 },
 });
@@ -148,8 +146,6 @@ it.each([
       { reason: "processed" },
     ]);
     expect(attempts()[0].outcome).toBe("committed");
-    // Supplied candidates (including empty) prove mechanics, not that the model
-    // selected these facts correctly or that the empty candidate is desirable here.
   },
 );
 it.each([
@@ -224,8 +220,6 @@ it.each(["abort", "configuration", "manual", "source", "lease"])(
     await engine(generate, () => current).tick(signal.signal);
     expect(generate).toHaveBeenCalledTimes(1);
     expect(attempts()).toHaveLength(1);
-    // Ordinary source deletion keeps the prior publication (approved
-    // deletion-only exception) while still refusing the late candidate.
     expect(storage.version().revision).toBe(
       priorRevision + (mode === "manual" ? 1 : 0),
     );
@@ -267,7 +261,6 @@ it("refuses obsolete live secondary reservation even with historical size-only r
     actual: 6578,
     limit: 6000,
   });
-  // Emulate an obsolete JS caller, outside the new two-argument TS port.
   expect(Reflect.apply(storage.reserve, storage, [job, now, "condense"])).toBe(
     false,
   );

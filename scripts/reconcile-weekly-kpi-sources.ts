@@ -1,4 +1,3 @@
-// Explicit reviewed source-binding maintenance; no automatic startup or rescoring.
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";

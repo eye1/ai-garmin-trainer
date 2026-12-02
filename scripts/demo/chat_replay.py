@@ -17,8 +17,6 @@ from pathlib import Path
 
 SCHEMA_VERSION = 1
 CHAT_PATH = '/v1/chat/completions'
-# Same request guards as the authored chat smoke handler (path, size, 5 s socket
-# deadline, no transfer encoding). Demo histories run longer, hence 1 MiB.
 MAX_BODY_BYTES = 1024 * 1024
 SOCKET_TIMEOUT_SECONDS = 5
 MAX_DELAY_MS = 30_000
@@ -193,8 +191,8 @@ class Replay:
     def __init__(self, script):
         self.script = script
         self.lock = threading.Lock()
-        self.position = {}  # fallback counters when the app echoes no tool-call ids
-        self.log = []  # bounded request outcomes for the caller, never request bodies
+        self.position = {}
+        self.log = []
 
     def answer(self, body):
         """(status, payload, delay_ms) for one parsed request body."""
@@ -226,8 +224,6 @@ class Replay:
         key = hashlib.sha256((turn['id'] + '\0' + text).encode()).hexdigest()
         with self.lock:
             echoed = echoed_step(turn['id'], after)
-            # The app echoes tool-call ids only on linked-history requests. Otherwise
-            # the position per question advances per request and resets on a text step.
             index = echoed + 1 if echoed >= 0 else self.position.get(key, 0)
             step = turn['steps'][index] if index < len(turn['steps']) else None
             if step is None or step['kind'] == 'text':

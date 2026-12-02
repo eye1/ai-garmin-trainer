@@ -851,7 +851,6 @@ test("native browser opening keeps retained token hints out of argv and uses no 
     /browser/,
   );
   assert.equal(calls.length, 1);
-  // Unsupported platforms never fall back to a generic opener.
   await assert.rejects(openSystemBrowser(url, launch, "linux"), /browser/);
   assert.equal(calls.length, 1);
 });

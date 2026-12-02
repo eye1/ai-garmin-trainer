@@ -223,8 +223,6 @@ export function TrainerDashboard() {
     messageInputRef,
   });
 
-  // Domain handlers retain their own errors/cancellation. This final boundary
-  // handles unexpected rejections without leaking response data or credentials.
   function runInBackground(work: Promise<unknown>): void {
     work.catch(() => {
       setStatus({
@@ -234,8 +232,6 @@ export function TrainerDashboard() {
     });
   }
 
-  // These effects react to navigation, not to changing render-local handler
-  // identities. Effect Events read current state without restarting requests.
   const initializeLocalSession = useEffectEvent(() => {
     runInBackground(resolveConversationSelection());
     runInBackground(loadConversations(false));
@@ -265,8 +261,6 @@ export function TrainerDashboard() {
   });
   useEffect(() => {
     initializeLocalSession();
-    // Rendered HTML alone can precede hydration. Native diagnostics may observe
-    // this DOM-only readiness marker, never feature state or server capabilities.
     const shell = document.querySelector('[aria-label="AI trainer dashboard"]');
     shell?.setAttribute("data-renderer-ready", "true");
     return () => shell?.removeAttribute("data-renderer-ready");
@@ -296,7 +290,6 @@ export function TrainerDashboard() {
         closeConversationMenu();
         return;
       }
-      // The native mobile dialog owns Escape; never cascade to a destination.
       if (isMainMenuOpen) return;
       if (settingsOpen) {
         setSettingsOpen(false);
@@ -451,7 +444,6 @@ export function TrainerDashboard() {
   function toggleConversationSelector() {
     closeConversationMenu();
     setConversationSelectorExpanded((expanded) => !expanded);
-    // Hidden controls leave the tab order; keep focus on the persistent arrow.
     conversationSelectorToggleRef.current?.focus();
   }
 
@@ -615,8 +607,6 @@ export function TrainerDashboard() {
   function scrollTranscriptToBottom() {
     const transcript = transcriptRef.current;
     if (!transcript) return;
-    // Follow committed layout immediately. Smooth scrolling emits intermediate
-    // scroll events that look like reader opt-out, and a sentinel omits padding.
     transcript.scrollTop = transcript.scrollHeight;
     shouldAutoScrollRef.current = true;
   }

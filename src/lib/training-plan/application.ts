@@ -38,7 +38,6 @@ export function createTrainingPlan(
     return planStatus(store.read(), now);
   }
 
-  // Manual saves deliberately do not require a prior complete read.
   function saveManual(input: ManualSave): TrainingPlan {
     const contentMarkdown = input.contentMarkdown.trim();
     if (!contentMarkdown) throw new Error("training_plan_content_required");
@@ -78,7 +77,6 @@ export function createTrainingPlan(
       contentMarkdown.trim().length > TRAINING_PLAN_CONTENT_MAX_LENGTH
     )
       return reject("invalid_plan_content_length");
-    // One synchronous read/compare/edit/write operation; no provider yield.
     const plan = saveManual({
       title: args.title ?? current.plan?.title,
       contentMarkdown,

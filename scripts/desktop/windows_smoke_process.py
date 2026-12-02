@@ -172,7 +172,7 @@ def execute(executable, arguments, *, cwd, timeout):
 
     try:
         limits = ExtendedLimits()
-        limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE; no breakaway.
+        limits.basic.flags = 0x2000
         if not kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
             raise ctypes.WinError(ctypes.get_last_error())
         startup = Startup()
@@ -198,8 +198,6 @@ def execute(executable, arguments, *, cwd, timeout):
         deadline = time.monotonic() + timeout
         while active():
             if time.monotonic() >= deadline:
-                # This fresh job contains only our suspended-at-admission process
-                # and its descendants. Never look up or stop a stored PID/name.
                 kernel.TerminateJobObject(job, 1)
                 settlement = time.monotonic() + 5
                 while active() and time.monotonic() < settlement:
@@ -213,9 +211,8 @@ def execute(executable, arguments, *, cwd, timeout):
         return code.value
     finally:
         if process.process and not assigned:
-            kernel.TerminateProcess(process.process, 1)  # Our still-suspended fresh child only.
+            kernel.TerminateProcess(process.process, 1)
             kernel.WaitForSingleObject(process.process, 5000)
-        # Close kills any remaining invocation-owned descendants on every error.
         kernel.CloseHandle(job)
         for handle in (process.thread, process.process):
             if handle:

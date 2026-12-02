@@ -408,8 +408,6 @@ export function MiniLineChart({
   const { width: modelWidth, height: modelHeight } = preparedChart.model;
   const updateMarkerGeometry = useCallback(
     ({ width, height }: Pick<DOMRect, "width" | "height">) => {
-      // The full-width SVG stretches both axes independently. Keep the fill
-      // radius at 4 CSS pixels; non-scaling-stroke only preserves the outline.
       const rx = (4 * modelWidth) / width;
       const ry = (4 * modelHeight) / height;
       const valid =
@@ -470,7 +468,6 @@ export function MiniLineChart({
       : Math.min(activeIndex, preparedChart.chartPoints.length - 1);
   if (activeIndex !== boundedActiveIndex) setActiveIndex(boundedActiveIndex);
 
-  // Release this chart's transient ownership on replacement/unavailability/unmount.
   useEffect(
     () => () => onActiveSample?.(valueKey, null),
     [points, valueKey, onActiveSample],
@@ -667,7 +664,6 @@ type RouteMapDragState = {
   lastClientY: number;
 };
 
-/** Inline viewport; the enlarged map passes a measured, bounded one instead. */
 const ROUTE_MAP_WIDTH = 420;
 
 const ROUTE_MAP_HEIGHT = 220;
@@ -676,10 +672,8 @@ const ROUTE_MAP_MAX_WIDTH = 1920;
 
 const ROUTE_MAP_MAX_HEIGHT = 1200;
 
-/** Card padding, header, gaps and attribution around the SVG in the modal body. */
 const ROUTE_MAP_MODAL_CHROME = { x: 30, y: 130 };
 
-/** Bounded map viewport for the space the enlarged map card may use. */
 export function routeMapViewportFor(body: { width: number; height: number }) {
   const fit = (available: number, minimum: number, maximum: number) =>
     Math.round(Math.min(maximum, Math.max(minimum, available)));
@@ -861,7 +855,6 @@ function nearestSupportedRoutePoint(
   return supported.reduce((nearest, point) => {
     const distance = Math.abs(point.elapsedSec - sourceElapsedSec);
     const nearestDistance = Math.abs(nearest.elapsedSec - sourceElapsedSec);
-    // Earlier source key wins equal distances; duplicate keys keep input order.
     return distance < nearestDistance ||
       (distance === nearestDistance && point.elapsedSec < nearest.elapsedSec)
       ? point

@@ -78,7 +78,6 @@ it("starts collapsed with a reachable local arrow and no hidden controls in the 
     arrow.getAttribute("aria-controls") ?? "",
   );
   expect(body?.hidden).toBe(true);
-  // Hidden rows and New chat are neither exposed nor focusable.
   expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
   expect(screen.queryByRole("button", { name: /^Chat a/ })).toBeNull();
   const rail = document.querySelector(".conversation-selector-rail-label");

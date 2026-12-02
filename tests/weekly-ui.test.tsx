@@ -20,8 +20,6 @@ afterEach(() => {
 });
 const response = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
-/** Routes the separate next-week existence probe; other calls keep their ordered mock. */
-/** Document reads only: excludes the separate next-week existence probe. */
 const documentReads = (fetch: { mock: { calls: unknown[][] } }) =>
   fetch.mock.calls.filter(
     ([input]) => !String(input).includes("view=upcoming"),

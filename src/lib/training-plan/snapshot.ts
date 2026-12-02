@@ -5,9 +5,6 @@ import {
 import { z } from "zod";
 import type { TrainingPlan } from "./contracts";
 
-// Preserve the pre-upgrade UTC wire grammar, including minute precision, when
-// using patched Zod (whose default datetime now requires seconds). Provider
-// metadata and runtime validation deliberately share this exact grammar.
 export const utcDateTimeSchema = z
   .string()
   .regex(

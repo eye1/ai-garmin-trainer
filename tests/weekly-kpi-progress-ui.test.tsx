@@ -249,7 +249,6 @@ it("joins weeks on concept, key, kind and unit, so a redefined meaning keeps one
       },
     },
   });
-  // Week 1: same concept/key/kind/unit under an older, gated meaning.
   const older = authoredWeeklyKpis(now);
   older.latestId = older.originalId;
   older.assessments = [];
@@ -263,7 +262,6 @@ it("joins weeks on concept, key, kind and unit, so a redefined meaning keeps one
       measured: measured("2026-10-26", "Gated selected session count", 4),
     },
   };
-  // Week 2: the same key with a different unit is not the same measurement.
   const otherUnit = structuredClone(older);
   otherUnit.sets[0].items[0].tracks[0].unit = "outings";
   data.weeks[1] = {
@@ -569,7 +567,6 @@ it("requests the default Refresh, keeps the period, shows measured actuals and l
     "value",
     "6m",
   );
-  // Reviewed achievement points are independent of the refreshed actual.
   expect(series(screen.getAllByTestId("saved-chart")[0])).toEqual(
     achievementBefore,
   );

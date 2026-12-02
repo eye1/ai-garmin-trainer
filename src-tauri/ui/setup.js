@@ -8,7 +8,6 @@ const slots = [
   "ANTHROPIC_API_KEY",
 ];
 let fields = [];
-// Status-only Garmin metadata from native; never key material.
 let garminStatus = "not configured";
 let garminOpen = false;
 let onboarding = null;
@@ -22,23 +21,17 @@ let savedChatgptEntries = [];
 let loadedRevision = null;
 let settingsEpoch = 0;
 let restartFocus = null;
-// Epoch whose user dismissal of the post-Save notice closes Settings; null
-// when the notice was closed by reload/close cleanup instead.
 let noticeCloseEpoch = null;
-// An ordinary Save awaiting its native result; its own completion decides close.
 let savePending = false;
-// One post-Save notice: restart copy, the native warning, or both.
 const restartDialog = byId("restart-required");
 function closeRestart() {
   noticeCloseEpoch = null;
   if (restartDialog.open) restartDialog.close();
 }
 async function closeSettings() {
-  // Hide-only native close; refused without Trainer, never quits the app.
   try {
     await invoke("settings_close");
   } catch {
-    // Keep the Save/Cancel result visible; the window stays open as before.
     status.textContent +=
       " Settings could not close. Use the window close button.";
   }
@@ -83,8 +76,6 @@ restartDialog.addEventListener("keydown", (event) => {
   }
 });
 
-// Presence is metadata, never an input value. Only genuine input events create
-// replacement drafts; the fixed placeholder cannot enter any native payload.
 const keyStates = new Map();
 const keyPresence = "••••••••";
 const GARMIN_SLOT = "GARMIN_API_KEY";
@@ -682,7 +673,6 @@ function updateCatalogControls() {
         other.registrationId === entry.registrationId &&
         other.modelId === entry.modelId,
     );
-    // Early correction cue only; native catalog validation remains authoritative.
     model.setCustomValidity(
       duplicate
         ? "This provider and exact model ID already exist. Edit or remove this row."
@@ -787,8 +777,6 @@ function renderSummaryModels(
   input.value = value;
 }
 function renderCatalog() {
-  // Shared controls stay mounted: row operations never clear secret drafts.
-  // Grouping never sorts or reconstructs the serialized catalog.
   for (const provider of Object.keys(providers)) {
     const rows = byId(`catalog-${provider}-rows`);
     rows.replaceChildren();
@@ -831,7 +819,6 @@ function renderCatalog() {
             const draft = catalog.entries.find(
               (value) => value.id === entry.id,
             );
-            // Legacy names remain inert, untouched compatibility metadata.
             draft.modelId = input.value;
             updateCatalogControls();
             renderSummaryModels();
@@ -951,9 +938,6 @@ function renderMemory() {
 }
 
 function fieldValues() {
-  // Visibility and disabled state never decide persistence. Empty explicit values
-  // reach the validator instead of silently resetting a custom model to default.
-  // Only the explicit history-mode choice decides whether its date is active.
   return Object.fromEntries(
     fields.map((field) => [
       field.key,
@@ -1127,7 +1111,6 @@ async function refresh() {
       }
       input.value = value;
     }
-    // Nonempty invalid saved dates stay in Limited mode and require correction.
     byId("history-limited").checked = Boolean(
       saved.fields.GARMIN_HISTORY_START_DATE,
     );
@@ -1200,9 +1183,6 @@ function createField(field) {
   } else {
     input.type = field.type === "number" ? "number" : "text";
     if (field.type === "date") {
-      // WebKit can paint today's date in an empty native date editor even while
-      // valueMissing is true. Literal ISO text keeps the empty state unambiguous
-      // and preserves invalid saved text for correction, never a manufactured date.
       input.placeholder = "YYYY-MM-DD";
       input.pattern = "[0-9]{4}-[0-9]{2}-[0-9]{2}";
       input.maxLength = 10;
@@ -1227,8 +1207,6 @@ function createField(field) {
     }
     if (field.key.endsWith("_MODEL")) input.required = true;
     input.autocomplete = "off";
-    // Paths/model identifiers are literal configuration, not prose. WebKit's
-    // automatic capitalization/correction must not change what the user enters.
     input.autocapitalize = "off";
     input.setAttribute("autocorrect", "off");
     input.spellcheck = false;
@@ -1330,8 +1308,6 @@ async function initialize() {
     if (event.inputType?.startsWith("delete"))
       deleteKeyPresence(GARMIN_SLOT, event);
   });
-  // Dynamic fields exist before asynchronous native snapshots arrive. Keep the
-  // form noninteractive until the complete initial snapshot has been applied.
   setBusy(true);
   await refresh();
   setBusy(false);
@@ -1377,7 +1353,6 @@ async function adoptProviders(readLegacy) {
     await refresh();
     status.textContent = message;
   } catch (error) {
-    // Reconcile commit metadata, never retry the mutation or read legacy again.
     unknownOutcome = !(await refresh());
     catalog = catalogDraft;
     renderCatalog();
@@ -1462,7 +1437,6 @@ byId("settings").addEventListener("submit", async (event) => {
     }
   } catch (error) {
     if (firstRun) {
-      // Errors are native allowlisted messages, never vendor output/secret values.
       status.textContent =
         typeof error === "string"
           ? error
@@ -1499,8 +1473,6 @@ byId("settings").addEventListener("submit", async (event) => {
     setBusy(unknownOutcome);
     savePending = false;
   }
-  // Only a completed ordinary Save in the same Settings session closes it;
-  // failures, unknown outcomes, Settings closes and first run stay as they are.
   if (!completed || epoch !== settingsEpoch || restartDialog.open) return;
   if (showRestart || warning) {
     showNotice(
@@ -1571,7 +1543,6 @@ byId("cancel").addEventListener("click", async () => {
   renderStep();
   status.textContent =
     "Edits cancelled. Saved settings and current backend unchanged; any independently committed database is retained.";
-  // A Cancel during an in-flight Save leaves closing to that Save's result.
   if (!firstRun && !savePending) await closeSettings();
 });
 byId("connect").addEventListener("click", () => {
@@ -1583,7 +1554,6 @@ byId("connect").addEventListener("click", () => {
 byId("connect-later").addEventListener("click", () => {
   if (busy) return;
   const keep = !firstRun || garminDraft() === "unchanged";
-  // Back discards only the Garmin key draft; the saved connection is unchanged.
   if (!firstRun) clearGarminDraft();
   garminOpen = false;
   renderConnection();

@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 #[derive(Default)]
 pub struct LiveSettings {
     pub startup_fields: BTreeMap<String, String>,
-    /// Fingerprint of the Garmin key this backend started with (never the key).
     pub startup_garmin: Option<String>,
     pub startup_revision: String,
     generation: u64,
@@ -30,8 +29,6 @@ pub enum Failure {
     Unknown,
 }
 
-// One fixed identity-bound endpoint. No caller URL, secret readback, redirects,
-// chunked encoding, unbounded body or retry. Deadline includes connect/read/write.
 fn exchange(port: u16, boot: &str, body: Option<&[u8]>) -> Result<Ack, Failure> {
     let deadline = Instant::now() + Duration::from_secs(3);
     let address: SocketAddr = format!("127.0.0.1:{port}")
@@ -69,7 +66,6 @@ fn exchange(port: u16, boot: &str, body: Option<&[u8]>) -> Result<Ack, Failure> 
         .position(|part| part == b"\r\n\r\n")
         .ok_or(Failure::Unknown)?;
     let headers = std::str::from_utf8(&response[..split]).map_err(|_| Failure::Unknown)?;
-    // A fixed explicit refusal is known not to have published a snapshot.
     if headers.starts_with("HTTP/1.1 409 ") || headers.starts_with("HTTP/1.1 403 ") {
         return Err(Failure::Unapplied);
     }
@@ -157,7 +153,6 @@ impl LiveSettings {
     pub fn pending_restart(&self, settings: &Settings) -> bool {
         self.pending_fields(&settings.fields) || self.pending_garmin(settings)
     }
-    /// Garmin connection changes apply only at explicit quit/reopen.
     pub fn pending_garmin(&self, settings: &Settings) -> bool {
         crate::settings::garmin_fingerprint(settings.garmin_api_key.as_deref())
             != self.startup_garmin
@@ -167,10 +162,6 @@ impl LiveSettings {
     }
 }
 
-// All inventory fields are startup-only. Catalog and shared keys are deliberately
-// outside this inventory and never make a live-only Save require a restart.
-// Intersect this Save's effective delta with its still-pending startup values:
-// old pending state, repeated Save and restoration to active are not new notices.
 pub fn restart_delta(
     before: &BTreeMap<String, String>,
     saved: &BTreeMap<String, String>,
@@ -288,7 +279,7 @@ mod tests {
         let (port, server) = endpoint("1-2-3", 1, "owned-boot");
         assert!(live.reconcile(port, "owned-boot"));
         server.join().unwrap();
-        assert_eq!(live.generation, 1); // GET did not replay the committed Save.
+        assert_eq!(live.generation, 1);
         assert_eq!(live.revision, "1-2-3");
         assert!(!live.uncertain);
         let (port, server) = endpoint("2-2-3", 2, "foreign-boot");
@@ -318,7 +309,6 @@ mod tests {
                 );
                 assert!(!restart_delta(&empty, &saved, None), "absent backend {key}");
             }
-            // Values stand for already validated native fields; paths never leave Rust.
             let changed = BTreeMap::from([(key.into(), "different-validated-value".into())]);
             assert!(
                 restart_delta(&empty, &changed, Some(&empty)),
@@ -341,7 +331,6 @@ mod tests {
         let active = BTreeMap::from([("MEMORY_ENABLED".into(), "false".into())]);
         let prior_pending = BTreeMap::from([("MEMORY_ENABLED".into(), "true".into())]);
         let mixed = BTreeMap::from([("MEMORY_EMBEDDING_DIMS".into(), "2048".into())]);
-        // Restoring one field while introducing another must still prompt.
         assert!(restart_delta(&prior_pending, &mixed, Some(&active)));
         let live = BTreeMap::from([
             ("OPENAI_API_KEY".into(), "not-an-inventory-field".into()),
@@ -406,7 +395,6 @@ mod tests {
         });
         assert!(live.apply(port, "owned-boot", &settings, "1-2-3").is_ok());
         server.join().unwrap();
-        // Live apply never changes what the running backend started with.
         assert!(live.pending_garmin(&settings));
     }
 }

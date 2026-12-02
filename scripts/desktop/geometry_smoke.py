@@ -38,7 +38,7 @@ def geometry(run):
     run.capture_state = 'initial-native-work-area'
     run.command({'type': 'captureView', 'view': 'trainer', 'preset': 'native'})
     arranged = run.command({'type': 'windowGeometry', 'action': 'arrange'})
-    time.sleep(1.2)  # Native bounded settle interval; never replay a mutation.
+    time.sleep(1.2)
     boot = run.boot
     run.stop()
     run.start(run.binary)
@@ -48,7 +48,6 @@ def geometry(run):
     assert_restored(arranged, restored)
     run.capture_state = 'restored-native-frame'
     run.command({'type': 'captureView', 'view': 'trainer', 'preset': 'native'})
-    # Existing wide/narrow presentation must never become a normal preference.
     run.command({'type': 'setViewport', 'preset': 'narrow'})
     time.sleep(1.2)
     run.stop()

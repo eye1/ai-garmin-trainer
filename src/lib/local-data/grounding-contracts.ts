@@ -1,7 +1,6 @@
 import type { NormalizedDailyHealth } from "../garmin/types";
 import type { LapHrZoneBucket, SplitTypeSummary } from "../garmin/extra-types";
 
-/** Consumer-only selected normalized evidence, independent of UI/storage DTOs. */
 export type GroundingCoverage = {
   status:
     | "populated"

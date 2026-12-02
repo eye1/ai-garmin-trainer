@@ -32,8 +32,6 @@ pub struct Status {
     pending: u64,
 }
 
-// Accept only the exact fixed, bounded identity-authenticated HTTP response.
-// Vendor errors, paths, custom model identifiers and private content never pass.
 pub fn decode(response: &[u8], nonce: &str) -> Result<Status, &'static str> {
     let error = "Active memory status unavailable; no readiness claim.";
     if response.len() > 4096 {

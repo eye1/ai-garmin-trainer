@@ -158,7 +158,7 @@ def open_demo(
                     demo_replay_port=urlsplit(replay.base_url).port,
                 )
                 install_settings(run, demo_settings(built, run, replay.base_url))
-                run.start(run.binary)  # Verifies the hydrated renderer round trip.
+                run.start(run.binary)
                 present(run)
                 handle = write_handle(run, built)
                 emit(

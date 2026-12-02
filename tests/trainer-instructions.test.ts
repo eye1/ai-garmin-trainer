@@ -91,7 +91,6 @@ describe("canonical trainer instruction package", () => {
     expect(TRAINER_SYSTEM_PROMPT).not.toMatch(
       /give grounded, non-medical|do not diagnose|seek qualified care/i,
     );
-    // Assert the public assembled prompt, not its private section inventory.
     for (const heading of [
       "Trainer identity",
       "Evidence-based coaching",
@@ -473,8 +472,6 @@ describe("canonical trainer instruction package", () => {
     expect(minimizeSummarySource({ ...source, user: privateProse })?.user).toBe(
       privateProse,
     );
-    // Semantic privacy belongs to the same memory-model call; deterministic
-    // hard admission remains independent of discussion topic or wording.
     expect(minimizeSummarySource({ ...source, eligible: false })).toBeNull();
     expect(TRAINER_SYSTEM_PROMPT).toContain(
       "Cross-chat memory has no content-pattern filter",

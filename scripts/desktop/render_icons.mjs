@@ -1,19 +1,8 @@
-// Renders the app icon set from the single tracked master `src/app/icon.png`,
-// the operator-approved full-bleed artwork used byte-for-byte as supplied.
-// Repeat with: node scripts/desktop/render_icons.mjs
-// Output: src-tauri/icons/icon.{png,icns,ico}; every size is resampled from the
-// master PNG with the pinned resvg renderer, nothing is downloaded and no
-// platform tool is required. A second run produces identical output.
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 
-// SHA-256 of the full-bleed master. Its provenance is the T0415 trace: a
-// one-off crop of the T0410 operator artwork to the tile, with the dark
-// background extended to the edges and the baked shadow and light fringe
-// removed. Rendering from any other master would silently change the shipped
-// artwork.
 const MASTER_SHA256 =
   "d5b67cd7f4ed6d259f2b72d46330631a5ca0c5ac3c651526190c3e167eeb536e";
 
@@ -24,16 +13,12 @@ if (digest !== MASTER_SHA256)
   throw new Error(
     `src/app/icon.png digest ${digest} is not the approved master`,
   );
-// Full-bleed means every pixel is opaque: a transparent margin would bring back
-// the grey plate that macOS draws behind non-full-bleed icons.
 requireOpaquePng(master);
 
 await initWasm(
   readFile(new URL("node_modules/@resvg/resvg-wasm/index_bg.wasm", root)),
 );
 
-// resvg rasterises SVG only, so the master PNG is embedded as a full-canvas
-// image; every output size is a resample of the untouched master pixels.
 const { width, height } = pngSize(master);
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><image width="${width}" height="${height}" href="data:image/png;base64,${master.toString("base64")}"/></svg>`;
 
@@ -42,7 +27,6 @@ const png = (size) =>
     new Resvg(svg, { fitTo: { mode: "width", value: size } }).render().asPng(),
   );
 
-// ICNS: PNG payloads keyed by the standard type codes (size in pixels).
 const ICNS = [
   ["ic11", 32],
   ["ic12", 64],
@@ -64,7 +48,6 @@ const icnsHead = Buffer.alloc(8);
 icnsHead.write("icns", 0, "ascii");
 icnsHead.writeUInt32BE(8 + chunks.reduce((sum, c) => sum + c.length, 0), 4);
 
-// ICO: PNG-compressed entries.
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
 const images = ICO_SIZES.map(png);
 const icoHead = Buffer.alloc(6);
@@ -92,14 +75,10 @@ await writeFile(
   Buffer.concat([icoHead, ...entries, ...images]),
 );
 
-// Reads width and height from the PNG IHDR chunk (bytes 16-23, big-endian).
 function pngSize(buffer) {
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
 }
 
-// Refuses any master with a pixel whose alpha is below 255. Supports 8-bit
-// RGB (opaque by definition) and 8-bit RGBA, non-interlaced; anything else is
-// refused rather than guessed.
 function requireOpaquePng(buffer) {
   const signature = "\x89PNG\r\n\x1a\n";
   if (buffer.toString("latin1", 0, 8) !== signature)
@@ -128,7 +107,6 @@ function requireOpaquePng(buffer) {
   if (raw.length !== (stride + 1) * height)
     throw new Error("src/app/icon.png has unexpected image data size");
 
-  // Undo the per-row PNG filters, keeping only the previous row, and check alpha.
   let previous = Buffer.alloc(stride);
   for (let y = 0; y < height; y++) {
     const filter = raw[y * (stride + 1)];

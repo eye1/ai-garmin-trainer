@@ -46,7 +46,7 @@ LONG_CONTINUITY = (
     'Assistant option one: long weekdays, rejected because caregiving limits time. Option two: short weekdays remains preferred. '
     + ('Unverified continuity. ' * 200)
 )
-IMPORT_TIME = 1577923200000  # 2020-01-02, original authored message time, not review time.
+IMPORT_TIME = 1577923200000
 IMPORT_TEXTS = [
     'Today I want you to know I prefer short weekdays because caregiving limits time until my child is older.',
     "Don't save this week's plan yet; I prefer short weekdays because caregiving limits time.",
@@ -247,7 +247,6 @@ def response(
                 }
             ],
         }
-    # Observe production-rendered evidence, not a synthetic completion ledger.
     evidence = json.dumps(body['messages'])
     if not all(
         value in evidence
@@ -263,8 +262,6 @@ def response(
         ]
     ):
         raise ValueError('Successful actual lookup/terrain/dashboard evidence missing')
-    # Keyless summary-Off ordinary chat uses legacy context; configured-memory
-    # routes use paired native outputs. Both must carry exactly one full result.
     carriers = [
         json.loads(message['content']).get('evidence', '')
         if message.get('role') == 'tool'
@@ -489,7 +486,6 @@ class AuthoredProvider:
 
 
 def seed_run(run, provider):
-    # Only the newly exclusive online run copy; never the prepared/original input.
     if run.child is not None or run.database.parent != run.root or run.database.is_symlink():
         raise ValueError('Stopped exclusive run copy required')
     with contextlib.closing(sqlite3.connect(run.database)) as db:
@@ -716,7 +712,6 @@ def exercise(run, provider, *, terrain_tuning=False):
 def memory_settings(base):
     if base.get('keys'):
         raise ValueError('Only authored keyless run configuration is allowed')
-    # Preserve the selected ordinary chat identity across the catalog upgrade.
     entries = [
         {'id': 'entry_legacy_ollama', 'provider': 'ollama', 'modelId': MODEL},
         {'id': 'entry_authored_memory', 'provider': 'ollama', 'modelId': MEMORY_MODEL},
@@ -746,8 +741,6 @@ def memory_settings(base):
 
 
 def seed_import_dates(run):
-    # Finite synthetic completed-Off inputs on the already-exclusive stopped copy.
-    # Never rewrite original messages: their update trigger rightly aborts sources.
     if run.child is not None or run.database.parent != run.root or run.database.is_symlink():
         raise ValueError('Stopped exclusive authored run required')
     chat = 't0305-import-' + str(uuid.uuid4())
@@ -793,8 +786,6 @@ def seed_import_dates(run):
 
 
 def wait_reviewed_import(run):
-    # import-create does not wake the launcher: allow its 30s idle poll plus
-    # the existing 30s HTTP observation bound and 5s settlement margin.
     deadline = time.monotonic() + 65
     while time.monotonic() < deadline:
         value = json.loads(api(run, 'GET', '/api/cross-chat-summary?view=content'))
@@ -826,7 +817,6 @@ def memory_curation(run, provider):
     run.start(run.binary)
     command('edit-summary', text=MEMORY_PRIOR)
     command('edit', id=None, text='Separate authored preference')
-    # This is only the stopped exclusive run configuration, never normal settings.
     run.stop()
     base = json.loads((run.root / 'config/settings-v2.json').read_text())
     private_json(run.root / 'config/settings-v3.json', memory_settings(base))
@@ -898,9 +888,6 @@ def memory_curation(run, provider):
         raise ValueError('Document refusal changed stored plan')
     json.loads(api(run, 'POST', '/api/chat', {'conversationId': chat, 'message': IMPORT_TEXTS[2]}))
     settled()
-    # Unknown natural-language privacy must reach the one normal request.
-    # Review only these fixed authored Off IDs; native applies the returned
-    # exclusion atomically with publication, without erasing unrelated prior.
     if len(provider.summary_calls) != 3 or provider.summary_calls[-1]['excludedInputs'] != 1:
         raise ValueError('Actual routine privacy decision/request missing')
     command('import-create', sourceIds=import_ids)
@@ -1111,15 +1098,12 @@ def main():
             ):
                 raise ValueError('Tuning unexpectedly survived backend restart')
             captures = []
-            # Tool wire and persisted history are nonvisual for these two scopes.
             for preset in (
                 []
                 if args.extra_data or args.terrain_tuning
                 else ['wide', 'narrow', 'wide-short', 'narrow-short']
             ):
                 run.command({'type': 'setViewport', 'preset': preset})
-                # Read-only fixed capture can wait for selected history hydration.
-                # No mutation retry: capture is attempted only after bounded history checks.
                 run.wait(
                     lambda value: value['view'] == 'Trainer' and value['hydrated'],
                     'Trainer history after restart',

@@ -434,7 +434,6 @@ describe("TrainerDashboard Health dashboard", () => {
     expect(values("Intensity minutes").slice(-2)).toEqual(["38 min", "0 min"]);
     expect(screen.queryByText(/16,824|2,200/)).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
-    // One combined sleep card replaces four; plus the three additional-evidence cards.
     expect(screen.getAllByRole("group", { name: /daily chart$/ })).toHaveLength(
       13,
     );
@@ -640,7 +639,6 @@ describe("TrainerDashboard Health dashboard", () => {
     expect(
       within(panel).getByText(/No imported records in this range/),
     ).toBeTruthy();
-    // Seven coverage dates; supplement disclosures use plain labels, not time elements.
     expect(panel.querySelectorAll("time")).toHaveLength(7);
     expect(panel.querySelector("time")?.dateTime).toBe("2026-07-08");
     expect(next.hasAttribute("disabled")).toBe(false);
@@ -974,7 +972,6 @@ describe("TrainerDashboard Health dashboard", () => {
     const panel = await openHealthDashboard();
     fireEvent.click(within(panel).getByRole("tab", { name: "Weekly" }));
 
-    // Recorded duration stays visible when no stage stack is available.
     const duration = within(panel).getByRole("group", {
       name: "Sleep stages rollup chart",
     });
@@ -994,7 +991,6 @@ describe("TrainerDashboard Health dashboard", () => {
 
     fireEvent.click(within(panel).getByRole("tab", { name: "Monthly" }));
 
-    // Recorded duration stays visible when no stage stack is available.
     const monthlyStages = within(panel).getByRole("group", {
       name: "Sleep stages rollup chart",
     });

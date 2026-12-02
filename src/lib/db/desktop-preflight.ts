@@ -37,7 +37,6 @@ export function assertDesktopDatabase(path: string): void {
       );
     if (runIntegrityCheck(db) !== "ok")
       throw new Error("Database integrity check failed.");
-    // Compatibility DDL must also be a no-op; a version label alone is insufficient.
     for (const [table, columns] of [
       [
         "activity",

@@ -33,7 +33,6 @@ from history_fixture import AUTHORED_SUMMARY_IDS
 
 
 def setup_modes(args):
-    # Sync changes need the populated existing path, not unrelated blank onboarding.
     return (
         ['use-existing']
         if args.continuation_only or args.dependency_guidance or args.synthetic_sync
@@ -167,11 +166,9 @@ def _attach_fixture(run):
         'port': run.fixture.port,
         'capability': run.fixture.capability,
     }
-    run.renew_capability()  # Republish launch.json through its owned atomic path.
+    run.renew_capability()
 
 
-# Authored stand-in for an old unofficial-connector token store. Never a real
-# credential; the upgrade rehearsal proves it is preserved byte-for-byte.
 LEGACY_TOKEN_SENTINEL = b'{"syntheticLegacyTokenSentinel":true}'
 
 
@@ -193,7 +190,6 @@ def legacy_upgrade_state(run):
     }
 
 
-# Tables a Garmin Sync may write; every other table must be logically unchanged.
 SYNC_OWNED_TABLES = frozenset(
     (
         'activity',
@@ -204,7 +200,6 @@ SYNC_OWNED_TABLES = frozenset(
         'activity_lap',
         'activity_stream_point',
         'activity_hr_zone_time',
-        # Additional evidence relations written by Sync (T0352, schema 29).
         'daily_sleep_detail',
         'daily_sleep_score_component',
         'daily_hrv_detail',
@@ -225,7 +220,6 @@ SYNC_OWNED_TABLES = frozenset(
         'garmin_raw_payload',
         'sync_run',
         'sync_checkpoint',
-        # Completed Sync refreshes stored KPI measurements (T0328), nothing else weekly.
         'weekly_kpi_measurement',
     )
 )
@@ -289,9 +283,6 @@ def settle_authored_summary_details(run):
         ):
             raise ValueError('Exact fresh authored summaries required')
         with db:
-            # An authored zero is a present effort fact, not a claim of imported
-            # effort. Keep these summary-only rows out of unrelated enrichment;
-            # fixture activity imports still exercise the real enrichment path.
             db.execute('update activity set training_effect=coalesce(training_effect,0)')
             db.executemany(
                 "insert into activity_detail_availability(garmin_id,source,status,unavailable_reason) values(?,'authored_summary','unsupported','summary-only-fixture')",
@@ -348,7 +339,6 @@ def prepare_synthetic_history(run):
     ) as output:
         output.write(LEGACY_TOKEN_SENTINEL)
     saved['fields'].update({'GARMIN_MCP_TOKEN_DIR': str(tokens), 'GARMIN_MCP_COMMAND': 'uvx'})
-    # Authored synthetic key for the owned fixture only; never a real credential.
     saved['garminApiKey'] = SYNTHETIC_KEY
     saved['fields']['GARMIN_HISTORY_START_DATE'] = (
         datetime.now(timezone.utc).date() - timedelta(days=70)
@@ -537,9 +527,6 @@ def prepare_connection_scenario(run, scenario):
     run.fixture.set_preset('known' if scenario == 'healthy' else scenario)
 
 
-# Kernel-enforced for the owned app tree only: any attempt to execute a Python,
-# uv, uvx or pip binary fails. Developer runners outside this tree are unaffected;
-# nothing is uninstalled, renamed or hidden from the operator's system.
 NO_EXTERNAL_TOOLS_PROFILE = (
     '(version 1)(allow default)'
     '(deny process-exec (regex #"/(python[0-9.]*|python[0-9.]*-config|uv|uvx|pip[0-9.]*)$"))'
@@ -632,8 +619,6 @@ class HistoryRun(OrdinaryRun):
             try:
                 identity = self.http('/identity')
             except TimeoutError:
-                # Read-only identity may wait behind atomic native creation.
-                # The overall readiness deadline still binds; HTTP403 never retries.
                 continue
             if not self.accept_identity(identity):
                 raise ValueError('Owned native identity changed')
@@ -686,9 +671,7 @@ class HistoryRun(OrdinaryRun):
             self.root / 'onboarding-captures.json',
             {'captures': images, 'source': self.config['source'], 'boot': self.boot},
         )
-        self.settings_action(
-            'finish'
-        )  # Exactly once. Unknown effect must be reconciled, never retried.
+        self.settings_action('finish')
         self.wait_backend()
         self.stop()
         self.start(self.binary)
@@ -734,7 +717,6 @@ class HistoryRun(OrdinaryRun):
         return image
 
     def summary(self):
-        # Fixed read from the verified owned backend; retain only bounded safe aggregates.
         with urllib.request.urlopen(self.origin + '/api/summary', timeout=12) as response:
             data = response.read(2 * 1024 * 1024 + 1)
             if len(data) > 2 * 1024 * 1024:
@@ -816,7 +798,6 @@ class HistoryRun(OrdinaryRun):
             ).fetchone()
             freshness = json.loads(row[0]) if row else None
             days = (freshness or {}).get('days', {})
-            # Refresh timestamps change on every read; the facts must not.
             weight = db.execute(
                 'select date, weight_kg, source from garmin_body_weight_history order by date'
             ).fetchall()
@@ -849,7 +830,6 @@ class HistoryRun(OrdinaryRun):
                     'select count(*) from activity_detail_availability'
                 ).fetchone()[0],
                 **imported_snow_snapshot(db),
-                # Aggregate counts only, never values (additional groups).
                 'extraRows': {
                     table: db.execute(f'select count(*) from {table}').fetchone()[0]
                     for table in EXTRA_EVIDENCE_TABLES
@@ -1014,8 +994,6 @@ class HistoryRun(OrdinaryRun):
         )
         self.settings_action('dismissRestart')
         self.reopen_settings('auto-sync dismissal')
-        # Capture only fixed public controls; temporarily use the existing blank
-        # history draft for its finite mask, then reload without saving that draft.
         self.settings_action('automatic')
         self.sync_captures.append(
             {
@@ -1057,7 +1035,7 @@ class HistoryRun(OrdinaryRun):
         if synthetic_calls(self) != before_calls:
             raise ValueError('Save live-activated auto-sync')
         self.stop()
-        self.start(self.binary)  # One eight-hour-overdue refresh, not eight jobs.
+        self.start(self.binary)
         self.command({'type': 'setViewport', 'preset': 'wide'})
         self.command({'type': 'click', 'target': 'Sync'})
         self.command({'type': 'sync', 'action': 'refresh'})
@@ -1067,7 +1045,7 @@ class HistoryRun(OrdinaryRun):
         )
         self.command({'type': 'click', 'target': 'Back to chat'})
         success = self.wait_auto_result('settled')
-        time.sleep(6)  # Persistent-shell observer settles while Sync is hidden.
+        time.sleep(6)
         self.command({'type': 'click', 'target': 'Sync'})
         self.wait_sync(lambda value: value['completed'] and not value['running'], 10)
         after = self.latest_snapshot()
@@ -1088,8 +1066,6 @@ class HistoryRun(OrdinaryRun):
         self.command({'type': 'sync', 'action': 'cancel'})
         cancelled = self.wait_auto_result('cancelled')
         cancelled_runs = self.sync_run_count()
-        # An aborted HTTP request may still finish the fixture's fixed .4s
-        # accounting after the importer releases its claim. That is not replay.
         time.sleep(1)
         if self.sync_run_count() != cancelled_runs:
             raise ValueError('Cancellation immediately started another operation')
@@ -1102,7 +1078,7 @@ class HistoryRun(OrdinaryRun):
         if synthetic_calls(self) != cancelled_calls:
             raise ValueError('Reopen retried cancelled automatic work')
         self.command({'type': 'click', 'target': 'Sync'})
-        self.latest_only()  # Explicit recovery retains existing user control.
+        self.latest_only()
         self.stop()
         prepare_overdue_auto_sync(self)
         prepare_latest_preset(self, 'rate-limited')
@@ -1176,9 +1152,6 @@ class HistoryRun(OrdinaryRun):
             or first['after']['detailsFailed'] != 0
         ):
             raise ValueError('Multi-detail backlog was not actually exhausted')
-        # First official run over the prepared copy: transition recorded, ended
-        # full days final by coverage, today (partial) stays open, older stored
-        # dates retained as legacy, exact FIT HR zones stored for every activity.
         data = first['dataAfter']
         if (
             not data['coverageTransition']
@@ -1190,9 +1163,6 @@ class HistoryRun(OrdinaryRun):
             or data['weightRows'] < 3
         ):
             raise ValueError('Official coverage finality/FIT zone transition not observed')
-        # Additional groups land through the same Sync: daily relations for the
-        # read days, one VO2 read per daily block, list extras and lap zones
-        # (7 buckets) for every activity file.
         extra = data['extraRows']
         if (
             min(
@@ -1215,7 +1185,6 @@ class HistoryRun(OrdinaryRun):
             != first['requestCounts'].get('daily-summaries', 0)
         ):
             raise ValueError('Additional Garmin evidence groups were not imported by Sync')
-        # Restarted repeat: no file re-download, only open (today) health re-read.
         self.stop()
         self.start(self.binary)
         self.command({'type': 'setViewport', 'preset': 'wide'})
@@ -1280,9 +1249,6 @@ class HistoryRun(OrdinaryRun):
                 current = self.summary()
                 if current['outcome'] == 'failed' or current['operationAttempts'] > 150:
                     raise ValueError('Synthetic operation failed/exceeded finite evidence envelope')
-                # Range reads can finish the selected scope in one batch: cancel the
-                # first operation as soon as durable health progress is observed
-                # while it is still active; settling first is a scenario failure.
                 if (
                     index == 0
                     and current['active']
@@ -1308,9 +1274,6 @@ class HistoryRun(OrdinaryRun):
                 )
             if index == 0:
                 self.command({'type': 'sync', 'action': 'cancel'})
-                # Cancellation can read the still-active server claim before it
-                # settles. Reconcile through the existing explicit summary refresh,
-                # not a local-only busy flag or new application polling.
                 self.settle_claim()
                 self.wait_sync(lambda value: not value['running'] and value['paused'], 40)
             else:
@@ -1350,8 +1313,6 @@ class HistoryRun(OrdinaryRun):
                 or restored['historicalState'] != after['historicalState']
             ):
                 raise ValueError('Restart replayed or lost durable history')
-        # History left ended dates it read; a restarted latest settles any that
-        # are now whole-day covered and reads the activity list once.
         self.stop()
         self.start(self.binary)
         self.command({'type': 'setViewport', 'preset': 'wide'})
@@ -1366,7 +1327,6 @@ class HistoryRun(OrdinaryRun):
             or steady['dataAfter']['coverageFinalDays'] < steady['dataBefore']['coverageFinalDays']
         ):
             raise ValueError('Steady official latest did not reduce to bounded core reads')
-        # An identical repeat changes nothing and re-reads only the open day.
         latest.append(self.latest_probe())
         repeat = latest[-1]
         if (
@@ -1535,14 +1495,12 @@ class HistoryRun(OrdinaryRun):
         self.command({'type': 'sync', 'action': 'details'})
         self.command({'type': 'setViewport', 'preset': 'wide'})
         records['operations'] = []
-        # Discover (cancel after older progress), relaunch, then Continue until
-        # automatic discovery finds the authored data start and stops itself.
         for index, action in enumerate(('discover', 'continue')):
             start = self.summary()
             if start['historicalAction'] != action:
                 raise ValueError('Unexpected historical action before explicit operation')
             self.wait_sync(lambda value: value['startEnabled'], 10)
-            self.command({'type': 'sync', 'action': 'continue'})  # Exactly one visible action.
+            self.command({'type': 'sync', 'action': 'continue'})
             self.wait_sync(
                 lambda value: (
                     value['running'] and value['cancelEnabled'] and value['progressStarted']
@@ -1642,13 +1600,9 @@ class HistoryRun(OrdinaryRun):
             if self.summary()['active']:
                 raise ValueError('Passive navigation started an integration')
             self.wait_sync(lambda value: value['startEnabled'], 10)
-            self.command(
-                {'type': 'sync', 'action': 'start'}
-            )  # Once per changed scenario, never failure retry.
+            self.command({'type': 'sync', 'action': 'start'})
             if scenario == 'healthy':
                 self.wait_sync(lambda value: value['running'] and value['progressStarted'], 15)
-                # Initial rendered log only proves the click; admission is the owned
-                # fixture actually serving the token exchange plus a data read.
                 before = synthetic_calls(self)
                 deadline = time.monotonic() + 15
                 while time.monotonic() < deadline:
@@ -1668,17 +1622,14 @@ class HistoryRun(OrdinaryRun):
                         'Healthy synthetic fixture admission not observed; no Cancel/replay'
                     )
                 self.command({'type': 'sync', 'action': 'cancel'})
-                # Reconcile the settled server claim through the existing explicit
-                # summary refresh before reading the rendered paused state.
                 self.settle_claim()
                 self.wait_sync(lambda value: value['paused'] and not value['running'], 40)
             else:
                 self.wait_sync(lambda value: value['failed'] and not value['running'], 15)
             self.settle_claim()
             if scenario != 'healthy':
-                # Closed persisted classification; the screenshot shows its guidance.
                 expected = {
-                    'missing-key': None,  # Blocked before any reader: 409 preflight.
+                    'missing-key': None,
                     'rejected-key': 'auth',
                     'rate-limited': 'rate-limit',
                 }[scenario]
@@ -1724,7 +1675,7 @@ class HistoryRun(OrdinaryRun):
             raise ValueError('Stopped explicit prior discovery checkpoint required')
         images = self.sync_captures = []
         self.wait_sync(lambda value: value['startEnabled'], 40)
-        self.command({'type': 'sync', 'action': 'continue'})  # Exactly one mutation.
+        self.command({'type': 'sync', 'action': 'continue'})
         started = self.wait_sync(lambda value: value['running'] or value['failed'], 15)
         if not started['failed']:
             images.append(
@@ -1824,7 +1775,7 @@ class HistoryRun(OrdinaryRun):
             },
         )
         settled = []
-        for _ in range(2):  # Two explicit finite continuations, never automatic background work.
+        for _ in range(2):
             self.wait_sync(lambda value: value['startEnabled'], 40)
             self.command({'type': 'sync', 'action': 'continue'})
             started = self.wait_sync(lambda value: value['running'] or value['failed'], 15)
@@ -2048,8 +1999,6 @@ def history_scenario(
             run.observer = observer
             receipt['captures'].extend(run.onboarding())
             if mode == 'create-new':
-                # This exact run had an absent target and native exclusively
-                # published it. Enroll that new inode, not the preparation copy.
                 resources.file_created(run.database)
             if not args.dependency_guidance:
                 receipt['captures'].append(run.optional_limit())
@@ -2075,7 +2024,6 @@ def history_scenario(
             )
         elif args.token_input:
             token_source, token_hashes = copy_tokens(args.token_input, run.root)
-            # This is our own keyless settings, not operator/native settings or provider discovery.
             path = run.root / 'config/settings-v3.json'
             saved = json.loads(path.read_text())
             if saved['keys']:
@@ -2091,7 +2039,7 @@ def history_scenario(
                     'one explicit copied-token native-owned checkpoint continuation passed; no new Cancel/start batch'
                 )
             else:
-                run.real_sync()  # finally retains partial captures even when continuation refuses.
+                run.real_sync()
                 receipt['realGarmin'] = (
                     'copied-token native-owned Sync/cancel/two explicit continuations passed'
                 )
