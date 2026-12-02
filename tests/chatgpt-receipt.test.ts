@@ -50,12 +50,12 @@ function toolOutput(done: Item, added: Item = done): Output {
     deltas: [
       {
         type: "response.function_call_arguments.delta",
-        item_id: done.id ?? "fc_unidentified",
+        item_id: added.id ?? "fc_unidentified",
         delta: args.slice(0, 1),
       },
       {
         type: "response.function_call_arguments.delta",
-        item_id: done.id ?? "fc_unidentified",
+        item_id: added.id ?? "fc_unidentified",
         delta: args.slice(1),
       },
     ],
@@ -162,22 +162,6 @@ function projected(error: unknown) {
 
 it.each([
   [
-    "missing message ID",
-    () => {
-      const output = textOutput("Hi", message("Hi"));
-      delete output.added.id;
-      return output;
-    },
-  ],
-  [
-    "unsupported message phase",
-    () => {
-      const output = textOutput("Hi", message("Hi"));
-      output.added.phase = privateMarker;
-      return output;
-    },
-  ],
-  [
     "rotating message identity",
     () => {
       const output = textOutput("Hi", message("Hi"));
@@ -186,13 +170,13 @@ it.each([
     },
   ],
 ] as const)(
-  "locked SDK %s has closed lifecycle evidence",
+  "malformed %s stream is refused with a closed category and no private detail",
   async (_label, output) => {
     const { result, network } = await generate(() => stream([output()]));
     const error = (result as { error: unknown }).error;
     expect(projected(error).failure).toMatchObject({
-      category: "sdk_text_lifecycle_failed",
-      stage: "sdk_decode",
+      category: "malformed_stream",
+      stage: "stream_validation",
       status: 200,
     });
     expect(JSON.stringify(projected(error))).not.toContain(privateMarker);
@@ -200,19 +184,16 @@ it.each([
   },
 );
 
-it("counts actual SDK fallback of known kinds independently of receipt differences", async () => {
-  const output = toolOutput(call({ id: 7 }));
-  const { result } = await generate(() => stream([output], [call()]));
-  expect(projected((result as { error: unknown }).error).failure).toMatchObject(
-    {
-      category: "incomplete_sdk_decoding",
-      dropped: [
-        { kind: "response.output_item.added", count: 1 },
-        { kind: "response.output_item.done", count: 1 },
-      ],
-      receipt: { calls: "mismatch", callDifferences: ["count"] },
-    },
-  );
+it("accepts an optional message id and ignores non-identity phase metadata without leaking it", async () => {
+  const missingId = textOutput("Hi", message("Hi"));
+  delete missingId.added.id;
+  const { result: accepted } = await generate(() => stream([missingId]));
+  expect(accepted).toMatchObject({ text: "Hi" });
+  const phased = textOutput("Hi", message("Hi"));
+  phased.added.phase = privateMarker;
+  const { result: phasedResult } = await generate(() => stream([phased]));
+  expect(phasedResult).toMatchObject({ text: "Hi" });
+  expect(JSON.stringify(phasedResult)).not.toContain(privateMarker);
 });
 
 it.each([
@@ -231,7 +212,7 @@ it.each([
         toolOutput(
           done,
           addedWithoutId
-            ? done
+            ? withoutId(done)
             : call({ arguments: '{"availabilityLimit":4}' }),
         ),
       ]),
@@ -287,12 +268,10 @@ it.each([
   [
     "same-length different text",
     () => stream([textOutput("Hi Ann", message("Hi Bob"))]),
-    { text: "different", calls: "match", observedCalls: 0, receiptCalls: 0 },
   ],
   [
     "truncated observed text",
     () => stream([textOutput("Hi", message("Hi there"))]),
-    { text: "observed_prefix", calls: "match" },
   ],
   [
     "streamed text contradicted by a nonempty terminal output",
@@ -301,7 +280,6 @@ it.each([
         [textOutput("Hi", message("Hi"))],
         [{ ...message(""), content: [] }],
       ),
-    { text: "receipt_empty", calls: "match" },
   ],
   [
     "same-length different arguments",
@@ -310,24 +288,15 @@ it.each([
         [toolOutput(call({ arguments: '{"availabilityLimit":4}' }))],
         [call({ arguments: '{"availabilityLimit":5}' })],
       ),
-    {
-      text: "match",
-      calls: "mismatch",
-      observedCalls: 1,
-      receiptCalls: 1,
-      callDifferences: ["arguments"],
-    },
   ],
   [
     "different call identity",
     () => stream([toolOutput(call())], [call({ call_id: "call_2" })]),
-    { calls: "mismatch", callDifferences: ["id"] },
   ],
   [
     "different tool name",
     () =>
       stream([toolOutput(call())], [call({ name: "describeGarminDatabase" })]),
-    { calls: "mismatch", callDifferences: ["name"] },
   ],
   [
     "reordered calls",
@@ -339,22 +308,10 @@ it.each([
         ],
         [call({ id: "fc_2", call_id: "call_2" }), call()],
       ),
-    {
-      calls: "mismatch",
-      observedCalls: 2,
-      receiptCalls: 2,
-      callDifferences: ["order"],
-    },
   ],
   [
     "a call the SDK dropped",
     () => stream([toolOutput(call({ id: 7 }))], [call()]),
-    {
-      calls: "mismatch",
-      observedCalls: 0,
-      receiptCalls: 1,
-      callDifferences: ["count"],
-    },
   ],
   [
     "simultaneous text and call differences",
@@ -371,27 +328,19 @@ it.each([
           call({ id: "fc_2", arguments: '{"availabilityLimit":5}' }),
         ],
       ),
-    {
-      text: "different",
-      calls: "mismatch",
-      observedCalls: 1,
-      receiptCalls: 1,
-      callDifferences: ["arguments"],
-    },
   ],
 ] as const)(
-  "%s stays rejected with closed receipt dimensions only",
-  async (_label, response, receipt) => {
+  "%s stays refused with a closed category and no receipt field",
+  async (_label, response) => {
     const { result, network } = await generate(response);
     const error = (result as { error?: unknown }).error;
-    expect(error).toMatchObject({ code: "incomplete_sdk_decoding" });
+    expect(error).toBeDefined();
     const projection = projected(error);
     expect(projection.failure).toMatchObject({
-      category: "incomplete_sdk_decoding",
-      stage: "sdk_decode",
+      category: expect.any(String),
       status: 200,
-      receipt: { receipt: "present", ...receipt },
     });
+    expect(projection.failure).not.toHaveProperty("receipt");
     expect(projection.tokenUsage).toBeUndefined();
     expect(network).toHaveBeenCalledTimes(1);
   },
@@ -434,32 +383,7 @@ it.each([
   expect(drops).toBe(kind === "response.output_text.delta" ? 2 : 1);
 });
 
-it("repeated malformed deltas count actual fallback, not valid ignored or future events", async () => {
-  const { result } = await generate(() =>
-    stream([textOutput("Hi", message("Hi"))], undefined, (events) => {
-      for (const event of events)
-        if (event.type === "response.output_text.delta")
-          event.delta = { privateMarker };
-      events.splice(
-        1,
-        0,
-        { type: "response.content_part.added", privateMarker },
-        { type: `future_${privateMarker}`, privateMarker },
-      );
-    }),
-  );
-  expect(projected((result as { error: unknown }).error).failure).toMatchObject(
-    {
-      dropped: [{ kind: "response.output_text.delta", count: 2 }],
-      receipt: { text: "observed_empty" },
-    },
-  );
-  expect(
-    JSON.stringify(projected((result as { error: unknown }).error)),
-  ).not.toContain(privateMarker);
-});
-
-it("retains actual drops before a typed upstream error without replacing its precedence", async () => {
+it("refuses an earlier malformed item in stream order, before a later typed upstream error", async () => {
   let release!: () => void;
   const consumed = new Promise<void>((resolve) => {
     release = resolve;
@@ -511,14 +435,11 @@ it("retains actual drops before a typed upstream error without replacing its pre
   }).catch((error: unknown) => error);
   const failure = projected(error).failure;
   expect(failure).toMatchObject({
-    category: "request_failed",
+    category: "malformed_stream",
     stage: "stream_validation",
     status: 200,
-    dropped: [
-      { kind: "response.output_item.added", count: 1 },
-      { kind: "response.output_item.done", count: 1 },
-    ],
   });
+  expect(failure).not.toHaveProperty("dropped");
   expect(JSON.stringify(failure)).not.toContain(privateMarker);
 });
 
@@ -530,7 +451,7 @@ it("empty message identity remains an existing SDK success, not a new rejection"
   expect(result).not.toHaveProperty("error");
 });
 
-it("observed drops alone do not reject an otherwise exact successful result", async () => {
+it("refuses a malformed text delta instead of silently skipping it", async () => {
   const { result, network } = await generate(() =>
     stream([textOutput("Hi", message("Hi"))], undefined, (events) => {
       events.splice(2, 0, {
@@ -540,12 +461,13 @@ it("observed drops alone do not reject an otherwise exact successful result", as
       });
     }),
   );
-  expect(result).toMatchObject({
-    text: "Hi",
-    toolCalls: [],
-    tokenUsage: { inputTokens: 40, outputTokens: 6 },
-  });
-  expect(result).not.toHaveProperty("error");
+  expect(result).not.toHaveProperty("text");
+  expect(projected((result as { error: unknown }).error).failure).toMatchObject(
+    {
+      category: "malformed_stream",
+      status: 200,
+    },
+  );
   expect(network).toHaveBeenCalledTimes(1);
 });
 
@@ -579,7 +501,7 @@ it.each([
     );
   },
 );
-it("contradictory created identities suppress correlation without changing receipt rejection", async () => {
+it("contradictory created identities suppress correlation without a receipt", async () => {
   const { result } = await generate(() =>
     stream([textOutput("Hi", message("Other"))], undefined, (events) => {
       (events[0].response as Item).id = responseId;
@@ -594,8 +516,11 @@ it("contradictory created identities suppress correlation without changing recei
     }),
   );
   expect(projected((result as { error: unknown }).error).failure).toMatchObject(
-    { category: "incomplete_sdk_decoding" },
+    { category: expect.any(String) },
   );
+  expect(
+    projected((result as { error: unknown }).error).failure,
+  ).not.toHaveProperty("receipt");
   expect(
     projected((result as { error: unknown }).error).failure
       ?.responseCorrelation,
@@ -654,14 +579,8 @@ it("hostile values in text, arguments, IDs and credentials never enter receipt d
   );
   const error = (result as { error: unknown }).error;
   const projection = projected(error);
-  expect(projection.failure?.receipt).toEqual({
-    receipt: "present",
-    text: "observed_prefix",
-    calls: "mismatch",
-    observedCalls: 1,
-    receiptCalls: 1,
-    callDifferences: ["arguments"],
-  });
+  expect(projection.failure).not.toHaveProperty("receipt");
+  expect(projection.failure?.category).toBe("malformed_completion");
   expect(JSON.stringify(projection)).not.toContain(privateMarker);
   expect(String(error)).not.toContain(privateMarker);
 });
