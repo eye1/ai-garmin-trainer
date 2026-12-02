@@ -3058,20 +3058,10 @@
       )
         throw Error("Unsafe chat header element");
       leaf.setAttribute("data-smoke-reveal", "");
-      for (
-        let node = leaf.parentElement;
-        node && node !== document.body;
-        node = node.parentElement
-      ) {
-        if (
-          [...node.childNodes].some(
-            (child) =>
-              child.nodeType === Node.TEXT_NODE && child.textContent.trim(),
-          )
-        )
-          throw Error("Private chat header ancestor refused");
-        node.setAttribute("data-smoke-reveal", "");
-      }
+      globalThis.__trainerCaptureMask.revealPath([leaf], {
+        mark: (node) => node.setAttribute("data-smoke-reveal", ""),
+        message: "Private chat header ancestor refused",
+      });
       for (const dot of leaf.querySelectorAll(":scope > .attention-dot"))
         dot.setAttribute("data-smoke-reveal", "");
     }

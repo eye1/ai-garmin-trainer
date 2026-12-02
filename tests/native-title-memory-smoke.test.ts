@@ -59,6 +59,7 @@ beforeEach(() => {
   vi.stubGlobal("innerWidth", 1280);
   vi.stubGlobal("innerHeight", 850);
   render();
+  window.eval(readFileSync("src-tauri/debug/capture-mask.js", "utf8"));
   window.eval(source);
 });
 afterEach(() => {
