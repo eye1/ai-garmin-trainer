@@ -898,3 +898,53 @@ it("neutral diagnostic projection rejects hostile fields and invalid bounds with
     ),
   ).not.toContain(privateMarker);
 });
+it.each([
+  ["gpt-6.1-terra", "none"],
+  ["gpt-6-luna", "none"],
+  ["gpt-6.1-sol", "low"],
+] as const)(
+  "explicit title effort on %s reaches the actual wire as reasoning.effort=%s only",
+  async (model, effort) => {
+    const network = vi.fn(async () => sse(events('{"title":"Trail run"}')));
+    const result = await chatgptText({
+      model: chatgptModel(
+        { ...admission, model },
+        undefined,
+        network,
+        async () => ({ accessToken: "authored-private-token" }),
+      ),
+      system: "Policy",
+      prompt: "Sources",
+      abortSignal: new AbortController().signal,
+      output: Output.object<unknown>({
+        schema: z.strictObject({ title: z.string() }),
+      }),
+      reasoningEffort: effort,
+    });
+    expect(result.text).toBe('{"title":"Trail run"}');
+    const body = JSON.parse(
+      String(
+        (network.mock.calls[0] as unknown as [string, RequestInit])[1].body,
+      ),
+    );
+    expect(body.reasoning).toEqual({ effort });
+    expect(body.include).toEqual(["reasoning.encrypted_content"]);
+    expect(body).not.toHaveProperty("reasoningEffort");
+    expect(body.input[0].role).toBe("developer");
+  },
+);
+it("transport refuses any other reasoning effort before credential or network", async () => {
+  const credential = vi.fn(async () => ({ accessToken: "token" }));
+  const network = vi.fn(async () => sse(events('{"title":"x"}')));
+  await expect(
+    chatgptText({
+      model: chatgptModel(admission, undefined, network, credential),
+      system: "Policy",
+      prompt: "Sources",
+      abortSignal: new AbortController().signal,
+      reasoningEffort: "high" as "low",
+    }),
+  ).rejects.toMatchObject({ code: "unsupported_request" });
+  expect(credential).not.toHaveBeenCalled();
+  expect(network).not.toHaveBeenCalled();
+});

@@ -164,6 +164,201 @@ describe("first title provider adapter", () => {
     expect(f.generate).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it.each([
+    [{ provider: "chatgpt", modelId: "gpt-6.1-terra" }, "none", 15000],
+    [{ provider: "chatgpt", modelId: "gpt-6.1-sol" }, "low", 15000],
+    [{ provider: "chatgpt", modelId: "future-model" }, undefined, 15000],
+    [{ provider: "openai", modelId: "gpt-6-luna" }, "none", 3000],
+    [{ provider: "openai", modelId: "gpt-6-astra" }, "low", 15000],
+    [{ provider: "deepseek", modelId: "gpt-6-luna" }, undefined, 3000],
+    [{ provider: "anthropic", modelId: "claude" }, undefined, 3000],
+  ] as const)(
+    "per-route title policy %j uses effort %s and deadline %d ms",
+    async (entry, effort, deadlineMs) => {
+      const { titleRequestPolicy } =
+        await import("@/lib/memory/summary-provider");
+      expect(titleRequestPolicy(entry)).toEqual({
+        ...(effort ? { reasoningEffort: effort } : {}),
+        deadlineMs,
+      });
+    },
+  );
+
+  it("sends the lowest title effort on the OpenAI wire for a non-Luna reasoning model", async () => {
+    const { createSummaryGeneration } =
+      await import("@/lib/memory/summary-provider");
+    const { getOptionalEnv } = await import("@/lib/env");
+    const generation = createSummaryGeneration(
+      getOptionalEnv({
+        OPENAI_API_KEY: "synthetic-title-test-key",
+        SUMMARY_MODEL: JSON.stringify({
+          version: 1,
+          entryId: "entry_title_astra",
+          provider: "openai",
+          modelId: "gpt-6-astra",
+        }),
+        CHAT_MODEL_CATALOG: JSON.stringify({
+          version: 1,
+          entries: [
+            {
+              id: "entry_title_astra",
+              provider: "openai",
+              modelId: "gpt-6-astra",
+            },
+          ],
+          defaultEntryId: null,
+        }),
+      }),
+      fetch,
+      () => true,
+      "title",
+    );
+    await generation.generate("Policy", "{}", new AbortController().signal);
+    expect(f.generate.mock.calls[0][0].providerOptions).toEqual({
+      openai: {
+        store: false,
+        forceReasoning: true,
+        reasoningEffort: "low",
+        reasoningSummary: null,
+      },
+    });
+  });
+});
+
+describe("title retry and failure diagnostics", () => {
+  const TITLE_RETRY_DELAY_MS = 2000;
+  const transient = () =>
+    Object.assign(new Error("private-upstream-body"), { statusCode: 503 });
+
+  it("retries one transient failure after the delay while the attempt still owns the title", async () => {
+    vi.useFakeTimers();
+    f.generate.mockRejectedValueOnce(transient());
+    const { generateConversationTitle } =
+      await import("@/lib/chat/title-adapter");
+    const owns = vi.fn(() => true);
+    const result = generateConversationTitle("request", { retry: owns });
+    await vi.advanceTimersByTimeAsync(TITLE_RETRY_DELAY_MS);
+    expect(await result).toBe("Načrt teka");
+    expect(f.generate).toHaveBeenCalledTimes(2);
+    expect(owns).toHaveBeenCalledOnce();
+    const { getDatabase } = await import("@/lib/db/connection");
+    expect(
+      getDatabase()
+        .prepare("select count(*) as n from conversation_title_spend")
+        .get(),
+    ).toEqual({ n: 2 });
+  });
+
+  it("retries a deadline once and gives up after the second transient failure", async () => {
+    vi.useFakeTimers();
+    f.generate.mockReturnValue(new Promise(() => {}));
+    const { generateConversationTitle } =
+      await import("@/lib/chat/title-adapter");
+    const result = generateConversationTitle("request", { retry: () => true });
+    await vi.advanceTimersByTimeAsync(3000 + TITLE_RETRY_DELAY_MS + 3000);
+    expect(await result).toBeNull();
+    expect(f.generate).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not retry once a manual title, deletion or newer request owns the chat", async () => {
+    vi.useFakeTimers();
+    f.generate.mockRejectedValueOnce(transient());
+    const { generateConversationTitle } =
+      await import("@/lib/chat/title-adapter");
+    const result = generateConversationTitle("request", { retry: () => false });
+    await vi.advanceTimersByTimeAsync(TITLE_RETRY_DELAY_MS);
+    expect(await result).toBeNull();
+    expect(f.generate).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [
+      "invalid output",
+      () =>
+        f.generate.mockResolvedValue({
+          text: "prose",
+          finishReason: "stop",
+          steps: [{ usage: { raw: {} } }],
+        }),
+    ],
+    [
+      "HTTP 401",
+      () =>
+        f.generate.mockRejectedValue(
+          Object.assign(new Error("x"), { statusCode: 401 }),
+        ),
+    ],
+    [
+      "HTTP 400",
+      () =>
+        f.generate.mockRejectedValue(
+          Object.assign(new Error("x"), { statusCode: 400 }),
+        ),
+    ],
+  ])("makes no retry for %s", async (_name, arrange) => {
+    arrange();
+    const { generateConversationTitle } =
+      await import("@/lib/chat/title-adapter");
+    expect(
+      await generateConversationTitle("request", { retry: () => true }),
+    ).toBeNull();
+    expect(f.generate).toHaveBeenCalledOnce();
+  });
+
+  it("makes no request or retry for the privacy guard or missing configuration", async () => {
+    const { generateConversationTitle } =
+      await import("@/lib/chat/title-adapter");
+    expect(
+      await generateConversationTitle("Do not remember this private note.", {
+        retry: () => true,
+      }),
+    ).toBeNull();
+    vi.stubEnv("SUMMARY_MODEL", "unselected");
+    expect(
+      await generateConversationTitle("request", { retry: () => true }),
+    ).toBeNull();
+    expect(f.generate).not.toHaveBeenCalled();
+  });
+
+  it("records each provider failure as allowlisted private JSONL without raw text", async () => {
+    vi.useFakeTimers();
+    const { mkdtempSync, readFileSync, chmodSync, statSync } =
+      await import("node:fs");
+    const dir = mkdtempSync(join(tmpdir(), "trainer-diagnostics-"));
+    chmodSync(dir, 0o700);
+    vi.stubEnv("TRAINER_DIAGNOSTICS_DIR", dir);
+    f.generate.mockRejectedValue(transient());
+    const { generateConversationTitle } =
+      await import("@/lib/chat/title-adapter");
+    const result = generateConversationTitle("private-prompt", {
+      retry: () => true,
+    });
+    await vi.advanceTimersByTimeAsync(TITLE_RETRY_DELAY_MS);
+    expect(await result).toBeNull();
+    const file = join(dir, "provider-failures.jsonl");
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    const text = readFileSync(file, "utf8");
+    expect(text).not.toMatch(/private-/);
+    const lines = text
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(lines).toEqual([
+      expect.objectContaining({
+        purpose: "title",
+        stage: "upstream_request",
+        category: "http_503",
+        status: 503,
+        provider: "openai",
+        modelId: "gpt-6-luna",
+        attempt: 1,
+        outcome: "retry_scheduled",
+      }),
+      expect.objectContaining({ attempt: 2, outcome: "excerpt_kept" }),
+    ]);
+  });
 });
 
 describe("durable title admission and guarded storage", () => {
@@ -271,6 +466,61 @@ describe("durable title admission and guarded storage", () => {
       );
     },
   );
+
+  it("derives explicit Generate title eligibility from existing columns", async () => {
+    const { repo, message } = await first();
+    expect(repo.listConversations()[0].titleExcerpt).toBe(false);
+    expect(repo.manualTitleCandidate(message.conversationId)).toBeNull();
+    expect(repo.claimConversationTitle(message)).toBe(true);
+    expect(repo.listConversations()[0].titleExcerpt).toBe(true);
+    repo.finishConversationTitle(message, null);
+    const candidate = repo.manualTitleCandidate(message.conversationId)!;
+    expect(candidate.message.id).toBe(message.id);
+    expect(repo.claimManualConversationTitle(candidate)).toBe(true);
+    expect(repo.listConversations()[0].titlePending).toBe(true);
+    repo.finishConversationTitle(message, "Generated weekend plan");
+    expect(repo.listConversations()[0]).toMatchObject({
+      title: "Generated weekend plan",
+      titleExcerpt: false,
+      titlePending: false,
+    });
+    expect(repo.manualTitleCandidate(message.conversationId)).toBeNull();
+  });
+
+  it("offers Generate title for pre-tracking chats but never for manual, edited or tombstoned titles", async () => {
+    const repo = await import("@/lib/db/conversation-repository");
+    const { getDatabase } = await import("@/lib/db/connection");
+    const legacy = repo.appendChatMessage({
+      conversationId: "legacy",
+      role: "user",
+      content: "Old excerpt chat",
+    });
+    getDatabase()
+      .prepare(
+        "delete from conversation_title_attempt where conversation_id = ?",
+      )
+      .run("legacy");
+    expect(repo.manualTitleCandidate("legacy")?.message.id).toBe(legacy.id);
+    repo.renameConversation("legacy", "Old excerpt chat");
+    expect(repo.manualTitleCandidate("legacy")).toBeNull();
+    const { message } = await first("edited");
+    getDatabase()
+      .prepare("update message set content = ? where id = ?")
+      .run("Edited first prompt", message.id);
+    expect(repo.manualTitleCandidate("edited")).toBeNull();
+    const lifecycle = await import("@/lib/db/conversation-lifecycle");
+    lifecycle.deleteConversation("edited");
+    repo.appendChatMessage({
+      conversationId: "edited",
+      role: "user",
+      content: "Recreated chat",
+    });
+    expect(repo.manualTitleCandidate("edited")).toBeNull();
+    expect(
+      repo.listConversations().find((item) => item.id === "edited")
+        ?.titleExcerpt,
+    ).toBe(false);
+  });
 
   it("settles failure without changing fallback or transcript", async () => {
     const { repo, message } = await first();

@@ -23,6 +23,27 @@ const incrementSchema = z.strictObject({
   addition: z.string(),
 });
 
+const TITLE_REASONING_EFFORT: Readonly<Record<string, "none" | "low">> = {
+  "gpt-6-luna": "none",
+  "gpt-6.1-terra": "none",
+  "gpt-6-astra": "low",
+  "gpt-6.1-sol": "low",
+};
+export function titleRequestPolicy(entry: {
+  provider: string;
+  modelId: string;
+}): { reasoningEffort?: "none" | "low"; deadlineMs: number } {
+  const reasoningEffort =
+    entry.provider === "chatgpt" || entry.provider === "openai"
+      ? TITLE_REASONING_EFFORT[entry.modelId]
+      : undefined;
+  return {
+    ...(reasoningEffort ? { reasoningEffort } : {}),
+    deadlineMs:
+      entry.provider === "chatgpt" || reasoningEffort === "low" ? 15000 : 3000,
+  };
+}
+
 export function createSummaryGeneration(
   configuration: string | AppEnv,
   transport: typeof fetch = fetch,
@@ -62,6 +83,10 @@ export function createSummaryGeneration(
   };
   const model = selectedModel(selected.env, undefined, guardedFetch)
     .model as Parameters<typeof generateText>[0]["model"];
+  const titleEffort =
+    purpose === "title"
+      ? titleRequestPolicy(selected.entry).reasoningEffort
+      : undefined;
   return {
     failure: (error) =>
       providerFailureDiagnostic(selected.entry.provider, error),
@@ -96,6 +121,7 @@ export function createSummaryGeneration(
               prompt,
               output,
               abortSignal: signal,
+              ...(titleEffort ? { reasoningEffort: titleEffort } : {}),
             }).then((result) => ({
               ...result,
               steps: [{ usage: result.usage }],
@@ -134,7 +160,13 @@ export function createSummaryGeneration(
                               reasoningEffort: "none",
                               systemMessageMode: "system",
                             }
-                          : {}),
+                          : titleEffort
+                            ? {
+                                forceReasoning: true,
+                                reasoningEffort: titleEffort,
+                                reasoningSummary: null,
+                              }
+                            : {}),
                       },
                     },
                   }

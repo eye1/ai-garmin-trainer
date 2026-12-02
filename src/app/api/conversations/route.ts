@@ -11,6 +11,9 @@ function conversationSummary(item: StoredConversation) {
     ...(item.titlePending === undefined
       ? {}
       : { titlePending: item.titlePending }),
+    ...(item.titleExcerpt === undefined
+      ? {}
+      : { titleExcerpt: item.titleExcerpt }),
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };

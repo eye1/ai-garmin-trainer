@@ -40,6 +40,10 @@ Require directory 0700/file 0600, current uid, regular single-link/no alias, max
 
 Catalog max 32 entries, durable ID 80/model ID 256/optional legacy name 80 characters; names hidden but round-trip. Invalid names/duplicates/compatibility refuse. Trainer's DB-persisted explicit choice is independent, not a default ([runtime](local-runtime.md#runtime-trainer-model-preference)). Shared validation/readonly DB checks precede writes. Removed technical editors/five executable overrides persist hidden/inert. No arbitrary command/env/transport/origin/identity settings. Debug traces are always enabled by policy, not a misleading toggle.
 
+### Provider-failure record
+
+Native creates `<private app data>/diagnostics` (0700, no-follow; isolated runs use their run's `app-data`) and passes it to the backend. Each title or memory provider failure appends one JSON line to `provider-failures.jsonl` (0600): time, purpose, stage, category, validated status, request/response IDs, elapsed time, provider, model ID, attempt and outcome. It never holds prompts, titles, summaries, replies, raw errors, account data, tokens or paths. The file rotates at 512 KiB to one `.1` file and drops lines older than 30 days at startup or rotation; a write failure never affects the operation. Settings → Diagnostics → **Show diagnostics in Finder** reveals only that fixed folder (isolated runs report it without opening Finder).
+
 ### History and memory controls
 
 Auto-sync is a default-On startup-only switch beside Garmin history. Its [hourly latest policy](sync-and-health.md#hourly-auto-sync) is independent of renderer visibility; it never imports older data automatically.

@@ -60,6 +60,7 @@ impl Service {
         snapshot: &mut [u8],
         quitting: &AtomicBool,
         cancelled: &AtomicBool,
+        diagnostics: Option<&Path>,
     ) -> Result<Self, &'static str> {
         let frame: serde_json::Value =
             serde_json::from_slice(snapshot).map_err(|_| "Startup frame invalid.")?;
@@ -91,6 +92,9 @@ impl Service {
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         process_tree::user_environment(&mut command);
+        if let Some(diagnostics) = diagnostics {
+            command.env("TRAINER_DIAGNOSTICS_DIR", diagnostics);
+        }
         let mut child = Tree::spawn(&mut command)
             .map_err(|_| "Bundled Node/resources missing or not executable.")?;
         if child.share_ownership_with_child().is_err() {
