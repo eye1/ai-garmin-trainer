@@ -470,7 +470,9 @@ fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
                 serde_json::json!({"runId": bridge.config.run_id, "demo": run.descriptor.demo_replay_port.is_some()})
             ));
         }
-        window = window.initialization_script(include_str!("../debug/smoke.js"));
+        window = window
+            .initialization_script(include_str!("../debug/capture-mask.js"))
+            .initialization_script(include_str!("../debug/smoke.js"));
     }
     #[cfg(all(feature = "release-probe", not(debug_assertions)))]
     let probe_app = app.clone();
@@ -1114,7 +1116,8 @@ fn main() {
                     .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
                 #[cfg(any(debug_assertions, not(feature = "release-probe")))]
                 if run.descriptor.history_setup.is_some() {
-                    setup = setup.initialization_script(include_str!("../debug/history-setup.js"))
+                    setup = setup.initialization_script(include_str!("../debug/capture-mask.js"))
+                        .initialization_script(include_str!("../debug/history-setup.js"))
                         .on_navigation(history_setup::document);
                 }
                 setup.build()?;

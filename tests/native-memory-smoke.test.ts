@@ -38,6 +38,7 @@ beforeEach(() => {
   vi.stubGlobal("innerWidth", 1280);
   vi.stubGlobal("innerHeight", 850);
   document.body.innerHTML = `<section aria-label="AI trainer dashboard" data-renderer-ready="true"></section><aside class="settings-sheet memory-sheet" role="dialog" aria-labelledby="memory-sheet-heading"><h2 id="memory-sheet-heading">Memory</h2><div class="memory-root-card" data-memory-ready="true" data-memory-chat-ready="true" data-memory-view="manage"><h3>What your trainer remembers</h3><p>private copied sentinel</p><button>Add preference</button><button>Refresh</button><button>Clear saved memory</button><section aria-label="Manual preferences"><h4>Your preferences</h4></section><section aria-label="Rebuild from chat history"><h3>Update memory from chat history</h3><p>private counts and cost</p><button disabled>Review and update</button></section><label>Preference<textarea></textarea></label><button>Save preference</button></div></aside>`;
+  window.eval(readFileSync("src-tauri/debug/capture-mask.js", "utf8"));
   window.eval(source);
 });
 afterEach(async () => {

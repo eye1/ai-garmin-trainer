@@ -267,11 +267,10 @@
     supplementReveal = region;
     return { ok: true, action, trustedInput: false };
   }
-  async function supplementCapture() {
+  function supplementCapture() {
     const region = supplementReveal;
     if (!region || !document.contains(region)) throw Error("Validate first");
     restore();
-    await pause(300);
     if (region.classList.contains("lap-table-wrap"))
       region.scrollLeft = supplementScrollEnd ? region.scrollWidth : 0;
     if (document.documentElement.scrollWidth > window.innerWidth + 1)
@@ -288,7 +287,6 @@
         z-index:2147483647 !important; background:#1f1a28 !important}
       [data-smoke-supplement], [data-smoke-supplement] * {visibility:visible !important}`;
     document.head.append(style);
-    await pause(600);
     return {
       ok: true,
       boundary: "sanitized actual additional-Garmin evidence subtree",
@@ -2000,22 +1998,14 @@
         throw Error("Private editor capture refused");
       for (const child of [node, ...node.querySelectorAll("*")])
         child.setAttribute("data-smoke-reveal", "");
-      for (
-        let parent = node.parentElement;
-        parent && parent !== document.body;
-        parent = parent.parentElement
-      ) {
-        if (
-          [...parent.childNodes].some(
-            (child) =>
-              child.nodeType === Node.TEXT_NODE && child.textContent.trim(),
-          )
-        ) {
-          restore();
-          memoryStage = "private-ancestor";
-          throw Error("Memory capture refuses direct ancestor text");
-        }
-        parent.setAttribute("data-smoke-reveal", "");
+      try {
+        globalThis.__trainerCaptureMask.revealPath([node], {
+          mark: (parent) => parent.setAttribute("data-smoke-reveal", ""),
+        });
+      } catch {
+        restore();
+        memoryStage = "private-ancestor";
+        throw Error("Memory capture refuses direct ancestor text");
       }
     }
   }
@@ -2617,20 +2607,13 @@
         node.setAttribute("data-smoke-reveal", "");
       return;
     }
-    for (
-      let node = sidebar.querySelector(".conversation-list");
-      node && node !== document.body;
-      node = node.parentElement
-    ) {
-      if (
-        [...node.childNodes].some(
-          (child) =>
-            child.nodeType === Node.TEXT_NODE && child.textContent.trim(),
-        )
-      )
-        throw Error("Private direct ancestor text refused");
-      node.setAttribute("data-smoke-reveal", "");
-    }
+    const list = sidebar.querySelector(".conversation-list");
+    if (list)
+      globalThis.__trainerCaptureMask.revealPath([list], {
+        includeSelf: true,
+        mark: (node) => node.setAttribute("data-smoke-reveal", ""),
+        message: "Private direct ancestor text refused",
+      });
     for (const row of conversationRows()) {
       for (const el of [
         row,
@@ -2687,7 +2670,7 @@
       ]),
     ].map((row) => order.map((index) => row[index]));
   }
-  function syntheticTable(surface) {
+  function syntheticTable(surface, openReview = false) {
     if (
       !globalThis.__trainerOrdinaryIsolated ||
       !["plan", "review", "chat", "chat-simple"].includes(surface)
@@ -2698,11 +2681,16 @@
       throw Error("Wrong table view");
     const roots = inChat
       ? [...document.querySelectorAll(".transcript")]
-      : [...document.querySelectorAll(".training-plan-report")].filter(
-          (el) =>
-            el.querySelector("h3")?.textContent ===
-            `T0249 synthetic ${surface}`,
-        );
+      : [
+          ...document.querySelectorAll(
+            ".weekly-plan-panel details.training-plan-report",
+          ),
+        ].filter((el) => {
+          const summary = el.querySelector(":scope > summary")?.textContent;
+          return surface === "plan"
+            ? summary === "Plan notes · T0249 synthetic plan"
+            : summary?.startsWith("Review notes · ");
+        });
     const expected = expectedTable(surface);
     const tables = roots
       .flatMap((root) => [...root.querySelectorAll(".assistant-table")])
@@ -2714,7 +2702,6 @@
       });
     if (
       tables.length !== 1 ||
-      !visible(tables[0]) ||
       tables[0].querySelectorAll("td *, th *").length !==
         (surface === "chat-simple" ? 2 : 4) ||
       [...tables[0].querySelectorAll("td *, th *")].some(
@@ -2722,7 +2709,12 @@
       )
     )
       throw Error("Missing/ambiguous/noncanonical synthetic table");
-    return tables[0];
+    const table = tables[0];
+    if (surface === "review" && openReview)
+      table.closest("details.training-plan-report").open = true;
+    if (!visible(table))
+      throw Error("Missing/ambiguous/noncanonical synthetic table");
+    return table;
   }
   let selectedTable;
   let selectedSurface;
@@ -2759,7 +2751,7 @@
       !["start", "end"].includes(command.edge)
     )
       throw Error("Unsupported table action/fields");
-    const table = syntheticTable(command.surface);
+    const table = syntheticTable(command.surface, true);
     const wrapper = table.closest(".assistant-table-wrapper");
     if (!wrapper) throw Error("Contained table required");
     restore();
@@ -2816,19 +2808,12 @@
       !tableHeaderVisible(selectedTable)
     )
       throw Error("Canonical selected table with visible header required");
-    for (
-      let node = selectedTable.parentElement;
-      node && node !== document.body;
-      node = node.parentElement
-    ) {
-      if (
-        [...node.childNodes].some(
-          (child) =>
-            child.nodeType === Node.TEXT_NODE && child.textContent.trim(),
-        )
-      )
-        throw Error("Capture refuses private direct ancestor text");
-      node.setAttribute("data-smoke-reveal", "");
+    try {
+      globalThis.__trainerCaptureMask.revealPath([selectedTable], {
+        mark: (node) => node.setAttribute("data-smoke-reveal", ""),
+      });
+    } catch {
+      throw Error("Capture refuses private direct ancestor text");
     }
     for (const el of [selectedTable, ...selectedTable.querySelectorAll("*")])
       el.setAttribute("data-smoke-reveal", "");
@@ -2960,19 +2945,12 @@
     for (const leaf of leaves) {
       if (!leaf || leaf.children.length) throw Error("Unsafe Activity text");
       leaf.setAttribute("data-smoke-reveal", "");
-      for (
-        let node = leaf.parentElement;
-        node && node !== document.body;
-        node = node.parentElement
-      ) {
-        if (
-          [...node.childNodes].some(
-            (child) =>
-              child.nodeType === Node.TEXT_NODE && child.textContent.trim(),
-          )
-        )
-          throw Error("Private direct Activity ancestor refused");
-        node.setAttribute("data-smoke-reveal", "");
+      try {
+        globalThis.__trainerCaptureMask.revealPath([leaf], {
+          mark: (node) => node.setAttribute("data-smoke-reveal", ""),
+        });
+      } catch {
+        throw Error("Private direct Activity ancestor refused");
       }
     }
   }
@@ -3080,20 +3058,10 @@
       )
         throw Error("Unsafe chat header element");
       leaf.setAttribute("data-smoke-reveal", "");
-      for (
-        let node = leaf.parentElement;
-        node && node !== document.body;
-        node = node.parentElement
-      ) {
-        if (
-          [...node.childNodes].some(
-            (child) =>
-              child.nodeType === Node.TEXT_NODE && child.textContent.trim(),
-          )
-        )
-          throw Error("Private chat header ancestor refused");
-        node.setAttribute("data-smoke-reveal", "");
-      }
+      globalThis.__trainerCaptureMask.revealPath([leaf], {
+        mark: (node) => node.setAttribute("data-smoke-reveal", ""),
+        message: "Private chat header ancestor refused",
+      });
       for (const dot of leaf.querySelectorAll(":scope > .attention-dot"))
         dot.setAttribute("data-smoke-reveal", "");
     }
@@ -3119,24 +3087,12 @@
     if (matches.length !== 1)
       throw Error("Canonical authored chat answer required");
     const content = matches[0];
-    for (
-      let node = content.parentElement;
-      node && node !== document.body;
-      node = node.parentElement
-    ) {
-      if (
-        [...node.childNodes].some(
-          (child) =>
-            child.nodeType === Node.TEXT_NODE && child.textContent.trim(),
-        )
-      )
-        throw Error("Chat capture refuses private ancestor text");
-    }
-    for (
-      let node = content;
-      node && node !== document.body;
-      node = node.parentElement
-    ) {
+    const path = [content];
+    globalThis.__trainerCaptureMask.revealPath([content], {
+      mark: (node) => path.push(node),
+      message: "Chat capture refuses private ancestor text",
+    });
+    for (const node of path) {
       if (["auto", "scroll"].includes(getComputedStyle(node).overflowY)) {
         maskScroll.push([node, node.scrollLeft, node.scrollTop]);
         node.scrollTop +=
@@ -3440,19 +3396,12 @@
       throw Error("Canonical snow navigation required");
     for (const leaf of leaves) {
       leaf.setAttribute("data-smoke-reveal", "");
-      for (
-        let node = leaf.parentElement;
-        node && node !== document.body;
-        node = node.parentElement
-      ) {
-        if (
-          [...node.childNodes].some(
-            (child) =>
-              child.nodeType === Node.TEXT_NODE && child.textContent.trim(),
-          )
-        )
-          throw Error("Private direct navigation ancestor refused");
-        node.setAttribute("data-smoke-reveal", "");
+      try {
+        globalThis.__trainerCaptureMask.revealPath([leaf], {
+          mark: (node) => node.setAttribute("data-smoke-reveal", ""),
+        });
+      } catch {
+        throw Error("Private direct navigation ancestor refused");
       }
     }
   }
@@ -3674,19 +3623,12 @@
       throw Error("Visible canonical Snow runs required");
     for (const node of [region, ...region.querySelectorAll("*")])
       node.setAttribute("data-smoke-reveal", "");
-    for (
-      let node = region.parentElement;
-      node && node !== document.body;
-      node = node.parentElement
-    ) {
-      if (
-        [...node.childNodes].some(
-          (child) =>
-            child.nodeType === Node.TEXT_NODE && child.textContent.trim(),
-        )
-      )
-        throw Error("Private direct snow ancestor refused");
-      node.setAttribute("data-smoke-reveal", "");
+    try {
+      globalThis.__trainerCaptureMask.revealPath([region], {
+        mark: (node) => node.setAttribute("data-smoke-reveal", ""),
+      });
+    } catch {
+      throw Error("Private direct snow ancestor refused");
     }
   }
   let terrainVariant = null;
@@ -4101,19 +4043,12 @@
       )
         el.setAttribute("data-smoke-reveal", "");
     }
-    for (
-      let node = region.parentElement;
-      node && node !== document.body;
-      node = node.parentElement
-    ) {
-      if (
-        [...node.childNodes].some(
-          (child) =>
-            child.nodeType === Node.TEXT_NODE && child.textContent.trim(),
-        )
-      )
-        throw Error("Private direct Terrain ancestor refused");
-      node.setAttribute("data-smoke-reveal", "");
+    try {
+      globalThis.__trainerCaptureMask.revealPath([region], {
+        mark: (node) => node.setAttribute("data-smoke-reveal", ""),
+      });
+    } catch {
+      throw Error("Private direct Terrain ancestor refused");
     }
   }
   function weeklyKpiRegion() {
@@ -4591,41 +4526,25 @@
       el.setAttribute("data-smoke-reveal", "");
       for (const child of el.querySelectorAll("*"))
         child.setAttribute("data-smoke-reveal", "");
-      for (
-        let parent = el.parentElement;
-        parent && parent !== document.body;
-        parent = parent.parentElement
-      ) {
-        if (
-          [...parent.childNodes].some(
-            (node) =>
-              node.nodeType === Node.TEXT_NODE && node.textContent.trim(),
-          )
-        )
-          throw Error("Private direct weekly ancestor refused");
-        parent.setAttribute("data-smoke-reveal", "");
-      }
+      globalThis.__trainerCaptureMask.revealPath([el], {
+        mark: (parent) => parent.setAttribute("data-smoke-reveal", ""),
+        message: "Private direct weekly ancestor refused",
+      });
     }
     const mark = (el) => {
       el.setAttribute("data-smoke-reveal", "");
-      for (
-        let parent = el.parentElement;
-        parent && parent !== document.body;
-        parent = parent.parentElement
-      ) {
-        const own = [...parent.childNodes]
-          .filter((node) => node.nodeType === Node.TEXT_NODE)
-          .map((node) => node.textContent)
-          .join("")
-          .trim();
-        if (
-          own &&
-          parent.namespaceURI !== "http://www.w3.org/2000/svg" &&
-          !(parent.tagName === "LABEL" && own === "Period")
-        )
-          throw Error("Private direct weekly ancestor refused");
-        parent.setAttribute("data-smoke-reveal", "");
-      }
+      globalThis.__trainerCaptureMask.revealPath([el], {
+        mark: (parent) => parent.setAttribute("data-smoke-reveal", ""),
+        allowText: (parent) =>
+          parent.namespaceURI === "http://www.w3.org/2000/svg" ||
+          (parent.tagName === "LABEL" &&
+            [...parent.childNodes]
+              .filter((node) => node.nodeType === Node.TEXT_NODE)
+              .map((node) => node.textContent)
+              .join("")
+              .trim() === "Period"),
+        message: "Private direct weekly ancestor refused",
+      });
     };
     for (const label of region.querySelectorAll("label")) {
       const own = [...label.childNodes]
@@ -4771,28 +4690,12 @@
         ].includes(label.textContent)
       )
         throw Error("Noncanonical Garmin source label refused");
-      for (
-        let node = label.parentElement;
-        node && node !== document.body;
-        node = node.parentElement
-      ) {
-        if (
-          [...node.childNodes].some(
-            (child) =>
-              child.nodeType === Node.TEXT_NODE && child.textContent.trim(),
-          )
-        )
-          throw Error("Private direct source-label ancestor refused");
-      }
     }
-    for (const label of labels) {
-      for (
-        let node = label;
-        node && node !== document.body;
-        node = node.parentElement
-      )
-        node.setAttribute("data-smoke-reveal", "");
-    }
+    globalThis.__trainerCaptureMask.revealPath(labels, {
+      mark: (node) => node.setAttribute("data-smoke-reveal", ""),
+      message: "Private direct source-label ancestor refused",
+    });
+    for (const label of labels) label.setAttribute("data-smoke-reveal", "");
   }
   async function maskedView(command) {
     if (
@@ -5057,31 +4960,20 @@
         help.setAttribute("data-smoke-reveal", "");
         for (const el of children) el.setAttribute("data-smoke-reveal", "");
       }
-      const containers = new Set();
-      for (const revealed of document.querySelectorAll("[data-smoke-reveal]")) {
-        for (
-          let node = revealed.parentElement;
-          node && node !== document.body;
-          node = node.parentElement
-        ) {
-          if (
-            [...node.childNodes].some(
-              (child) =>
-                child.nodeType === Node.TEXT_NODE && child.textContent.trim(),
-            ) &&
-            !(
+      try {
+        globalThis.__trainerCaptureMask.revealPath(
+          document.querySelectorAll("[data-smoke-reveal]"),
+          {
+            mark: (node) => node.setAttribute("data-smoke-reveal", ""),
+            allowText: (node) =>
               node.matches(".sync-current-status[data-smoke-reveal]") &&
-              safeStates.has(node.textContent)
-            )
-          ) {
-            restore();
-            throw Error("Sync capture refuses private direct ancestor text");
-          }
-          containers.add(node);
-        }
+              safeStates.has(node.textContent),
+          },
+        );
+      } catch {
+        restore();
+        throw Error("Sync capture refuses private direct ancestor text");
       }
-      for (const container of containers)
-        container.setAttribute("data-smoke-reveal", "");
     }
     if (command.view === "memory") revealMemory();
     if (command.view === "composer") revealComposer();
@@ -5109,12 +5001,8 @@
       "body * {visibility:hidden !important} [data-smoke-reveal], [data-smoke-structure] {visibility:visible !important} body *::before, body *::after {visibility:hidden !important}";
     document.head.append(style);
     maskExpiry = setTimeout(restore, 10000);
-    await new Promise((resolve) =>
-      setTimeout(
-        resolve,
-        ["memory", "weeklyKpis"].includes(command.view) ? 350 : 120,
-      ),
-    );
+    if (navigator.userAgent.includes("Windows"))
+      await pause(["memory", "weeklyKpis"].includes(command.view) ? 350 : 120);
     return {
       ok: true,
       view: command.view,
@@ -6046,7 +5934,6 @@
           }
         }
         document.head.append(style);
-        await new Promise((resolve) => setTimeout(resolve, 120));
         const result = {
           ok: true,
           boundary: "geometry-preserving masked actual Daily Health comparison",
@@ -6088,7 +5975,6 @@
         style.id = "trainer-smoke-sanitizer";
         style.textContent = `body * {visibility:hidden !important} .llm-debug-card {position:fixed !important; top:24px !important; left:24px !important; width:800px !important; z-index:2147483647 !important; background:#1f1a28 !important} .llm-debug-card, .llm-debug-card * {visibility:visible !important}`;
         document.head.append(style);
-        await new Promise((resolve) => setTimeout(resolve, 120));
         return {
           ok: true,
           boundary: "sanitized actual synthetic LLM disclosure subtree",
@@ -6105,7 +5991,6 @@
         style.id = "trainer-smoke-sanitizer";
         style.textContent = `body * {visibility:hidden !important} .profile-settings-card {display:block !important; position:fixed !important; top:24px !important; left:24px !important; width:800px !important; z-index:2147483647 !important; background:white !important} .profile-settings-card>summary, .profile-settings-card>summary *, .profile-settings-card label:has([aria-label="Goals"]), .profile-settings-card [aria-label="Goals"], .profile-settings-card .button-row, .profile-settings-card .button-row * {visibility:visible !important}`;
         document.head.append(style);
-        await new Promise((resolve) => setTimeout(resolve, 120));
         return { ok: true, boundary: "sanitized actual Profile Goals subtree" };
       }
       default:

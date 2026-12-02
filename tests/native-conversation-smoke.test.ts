@@ -125,6 +125,7 @@ beforeEach(() => {
       .forEach((el) => el.removeAttribute("aria-current"));
     document.querySelector(".conversation-list")!.append(row("New chat", true));
   };
+  window.eval(readFileSync("src-tauri/debug/capture-mask.js", "utf8"));
   window.eval(source);
 });
 afterEach(() => {

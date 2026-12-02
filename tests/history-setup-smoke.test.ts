@@ -132,6 +132,7 @@ async function setup(
     vi.fn(async () => ({ json: async () => fields })),
   );
   window.eval(readFileSync("src-tauri/ui/setup.js", "utf8"));
+  window.eval(readFileSync("src-tauri/debug/capture-mask.js", "utf8"));
   window.eval(readFileSync("src-tauri/debug/history-setup.js", "utf8"));
   await waitFor(() =>
     expect(window.__trainerHistorySetup("observe").ready).toBe(true),
@@ -369,6 +370,7 @@ it("reports pending readiness without authorizing a premature mutation", () => {
     "utf8",
   ).replace(/<script[^>]*>.*?<\/script>/gs, "");
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  window.eval(readFileSync("src-tauri/debug/capture-mask.js", "utf8"));
   window.eval(readFileSync("src-tauri/debug/history-setup.js", "utf8"));
   expect(window.__trainerHistorySetup("observe")).toMatchObject({
     ok: true,

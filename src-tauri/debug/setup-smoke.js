@@ -435,16 +435,13 @@
     for (const el of document.body.querySelectorAll("*"))
       if (el instanceof HTMLElement) style(el, "visibility", "hidden");
     for (const el of reveal) style(el, "visibility", "visible");
-    if (
-      Array.from(document.body.querySelectorAll("*")).some(
-        (el) =>
-          el instanceof HTMLElement &&
-          !reveal.includes(el) &&
-          getComputedStyle(el).visibility !== "hidden" &&
-          el.getClientRects().length > 0,
-      )
-    )
+    try {
+      globalThis.__trainerCaptureMask.assertNoRenderedLeak((el) =>
+        reveal.includes(el),
+      );
+    } catch {
       throw Error("Ineffective mask");
+    }
     for (const el of reveal.filter((el) => el.tagName !== "OPTION")) {
       const rect = el.getBoundingClientRect();
       if (
@@ -625,16 +622,13 @@
       if (element instanceof HTMLElement)
         style(element, "visibility", "hidden");
     for (const element of reveal) style(element, "visibility", "visible");
-    if (
-      [...document.body.querySelectorAll("*")].some(
-        (element) =>
-          element instanceof HTMLElement &&
-          !reveal.includes(element) &&
-          getComputedStyle(element).visibility !== "hidden" &&
-          element.getClientRects().length > 0,
-      )
-    )
+    try {
+      globalThis.__trainerCaptureMask.assertNoRenderedLeak((element) =>
+        reveal.includes(element),
+      );
+    } catch {
       throw Error("ChatGPT mask ineffective");
+    }
     for (const element of reveal.filter(
       (element) => element.tagName !== "OPTION",
     )) {
@@ -757,15 +751,13 @@
         for (const el of document.body.querySelectorAll("*"))
           if (el instanceof HTMLElement) style(el, "visibility", "hidden");
         for (const el of reveal) style(el, "visibility", "visible");
-        if (
-          Array.from(document.body.querySelectorAll("*")).some(
-            (el) =>
-              el instanceof HTMLElement &&
-              !reveal.includes(el) &&
-              getComputedStyle(el).visibility !== "hidden",
-          )
-        )
-          throw Error("Modal mask failed");
+        globalThis.__trainerCaptureMask.assertNoRenderedLeak(
+          (el) => reveal.includes(el),
+          {
+            includeUnrendered: true,
+            message: "Modal mask failed",
+          },
+        );
         for (const el of reveal) {
           const rect = el.getBoundingClientRect();
           if (
@@ -880,16 +872,13 @@
           rect.bottom > innerHeight
         )
           throw Error("Live feedback overflow");
-        if (
-          Array.from(document.body.querySelectorAll("*")).some(
-            (el) =>
-              el instanceof HTMLElement &&
-              el !== feedback &&
-              getComputedStyle(el).visibility !== "hidden" &&
-              el.getClientRects().length > 0,
-          )
-        )
+        try {
+          globalThis.__trainerCaptureMask.assertNoRenderedLeak(
+            (el) => el === feedback,
+          );
+        } catch {
           throw Error("Live mask failed");
+        }
         restoreTimer = setTimeout(restore, 5000);
       } else if (action === "chatgptSwitch") {
         if (!chatgptPresentation() || rows("chatgpt").length !== 0)
@@ -989,13 +978,14 @@
         for (const el of document.body.querySelectorAll("*"))
           if (el instanceof HTMLElement) style(el, "visibility", "hidden");
         for (const el of controls) style(el, "visibility", "visible");
+        globalThis.__trainerCaptureMask.assertNoRenderedLeak(
+          (el) => controls.includes(el),
+          {
+            includeUnrendered: true,
+            message: "Footer mask refused",
+          },
+        );
         if (
-          [...document.body.querySelectorAll("*")].some(
-            (el) =>
-              el instanceof HTMLElement &&
-              !controls.includes(el) &&
-              getComputedStyle(el).visibility !== "hidden",
-          ) ||
           controls.some((el) => {
             const r = el.getBoundingClientRect();
             return (
@@ -1045,13 +1035,14 @@
         for (const el of document.body.querySelectorAll("*"))
           if (el instanceof HTMLElement) style(el, "visibility", "hidden");
         for (const el of intro) style(el, "visibility", "visible");
+        globalThis.__trainerCaptureMask.assertNoRenderedLeak(
+          (el) => intro.includes(el),
+          {
+            includeUnrendered: true,
+            message: "Introduction sanitization did not apply",
+          },
+        );
         if (
-          Array.from(document.body.querySelectorAll("*")).some(
-            (el) =>
-              el instanceof HTMLElement &&
-              !intro.includes(el) &&
-              getComputedStyle(el).visibility !== "hidden",
-          ) ||
           intro.some((el) => {
             const rect = el.getBoundingClientRect();
             return (
@@ -1165,16 +1156,17 @@
         const before = root.getBoundingClientRect();
         for (const el of document.body.querySelectorAll("*"))
           if (el instanceof HTMLElement) style(el, "visibility", "hidden");
-        for (const el of [root, ...approved.keys(), ...labels])
-          style(el, "visibility", "visible");
+        const reveal = [root, ...approved.keys(), ...labels];
+        for (const el of reveal) style(el, "visibility", "visible");
         const after = root.getBoundingClientRect();
+        globalThis.__trainerCaptureMask.assertNoRenderedLeak(
+          (el) => reveal.includes(el),
+          {
+            includeUnrendered: true,
+            message: "Garmin mask or viewport refused",
+          },
+        );
         if (
-          Array.from(document.body.querySelectorAll("*")).some(
-            (el) =>
-              el instanceof HTMLElement &&
-              ![root, ...approved.keys(), ...labels].includes(el) &&
-              getComputedStyle(el).visibility !== "hidden",
-          ) ||
           ["left", "top", "width", "height"].some(
             (key) => before[key] !== after[key],
           ) ||

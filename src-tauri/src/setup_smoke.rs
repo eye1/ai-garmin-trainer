@@ -236,6 +236,7 @@ pub fn execute(app: &tauri::AppHandle, config: &Config, action: Action) -> Resul
                 .focused(false)
                 .incognito(true)
                 .data_directory(config.root.join("profile"))
+                .initialization_script(include_str!("../debug/capture-mask.js"))
                 .initialization_script(include_str!("../debug/setup-smoke.js"))
                 .on_navigation(move |url| {
                     navigating.store(false, Ordering::SeqCst);
@@ -282,14 +283,23 @@ pub fn execute(app: &tauri::AppHandle, config: &Config, action: Action) -> Resul
     }
     if matches!(action, Action::CatalogWide | Action::CatalogNarrow) {
         let width = if matches!(action, Action::CatalogWide) {
-            1000.0
+            1000
         } else {
-            420.0
+            420
         };
-        window
-            .set_size(tauri::LogicalSize::new(width, 850.0))
-            .map_err(|_| "Settings resize refused")?;
-        std::thread::sleep(Duration::from_millis(250));
+        let previous = window
+            .inner_size()
+            .map_err(|_| "Settings viewport unavailable")?;
+        if let Err(error) = crate::dev_bridge::capture::resize_and_wait(
+            &window,
+            (width, 850),
+            "Settings resize refused",
+        ) {
+            window
+                .set_size(previous)
+                .map_err(|_| "Settings viewport restoration refused")?;
+            return Err(error);
+        }
         return Ok(json!({"ok":true}));
     }
     if matches!(
@@ -349,7 +359,7 @@ pub fn execute(app: &tauri::AppHandle, config: &Config, action: Action) -> Resul
         let original_size = window
             .inner_size()
             .map_err(|_| "Settings viewport unavailable")?;
-        if matches!(
+        let target = if matches!(
             action,
             Action::CaptureWide
                 | Action::CaptureNarrow
@@ -371,16 +381,24 @@ pub fn execute(app: &tauri::AppHandle, config: &Config, action: Action) -> Resul
                     | Action::CaptureChatgptNarrow
                     | Action::CaptureChatgptRowsNarrow
             ) {
-                420.0
+                420
             } else {
-                1000.0
+                1000
             };
-            window
-                .set_size(tauri::LogicalSize::new(width, 1000.0))
-                .map_err(|_| "Settings viewport refused")?;
-            std::thread::sleep(Duration::from_millis(150));
-        }
+            Some((width, 1000))
+        } else {
+            None
+        };
         let result = (|| {
+            if let Some(target) = target {
+                crate::dev_bridge::capture::resize_and_wait(
+                    &window,
+                    target,
+                    "Settings viewport refused",
+                )?;
+            } else {
+                crate::dev_bridge::capture::wait_for_viewport(&window, None)?;
+            }
             let prepared = evaluate(&window, &action)?;
             if !prepared.ok {
                 return Err(if prepared.capture_feedback_rejected {
@@ -394,27 +412,22 @@ pub fn execute(app: &tauri::AppHandle, config: &Config, action: Action) -> Resul
                 }
                 .into());
             }
-            std::thread::sleep(Duration::from_millis(
-                if matches!(action, Action::CaptureLive) {
-                    600
-                } else {
-                    150
-                },
-            ));
-            let bytes = crate::dev_bridge::capture::png(&window)?;
-            let path = crate::dev_bridge::capture::publish(
-                &config.root.join("screenshots"),
-                &uuid::Uuid::new_v4().to_string(),
-                &bytes,
-            )?;
-            Ok(json!({"ok":true,"capture":path,"boundary":boundary}))
+            crate::dev_bridge::capture::masked_png(&window)
         })();
-        let _ =
+        let mask_restored =
             window.eval("window.__trainerSetupSmokeRestore && window.__trainerSetupSmokeRestore()");
-        window
+        let restored = window
             .set_size(original_size)
-            .map_err(|_| "Settings viewport restoration refused")?;
-        return result;
+            .map_err(|_| "Settings viewport restoration refused");
+        let bytes = result?;
+        mask_restored.map_err(|_| "Settings mask restoration refused")?;
+        restored?;
+        let path = crate::dev_bridge::capture::publish(
+            &config.root.join("screenshots"),
+            &uuid::Uuid::new_v4().to_string(),
+            &bytes,
+        )?;
+        return Ok(json!({"ok":true,"capture":path,"boundary":boundary}));
     }
     let mut value = serde_json::to_value(evaluate(&window, &action)?)
         .map_err(|_| "Settings result encoding")?;

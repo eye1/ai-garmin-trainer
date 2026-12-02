@@ -178,31 +178,35 @@ export function createFakeGarminReader(
   ): Promise<T> {
     record(method, args);
     if (!control) return action();
-    let watcher: ReturnType<typeof setInterval> | undefined;
-    const { SyncPause: SyncPauseError } =
-      await import("../src/lib/garmin/history-policy");
+    const { SyncPause } = await import("../src/lib/garmin/history-policy");
+    const observeInFlightCancel = async <R>(work: Promise<R>): Promise<R> => {
+      let watcher: ReturnType<typeof setInterval> | undefined;
+      try {
+        const stopped = new Promise<never>((_resolve, reject) => {
+          watcher = setInterval(() => {
+            if (control.cancelled()) reject(new SyncPause("cancelled"));
+          }, 50);
+        });
+        return await Promise.race([work, stopped]);
+      } finally {
+        clearInterval(watcher);
+      }
+    };
     try {
-      const stopped = new Promise<never>((_resolve, reject) => {
-        watcher = setInterval(() => {
-          if (control.cancelled()) reject(new SyncPauseError("cancelled"));
-        }, 50);
-      });
-      const work = (async () => {
-        for (let count = 0; count < admissions; count += 1) {
-          await control.admit();
-          if (control.cancelled()) throw new SyncPauseError("cancelled");
-          if (control.remainingMs() <= 0)
-            throw new SyncPauseError("budget-limited");
-          await remote.onRequest?.(method, count, args);
-        }
-        return action();
-      })();
-      return await Promise.race([work, stopped]);
+      for (let count = 0; count < admissions; count += 1) {
+        await control.admit();
+        if (control.cancelled()) throw new SyncPause("cancelled");
+        if (control.remainingMs() <= 0) throw new SyncPause("budget-limited");
+        const pending = remote.onRequest?.(method, count, args);
+        if (pending) await observeInFlightCancel(pending);
+      }
+      const result = action();
+      return result instanceof Promise
+        ? await observeInFlightCancel(result)
+        : result;
     } catch (error) {
       control.failed?.(error);
       throw error;
-    } finally {
-      clearInterval(watcher);
     }
   }
   const unset = (method: string): never => {

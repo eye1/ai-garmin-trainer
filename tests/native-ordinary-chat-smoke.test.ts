@@ -27,6 +27,7 @@ function fixture(text = answer) {
     '<section aria-label="AI trainer dashboard" data-renderer-ready="true"><div class="chat-message assistant"><div class="assistant-content"><p></p></div><span>Private adjacent evidence</span></div></section>';
   document.querySelector("p")!.textContent = text;
   smoke.__trainerOrdinaryIsolated = { runId: "run" };
+  window.eval(readFileSync("src-tauri/debug/capture-mask.js", "utf8"));
   window.eval(source);
 }
 async function capture(extra: Record<string, unknown> = {}) {

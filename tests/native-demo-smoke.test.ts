@@ -80,6 +80,7 @@ function load(options: { demo?: boolean; ordinary?: boolean } = {}) {
     options.ordinary === false
       ? undefined
       : { runId: "run", demo: options.demo ?? true };
+  window.eval(readFileSync("src-tauri/debug/capture-mask.js", "utf8"));
   window.eval(source);
 }
 

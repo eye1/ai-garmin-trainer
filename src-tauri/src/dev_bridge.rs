@@ -803,19 +803,19 @@ fn renderer_diagnostic(app: &tauri::AppHandle) -> Value {
     }
     diagnostic
 }
-fn viewport_size(diagnostic: &Value, preset: &str) -> Option<tauri::LogicalSize<f64>> {
+fn viewport_dimensions(preset: &str) -> Option<(u32, u32)> {
     let width = match preset {
-        "wide" | "wide-short" => 1280.0,
-        "medium" => 1024.0,
-        "narrow" | "narrow-short" => 420.0,
+        "wide" | "wide-short" => 1280,
+        "medium" => 1024,
+        "narrow" | "narrow-short" => 420,
         _ => return None,
     };
-    let height = if preset.ends_with("-short") {
-        600.0
-    } else {
-        850.0
-    };
-    sized_viewport(diagnostic, width, height)
+    let height = if preset.ends_with("-short") { 600 } else { 850 };
+    Some((width, height))
+}
+fn viewport_size(diagnostic: &Value, preset: &str) -> Option<tauri::LogicalSize<f64>> {
+    let (width, height) = viewport_dimensions(preset)?;
+    sized_viewport(diagnostic, f64::from(width), f64::from(height))
 }
 fn sized_viewport(diagnostic: &Value, width: f64, height: f64) -> Option<tauri::LogicalSize<f64>> {
     let dx = diagnostic["nativeWidth"].as_f64()? - diagnostic["width"].as_f64()?;
@@ -1580,12 +1580,44 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
         };
         #[cfg(target_os = "macos")]
         crate::window_geometry::suspend(app);
+        #[cfg(target_os = "macos")]
+        if let Command::SetViewport { preset } = &request.command {
+            let Ok(previous) = window.inner_size() else {
+                return (
+                    409,
+                    json!({"ok":false,"error":"Owned viewport unavailable"}),
+                );
+            };
+            let ready = window
+                .set_size(size)
+                .map_err(|_| "Viewport unavailable".to_owned())
+                .and_then(|()| capture::wait_for_viewport(&window, viewport_dimensions(preset)));
+            let error = match ready {
+                Ok(()) => {
+                    return (
+                        200,
+                        json!({"requestId":request.request_id,"result":{"ok":true,"preset":preset}}),
+                    )
+                }
+                Err(error) => error,
+            };
+            let _ = window.eval("window.__trainerSmokeRestore && window.__trainerSmokeRestore()");
+            let error = if window.set_size(previous).is_ok() {
+                error
+            } else {
+                "Capture viewport restoration refused".into()
+            };
+            return (
+                409,
+                json!({"requestId":request.request_id,"result":{"ok":false,"error":error}}),
+            );
+        }
         if window.set_size(size).is_err() {
             return (409, json!({"ok":false,"error":"Viewport unavailable"}));
         }
     }
     #[cfg(debug_assertions)]
-    if matches!(
+    let capture_resize = if matches!(
         &request.command,
         Command::Health {
             action: HealthAction::CaptureWide | HealthAction::CaptureNarrow,
@@ -1601,21 +1633,59 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
                 action: SupplementAction::CaptureWide
             }
         ) {
-            1280.0
+            1280
         } else {
-            420.0
+            420
         };
-        #[cfg(target_os = "macos")]
-        crate::window_geometry::suspend(app);
-        if window
-            .set_size(tauri::LogicalSize::new(width, 900.0))
-            .is_err()
-        {
-            return (
-                409,
-                json!({"ok":false,"error":"Owned viewport resize failed; effect unknown"}),
+        Some((width, 900))
+    } else {
+        None
+    };
+    #[cfg(not(debug_assertions))]
+    let capture_resize = None;
+    let capturing = request.command.is_capture();
+    let inspecting = matches!(request.command, Command::InspectView { .. });
+    let masked = capturing && !request.command.unmasked_demo_snapshot();
+    let mut previous = None;
+    let ready = (|| {
+        if let Some(size) = capture_resize {
+            previous = Some(
+                window
+                    .inner_size()
+                    .map_err(|_| "Owned viewport unavailable")?,
             );
+            #[cfg(target_os = "macos")]
+            crate::window_geometry::suspend(app);
+            capture::resize_and_wait(
+                &window,
+                size,
+                "Owned viewport resize failed; effect unknown",
+            )?;
+        } else if masked || inspecting {
+            let target = match &request.command {
+                Command::CaptureView { preset, .. } | Command::InspectView { preset, .. } => {
+                    viewport_dimensions(preset)
+                }
+                _ => None,
+            };
+            capture::wait_for_viewport(&window, target)?;
         }
+        Ok::<(), String>(())
+    })();
+    if let Err(error) = ready {
+        let _ = window.eval("window.__trainerSmokeRestore && window.__trainerSmokeRestore()");
+        if let Some(size) = previous {
+            if window.set_size(size).is_err() {
+                return (
+                    409,
+                    json!({"requestId":request.request_id,"result":{"ok":false,"error":"Capture viewport restoration refused"}}),
+                );
+            }
+        }
+        return (
+            409,
+            json!({"requestId":request.request_id,"result":{"ok":false,"error":error}}),
+        );
     }
     let (tx, rx) = mpsc::sync_channel(1);
     *state.pending.lock().unwrap() = Some((request.request_id.clone(), tx));
@@ -1630,8 +1700,6 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
             .map_err(|_| "Renderer deadline: effect unknown; inspect before further mutation")
     };
     state.pending.lock().unwrap().take();
-    let capturing = request.command.is_capture();
-    let inspecting = matches!(request.command, Command::InspectView { .. });
     let result = result.and_then(|value| {
         if safe_result(&request.command, &value, state.config.ordinary.is_some()) {
             Ok(value)
@@ -1679,6 +1747,8 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
                     && renderer_diagnostic(app)["maskActive"] != false
                 {
                     Err("Unmasked demo requires a mask-free renderer".into())
+                } else if masked {
+                    capture::masked_png(&window)
                 } else {
                     capture::png(&window)
                 };

@@ -39,6 +39,7 @@ class OrdinaryIdentityTests(unittest.TestCase):
             'scripts/desktop/assemble.mjs',
             'src-tauri/src/isolated_run.rs',
             'src-tauri/debug/smoke.js',
+            'src-tauri/debug/capture-mask.js',
             'scripts/desktop/smoke_input.py',
             'scripts/desktop/chatgpt-oauth.mjs',
             'package-lock.json',
@@ -284,6 +285,12 @@ class OrdinaryIdentityTests(unittest.TestCase):
             self.assertEqual(self.verify()['current']['buildSource'], original['buildSource'])
         sibling = self.repo / 'scripts/demo-producer.py'
         sibling.write_text('not in an exempt directory')
+        with self.assertRaisesRegex(ValueError, 'inputs/context'):
+            self.verify()
+
+    def test_capture_mask_change_invalidates_build_identity(self):
+        self.build()
+        (self.repo / 'src-tauri/debug/capture-mask.js').write_text('changed mask')
         with self.assertRaisesRegex(ValueError, 'inputs/context'):
             self.verify()
 

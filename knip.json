@@ -32,6 +32,7 @@
     "scripts/smoke-help.mjs!",
     "src-tauri/ui/setup.js!",
     "src-tauri/ui/about.js!",
+    "src-tauri/debug/capture-mask.js!",
     "src-tauri/debug/smoke.js!",
     "src-tauri/debug/setup-smoke.js!",
     "src-tauri/debug/history-setup.js!"
