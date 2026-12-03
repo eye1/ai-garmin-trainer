@@ -832,7 +832,7 @@ export const summaryStorage: SummaryStorage = {
         ).run(attempt?.reserved ? Number.MAX_SAFE_INTEGER : now + 300000);
         return null;
       }
-      let rebuilt: ReturnType<typeof readSummaryRebuildBatch> = null;
+      let rebuilt: ReturnType<typeof readSummaryRebuildBatch>;
       try {
         rebuilt = readSummaryRebuildBatch();
       } catch (error) {
@@ -847,7 +847,7 @@ export const summaryStorage: SummaryStorage = {
         );
         return null;
       }
-      let imported: ReturnType<typeof readSummaryImportBatch> = null;
+      let imported: ReturnType<typeof readSummaryImportBatch>;
       try {
         imported = rebuilt ? null : readSummaryImportBatch();
       } catch {

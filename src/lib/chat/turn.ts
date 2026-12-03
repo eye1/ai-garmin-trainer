@@ -83,7 +83,7 @@ export function createChatTurns(ports: ChatTurnPorts) {
         role: "user",
         content: latestMessage,
       });
-    let titleAdmitted = false;
+    let titleAdmitted: boolean;
     try {
       titleAdmitted = Boolean(ports.claimConversationTitle?.(userRecord));
     } catch (error) {

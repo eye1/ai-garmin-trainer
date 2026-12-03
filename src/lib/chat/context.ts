@@ -43,7 +43,7 @@ export function createChatContext(ports: ChatContextPorts) {
       )
       .join("\n");
     const coverage = counts.detailCoverage;
-    let retrievedMemories: RetrievedMemory[] = [];
+    let retrievedMemories: RetrievedMemory[];
     try {
       retrievedMemories = await ports.searchMemories(
         latestMessage,
