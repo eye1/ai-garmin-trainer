@@ -1,9 +1,11 @@
 """Real classifier/context/producer/consumer contracts; no app build or provider calls."""
 
+import contextlib
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -225,6 +227,56 @@ class OrdinaryIdentityTests(unittest.TestCase):
             )
         value['buildContextComponents'] = {'environment': original, 'other': 'x'}
         self.assertIn('unknown', identity.context_difference(value, {'components': components}))
+
+    @contextlib.contextmanager
+    def environment(self, **changes):
+        """Apply variable changes for one build or verification step; None removes a variable."""
+        with patch.dict(os.environ):
+            for name, value in changes.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+            yield
+
+    def test_npm_only_environment_difference_hints_npm_run_without_rebuild(self):
+        base = {'npm_config_cache': 'private-cache-value'}
+        with self.environment(**base):
+            self.build()
+        path = os.environ['PATH'] + ':/private-extra-bin'
+        changes = [
+            ('removed: npm_config_cache', {'npm_config_cache': None}),
+            ('changed: PATH', {'PATH': path}),
+            ('added: npm_config_registry', {'npm_config_registry': 'https://private.example'}),
+        ]
+        for label, change in changes:
+            with self.subTest(label), self.environment(**{**base, **change}):
+                with self.assertRaisesRegex(
+                    ValueError, 'environment \\(' + re.escape(label) + '\\)'
+                ) as error:
+                    self.verify()
+                self.assertIn('npm run smoke:ordinary', str(error.exception))
+                self.assertIn('not a rebuild', str(error.exception))
+                for private in ['private-cache-value', 'private-extra-bin', 'private.example']:
+                    self.assertNotIn(private, str(error.exception))
+
+    def test_mixed_or_other_context_differences_keep_the_plain_refusal(self):
+        base = {'npm_config_cache': 'private-cache-value'}
+        with self.environment(**base):
+            self.build()
+        with self.environment(npm_config_cache=None, RUSTFLAGS='private-value-not-for-diagnostics'):
+            with self.assertRaisesRegex(
+                ValueError, 'environment \\(added: RUSTFLAGS; removed: npm_config_cache\\)'
+            ) as error:
+                self.verify()
+        self.assertNotIn('npm run smoke:ordinary', str(error.exception))
+        self.assertNotIn('private-value', str(error.exception))
+        with patch('smoke_build.toolchain', return_value=[['synthetic-new-tool']]):
+            with self.environment(npm_config_registry='https://private.example'):
+                with self.assertRaisesRegex(ValueError, 'mismatch: environment') as error:
+                    self.verify()
+        self.assertNotIn('npm run smoke:ordinary', str(error.exception))
+        self.assertNotIn('private.example', str(error.exception))
 
     def test_default_included_dirty_deleted_unknown_renamed_and_untracked_inputs_refuse(self):
         self.build()
