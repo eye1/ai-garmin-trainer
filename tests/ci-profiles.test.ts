@@ -177,78 +177,148 @@ describe("economical CI profiles", () => {
     );
   });
 
-  it("checks rendered Windows disclosure context before expensive preparation", () => {
+  it("checks rendered Windows disclosure context early only for an explicit release export", () => {
     const windows = read(".github/workflows/windows.yml");
     const command =
       "npm run release -- preflight --platform windows-x64 --preflight-context release-notes/windows-preflight.json";
-    expect(windows).toContain(command);
+    const step = windows
+      .split(
+        "      - name: Early rendered release disclosure preflight for an export (no build or provider effects)",
+      )[1]
+      ?.split("      - name:")[0];
+    expect(step).toContain("if: ${{ inputs.release_export }}");
+    expect(step).toContain(command);
     expect(windows).toContain("fetch-depth: 0");
     expect(windows.indexOf(command)).toBeLessThan(
       windows.indexOf("rustup toolchain install"),
     );
     expect(windows.indexOf(command)).toBeLessThan(windows.indexOf("npm ci"));
     expect(windows).toContain("release_preflight_test");
+    expect(windows).toContain("windows_upgrade_test");
   });
 
-  it("retains exact-source Windows x64 build checks and only finite synthetic-image uploads", () => {
+  const job = (windows: string, name: string) =>
+    windows.split(`\n  ${name}:\n`)[1]?.split(/\n {2}[a-z0-9]+:\n/)[0] ?? "";
+
+  it("builds once on Windows Server 2025 x64 and hands the exact triple to dependent jobs", () => {
     const windows = read(".github/workflows/windows.yml");
-    expect(windows).toContain("runs-on: windows-2025");
-    expect(windows).toContain("name: Windows x64 build foundation");
+    const x64 = job(windows, "x64");
+    expect(x64).toContain("runs-on: windows-2025");
     expect(windows).toContain("TESTED_SOURCE: ${{ github.sha }}");
-    expect(windows).toContain(
+    expect(x64).toContain(
       "throw 'Checked-out source differs from tested source'",
     );
-    expect(windows).toContain("npm run desktop:build");
-    expect(windows).toContain("--platform windows-x64");
-    expect(windows).toContain("cargo test --locked");
-    expect(windows).toContain("Windows Server, not Windows 11");
-    expect(windows).toMatch(/timeout-minutes: \d+/);
+    expect(x64).toContain("npm run desktop:build");
+    expect(x64).toContain("--platform windows-x64");
+    expect(x64).toContain("cargo test --locked");
+    expect(x64).toContain("Windows Server 2025 x64 host");
+    expect(x64).toContain(
+      "npm run smoke:windows -- --host windows-server-2025-x64",
+    );
+    const handoff = x64
+      .split(
+        "      - name: Hand the exact verified release triple to this run's dependent jobs",
+      )[1]
+      ?.split("      - name:")[0];
+    expect(handoff).toContain("retention-days: 1");
+    expect(handoff).toContain(
+      "windows-candidate-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.TESTED_SOURCE }}",
+    );
+    expect(handoff?.match(/outputs\.directory\s*\}\}\//g)).toHaveLength(3);
+    expect(handoff).not.toMatch(
+      /always\(\)|\*|\.sqlite|\.log|\.png|include-hidden-files: true/,
+    );
+    for (const name of ["win11", "upgrade", "export"])
+      expect(job(windows, name)).not.toMatch(
+        /desktop:build|cargo |desktop:resources/,
+      );
+    for (const name of ["x64", "win11", "upgrade", "export", "verdict"])
+      expect(job(windows, name)).toMatch(/timeout-minutes: \d+/);
+  });
+
+  it("runs the same installer on Windows 11 ARM (x64 emulation) through the explicit host selector", () => {
+    const win11 = job(read(".github/workflows/windows.yml"), "win11");
+    expect(win11).toContain("needs: x64");
+    expect(win11).toContain("runs-on: windows-11-arm\n");
+    expect(win11).not.toContain("vs2026");
+    expect(win11).toContain(
+      "npm run smoke:windows -- --host windows-11-arm64-x64-emulation",
+    );
+    expect(win11).toContain('--candidate "$env:RUNNER_TEMP\\candidate"');
+    expect(win11.match(/architecture: x64/g)).toHaveLength(2);
+  });
+
+  it("checks the upgrade from the previous release and reports its distinct unavailable outcome", () => {
+    const windows = read(".github/workflows/windows.yml");
+    const upgrade = job(windows, "upgrade");
+    expect(upgrade).toContain("needs: x64");
+    expect(upgrade).toContain(
+      "npm run smoke:windows-upgrade -- resolve --version",
+    );
+    expect(upgrade).toContain("npm run smoke:windows-upgrade -- scenario");
+    expect(upgrade).toContain(
+      "if: ${{ steps.resolve.outputs.outcome == 'available' }}",
+    );
+    expect(upgrade).not.toContain("upload-artifact");
+    expect(windows).toContain(
+      "needs.upgrade.outputs.outcome == 'unavailable: no prior Outbeat Windows release'",
+    );
+  });
+
+  it("uploads only six masked synthetic images and a manifest per scenario host", () => {
+    const windows = read(".github/workflows/windows.yml");
+    const uploads = windows
+      .split("      - name: Upload only validated synthetic masked evidence")
+      .slice(1)
+      .map((part) => part.split("      - name:")[0]);
+    expect(uploads).toHaveLength(2);
+    for (const upload of uploads) {
+      expect(upload).toContain("retention-days: 3");
+      expect(upload).toContain("if-no-files-found: error");
+      expect(upload).not.toMatch(
+        /always\(\)|\*|\.sqlite|\.log|\.exe|include-hidden-files: true/,
+      );
+      const paths = [
+        ...upload.matchAll(/outputs\.evidence\s*\}\}\/([^\n]+)/g),
+      ].map((match) => match[1]);
+      expect(paths.sort()).toEqual([
+        "manifest.json",
+        "profile-narrow.png",
+        "profile-wide.png",
+        "sync-narrow.png",
+        "sync-wide.png",
+        "trainer-narrow.png",
+        "trainer-wide.png",
+      ]);
+    }
     expect(windows).not.toMatch(
       /actions\/cache@|secrets\.|write-all|contents: write|pull_request_target|Start-Process[^\n]*setup\.exe/,
     );
-    expect(windows).toContain("npm run smoke:windows -- --producer");
-    expect(windows).toContain("retention-days: 3");
-    expect(windows).toContain("if-no-files-found: error");
-    const upload = windows
-      .split("      - name: Upload only validated synthetic masked evidence")[1]
-      ?.split("      - name:")[0];
-    expect(upload).not.toMatch(
-      /always\(\)|\*|\.sqlite|\.log|\.exe|include-hidden-files: true/,
-    );
-    const paths = [
-      ...(upload ?? "").matchAll(/outputs\.evidence\s*\}\}\/([^\n]+)/g),
-    ].map((match) => match[1]);
-    expect(paths.sort()).toEqual([
-      "manifest.json",
-      "profile-narrow.png",
-      "profile-wide.png",
-      "sync-narrow.png",
-      "sync-wide.png",
-      "trainer-narrow.png",
-      "trainer-wide.png",
-    ]);
     expect(read(".github/workflows/ci.yml")).not.toContain("windows");
     expect(read(".github/workflows/nightly-macos.yml")).not.toContain(
       "upload-artifact",
     );
   });
 
-  it("keeps exact candidate export separate, explicit, success-only and bounded", () => {
+  it("exports only after every check succeeded and keeps an always-run verdict", () => {
     const windows = read(".github/workflows/windows.yml");
-    const select = windows
-      .split(
-        "      - name: Select exact qualified public-safe Windows release files",
-      )[1]
-      ?.split("      - name:")[0];
-    const upload = windows
+    const exportJob = job(windows, "export");
+    expect(exportJob).toContain("needs: [x64, win11, upgrade]");
+    for (const condition of [
+      "inputs.release_export",
+      "needs.x64.result == 'success'",
+      "needs.win11.result == 'success'",
+      "needs.upgrade.result == 'success'",
+      "needs.upgrade.outputs.outcome == 'available'",
+    ])
+      expect(exportJob).toContain(condition);
+    expect(exportJob).not.toContain("always()");
+    expect(exportJob).toContain("windows_release_export.py export");
+    const upload = exportJob
       .split(
         "      - name: Upload only the selected Windows release triple and receipt",
       )[1]
       ?.split("      - name:")[0];
-    expect(select).toContain("if: ${{ inputs.release_export }}");
-    expect(select).toContain("windows_release_export.py export --record");
-    expect(select).toContain("--images $env:WINDOWS_IMAGES");
-    expect(upload).toContain("if: ${{ inputs.release_export }}");
     expect(upload).toContain("retention-days: 3");
     expect(upload).toContain(
       "windows-release-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.TESTED_SOURCE }}",
@@ -257,12 +327,17 @@ describe("economical CI profiles", () => {
       /always\(\)|\*|\.sqlite|\.log|include-hidden-files: true/,
     );
     expect(upload?.match(/outputs\.directory\s*\}\}\//g)).toHaveLength(4);
+    expect(upload).toContain(
+      "/Outbeat-${{ steps.export.outputs.version }}-windows-x64-setup.exe",
+    );
     expect(upload).toContain("/release-windows-x64.json");
     expect(upload).toContain("/windows-release-export.json");
-    expect(windows).toContain("timeout-minutes: 60");
-    expect(windows.indexOf("id: export")).toBeGreaterThan(
-      windows.indexOf("id: installed"),
-    );
+    const verdict = job(windows, "verdict");
+    expect(verdict).toContain("needs: [x64, win11, upgrade, export]");
+    expect(verdict).toContain("if: ${{ always() }}");
+    expect(verdict).toContain("actions: read");
+    expect(verdict).toContain('[ "$verdict" != failed ]');
+    expect(windows.match(/actions: read/g)).toHaveLength(1);
   });
 
   it("pins reviewed actions, locked installs and only existing non-push npm-download caches", () => {
@@ -274,7 +349,7 @@ describe("economical CI profiles", () => {
       expect(actions.length).toBeGreaterThan(0);
       for (const action of actions)
         expect(action).toMatch(
-          /^actions\/(checkout|setup-node|setup-python|upload-artifact)@[0-9a-f]{40}$/,
+          /^actions\/(checkout|setup-node|setup-python|upload-artifact|download-artifact)@[0-9a-f]{40}$/,
         );
       expect(yaml).toContain("contents: read");
       expect(yaml).toContain("persist-credentials: false");

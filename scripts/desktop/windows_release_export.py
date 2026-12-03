@@ -20,6 +20,7 @@ import platform_files
 import platform_target
 import release_set
 from release_metadata import REPOSITORY
+from windows_release import ASSET_PREFIX
 import windows_smoke_evidence as evidence
 import windows_smoke_state as state
 
@@ -81,7 +82,11 @@ def export(record_path, images, destination):
     ):
         raise ValueError('Exact manual native Actions source required')
     manifest = evidence.validate(
-        images, expected_source=source, expected_run=run, expected_attempt=attempt
+        images,
+        expected_source=source,
+        expected_run=run,
+        expected_attempt=attempt,
+        expected_host=evidence.SERVER,
     )
     if (
         manifest['installerSha256'] != record['artifact']['sha256']
@@ -194,7 +199,7 @@ def extract(archive, destination, *, source, run, attempt):
         raise ValueError('Archive bound')
     with zipfile.ZipFile(archive) as bundle:
         entries = bundle.infolist()
-        installer = 'AI-Trainer-for-Garmin-Connect-'
+        installer = ASSET_PREFIX
         receipts = [e for e in entries if e.filename == RECEIPT]
         if len(entries) != 4 or len({e.filename for e in entries}) != 4 or len(receipts) != 1:
             raise ValueError('Exact four-member archive required')

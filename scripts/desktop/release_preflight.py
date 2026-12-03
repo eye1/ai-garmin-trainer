@@ -9,12 +9,13 @@ from ordinary_identity import document
 
 SCHEMA_PATH = 'src/lib/db/migrations.ts'
 WINDOWS = (
-    'Windows x64 alpha',
+    'Windows 11 x64',
     'no Authenticode verified publisher',
-    'Windows Server 2025 x64',
-    'not Windows 11, Windows 10 or ARM support',
-    'nor qualification of trusted input, normal onboarding or real-service access',
+    'automated checks on Windows 11 (ARM runner, emulated x64) and Windows Server 2025 x64',
+    'Windows 10 and Windows on ARM are not supported',
 )
+WINDOWS_HANDS_ON = 'Windows 11 x64 was also hands-on tested on a real PC for this release'
+HANDS_ON_WORD = 'hands-on'
 MACOS = (
     'macOS',
     'not notarized',
@@ -26,6 +27,7 @@ RECOVERY = (
     'database backup and settings',
 )
 WINDOWS_MIGRATION = 'Windows existing-database migration via the source CLI is not qualified'
+CONTEXT = {'version', 'platforms', 'baseline', 'schema'}
 
 
 def schema(text):
@@ -37,7 +39,7 @@ def schema(text):
 
 def context(root, path, version):
     value = document(path)
-    if not isinstance(value, dict) or set(value) != {'version', 'platforms', 'baseline', 'schema'}:
+    if not isinstance(value, dict) or set(value) - {'windowsHandsOn'} != CONTEXT:
         raise ValueError('Preflight context requires version, platforms, baseline and schema')
     if version_value(value['version']) != version:
         raise ValueError('Preflight context version differs from selected notes')
@@ -49,6 +51,10 @@ def context(root, path, version):
         or len(set(platforms)) != len(platforms)
     ):
         raise ValueError('Preflight requires explicit unique supported platforms')
+    if (platform_target.WINDOWS in platforms) != (type(value.get('windowsHandsOn')) is bool):
+        raise ValueError(
+            'Windows context requires an explicit boolean windowsHandsOn; other contexts omit it'
+        )
     baseline = value['baseline']
     if (
         not isinstance(baseline, dict)
@@ -86,8 +92,19 @@ def validate(root, notes, version, path):
         'startup never upgrades them',
         'Bundled notices are not redistribution authorization',
     ]
+    forbidden = []
     if platform_target.WINDOWS in value['platforms']:
-        required.extend(WINDOWS)
+        if old != new:
+            raise ValueError(
+                'A release including Windows changes the database schema '
+                f'({old} → {new}); Windows migration is unqualified, so this needs a separate '
+                'operator decision before any cut'
+            )
+        required.extend([*WINDOWS, WINDOWS_MIGRATION])
+        if value['windowsHandsOn']:
+            required.append(WINDOWS_HANDS_ON)
+        else:
+            forbidden.append(HANDS_ON_WORD)
     if platform_target.MACOS in value['platforms']:
         required.extend(MACOS)
     if old == new:
@@ -97,16 +114,17 @@ def validate(root, notes, version, path):
         required.append(
             f'Version {baseline["version"]} uses schema {old}; this release uses schema {new}.'
         )
-        if platform_target.WINDOWS in value['platforms']:
-            required.append(WINDOWS_MIGRATION)
     text = notes.replace('**', '').casefold()
-    missing = [
-        item
-        for item in required
-        if not re.search(r'(?<!\w)' + re.escape(item.casefold()) + r'(?!\w)', text)
-    ]
+
+    def present(item):
+        return re.search(r'(?<!\w)' + re.escape(item.casefold()) + r'(?!\w)', text)
+
+    missing = [item for item in required if not present(item)]
     if missing:
         raise ValueError('Release disclosure missing: ' + '; '.join(missing))
+    contradicted = [item for item in forbidden if present(item)]
+    if contradicted:
+        raise ValueError('Release disclosure contradicts context: ' + '; '.join(contradicted))
     declarations = re.findall(
         r'Version ([0-9A-Za-z.-]+) uses schema ([0-9]+); this release uses schema ([0-9]+)\.', notes
     )

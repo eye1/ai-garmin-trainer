@@ -19,7 +19,7 @@ def write_platform(
     directory, platform_id, version='1.2.3', commit='a' * 40, notes=NOTES, **changes
 ):
     directory.mkdir(parents=True, exist_ok=True)
-    prefix = changes.pop('asset_prefix', 'AI-Trainer-for-Garmin-Connect')
+    prefix = changes.pop('asset_prefix', 'Outbeat')
     if platform_id == 'macos-arm64':
         name, target, record_name = (
             f'{prefix}-{version}-macos-arm64.dmg',
@@ -79,7 +79,7 @@ class ReleaseSetTests(unittest.TestCase):
         self.assertEqual(value['verification'], release_set.VERIFICATION)
         self.assertEqual(len(files), 6)
         names = [asset['name'] for item in value['entries'] for asset in item['assets']]
-        self.assertIn('AI-Trainer-for-Garmin-Connect-1.2.3-windows-x64-setup.exe', names)
+        self.assertIn('Outbeat-1.2.3-windows-x64-setup.exe', names)
         self.assertIn('release.json', names)
         self.assertNotIn(str(self.root), json.dumps(value))
         release_set.validate(value)
@@ -143,7 +143,7 @@ class ReleaseSetTests(unittest.TestCase):
                 release_set.build([bad], NOTES)
 
     def test_changed_corrupt_missing_or_relabelled_assets_refuse(self):
-        installer = self.win.parent / 'AI-Trainer-for-Garmin-Connect-1.2.3-windows-x64-setup.exe'
+        installer = self.win.parent / 'Outbeat-1.2.3-windows-x64-setup.exe'
         original = installer.read_bytes()
         installer.write_bytes(b'corrupt')
         with self.assertRaisesRegex(ValueError, 'changed'):
@@ -172,9 +172,7 @@ class ReleaseSetTests(unittest.TestCase):
             release_set.assemble([self.mac, self.win], NOTES, scratch)
         with self.assertRaisesRegex(ValueError, 'version'):
             release_set.assemble([self.mac], NOTES, self.root / 'mac', version='9.9.9')
-        (self.win.parent / 'AI-Trainer-for-Garmin-Connect-1.2.3-windows-x64-setup.exe').write_bytes(
-            b'swapped after set'
-        )
+        (self.win.parent / 'Outbeat-1.2.3-windows-x64-setup.exe').write_bytes(b'swapped after set')
         with self.assertRaises(ValueError):
             release_set.assets(path, dirs)
         tampered = copy.deepcopy(value)

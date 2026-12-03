@@ -20,14 +20,27 @@ import windows_smoke_state as state
 VIEWS = ('trainer', 'sync', 'profile')
 PRESETS = {'wide': (1280, 850), 'narrow': (420, 850)}
 FILES = {f'{view}-{preset}.png' for view in VIEWS for preset in PRESETS}
-LIMITS = [
-    'windows11-deferred',
+SERVER = 'windows-server-2025-x64'
+WINDOWS11 = 'windows-11-arm64-x64-emulation'
+COMMON_LIMITS = [
     'trusted-native-input-unavailable',
     'no-real-services',
-    'older-upgrade-downgrade-unqualified',
+    'upgrade-not-in-this-scenario',
     'no-window-chrome',
     'synthetic-masked-only',
 ]
+HOSTS = {
+    SERVER: {
+        'os': 'Windows Server 2025',
+        'architecture': 'x64',
+        'limits': ['server-not-client-windows', *COMMON_LIMITS],
+    },
+    WINDOWS11: {
+        'os': 'Windows 11',
+        'architecture': 'x64-emulated-on-arm64',
+        'limits': ['x64-emulated-on-arm64-runner', *COMMON_LIMITS],
+    },
+}
 STAGES = [
     'install',
     'identity',
@@ -43,6 +56,7 @@ STAGES = [
 ]
 MANIFEST_KEYS = {
     'schemaVersion',
+    'host',
     'sourceSha',
     'githubRunId',
     'githubAttempt',
@@ -189,7 +203,9 @@ def png(data, expected):
     return size
 
 
-def validate(directory, *, expected_source=None, expected_run=None, expected_attempt=None):
+def validate(
+    directory, *, expected_source=None, expected_run=None, expected_attempt=None, expected_host=None
+):
     directory = state.canonical(Path(directory))
     if {path.name for path in directory.iterdir()} != FILES | {'manifest.json'}:
         raise ValueError('Evidence directory members differ from exact allowlist')
@@ -197,7 +213,7 @@ def validate(directory, *, expected_source=None, expected_run=None, expected_att
         state.read_file(directory / 'manifest.json', 32 * 1024), object_pairs_hook=unique
     )
     exact(manifest, MANIFEST_KEYS)
-    if type(manifest['schemaVersion']) is not int or manifest['schemaVersion'] != 2:
+    if type(manifest['schemaVersion']) is not int or manifest['schemaVersion'] != 3:
         raise ValueError('Evidence schema version refused')
     hex_digest(manifest['sourceSha'], 40)
     for key in ['installerSha256', 'payloadSha256']:
@@ -214,14 +230,22 @@ def validate(directory, *, expected_source=None, expected_run=None, expected_att
     ]:
         if expected is not None and manifest[key] != expected:
             raise ValueError('Evidence differs from requested source/run/attempt')
-    if manifest['os'] != 'Windows Server 2025' or manifest['architecture'] != 'x64':
+    host = HOSTS.get(manifest['host']) if isinstance(manifest['host'], str) else None
+    if (
+        host is None
+        or (expected_host is not None and manifest['host'] != expected_host)
+        or manifest['os'] != host['os']
+        or manifest['architecture'] != host['architecture']
+    ):
         raise ValueError('Unexpected platform evidence')
     for key in ['image', 'osBuild', 'webview2Version']:
         if not isinstance(manifest[key], str) or not re.fullmatch(
             '[A-Za-z0-9._-]{1,96}', manifest[key]
         ):
             raise ValueError('Unsafe runtime identity')
-    if manifest['limits'] != LIMITS or manifest['outcomes'] != {key: 'passed' for key in STAGES}:
+    if manifest['limits'] != host['limits'] or manifest['outcomes'] != {
+        key: 'passed' for key in STAGES
+    }:
         raise ValueError('Incomplete scenario or unsupported evidence claim')
     images = manifest['images']
     if not isinstance(images, list) or len(images) != 6:
@@ -264,7 +288,9 @@ def validate(directory, *, expected_source=None, expected_run=None, expected_att
     return manifest
 
 
-def download_archive(archive, destination, *, expected_source, expected_run, expected_attempt):
+def download_archive(
+    archive, destination, *, expected_source, expected_run, expected_attempt, expected_host=None
+):
     """Validate untrusted zip membership before any exclusive extraction. Caller
     supplies a newly allocated local task evidence destination, never a mirror."""
     archive = state.canonical(Path(archive))
@@ -295,6 +321,7 @@ def download_archive(archive, destination, *, expected_source, expected_run, exp
         expected_source=expected_source,
         expected_run=expected_run,
         expected_attempt=expected_attempt,
+        expected_host=expected_host,
     )
 
 
@@ -307,11 +334,13 @@ if __name__ == '__main__':
     parser.add_argument('--source', required=True)
     parser.add_argument('--run', required=True)
     parser.add_argument('--attempt', required=True)
+    parser.add_argument('--host', choices=sorted(HOSTS), required=True)
     args = parser.parse_args()
     options = {
         'expected_source': args.source,
         'expected_run': args.run,
         'expected_attempt': args.attempt,
+        'expected_host': args.host,
     }
     value = (
         download_archive(args.archive, args.directory, **options)
@@ -324,6 +353,7 @@ if __name__ == '__main__':
                 'validatedSource': value['sourceSha'],
                 'run': value['githubRunId'],
                 'attempt': value['githubAttempt'],
+                'host': value['host'],
                 'images': len(value['images']),
                 'visualInspection': 'required separately',
             }

@@ -41,13 +41,13 @@ class PreflightTests(unittest.TestCase):
         self.schema.parent.mkdir(parents=True)
         self.schema.write_text('export const LATEST_SCHEMA_VERSION = 28;\n')
         baseline = self.commit()
-        self.schema.write_text('export const LATEST_SCHEMA_VERSION = 30;\n')
         self.context_path = self.root / 'context.json'
         self.context = {
             'version': '0.2.0',
             'platforms': ['windows-x64'],
             'baseline': {'commit': baseline, 'version': '0.1.0', 'schema': 28},
-            'schema': 30,
+            'schema': 28,
+            'windowsHandsOn': False,
         }
         self.context_path.write_text(json.dumps(self.context))
         self.reviewed = self.root / 'reviewed.md'
@@ -56,13 +56,25 @@ class PreflightTests(unittest.TestCase):
                 [
                     *preflight.WINDOWS,
                     *preflight.MACOS,
-                    *preflight.RECOVERY,
                     preflight.WINDOWS_MIGRATION,
-                    'Version 0.1.0 uses schema 28; this release uses schema 30.',
+                    'No database schema change: 28 → 28.',
                 ]
             )
         )
         self.commit()
+
+    def changed_schema(self):
+        self.schema.write_text('export const LATEST_SCHEMA_VERSION = 30;\n')
+        self.commit()
+        self.context['schema'] = 30
+        self.context_path.write_text(json.dumps(self.context))
+        return '\n'.join(
+            [
+                *preflight.MACOS,
+                *preflight.RECOVERY,
+                'Version 0.1.0 uses schema 28; this release uses schema 30.',
+            ]
+        )
 
     def args(self, action='preflight'):
         return [
@@ -120,7 +132,7 @@ class PreflightTests(unittest.TestCase):
 
     def test_missing_each_disclosure_refuses_before_writes_builds_provider_or_consumption(self):
         original = self.reviewed.read_text()
-        for disclosure in (*preflight.WINDOWS, *preflight.RECOVERY, preflight.WINDOWS_MIGRATION):
+        for disclosure in (*preflight.WINDOWS, preflight.WINDOWS_MIGRATION):
             self.reviewed.write_text(original.replace(disclosure, 'omitted'))
             before = self.tree()
             for action in ('preflight', 'prepare'):
@@ -139,14 +151,9 @@ class PreflightTests(unittest.TestCase):
 
     def test_mac_only_and_dual_platform_scope(self):
         self.context['platforms'] = ['macos-arm64']
+        del self.context['windowsHandsOn']
         self.context_path.write_text(json.dumps(self.context))
-        text = '\n'.join(
-            [
-                *preflight.MACOS,
-                *preflight.RECOVERY,
-                'Version 0.1.0 uses schema 28; this release uses schema 30.',
-            ]
-        )
+        text = '\n'.join([*preflight.MACOS, 'No database schema change: 28 → 28.'])
         self.reviewed.write_text(text)
         result = self.cli(*self.args())
         notes = metadata.prepared_notes('0.2.0', metadata.promotion(self.root, text)[0])
@@ -166,22 +173,71 @@ class PreflightTests(unittest.TestCase):
         )
         self.context['platforms'].append('windows-x64')
         self.context_path.write_text(json.dumps(self.context))
-        with self.assertRaisesRegex(ValueError, 'Windows x64 alpha'):
+        with self.assertRaisesRegex(ValueError, 'windowsHandsOn'):
+            self.cli(*self.args())
+        self.context['windowsHandsOn'] = False
+        self.context_path.write_text(json.dumps(self.context))
+        with self.assertRaisesRegex(ValueError, 'Windows 11 x64'):
             self.cli(*self.args())
         self.reviewed.write_text(
             text + '\n' + '\n'.join([*preflight.WINDOWS, preflight.WINDOWS_MIGRATION])
         )
         self.assertIn('macOS ARM64, Windows x64', self.cli(*self.args())['body'])
 
-    def test_no_schema_change_distinct_from_unknown_and_contradictory_context(self):
-        self.schema.write_text('export const LATEST_SCHEMA_VERSION = 28;\n')
-        self.context['schema'] = 28
+    def test_hands_on_claim_only_with_explicit_operator_context(self):
+        base = self.reviewed.read_text()
+        self.reviewed.write_text(base + '\n' + preflight.WINDOWS_HANDS_ON)
+        with self.assertRaisesRegex(ValueError, 'contradicts context: hands-on'):
+            self.cli(*self.args())
+        self.reviewed.write_text(base + '\nA hands-on check found no problems.')
+        with self.assertRaisesRegex(ValueError, 'contradicts context'):
+            self.cli(*self.args())
+        self.context['windowsHandsOn'] = True
         self.context_path.write_text(json.dumps(self.context))
+        self.reviewed.write_text(base)
+        with self.assertRaisesRegex(ValueError, 'hands-on tested on a real PC'):
+            self.cli(*self.args())
+        self.reviewed.write_text(base + '\n' + preflight.WINDOWS_HANDS_ON)
+        self.assertIn(preflight.WINDOWS_HANDS_ON, self.cli(*self.args())['body'])
+        for value in ('yes', None, 1):
+            self.context['windowsHandsOn'] = value
+            self.context_path.write_text(json.dumps(self.context))
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'windowsHandsOn'):
+                self.cli(*self.args())
+
+    def test_windows_release_with_schema_change_stops_for_operator_decision(self):
+        text = self.changed_schema()
         self.reviewed.write_text(
-            '\n'.join(preflight.WINDOWS) + '\nNo database schema change: 28 → 28.'
+            text + '\n' + '\n'.join([*preflight.WINDOWS, preflight.WINDOWS_MIGRATION])
         )
+        before = self.tree()
+        for action in ('preflight', 'prepare'):
+            with (
+                self.subTest(action=action),
+                self.assertRaisesRegex(
+                    ValueError, 'changes the database schema.*separate operator decision'
+                ),
+            ):
+                self.cli(*self.args(action), *(['--execute'] if action == 'prepare' else []))
+        self.assertEqual(before, self.tree())
+        self.context['platforms'] = ['macos-arm64']
+        del self.context['windowsHandsOn']
+        self.context_path.write_text(json.dumps(self.context))
+        self.reviewed.write_text(text)
+        self.assertIn('schema 30', self.cli(*self.args())['body'])
+        for disclosure in preflight.RECOVERY:
+            self.reviewed.write_text(text.replace(disclosure, 'omitted'))
+            with (
+                self.subTest(disclosure=disclosure),
+                self.assertRaisesRegex(ValueError, 'disclosure missing'),
+            ):
+                self.cli(*self.args())
+
+    def test_no_schema_change_distinct_from_unknown_and_contradictory_context(self):
+        windows = '\n'.join([*preflight.WINDOWS, preflight.WINDOWS_MIGRATION])
+        self.reviewed.write_text(windows + '\nNo database schema change: 28 → 28.')
         self.cli(*self.args())
-        self.reviewed.write_text('\n'.join(preflight.WINDOWS))
+        self.reviewed.write_text(windows)
         with self.assertRaisesRegex(ValueError, 'No database schema change'):
             self.cli(*self.args())
         for field, changed in [
@@ -215,11 +271,9 @@ class PreflightTests(unittest.TestCase):
 
     def test_changed_notes_malformed_fragments_and_missing_context_never_reuse_preview(self):
         self.cli(*self.args())
-        self.reviewed.write_text(
-            self.reviewed.read_text().replace('Windows x64 alpha', 'Windows x64')
-        )
+        self.reviewed.write_text(self.reviewed.read_text().replace('Windows 11 x64', 'Windows x64'))
         before = self.tree()
-        with self.assertRaisesRegex(ValueError, 'Windows x64 alpha'):
+        with self.assertRaisesRegex(ValueError, 'Windows 11 x64'):
             self.cli(*self.args('prepare'), '--execute')
         self.assertEqual(before, self.tree())
         with self.assertRaises(SystemExit):

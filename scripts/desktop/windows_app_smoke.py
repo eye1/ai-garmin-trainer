@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Finite installed Windows Server render/persistence/uninstall scenario.
+"""Finite installed Windows render/persistence/uninstall scenario.
 
-Only explicit GitHub-hosted Windows invocation, authored/keyless state and the
-freshly verified installer. No normal singleton, WebView download, elevation,
-external machine, arbitrary script/input or release operation.
+Only explicit GitHub-hosted Windows invocation on a selected host (Windows
+Server 2025 x64, or Windows 11 ARM64 running the x64 app under emulation),
+authored/keyless state and the freshly verified installer. No normal singleton,
+WebView download, elevation, external machine, arbitrary script/input or
+release operation.
 """
 
 import argparse
@@ -30,6 +32,9 @@ import windows_smoke_process as process
 import release_timing as timing
 
 PRODUCT_ID = 'com.codexa.garmin-trainer.desktop'
+MACHINE_X64 = 0x8664
+MACHINE_ARM64 = 0xAA64
+WINDOWS11_BUILD = 22000
 PRODUCT = windows_package.PRODUCT
 UNINSTALL_KEY = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\' + PRODUCT
 MANUFACTURER_KEY = 'Software\\codexa\\' + PRODUCT
@@ -264,14 +269,61 @@ def shortcuts():
     ]
 
 
-def prerequisite():
+def native_machine():
+    """The host's native machine type, independent of this process's emulation."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.IsWow64Process2.argtypes = [
+        wintypes.HANDLE,
+        ctypes.POINTER(wintypes.USHORT),
+        ctypes.POINTER(wintypes.USHORT),
+    ]
+    kernel.IsWow64Process2.restype = wintypes.BOOL
+    process, native = wintypes.USHORT(), wintypes.USHORT()
+    if not kernel.IsWow64Process2(
+        kernel.GetCurrentProcess(), ctypes.byref(process), ctypes.byref(native)
+    ):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return native.value
+
+
+def select_host(host):
+    """Admit only the explicitly selected hosted environment, never whatever runs."""
+    version = sys.getwindowsversion()
+    native = native_machine()
+    runner = os.environ.get('RUNNER_ARCH')
+    if host == evidence.SERVER:
+        admitted = (
+            native == MACHINE_X64
+            and runner == 'X64'
+            and os.environ.get('PROCESSOR_ARCHITECTURE') == 'AMD64'
+            and version.product_type == 3
+        )
+    elif host == evidence.WINDOWS11:
+        admitted = (
+            native == MACHINE_ARM64
+            and runner == 'ARM64'
+            and version.product_type == 1
+            and version.build >= WINDOWS11_BUILD
+        )
+    else:
+        admitted = False
+    if not admitted:
+        raise ValueError('Selected hosted Windows environment required: ' + str(host))
+    return {'host': host, 'osBuild': str(version.build), **evidence.HOSTS[host]}
+
+
+def prerequisite(host):
     if (
         not platform_files.WINDOWS
         or os.environ.get('GITHUB_ACTIONS') != 'true'
         or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted'
-        or os.environ.get('PROCESSOR_ARCHITECTURE') != 'AMD64'
     ):
-        raise ValueError('Explicit ephemeral GitHub-hosted Windows x64 runner required')
+        raise ValueError('Explicit ephemeral GitHub-hosted Windows runner required')
+    selected = select_host(host)
     source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip()
     if source != os.environ.get('TESTED_SOURCE') or not re.fullmatch('[0-9a-f]{40}', source):
         raise ValueError('Dispatch/build source differs from actual checkout')
@@ -299,9 +351,7 @@ def prerequisite():
             pass
     if not runtime:
         raise ValueError('WebView2 unavailable; no prerequisite install/download')
-    if sys.getwindowsversion().product_type != 3:
-        raise ValueError('Selected hosted Windows Server environment required')
-    return source, runtime, appdata
+    return source, runtime, appdata, selected
 
 
 def assert_preserved(database, before, config, settings, appdata, markers):
@@ -333,8 +383,17 @@ def webview_processes(profile):
     return int(result.stdout.decode('utf8').strip())
 
 
+def build_identity(record):
+    """The ordinary build identity a release record binds (same values as producer admission)."""
+    return {
+        'source': record['originalSource'],
+        'buildSource': record['buildSource'],
+        'buildContext': record['buildContext'],
+    }
+
+
 class InstalledRun(Run):
-    def __init__(self, scratch, program, verified, installed, verify_current):
+    def __init__(self, scratch, program, identity, installed, verify_current):
         self.id = str(uuid.uuid4())
         self.root = state.mkdir(scratch / ('ordinary-' + self.id))
         self.pin = state.PinnedRoot(self.root)
@@ -377,12 +436,12 @@ class InstalledRun(Run):
         self.config = {
             'runId': self.id,
             'root': str(self.root),
-            'source': verified['provenance']['sourceFingerprint'],
+            'source': identity['source'],
             'token': os.urandom(32).hex(),
             'port': port(),
         }
-        self.build_source = verified['provenance']['buildSourceFingerprint']
-        self.build_context = verified['context']
+        self.build_source = identity['buildSource']
+        self.build_context = identity['buildContext']
         self.artifact = inventory_hash(installed)
         self.program, self.installed, self.verify_current = program, installed, verify_current
         self.binary = program / windows_package.BINARY
@@ -405,6 +464,35 @@ class InstalledRun(Run):
         }
         state.write_file(self.descriptor_path, json.dumps(self.descriptor).encode())
         self.descriptor_bytes = state.read_file(self.descriptor_path, 16 * 1024)
+
+    def rebind(self, identity, installed, verify_current):
+        """After an upgrade, admit only the newly installed build; data roots stay the same."""
+        if self.child is not None:
+            raise ValueError('Rebinding requires a settled run')
+        self.config['source'] = identity['source']
+        self.build_source = identity['buildSource']
+        self.build_context = identity['buildContext']
+        self.artifact = inventory_hash(installed)
+        self.installed, self.verify_current = installed, verify_current
+        self.descriptor.update(
+            {
+                'sourceFingerprint': identity['source'],
+                'buildSourceFingerprint': identity['buildSource'],
+                'buildContext': identity['buildContext'],
+                'artifactInventoryHash': self.artifact,
+            }
+        )
+
+    def readback(self, sentinel):
+        """The running build reads the persisted Goals sentinel; other Profile fields unchanged."""
+        self.command({'type': 'click', 'target': 'Profile & data'})
+        self.wait(
+            lambda o: o['view'] == 'Profile & data' and o['profileReady'] and o['profileSaved'],
+            'Persisted Profile readback',
+        )
+        self.command({'type': 'assert', 'target': 'Goals', 'value': sentinel})
+        if self.other_profile_fields() != self.other_profile_hash:
+            raise ValueError('Non-Goals Profile fields changed')
 
     @timing.stage('installed-native-admission-hydration')
     def start(self, binary, timeout=100):
@@ -624,13 +712,111 @@ def replace_program(installer, program, expected, registered):
         raise ValueError('Same-version replacement changed registration/shortcuts')
 
 
-def scenario(args):
-    source, runtime, appdata = prerequisite()
+def check_registered(registered, program, version):
+    """Per-user registration names the owned program and the installed version; no shortcuts."""
+    if not registered or any(path.exists() for path in shortcuts()):
+        raise ValueError('Installer registration/shortcut contract failed')
+    for key, values in registered.items():
+        if key.endswith('-uninstall') and (
+            values.get('DisplayName') != PRODUCT
+            or values.get('DisplayVersion') != version
+            or values.get('Publisher') != 'codexa'
+            or values.get('InstallLocation', '').strip('"') != str(program)
+            or values.get('UninstallString') != '"' + str(program / 'uninstall.exe') + '"'
+        ):
+            raise ValueError('Installer registration does not name owned program/version')
+
+
+@timing.stage('installer-install')
+def install(installer, program, expected, version):
+    """Silent per-user install of an exact verified installer into an absent owned directory."""
+    if (
+        any(key.endswith('-uninstall') for key in registration())
+        or os.path.lexists(program)
+        or any(path.exists() for path in shortcuts())
+    ):
+        raise ValueError('Install target/registration changed before installer execution')
+    execute_installer(installer, ['/S', '/NS', '/D=' + str(program)], cwd=installer.parent)
+    installed = installed_payload(program, expected)
+    registered = registration()
+    check_registered(registered, program, version)
+    return installed, registered
+
+
+@timing.stage('installer-uninstall')
+def uninstall(program, registered, cwd, leftovers=None):
+    """The installed uninstaller removes program/registration/shortcuts and keeps app data.
+
+    `leftovers` names previous-version files an overlay upgrade left behind; only
+    exactly those may remain in the program directory.
+    """
+    execute_installer(program / 'uninstall.exe', ['/S'], cwd=cwd)
+
+    def remaining():
+        if not program.exists():
+            return {}
+        if not any(path.is_file() for path in program.rglob('*')):
+            return {}
+        return inventory(program)
+
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline and (
+        (program.exists() and not leftovers)
+        or any(key.endswith('-uninstall') for key in registration())
+    ):
+        time.sleep(0.2)
+    if (
+        remaining() != (leftovers or {})
+        or (program.exists() and not leftovers)
+        or any(key.endswith('-uninstall') for key in registration())
+        or any(path.exists() for path in shortcuts())
+    ):
+        raise ValueError('Uninstaller program/registration/shortcut settlement failed')
+    expected_remaining = {
+        key: values for key, values in registered.items() if key.endswith('-manufacturer')
+    }
+    if registration() != expected_remaining:
+        raise ValueError('Unexpected registry effects after uninstall')
+
+
+@contextlib.contextmanager
+def candidate(args, source, scratch):
+    """The exact verified installer: this job's producer, or the run's handed-over triple."""
+    if args.candidate is not None:
+        with windows_release.handed_over(REPO, args.candidate, source, scratch) as (
+            installer,
+            verify_current,
+            record,
+            payload,
+        ):
+            yield installer, verify_current, record, payload
+        return
+    snapshot = source_snapshot(REPO)['source']
+    with ordinary_preparation(REPO, args.producer, snapshot, scratch) as (
+        verified,
+        producer_inventory,
+    ):
+        with windows_release.transported(
+            REPO, args.producer, snapshot, verified, producer_inventory, args.record, scratch
+        ) as (installer, verify_current, record):
+            yield (
+                installer,
+                verify_current,
+                record,
+                windows_package.expected(args.producer, args.producer / 'resources'),
+            )
+
+
+def allocate(args):
     runner_temp = state.canonical(Path(os.environ['RUNNER_TEMP']))
     if any(str(path.parent) != str(runner_temp) for path in (args.scratch, args.evidence)):
         raise ValueError('Only exclusive direct children of canonical RUNNER_TEMP may be allocated')
-    scratch = state.mkdir(args.scratch)
-    staging = state.mkdir(args.evidence)
+    return state.mkdir(args.scratch), state.mkdir(args.evidence)
+
+
+def scenario(args):
+    source, runtime, appdata, host = prerequisite(args.host)
+    scratch, staging = allocate(args)
     timing.attach(scratch)
     outcomes = {key: 'not-run' for key in evidence.STAGES}
     started = time.monotonic()
@@ -651,134 +837,87 @@ def scenario(args):
 
     run = None
     try:
-        snapshot = source_snapshot(REPO)['source']
-        with ordinary_preparation(REPO, args.producer, snapshot, scratch) as (
-            verified,
-            producer_inventory,
-        ):
-            with windows_release.transported(
-                REPO, args.producer, snapshot, verified, producer_inventory, args.record, scratch
-            ) as (installer, verify_current, record):
-                expected = windows_package.expected(args.producer, args.producer / 'resources')
-                program = scratch / 'program'
-                if (
-                    registration()
-                    or os.path.lexists(program)
-                    or os.path.lexists(appdata)
-                    or any(path.exists() for path in shortcuts())
-                ):
-                    raise ValueError(
-                        'Install target/registration/data changed before installer execution'
-                    )
-                execute_installer(
-                    installer, ['/S', '/NS', '/D=' + str(program)], cwd=installer.parent
-                )
-                installed = installed_payload(program, expected)
-                registered = registration()
-                if not registered or any(path.exists() for path in shortcuts()):
-                    raise ValueError('Installer registration/shortcut contract failed')
-                for key, values in registered.items():
-                    if key.endswith('-uninstall') and (
-                        values.get('DisplayName') != PRODUCT
-                        or values.get('Publisher') != 'codexa'
-                        or values.get('InstallLocation', '').strip('"') != str(program)
-                        or values.get('UninstallString')
-                        != '"' + str(program / 'uninstall.exe') + '"'
-                    ):
-                        raise ValueError('Installer registration does not name owned program')
-                completed('artifactVerificationAndInstall', 'install')
-                state.mkdir(appdata)
-                marker = appdata / 'T0341-synthetic-preservation.txt'
-                state.write_file(marker, ('T0341-' + str(uuid.uuid4())).encode())
-                marker_inventory = inventory(appdata)
-                run = InstalledRun(scratch, program, verified, installed, verify_current)
-                run.start(run.binary)
-                completed('nativeAdmissionAndHydration', 'identity', 'hydration')
-                run.denials()
-                run.command({'type': 'click', 'target': 'Sync'})
-                run.wait(lambda o: o['view'] == 'Sync', 'Hydrated Sync navigation')
-                run.command({'type': 'click', 'target': 'Back to chat'})
-                run.wait(lambda o: o['view'] == 'Trainer', 'Hydrated Trainer return')
-                completed('navigation', 'navigation')
-                sentinel = run.profile_scenario()
-                completed('goalsSave', 'goalsSave')
-                run.verify_restart(run.binary, sentinel)
-                run.denials()
-                completed('restartReadback', 'restartReadback')
-                images = run.captures(staging)
-                completed('captureRestore', 'captureRestore')
-                run.stop()
-                run.check_current()
-                completed('ownedSettlement', 'settlement')
-                with contextlib.closing(readonly(run.database)) as database:
-                    preserved = fingerprint(database)
-                settings = inventory(run.root / 'config')
-                verify_current()
-                replace_program(installer, program, expected, registered)
-                assert_preserved(
-                    run.database,
-                    preserved,
-                    run.root / 'config',
-                    settings,
-                    appdata,
-                    marker_inventory,
-                )
-                run.check_current()
-                completed('sameVersionProgramReplacement', 'programReplacement')
-                execute_installer(program / 'uninstall.exe', ['/S'], cwd=scratch)
-                deadline = time.monotonic() + 60
-                while time.monotonic() < deadline and (
-                    program.exists() or any(key.endswith('-uninstall') for key in registration())
-                ):
-                    time.sleep(0.2)
-                if (
-                    program.exists()
-                    or any(key.endswith('-uninstall') for key in registration())
-                    or any(path.exists() for path in shortcuts())
-                ):
-                    raise ValueError('Uninstaller program/registration/shortcut settlement failed')
-                remaining = registration()
-                expected_remaining = {
-                    key: values
-                    for key, values in registered.items()
-                    if key.endswith('-manufacturer')
-                }
-                if remaining != expected_remaining:
-                    raise ValueError('Unexpected registry effects after uninstall')
-                completed('uninstall', 'uninstall')
-                run.stop()
-                assert_preserved(
-                    run.database,
-                    preserved,
-                    run.root / 'config',
-                    settings,
-                    appdata,
-                    marker_inventory,
-                )
-                completed('dataPreservation', 'dataPreservation')
-                manifest = {
-                    'schemaVersion': 2,
-                    'sourceSha': source,
-                    'githubRunId': os.environ['GITHUB_RUN_ID'],
-                    'githubAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
-                    'os': 'Windows Server 2025',
-                    'image': os.environ['ImageVersion'],
-                    'osBuild': str(sys.getwindowsversion().build),
-                    'architecture': 'x64',
-                    'webview2Version': runtime,
-                    'installerSha256': record['artifact']['sha256'],
-                    'payloadSha256': record['payloadIdentity'],
-                    'outcomes': outcomes,
-                    'limits': evidence.LIMITS,
-                    'images': images,
-                }
-                private_json(staging / 'manifest.json', manifest)
-                evidence.validate(
-                    staging,
-                    expected_source=source,
-                    expected_run=os.environ['GITHUB_RUN_ID'],
-                    expected_attempt=os.environ['GITHUB_RUN_ATTEMPT'],
-                )
+        with candidate(args, source, scratch) as (installer, verify_current, record, expected):
+            program = scratch / 'program'
+            if os.path.lexists(appdata):
+                raise ValueError('Pre-existing product app-data refused')
+            installed, registered = install(installer, program, expected, record['version'])
+            completed('artifactVerificationAndInstall', 'install')
+            state.mkdir(appdata)
+            marker = appdata / 'T0341-synthetic-preservation.txt'
+            state.write_file(marker, ('T0341-' + str(uuid.uuid4())).encode())
+            marker_inventory = inventory(appdata)
+            run = InstalledRun(scratch, program, build_identity(record), installed, verify_current)
+            run.start(run.binary)
+            completed('nativeAdmissionAndHydration', 'identity', 'hydration')
+            run.denials()
+            run.command({'type': 'click', 'target': 'Sync'})
+            run.wait(lambda o: o['view'] == 'Sync', 'Hydrated Sync navigation')
+            run.command({'type': 'click', 'target': 'Back to chat'})
+            run.wait(lambda o: o['view'] == 'Trainer', 'Hydrated Trainer return')
+            completed('navigation', 'navigation')
+            sentinel = run.profile_scenario()
+            completed('goalsSave', 'goalsSave')
+            run.verify_restart(run.binary, sentinel)
+            run.denials()
+            completed('restartReadback', 'restartReadback')
+            images = run.captures(staging)
+            completed('captureRestore', 'captureRestore')
+            run.stop()
+            run.check_current()
+            completed('ownedSettlement', 'settlement')
+            with contextlib.closing(readonly(run.database)) as database:
+                preserved = fingerprint(database)
+            settings = inventory(run.root / 'config')
+            verify_current()
+            replace_program(installer, program, expected, registered)
+            assert_preserved(
+                run.database,
+                preserved,
+                run.root / 'config',
+                settings,
+                appdata,
+                marker_inventory,
+            )
+            run.check_current()
+            completed('sameVersionProgramReplacement', 'programReplacement')
+            uninstall(program, registered, scratch)
+            completed('uninstall', 'uninstall')
+            run.stop()
+            assert_preserved(
+                run.database,
+                preserved,
+                run.root / 'config',
+                settings,
+                appdata,
+                marker_inventory,
+            )
+            completed('dataPreservation', 'dataPreservation')
+            manifest = {
+                'schemaVersion': 3,
+                'host': host['host'],
+                'sourceSha': source,
+                'githubRunId': os.environ['GITHUB_RUN_ID'],
+                'githubAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
+                'os': host['os'],
+                'image': os.environ.get('ImageVersion', 'unavailable'),
+                'osBuild': host['osBuild'],
+                'architecture': host['architecture'],
+                'webview2Version': runtime,
+                'installerSha256': record['artifact']['sha256'],
+                'payloadSha256': record['payloadIdentity'],
+                'outcomes': outcomes,
+                'limits': host['limits'],
+                'images': images,
+            }
+            private_json(staging / 'manifest.json', manifest)
+            evidence.validate(
+                staging,
+                expected_source=source,
+                expected_run=os.environ['GITHUB_RUN_ID'],
+                expected_attempt=os.environ['GITHUB_RUN_ATTEMPT'],
+                expected_host=host['host'],
+            )
         print(
             json.dumps(
                 {
@@ -787,6 +926,8 @@ def scenario(args):
                     'elapsedSeconds': round(time.monotonic() - started, 2),
                     'stageDurationsSeconds': durations,
                     'images': 6,
+                    'host': host['host'],
+                    'osBuild': host['osBuild'],
                     'inspection': 'not performed by runner; download and inspect individually',
                     'registry': 'uninstall registration removed; NSIS manufacturer install-location metadata retained unchanged',
                     'resources': 'authored synthetic data/marker retained only until ephemeral runner expiry; no primary access/copy-back',
@@ -816,13 +957,29 @@ def scenario(args):
         )
 
 
-def main():
+def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ['producer', 'record', 'scratch', 'evidence']:
+    parser.add_argument('--host', choices=sorted(evidence.HOSTS), required=True)
+    for name in ['scratch', 'evidence']:
         parser.add_argument('--' + name, type=Path, required=True)
-    args = parser.parse_args()
-    state.canonical(args.producer)
-    state.canonical(args.record)
+    parser.add_argument('--producer', type=Path, help="this job's verified producer")
+    parser.add_argument('--record', type=Path, help="the producer's verified release record")
+    parser.add_argument(
+        '--candidate', type=Path, help='the exact release triple handed over within this run'
+    )
+    args = parser.parse_args(argv)
+    if args.candidate is None and (args.producer is None or args.record is None):
+        parser.error('choose --producer with --record, or --candidate')
+    if args.candidate is not None and (args.producer is not None or args.record is not None):
+        parser.error('--candidate excludes --producer/--record')
+    for path in (args.producer, args.record, args.candidate):
+        if path is not None:
+            state.canonical(path)
+    return args
+
+
+def main():
+    args = arguments()
     with timing.recording('windows-installed', report=True):
         scenario(args)
 
