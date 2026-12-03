@@ -118,7 +118,8 @@ describe("HTTP through real production composition, official reader and SQLite",
   it("reads auto-sync settings and eligibility without touching SQLite or Garmin", async () => {
     const route = await import("../src/app/api/summary/route");
     const { getDatabase } = await import("../src/lib/db/connection");
-    const { saveCheckpoints } = await import("../src/lib/db/repository");
+    const { saveCheckpoints } =
+      await import("../src/lib/db/sync-state-repository");
     const { historyState, HISTORY_CHECKPOINT } =
       await import("../src/lib/garmin/history-policy");
     const { discoveryState, DISCOVERY_CHECKPOINT } =

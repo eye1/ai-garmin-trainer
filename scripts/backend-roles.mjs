@@ -140,7 +140,6 @@ const groups = [
       "supplement-repository",
       "migrations",
       "profile-repository",
-      "repository",
       "activity-repository",
       "activity-detail-repository",
       "activity-read-model-repository",

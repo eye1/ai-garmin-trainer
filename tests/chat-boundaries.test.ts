@@ -68,25 +68,46 @@ vi.mock("@/lib/ai/context", async (original) => ({
   ...(await original<typeof import("@/lib/ai/context")>()),
   buildTrainerContext: f.context,
 }));
-vi.mock("@/lib/db/repository", () => ({
+vi.mock("@/lib/db/connection", () => ({
+  getDatabase: () => {
+    throw new Error("Unexpected SQLite access in a mocked storage test.");
+  },
+}));
+vi.mock("@/lib/db/import-summary-repository", async (original) => ({
+  ...(await original<typeof import("@/lib/db/import-summary-repository")>()),
   dataCounts: f.counts,
+}));
+vi.mock("@/lib/db/activity-detail-repository", async (original) => ({
+  ...(await original<typeof import("@/lib/db/activity-detail-repository")>()),
   listActivityDetailAvailability: f.details,
+}));
+vi.mock("@/lib/db/activity-repository", async (original) => ({
+  ...(await original<typeof import("@/lib/db/activity-repository")>()),
   listRecentActivities: () => {
     f.order.push("activities");
     return [];
   },
+}));
+vi.mock("@/lib/db/daily-health-repository", async (original) => ({
+  ...(await original<typeof import("@/lib/db/daily-health-repository")>()),
   listTrainerRecoveryPreview: () => {
     f.order.push("health");
     return [];
   },
+}));
+vi.mock("@/lib/db/profile-repository", () => ({
   getTrainerProfile: () => {
     f.order.push("profile");
     return null;
   },
+}));
+vi.mock("@/lib/db/athlete-baseline-repository", () => ({
   getGarminAthleteBaseline: () => {
     f.order.push("athlete");
     return null;
   },
+}));
+vi.mock("@/lib/db/body-metrics-repository", () => ({
   getGarminBodyMetrics: () => {
     f.order.push("body");
     return null;

@@ -1,6 +1,6 @@
 import { loadEnvConfig } from "@next/env";
 import { backfillActivityEffortFields } from "../src/lib/garmin/composition";
-import { activityEffortCoverage } from "../src/lib/db/repository";
+import { activityEffortCoverage } from "../src/lib/db/activity-repository";
 
 loadEnvConfig(process.cwd());
 

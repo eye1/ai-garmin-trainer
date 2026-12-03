@@ -1,4 +1,4 @@
-import { getAppMetadata } from "../db/repository";
+import { getAppMetadata } from "../db/app-metadata-repository";
 import { configuredSecret, getOptionalEnv, type AppEnv } from "../env";
 
 const DISABLED_METADATA_KEY = "memory.user_disabled";

@@ -40,7 +40,7 @@ it.each([null, "", " ", "bad/id", " deleted ", "deleted"])(
   "repairs absent/invalid/stale metadata %s using stable order without retimestamping",
   async (saved) => {
     const repo = await import("@/lib/db/conversation-repository");
-    const metadata = await import("@/lib/db/repository");
+    const metadata = await import("@/lib/db/app-metadata-repository");
     const { getDatabase } = await import("@/lib/db/connection");
     repo.createConversation({ id: "a" });
     repo.createConversation({ id: "b" });
@@ -125,7 +125,7 @@ it.each([
 it("active deletion repairs preference; non-active/missing deletion preserves it and delete-last creates only the normal replacement", async () => {
   const repo = await import("@/lib/db/conversation-repository");
   const { conversations } = await import("@/lib/chat/conversation-composition");
-  const metadata = await import("@/lib/db/repository");
+  const metadata = await import("@/lib/db/app-metadata-repository");
   repo.createConversation({ id: "a" });
   repo.createConversation({ id: "b" });
   conversations.selectConversation("a");

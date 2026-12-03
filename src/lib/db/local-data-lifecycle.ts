@@ -1,8 +1,6 @@
 import { getDatabase } from "./connection";
 import { invalidateConversationHistory } from "./conversation-history";
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function clearChatAndProfile(): string[] {
   const db = getDatabase();
   db.transaction(() => {
@@ -35,8 +33,6 @@ const GARMIN_EXTRA_TABLES = [
   "garmin_data_coverage",
 ] as const;
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function clearGarminData(): string[] {
   const db = getDatabase();
   db.transaction(() => {

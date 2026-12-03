@@ -36,7 +36,15 @@ async function harness(
   account: Account,
   options: { limit?: string; cancelAfter?: number } = {},
 ) {
-  const repo = await import("../src/lib/db/repository");
+  const activityDetails =
+    await import("../src/lib/db/activity-detail-repository");
+  const activities = await import("../src/lib/db/activity-repository");
+  const athleteBaseline =
+    await import("../src/lib/db/athlete-baseline-repository");
+  const bodyMetrics = await import("../src/lib/db/body-metrics-repository");
+  const dailyHealth = await import("../src/lib/db/daily-health-repository");
+  const rawPayloads = await import("../src/lib/db/raw-payload-repository");
+  const syncState = await import("../src/lib/db/sync-state-repository");
   const extraRepo = await import("../src/lib/db/extra-data-repository");
   const local = await import("../src/lib/local-data/composition");
   const { createGarminImports } = await import("../src/lib/garmin/sync-import");
@@ -57,7 +65,7 @@ async function harness(
         clock: () => new Date(),
         archive: (entry) => {
           archived.push(entry);
-          repo.upsertGarminRawPayload(entry);
+          rawPayloads.upsertGarminRawPayload(entry);
         },
       });
       readers.push(reader);
@@ -65,41 +73,45 @@ async function harness(
     },
     store: {
       dataCounts: local.dataCounts,
-      healthHistoryBounds: repo.healthHistoryBounds,
-      finishSyncRun: repo.finishSyncRun,
-      getCheckpoint: repo.getCheckpoint,
+      healthHistoryBounds: dailyHealth.healthHistoryBounds,
+      finishSyncRun: syncState.finishSyncRun,
+      getCheckpoint: syncState.getCheckpoint,
       getGarminAthleteBaseline: local.getGarminAthleteBaseline,
       getGarminBodyMetrics: local.getGarminBodyMetrics,
-      listActivityIdsNeedingDetail: repo.listActivityIdsNeedingDetail,
-      listDailyHealthMissingGapDates: repo.listDailyHealthMissingGapDates,
+      listActivityIdsNeedingDetail:
+        activityDetails.listActivityIdsNeedingDetail,
+      listDailyHealthMissingGapDates:
+        dailyHealth.listDailyHealthMissingGapDates,
       listDailyHealthRepairCandidateDates:
-        repo.listDailyHealthRepairCandidateDates,
+        dailyHealth.listDailyHealthRepairCandidateDates,
       listDailyHealthIntensityRepairCandidateDates:
-        repo.listDailyHealthIntensityRepairCandidateDates,
+        dailyHealth.listDailyHealthIntensityRepairCandidateDates,
       listDailyHealthTrailingCandidateDates:
-        repo.listDailyHealthTrailingCandidateDates,
-      listStoredDailyHealthDates: repo.listStoredDailyHealthDates,
+        dailyHealth.listDailyHealthTrailingCandidateDates,
+      listStoredDailyHealthDates: dailyHealth.listStoredDailyHealthDates,
       listActivityIdsNeedingEffortBackfill:
-        repo.listActivityIdsNeedingEffortBackfill,
+        activities.listActivityIdsNeedingEffortBackfill,
       listRecentActivities: local.listRecentActivities,
-      recordActivityDetailAttempt: repo.recordActivityDetailAttempt,
+      recordActivityDetailAttempt: activityDetails.recordActivityDetailAttempt,
       recordGarminAthleteBaselineFailure:
-        repo.recordGarminAthleteBaselineFailure,
-      recordGarminBodyMetricsFailure: repo.recordGarminBodyMetricsFailure,
-      recordSyncRun: repo.recordSyncRun,
-      saveCheckpoints: repo.saveCheckpoints,
-      upsertActivities: repo.upsertActivities,
-      upsertActivityDetail: repo.upsertActivityDetail,
-      upsertActivityHrZoneTime: repo.upsertActivityHrZoneTime,
-      upsertDailyHealth: repo.upsertDailyHealth,
+        athleteBaseline.recordGarminAthleteBaselineFailure,
+      recordGarminBodyMetricsFailure:
+        bodyMetrics.recordGarminBodyMetricsFailure,
+      recordSyncRun: syncState.recordSyncRun,
+      saveCheckpoints: syncState.saveCheckpoints,
+      upsertActivities: activities.upsertActivities,
+      upsertActivityDetail: activityDetails.upsertActivityDetail,
+      upsertActivityHrZoneTime: activityDetails.upsertActivityHrZoneTime,
+      upsertDailyHealth: dailyHealth.upsertDailyHealth,
       upsertDailyExtras: (days) => extraRepo.upsertDailyExtras(days),
       upsertActivityListExtras: (items) =>
         extraRepo.upsertActivityListExtras(items),
       upsertFitActivityExtras: (garminId, extras) =>
         extraRepo.upsertFitActivityExtras(garminId, extras),
       recordExtraCoverage: (entries) => extraRepo.recordExtraCoverage(entries),
-      writeGarminAthleteBaselineRefresh: repo.writeGarminAthleteBaselineRefresh,
-      writeGarminBodyMetricsRefresh: repo.writeGarminBodyMetricsRefresh,
+      writeGarminAthleteBaselineRefresh:
+        athleteBaseline.writeGarminAthleteBaselineRefresh,
+      writeGarminBodyMetricsRefresh: bodyMetrics.writeGarminBodyMetricsRefresh,
       getDetailAvailability: (id) =>
         local.getActivityDetailForAnalytics(id).availability,
     },
@@ -114,7 +126,10 @@ async function harness(
     imports,
     readers,
     archived,
-    repo,
+    athleteBaseline,
+    bodyMetrics,
+    dailyHealth,
+    syncState,
     db: getDatabase(),
     FRESHNESS_CHECKPOINT,
     normalizeDailyHealth,
@@ -169,11 +184,11 @@ describe("official reader composed with import and SQLite", () => {
     expect(h.imports.syncSummary().sync.historical.state).toBe("complete");
     const keys = ["garmin_history_v1", "garmin_discovery_v1"];
     const pausedHistory = {
-      ...JSON.parse(h.repo.getCheckpoint(keys[0])!),
+      ...JSON.parse(h.syncState.getCheckpoint(keys[0])!),
       outcome: "cancelled",
     };
-    const discovery = JSON.parse(h.repo.getCheckpoint(keys[1])!);
-    h.repo.saveCheckpoints([
+    const discovery = JSON.parse(h.syncState.getCheckpoint(keys[1])!);
+    h.syncState.saveCheckpoints([
       [keys[0], JSON.stringify(pausedHistory)],
       [
         keys[1],
@@ -187,7 +202,7 @@ describe("official reader composed with import and SQLite", () => {
       state: "complete",
       action: null,
     });
-    const before = keys.map(h.repo.getCheckpoint);
+    const before = keys.map(h.syncState.getCheckpoint);
     vi.setSystemTime(new Date(NOW.getTime() + 3_599_999));
     expect(await h.imports.runAutoSync()).toBeNull();
     vi.setSystemTime(new Date(NOW.getTime() + 3_600_000));
@@ -197,7 +212,7 @@ describe("official reader composed with import and SQLite", () => {
       status: "completed",
       intent: "latest",
     });
-    expect(keys.map(h.repo.getCheckpoint)).toEqual(before);
+    expect(keys.map(h.syncState.getCheckpoint)).toEqual(before);
     const count = h.api.requests.length;
     expect(await h.imports.runAutoSync()).toBeNull();
     expect(h.api.requests).toHaveLength(count);
@@ -223,7 +238,7 @@ describe("official reader composed with import and SQLite", () => {
     vi.setSystemTime(new Date(NOW.getTime() + 48 * 3_600_000));
     expect(await h.imports.runAutoSync()).toBeNull();
     expect(h.api.requests).toHaveLength(failedCount);
-    expect(keys.map(h.repo.getCheckpoint)).toEqual(before);
+    expect(keys.map(h.syncState.getCheckpoint)).toEqual(before);
     expect(h.db.prepare("pragma integrity_check").get()).toEqual({
       integrity_check: "ok",
     });
@@ -277,14 +292,14 @@ describe("official reader composed with import and SQLite", () => {
     expect(
       h.db.prepare("select count(*) as n from activity_stream_point").get(),
     ).toEqual({ n: 6 });
-    expect(h.repo.getGarminAthleteBaseline()).toMatchObject({
+    expect(h.athleteBaseline.getGarminAthleteBaseline()).toMatchObject({
       source: "garmin_official",
       values: {
         configuredMaxHeartRateBpm: 188,
         availableTrainingDays: ["monday", "wednesday"],
       },
     });
-    expect(h.repo.getGarminBodyMetrics()).toMatchObject({
+    expect(h.bodyMetrics.getGarminBodyMetrics()).toMatchObject({
       source: "garmin_official",
       values: { weightKg: 70.2 },
     });
@@ -308,7 +323,9 @@ describe("official reader composed with import and SQLite", () => {
     account.days.set("2026-09-19", { hours: 14 });
     const h = await harness(account, { limit: "2026-09-01" });
     await h.imports.runGarminSync(undefined, { intent: "latest" });
-    const fresh = JSON.parse(h.repo.getCheckpoint(h.FRESHNESS_CHECKPOINT)!);
+    const fresh = JSON.parse(
+      h.syncState.getCheckpoint(h.FRESHNESS_CHECKPOINT)!,
+    );
     expect(fresh.days["2026-09-18"]).toMatchObject({
       source: "coverage",
       final: true,
@@ -391,14 +408,14 @@ describe("official reader composed with import and SQLite", () => {
     expect(h.db.prepare("select count(*) as n from activity").get()).toEqual({
       n: 2,
     });
-    expect(h.repo.getGarminBodyMetrics().values.weightKg).toBe(70.2);
+    expect(h.bodyMetrics.getGarminBodyMetrics().values.weightKg).toBe(70.2);
   });
 
   it("transitions legacy MCP state: recent 14 and non-final rechecked, older finals kept as legacy, other data untouched", async () => {
     const account = newAccount();
     populate(account);
     const h = await harness(account, { limit: "2026-09-01" });
-    h.repo.upsertDailyHealth([
+    h.dailyHealth.upsertDailyHealth([
       h.normalizeDailyHealth("2026-09-02", {
         summary: { movement: { steps: { value: 1111 } } },
       }),
@@ -414,7 +431,7 @@ describe("official reader composed with import and SQLite", () => {
       primaryId: final ? "w" : null,
       uploadedAt: final ? "2026-09-19T00:00:00.000Z" : null,
     });
-    h.repo.saveCheckpoints([
+    h.syncState.saveCheckpoints([
       [
         h.FRESHNESS_CHECKPOINT,
         JSON.stringify({
@@ -438,7 +455,9 @@ describe("official reader composed with import and SQLite", () => {
       )
       .run();
     await h.imports.runGarminSync(undefined, { intent: "latest" });
-    const fresh = JSON.parse(h.repo.getCheckpoint(h.FRESHNESS_CHECKPOINT)!);
+    const fresh = JSON.parse(
+      h.syncState.getCheckpoint(h.FRESHNESS_CHECKPOINT)!,
+    );
     expect(fresh.coverageTransition).toMatchObject({ version: 1 });
     expect(fresh.days["2026-09-02"]).toEqual({ final: true, source: "legacy" });
     expect(fresh.days["2026-09-18"]).toMatchObject({
@@ -455,7 +474,7 @@ describe("official reader composed with import and SQLite", () => {
         .prepare("select steps from daily_health where date = '2026-09-18'")
         .get(),
     ).toEqual({ steps: 5018 });
-    expect(h.repo.getCheckpoint("garmin_history_v1")).toBe(
+    expect(h.syncState.getCheckpoint("garmin_history_v1")).toBe(
       '{"retained":"unsupported-history"}',
     );
     expect(
@@ -473,11 +492,13 @@ describe("official reader composed with import and SQLite", () => {
     const account = newAccount();
     populate(account);
     const h = await harness(account, { limit: "2026-09-01" });
-    h.repo.saveCheckpoints([[h.FRESHNESS_CHECKPOINT, '{"version":99}']]);
+    h.syncState.saveCheckpoints([[h.FRESHNESS_CHECKPOINT, '{"version":99}']]);
     await expect(
       h.imports.runGarminSync(undefined, { intent: "latest" }),
     ).rejects.toThrow(/Unsupported latest freshness/);
-    expect(h.repo.getCheckpoint(h.FRESHNESS_CHECKPOINT)).toBe('{"version":99}');
+    expect(h.syncState.getCheckpoint(h.FRESHNESS_CHECKPOINT)).toBe(
+      '{"version":99}',
+    );
     expect(h.api.requests).toHaveLength(0);
   });
 
@@ -492,7 +513,7 @@ describe("official reader composed with import and SQLite", () => {
     const result = await run;
     expect(result.status).toBe("cancelled");
     const final = JSON.parse(
-      h.repo.getCheckpoint(h.FRESHNESS_CHECKPOINT) ?? '{"days":{}}',
+      h.syncState.getCheckpoint(h.FRESHNESS_CHECKPOINT) ?? '{"days":{}}',
     );
     expect(
       Object.values(final.days).some((d) => (d as { final: boolean }).final),
@@ -582,7 +603,7 @@ describe("official reader composed with import and SQLite", () => {
     saved.activities.page = 1;
     saved.activities.windowEnd = "2026-08-31";
     saved.health.nextDate = "2026-07-31";
-    h.repo.saveCheckpoints([[HISTORY_CHECKPOINT, JSON.stringify(saved)]]);
+    h.syncState.saveCheckpoints([[HISTORY_CHECKPOINT, JSON.stringify(saved)]]);
     await h.imports.runGarminSync(undefined, {
       intent: "history",
       interactive: true,
@@ -597,9 +618,9 @@ describe("official reader composed with import and SQLite", () => {
     expect(h.db.prepare("select count(*) as n from activity").get()).toEqual({
       n: 250,
     });
-    expect(JSON.parse(h.repo.getCheckpoint(HISTORY_CHECKPOINT)!).version).toBe(
-      1,
-    );
+    expect(
+      JSON.parse(h.syncState.getCheckpoint(HISTORY_CHECKPOINT)!).version,
+    ).toBe(1);
   });
 
   it("uses year-long daily summaries for automatic discovery with finite limits and no step-tool read", async () => {
@@ -614,7 +635,7 @@ describe("official reader composed with import and SQLite", () => {
     });
     expect(["completed", "budget-limited", "failed"]).toContain(result.status);
     const discovery = JSON.parse(
-      h.repo.getCheckpoint("garmin_discovery_v1") ?? "null",
+      h.syncState.getCheckpoint("garmin_discovery_v1") ?? "null",
     );
     expect(discovery?.hint?.source).toBe("official_daily_summaries");
     const hints = h.api.requests.filter(

@@ -32,7 +32,13 @@ const listRecentDailyHealth = vi.fn(() => [
 ]);
 
 const getHealthSupplements = vi.fn(() => null);
-vi.mock("@/lib/db/repository", () => ({
+vi.mock("@/lib/db/connection", () => ({
+  getDatabase: () => {
+    throw new Error("Unexpected SQLite access in a mocked storage test.");
+  },
+}));
+vi.mock("@/lib/db/daily-health-repository", async (original) => ({
+  ...(await original<typeof import("@/lib/db/daily-health-repository")>()),
   listRecentDailyHealth,
 }));
 vi.mock("@/lib/db/supplement-repository", () => ({

@@ -300,7 +300,7 @@ it("wires list/dashboard/health/summary/reference/tool reads to the same populat
 });
 
 it("reads only ten legacy dates with independent recovery coverage and composes actual context", async () => {
-  const repo = await import("../src/lib/db/repository");
+  const repo = await import("../src/lib/db/daily-health-repository");
   const extra = await import("../src/lib/db/extra-data-repository");
   const { officialDailyExtras } =
     await import("../src/lib/garmin/official-extra-normalize");
@@ -444,7 +444,7 @@ it("reads only ten legacy dates with independent recovery coverage and composes 
 });
 
 it("preserves populated-null/zero recovery and rejects free-text codes without multiplying children", async () => {
-  const repo = await import("../src/lib/db/repository");
+  const repo = await import("../src/lib/db/daily-health-repository");
   const { getDatabase } = await import("../src/lib/db/connection");
   const db = getDatabase();
   repo.upsertDailyHealth([

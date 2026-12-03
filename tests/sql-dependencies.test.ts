@@ -98,7 +98,7 @@ it("keeps analytical policy, use cases and erased contracts independent of outer
 it.each([
   'import type { AnalysisRow } from "../sql-analysis";',
   'export { createSqliteAnalyticalExecution } from "./sqlite-execution";',
-  'type Store = import("../../db/repository");',
+  'type Store = import("../../db/activity-repository");',
   'import type { NextRequest } from "next/server";',
   'import type { LanguageModel } from "ai";',
   'const io = import("node:fs");',

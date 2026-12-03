@@ -1,4 +1,7 @@
-import { getTrainerProfile, saveTrainerProfile } from "../db/repository";
+import {
+  getTrainerProfile,
+  saveTrainerProfile,
+} from "../db/profile-repository";
 import { createProfile } from "./application";
 
 export const trainerProfile = createProfile({

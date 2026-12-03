@@ -1,4 +1,4 @@
-import { setAppMetadata } from "../db/repository";
+import { setAppMetadata } from "../db/app-metadata-repository";
 import {
   LocalFailure,
   localException,

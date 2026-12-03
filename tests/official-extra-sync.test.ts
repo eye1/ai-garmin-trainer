@@ -148,7 +148,15 @@ function populate(account: Account) {
 }
 
 async function harness(account: Account) {
-  const repo = await import("../src/lib/db/repository");
+  const activityDetails =
+    await import("../src/lib/db/activity-detail-repository");
+  const activities = await import("../src/lib/db/activity-repository");
+  const athleteBaseline =
+    await import("../src/lib/db/athlete-baseline-repository");
+  const bodyMetrics = await import("../src/lib/db/body-metrics-repository");
+  const dailyHealth = await import("../src/lib/db/daily-health-repository");
+  const rawPayloads = await import("../src/lib/db/raw-payload-repository");
+  const syncState = await import("../src/lib/db/sync-state-repository");
   const extra = await import("../src/lib/db/extra-data-repository");
   const local = await import("../src/lib/local-data/composition");
   const { createGarminImports } = await import("../src/lib/garmin/sync-import");
@@ -165,45 +173,49 @@ async function harness(account: Account) {
         apiKey: () => "synthetic-key",
         fetch: api.fetch,
         clock: () => new Date(),
-        archive: repo.upsertGarminRawPayload,
+        archive: rawPayloads.upsertGarminRawPayload,
       }),
     store: {
       dataCounts: local.dataCounts,
-      healthHistoryBounds: repo.healthHistoryBounds,
-      finishSyncRun: repo.finishSyncRun,
-      getCheckpoint: repo.getCheckpoint,
+      healthHistoryBounds: dailyHealth.healthHistoryBounds,
+      finishSyncRun: syncState.finishSyncRun,
+      getCheckpoint: syncState.getCheckpoint,
       getGarminAthleteBaseline: local.getGarminAthleteBaseline,
       getGarminBodyMetrics: local.getGarminBodyMetrics,
-      listActivityIdsNeedingDetail: repo.listActivityIdsNeedingDetail,
-      listDailyHealthMissingGapDates: repo.listDailyHealthMissingGapDates,
+      listActivityIdsNeedingDetail:
+        activityDetails.listActivityIdsNeedingDetail,
+      listDailyHealthMissingGapDates:
+        dailyHealth.listDailyHealthMissingGapDates,
       listDailyHealthRepairCandidateDates:
-        repo.listDailyHealthRepairCandidateDates,
+        dailyHealth.listDailyHealthRepairCandidateDates,
       listDailyHealthIntensityRepairCandidateDates:
-        repo.listDailyHealthIntensityRepairCandidateDates,
+        dailyHealth.listDailyHealthIntensityRepairCandidateDates,
       listDailyHealthTrailingCandidateDates:
-        repo.listDailyHealthTrailingCandidateDates,
-      listStoredDailyHealthDates: repo.listStoredDailyHealthDates,
+        dailyHealth.listDailyHealthTrailingCandidateDates,
+      listStoredDailyHealthDates: dailyHealth.listStoredDailyHealthDates,
       listActivityIdsNeedingEffortBackfill:
-        repo.listActivityIdsNeedingEffortBackfill,
+        activities.listActivityIdsNeedingEffortBackfill,
       listRecentActivities: local.listRecentActivities,
-      recordActivityDetailAttempt: repo.recordActivityDetailAttempt,
+      recordActivityDetailAttempt: activityDetails.recordActivityDetailAttempt,
       recordGarminAthleteBaselineFailure:
-        repo.recordGarminAthleteBaselineFailure,
-      recordGarminBodyMetricsFailure: repo.recordGarminBodyMetricsFailure,
-      recordSyncRun: repo.recordSyncRun,
-      saveCheckpoints: repo.saveCheckpoints,
-      upsertActivities: repo.upsertActivities,
-      upsertActivityDetail: repo.upsertActivityDetail,
-      upsertActivityHrZoneTime: repo.upsertActivityHrZoneTime,
-      upsertDailyHealth: repo.upsertDailyHealth,
+        athleteBaseline.recordGarminAthleteBaselineFailure,
+      recordGarminBodyMetricsFailure:
+        bodyMetrics.recordGarminBodyMetricsFailure,
+      recordSyncRun: syncState.recordSyncRun,
+      saveCheckpoints: syncState.saveCheckpoints,
+      upsertActivities: activities.upsertActivities,
+      upsertActivityDetail: activityDetails.upsertActivityDetail,
+      upsertActivityHrZoneTime: activityDetails.upsertActivityHrZoneTime,
+      upsertDailyHealth: dailyHealth.upsertDailyHealth,
       upsertDailyExtras: (days) => extra.upsertDailyExtras(days),
       upsertActivityListExtras: (items) =>
         extra.upsertActivityListExtras(items),
       upsertFitActivityExtras: (id, value) =>
         extra.upsertFitActivityExtras(id, value),
       recordExtraCoverage: (entries) => extra.recordExtraCoverage(entries),
-      writeGarminAthleteBaselineRefresh: repo.writeGarminAthleteBaselineRefresh,
-      writeGarminBodyMetricsRefresh: repo.writeGarminBodyMetricsRefresh,
+      writeGarminAthleteBaselineRefresh:
+        athleteBaseline.writeGarminAthleteBaselineRefresh,
+      writeGarminBodyMetricsRefresh: bodyMetrics.writeGarminBodyMetricsRefresh,
       getDetailAvailability: (id) =>
         local.getActivityDetailForAnalytics(id).availability,
     },
@@ -666,7 +678,9 @@ describe("additional Garmin groups through foreground Sync", () => {
     populate(account);
     const h = await harness(account);
     await h.imports.runGarminSync(undefined, { intent: "latest" });
-    const repo = await import("../src/lib/db/repository");
+    const activityDetails =
+      await import("../src/lib/db/activity-detail-repository");
+    const activities = await import("../src/lib/db/activity-repository");
     account.files.set(
       "9001",
       fitFor({ laps: [{ index: 0, startOffset: 0, cadence: 77 }] }),
@@ -680,14 +694,15 @@ describe("additional Garmin groups through foreground Sync", () => {
     const api = accountApi(account);
     const details = createDetailImports(
       {
-        upsertActivities: repo.upsertActivities,
+        upsertActivities: activities.upsertActivities,
         listActivityIdsNeedingEffortBackfill:
-          repo.listActivityIdsNeedingEffortBackfill,
-        upsertActivityHrZoneTime: repo.upsertActivityHrZoneTime,
+          activities.listActivityIdsNeedingEffortBackfill,
+        upsertActivityHrZoneTime: activityDetails.upsertActivityHrZoneTime,
         getDetailAvailability: (id) =>
           local.getActivityDetailForAnalytics(id).availability,
-        upsertActivityDetail: repo.upsertActivityDetail,
-        recordActivityDetailAttempt: repo.recordActivityDetailAttempt,
+        upsertActivityDetail: activityDetails.upsertActivityDetail,
+        recordActivityDetailAttempt:
+          activityDetails.recordActivityDetailAttempt,
         upsertFitActivityExtras: (id, value) =>
           extra.upsertFitActivityExtras(id, value),
         upsertDailyExtras: (days) => extra.upsertDailyExtras(days),

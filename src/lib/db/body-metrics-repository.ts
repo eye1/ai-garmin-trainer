@@ -141,8 +141,6 @@ export function recordGarminBodyMetricsFailure(input: {
     );
 }
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function getGarminBodyMetrics(): GarminBodyMetricsDto {
   const db = getDatabase();
   const metrics = db

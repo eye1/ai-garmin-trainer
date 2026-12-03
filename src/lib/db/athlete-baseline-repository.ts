@@ -145,8 +145,6 @@ export function recordGarminAthleteBaselineFailure(input: {
     );
 }
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function getGarminAthleteBaseline(): GarminAthleteBaselineDto {
   const db = getDatabase();
   const baseline = db

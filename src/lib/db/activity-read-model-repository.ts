@@ -89,8 +89,6 @@ function getActivityHeartRateZoneTime(
   return streamHeartRateZoneTime(stream, baseline, activityDurationSec);
 }
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function getActivityDetailForAnalytics(
   garminId: string,
 ): ActivityAnalyticsDetail {

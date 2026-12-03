@@ -104,8 +104,6 @@ function normalizeActivityRow<T extends ActivityRow>(
   return { ...row, startedAt: new Date(row.startedAt) };
 }
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function listRecentActivities(limit = 12): NormalizedActivity[] {
   const rows = getDatabase()
     .prepare(
@@ -165,8 +163,6 @@ export function activityEffortCoverage(): ActivityEffortCoverage {
   return interpretEffortCoverage(row);
 }
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function listActivitiesForDashboard(
   options: {
     query?: string | null;
@@ -227,8 +223,6 @@ export function listActivitiesForDashboard(
   };
 }
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function getActivityByGarminId(
   garminId: string,
 ): NormalizedActivity | null {
@@ -242,8 +236,6 @@ export function getActivityByGarminId(
   return row ? { ...row, startedAt: new Date(row.startedAt) } : null;
 }
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function listActivitiesForComparison(
   limit?: number,
 ): NormalizedActivity[] {

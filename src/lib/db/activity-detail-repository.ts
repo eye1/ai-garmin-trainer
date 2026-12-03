@@ -209,8 +209,6 @@ export function listActivityIdsNeedingDetail(limit?: number): string[] {
   return rows.map((row) => row.garminId);
 }
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function activityDetailCoverage(): ActivityDetailCoverage {
   const row = getDatabase()
     .prepare(
@@ -231,8 +229,6 @@ export function activityDetailCoverage(): ActivityDetailCoverage {
   };
 }
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function listActivityDetailAvailability(
   limit = 25,
 ): ActivityDetailAvailability[] {

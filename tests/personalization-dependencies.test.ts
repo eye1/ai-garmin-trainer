@@ -107,8 +107,8 @@ it("keeps personalization applications and all erased contracts independent of s
 });
 it.each([
   'import type { MemoryRuntimeConfig } from "./config";',
-  'export type { SyncRunOptions } from "../db/repository";',
-  'type Store = import("../db/repository");',
+  'export type { SyncRunOptions } from "../db/sync-state-repository";',
+  'type Store = import("../db/activity-repository");',
   'import { activeMemoryStatus } from "./composition";',
   'import { createEmbedding } from "./embedding-adapter";',
   'import type { NextRequest } from "next/server";',

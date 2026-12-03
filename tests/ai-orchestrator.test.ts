@@ -103,18 +103,34 @@ vi.mock("@/lib/ai/sql-analysis", () => ({
 vi.mock("@/lib/ai/math-analysis", () => ({
   runMathAnalysis,
 }));
-vi.mock("@/lib/db/repository", () => ({
+vi.mock("@/lib/db/connection", () => ({
+  getDatabase: () => {
+    throw new Error("Unexpected SQLite access in a mocked storage test.");
+  },
+}));
+vi.mock("@/lib/db/activity-detail-repository", () => ({
   activityDetailCoverage,
+  listActivityDetailAvailability,
+}));
+vi.mock("@/lib/db/import-summary-repository", () => ({
   dataCounts,
   importSummary: vi.fn(() => ({ history: null })),
+}));
+vi.mock("@/lib/db/activity-repository", async (original) => ({
+  ...(await original<typeof import("@/lib/db/activity-repository")>()),
   getActivityByGarminId: vi.fn(),
+}));
+vi.mock("@/lib/db/activity-read-model-repository", async (original) => ({
+  ...(await original<
+    typeof import("@/lib/db/activity-read-model-repository")
+  >()),
   getActivityDetailForAnalytics: vi.fn(),
+}));
+vi.mock("@/lib/db/athlete-baseline-repository", () => ({
   getGarminAthleteBaseline,
+}));
+vi.mock("@/lib/db/body-metrics-repository", () => ({
   getGarminBodyMetrics,
-  listActivityDetailAvailability,
-  TRAINING_PLAN_CONTENT_MAX_LENGTH: 32000,
-  TRAINING_PLAN_TITLE_MAX_LENGTH: 120,
-  verifyActivityReference: vi.fn(),
 }));
 vi.mock("@/lib/db/training-plan-repository", () => ({
   getTrainingPlan: () => savedTrainingPlan,

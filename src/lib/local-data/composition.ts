@@ -1,4 +1,33 @@
-import * as storage from "../db/repository";
+import {
+  activityDetailCoverage as readActivityDetailCoverage,
+  listActivityDetailAvailability as readActivityDetailAvailability,
+} from "../db/activity-detail-repository";
+import {
+  getActivityDashboardDetail as readActivityDashboardDetail,
+  getActivityDetailForAnalytics as readActivityDetailForAnalytics,
+  getActivityGroundingExtras,
+  getActivityTerrainInput,
+} from "../db/activity-read-model-repository";
+import {
+  getActivityByGarminId as readActivityByGarminId,
+  listActivitiesForComparison,
+  listActivitiesForDashboard as readActivitiesForDashboard,
+  listRecentActivities as readRecentActivities,
+} from "../db/activity-repository";
+import { getGarminAthleteBaseline as readGarminAthleteBaseline } from "../db/athlete-baseline-repository";
+import { getGarminBodyMetrics as readGarminBodyMetrics } from "../db/body-metrics-repository";
+import {
+  listRecentDailyHealth,
+  listTrainerRecoveryPreview as readTrainerRecoveryPreview,
+} from "../db/daily-health-repository";
+import {
+  dataCounts as readDataCounts,
+  importSummary as readImportSummary,
+} from "../db/import-summary-repository";
+import {
+  clearChatAndProfile,
+  clearGarminData,
+} from "../db/local-data-lifecycle";
 import {
   getActivitySupplement,
   getHealthSupplements,
@@ -17,7 +46,7 @@ import { readTerrainTuning } from "./terrain-tuning-store";
 export { readTerrainTuning, writeTerrainTuning } from "./terrain-tuning-store";
 
 export const analyzeActivityTerrain = createTerrainAnalysis(
-  (id) => storage.getActivityTerrainInput(id),
+  getActivityTerrainInput,
   readTerrainTuning,
 );
 
@@ -38,25 +67,38 @@ export const {
   verifyActivityReference,
   summarizeSyncStatus,
 } = createLocalData({
-  ...storage,
+  listActivitiesForDashboard: readActivitiesForDashboard,
+  getActivityDashboardDetail: readActivityDashboardDetail,
+  listTrainerRecoveryPreview: readTrainerRecoveryPreview,
+  listRecentDailyHealth,
+  listRecentActivities: readRecentActivities,
+  getActivityByGarminId: readActivityByGarminId,
+  getActivityDetailForAnalytics: readActivityDetailForAnalytics,
+  listActivityDetailAvailability: readActivityDetailAvailability,
+  activityDetailCoverage: readActivityDetailCoverage,
+  dataCounts: readDataCounts,
+  importSummary: readImportSummary,
+  listActivitiesForComparison,
+  getGarminAthleteBaseline: readGarminAthleteBaseline,
+  getGarminBodyMetrics: readGarminBodyMetrics,
   getActivitySupplement,
   getHealthSupplements,
 });
 export function getActivityDashboardDetail(id: string) {
-  const dashboard = storage.getActivityDashboardDetail(id);
+  const dashboard = readActivityDashboardDetail(id);
   return dashboard
     ? { ...dashboard, terrainSections: analyzeActivityTerrain(id) }
     : null;
 }
 export const getActivityDashboard = createActivityDashboard(
-  (id) => storage.getActivityDashboardDetail(id),
+  readActivityDashboardDetail,
   analyzeActivityTerrain,
-  (id) => storage.getActivityGroundingExtras(id),
+  getActivityGroundingExtras,
 );
 const captureActivityDashboard = createActivityDashboardEvidence(
-  (id) => storage.getActivityDashboardDetail(id),
+  readActivityDashboardDetail,
   analyzeActivityTerrain,
-  (id) => storage.getActivityGroundingExtras(id),
+  getActivityGroundingExtras,
 );
 export function getActivityDashboardEvidence(id: string) {
   const captured = captureActivityDashboard(id);
@@ -64,4 +106,8 @@ export function getActivityDashboardEvidence(id: string) {
     ? { ...captured, source: activityImageSource(captured.visualInput) }
     : null;
 }
-export const deleteLocalData = createLocalDataDeletion(storage);
+export const deleteLocalData = createLocalDataDeletion({
+  clearChatAndProfile,
+  clearGarminData,
+  dataCounts: readDataCounts,
+});

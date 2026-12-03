@@ -11,8 +11,6 @@ import { getGarminAthleteBaseline } from "./athlete-baseline-repository";
 import { getGarminBodyMetrics } from "./body-metrics-repository";
 import { activityDetailCoverage } from "./activity-detail-repository";
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function dataCounts(): LocalDataCounts {
   const activityRow = getDatabase()
     .prepare("select count(*) as count from activity")
@@ -43,8 +41,6 @@ function summaryCheckpoint<T>(raw: string | null): T | null {
   }
 }
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function importSummary(): LocalImportSummary {
   const counts = dataCounts();
   const history = getCheckpoint("garmin_history_v1");

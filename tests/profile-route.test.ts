@@ -8,7 +8,7 @@ const getTrainerProfile = vi.fn(() => ({
 }));
 const saveTrainerProfile = vi.fn((profile) => profile);
 
-vi.mock("@/lib/db/repository", () => ({
+vi.mock("@/lib/db/profile-repository", () => ({
   getTrainerProfile,
   saveTrainerProfile,
 }));

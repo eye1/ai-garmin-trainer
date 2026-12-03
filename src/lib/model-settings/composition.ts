@@ -8,7 +8,7 @@ import {
   getAppMetadata,
   initializeAppMetadata,
   setAppMetadata,
-} from "@/lib/db/repository";
+} from "@/lib/db/app-metadata-repository";
 import { getOptionalEnv, hasConfiguredSecret, type AppEnv } from "@/lib/env";
 import { createModelSettings } from "./application";
 import { legacyChatCatalog, validateChatCatalog } from "./catalog";

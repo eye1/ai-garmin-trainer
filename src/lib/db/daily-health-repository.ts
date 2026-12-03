@@ -228,8 +228,6 @@ export function listDailyHealthTrailingCandidateDates(input: {
   return rows.map((row) => row.date);
 }
 
-/** @public Runtime capability passed by namespace through local-data/composition to
- * createLocalData/createLocalDataDeletion; Knip cannot follow that property use. */
 export function listRecentDailyHealth(limit = 14): NormalizedDailyHealth[] {
   return getDatabase()
     .prepare(
@@ -251,7 +249,6 @@ export function listRecentDailyHealth(limit = 14): NormalizedDailyHealth[] {
     .all(limit) as NormalizedDailyHealth[];
 }
 
-/** @public Context-only capability bound by local-data composition; no new days. */
 export function listTrainerRecoveryPreview(): TrainerRecoveryDay[] {
   const days = listRecentDailyHealth(10);
   const read = getDatabase().prepare(`
