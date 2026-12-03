@@ -250,6 +250,7 @@ def memory_controls(run, presentation_families=None, *, native_copy=False):
         lambda value: value['loaded'] and value['hasManual'] and not value['editing'],
         'manual saved',
     )
+    memory_wait(run, lambda value: value['statusNoticeVisible'], 'routine save notice shown')
     images = []
     run.capture_state = 'manual-saved'
     for preset in ['wide', 'narrow']:
@@ -257,6 +258,12 @@ def memory_controls(run, presentation_families=None, *, native_copy=False):
         image = run.command({'type': 'captureView', 'view': 'memory', 'preset': preset})
         images.append({'state': 'manual-saved', 'preset': preset, **image})
         private_json(run.root / ('memory-capture-' + preset + '.json'), images[-1])
+    memory_wait(
+        run,
+        lambda value: not value['statusNoticeVisible'],
+        'routine save notice auto-clears',
+        timeout=15,
+    )
     action('summary-edit')
     memory_wait(run, lambda value: value['editing'], 'whole generated summary editor')
     action('draft-update')
