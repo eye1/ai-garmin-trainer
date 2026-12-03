@@ -26,6 +26,19 @@ function memoryFailure(error: unknown): string {
   return "The local operation did not return a usable result.";
 }
 
+const MEMORY_SUCCESS_NOTICE_MS = 6000;
+const NO_NOTICE = { text: "", transient: false };
+const INITIAL_NOTICE = {
+  text: "Memory has not been inspected.",
+  transient: false,
+};
+const CAVEAT_NOTICE_ACTIONS: ReadonlySet<string> = new Set([
+  "retry",
+  "enable",
+  "import-pause",
+  "import-cancel",
+]);
+
 export type SummaryInspection = Omit<SummaryStatus, "usedByChat"> & {
   usedByChat: boolean;
   expected: SummaryVersion;
@@ -105,9 +118,25 @@ export function useMemoryFeature({
 }) {
   const [memory, setMemory] = useState<SummaryInspection | null>(null);
   const [summaryExpanded, setSummaryExpanded] = useState(false);
-  const [memoryMessage, setMemoryMessage] = useState(
-    "Memory has not been inspected.",
+  const [memoryNotice, setMemoryNotice] = useState(INITIAL_NOTICE);
+  const memoryMessage = memoryNotice.text;
+  const setMemoryMessage = useCallback(
+    (text: string, transient = false) =>
+      setMemoryNotice((current) =>
+        !transient && !current.transient && current.text === text
+          ? current
+          : { text, transient },
+      ),
+    [],
   );
+  useEffect(() => {
+    if (!memoryNotice.transient) return;
+    const timer = setTimeout(
+      () => setMemoryNotice(NO_NOTICE),
+      MEMORY_SUCCESS_NOTICE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [memoryNotice]);
   const [isMemoryLoading, setIsMemoryLoading] = useState(false);
   const [isMemoryReadUnavailable, setIsMemoryReadUnavailable] = useState(false);
   const reading = useRef<number | null>(null);
@@ -252,7 +281,7 @@ export function useMemoryFeature({
         if (request === sequence.current) setIsMemoryLoading(changing.current);
       }
     },
-    [setStatus],
+    [setStatus, setMemoryMessage],
   );
   const observeOrdinary =
     !!memory?.enabled &&
@@ -452,6 +481,8 @@ export function useMemoryFeature({
         currentInspection.current
           ? (feedback[action.action] ?? "Memory change checked.")
           : "Change committed, but saved state could not be inspected. Check again before another action.",
+        !!currentInspection.current &&
+          !CAVEAT_NOTICE_ACTIONS.has(action.action),
       );
     } catch (error) {
       currentInspection.current = null;
@@ -534,6 +565,7 @@ export function useMemoryFeature({
         await loadMemories(false);
         setMemoryMessage(
           "Shorter generated summary saved. Separate preferences and existing chat snapshots are unchanged.",
+          true,
         );
       }
     } catch (error) {

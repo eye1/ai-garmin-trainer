@@ -1268,6 +1268,9 @@
       updatedManual:
         rows.length === 1 && rows[0].textContent === memoryText(true),
       off: buttons.some((button) => name(button) === "Turn On"),
+      statusNoticeVisible: !!panel?.querySelector(
+        ".memory-notice[role='status']",
+      ),
       editing: !!panel?.querySelector("textarea"),
       rebuildVisible: visible(
         panel?.querySelector('[aria-label="Rebuild from chat history"]'),
