@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from release_set_test import write_platform
 import windows_package
 import windows_release
 
@@ -261,7 +262,7 @@ class WindowsPayloadTests(unittest.TestCase):
     def test_record_shape_names_platform_signing_and_exact_installer(self):
         self.assertEqual(
             windows_release.asset_name('1.2.3'),
-            'AI-Trainer-for-Garmin-Connect-1.2.3-windows-x64-setup.exe',
+            'Outbeat-1.2.3-windows-x64-setup.exe',
         )
         self.assertNotIn('notar', windows_release.SIGNING.lower())
         verified = {
@@ -306,6 +307,79 @@ class WindowsPayloadTests(unittest.TestCase):
                 self.root, self.release, 'a' * 64, {}, {}, record, self.root
             ):
                 pass
+
+
+class HandedOverCandidateTests(unittest.TestCase):
+    """The exact triple handed to another job of the same run; portable identity only."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.members = {
+            windows_package.BINARY: pe(0x8664),
+            'uninstall.exe': b'nsis uninstaller',
+            'resources/node.exe': pe(0x8664),
+            'resources/runtime/runtime.cjs': b'runtime',
+        }
+        payload = {
+            name: hashlib.sha256(data).hexdigest()
+            for name, data in self.members.items()
+            if name != 'uninstall.exe'
+        }
+        self.directory = write_platform(
+            self.root / 'candidate', 'windows-x64', version='1.2.3', commit='a' * 40
+        ).parent
+        record_path = self.directory / windows_release.RECORD
+        record = json.loads(record_path.read_text())
+        record['payloadIdentity'] = windows_release.inventory_identity(payload)
+        record_path.write_text(json.dumps(record))
+        self.work = self.root / 'work'
+        self.work.mkdir()
+
+    def enter(self, members=None, source='a' * 40, version='1.2.3'):
+        fake = FakeSevenZip(members or self.members)
+        patches = [
+            patch('windows_package.subprocess.run', side_effect=fake),
+            patch('windows_package.extractor', return_value=Path('7z.exe')),
+            patch('windows_release.check', return_value=(version, 'notes')),
+        ]
+        for item in patches:
+            item.start()
+            self.addCleanup(item.stop)
+        return windows_release.handed_over(Path('repo'), self.directory, source, self.work)
+
+    def test_exact_current_source_triple_yields_its_installer_and_payload(self):
+        with self.enter() as (installer, verify_current, record, payload):
+            self.assertEqual(installer.name, 'Outbeat-1.2.3-windows-x64-setup.exe')
+            self.assertEqual(record['commit'], 'a' * 40)
+            self.assertNotIn('uninstall.exe', payload)
+            verify_current()
+
+    def test_other_source_version_payload_architecture_or_extra_member_refuse(self):
+        cases = [
+            ({'source': 'b' * 40}, 'exact current-source'),
+            ({'version': '1.2.4'}, 'exact current-source'),
+            (
+                {'members': {**self.members, 'resources/runtime/runtime.cjs': b'changed'}},
+                'payload differs',
+            ),
+            ({'members': {**self.members, windows_package.BINARY: pe(0xAA64)}}, 'payload differs'),
+        ]
+        for options, message in cases:
+            with self.subTest(options=list(options)), self.assertRaisesRegex(ValueError, message):
+                with self.enter(**options):
+                    pass
+        (self.directory / 'extra.log').write_text('not part of the triple')
+        with self.assertRaisesRegex(ValueError, 'exact current-source'):
+            with self.enter():
+                pass
+
+    def test_installer_changed_after_admission_refuses(self):
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            with self.enter() as (installer, verify_current, _, _):
+                installer.write_bytes(b'replaced')
+                verify_current()
 
 
 if __name__ == '__main__':

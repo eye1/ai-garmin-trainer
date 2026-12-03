@@ -76,7 +76,8 @@ class EvidenceContracts(unittest.TestCase):
     def manifest(self):
         run, boot = str(uuid.uuid4()), str(uuid.uuid4())
         return {
-            'schemaVersion': 2,
+            'schemaVersion': 3,
+            'host': evidence.SERVER,
             'sourceSha': 'a' * 40,
             'githubRunId': '123',
             'githubAttempt': '1',
@@ -88,7 +89,7 @@ class EvidenceContracts(unittest.TestCase):
             'installerSha256': 'b' * 64,
             'payloadSha256': 'c' * 64,
             'outcomes': {key: 'passed' for key in evidence.STAGES},
-            'limits': evidence.LIMITS,
+            'limits': evidence.HOSTS[evidence.SERVER]['limits'],
             'images': [
                 {
                     'file': f'{view}-{preset}.png',
@@ -140,12 +141,32 @@ class EvidenceContracts(unittest.TestCase):
                 lambda v: v['images'][0].update(width=True),
                 lambda v: v['images'].append(v['images'][0]),
                 lambda v: v.update(image='C:\\private\\path'),
+                lambda v: v.update(schemaVersion=2),
+                lambda v: v.update(host='windows-10-x64'),
+                lambda v: v.update(os='Windows 11'),
+                lambda v: v.update(architecture='x64-emulated-on-arm64'),
+                lambda v: v.update(limits=evidence.HOSTS[evidence.WINDOWS11]['limits']),
             ]:
                 changed = copy.deepcopy(valid)
                 change(changed)
                 (root / 'manifest.json').write_text(json.dumps(changed))
                 with self.assertRaises((ValueError, TypeError)):
                     evidence.validate(root, expected_source='a' * 40)
+            (root / 'manifest.json').write_text(json.dumps(valid))
+            with self.assertRaisesRegex(ValueError, 'platform evidence'):
+                evidence.validate(root, expected_host=evidence.WINDOWS11)
+            windows11 = {
+                **copy.deepcopy(valid),
+                'host': evidence.WINDOWS11,
+                **{
+                    key: evidence.HOSTS[evidence.WINDOWS11][key]
+                    for key in ('os', 'architecture', 'limits')
+                },
+            }
+            (root / 'manifest.json').write_text(json.dumps(windows11))
+            self.assertEqual(evidence.validate(root, expected_host=evidence.WINDOWS11), windows11)
+            with self.assertRaisesRegex(ValueError, 'platform evidence'):
+                evidence.validate(root, expected_host=evidence.SERVER)
             (root / 'manifest.json').write_text(json.dumps(valid))
             (root / 'raw.log').write_text('never eligible')
             with self.assertRaises(ValueError):
@@ -382,8 +403,117 @@ class LifecycleContracts(unittest.TestCase):
             mock.patch.object(app, 'registration') as registry,
         ):
             with self.assertRaises(ValueError):
-                app.prerequisite()
+                app.prerequisite(evidence.SERVER)
             registry.assert_not_called()
+
+    def host(self, native, runner, processor, product_type, build):
+        version = mock.Mock(product_type=product_type, build=build)
+        return (
+            mock.patch.object(app, 'native_machine', return_value=native),
+            mock.patch.object(app.sys, 'getwindowsversion', create=True, return_value=version),
+            mock.patch.dict(
+                os.environ, {'RUNNER_ARCH': runner, 'PROCESSOR_ARCHITECTURE': processor}
+            ),
+        )
+
+    def test_host_selector_admits_only_the_explicitly_selected_environment(self):
+        server = (app.MACHINE_X64, 'X64', 'AMD64', 3, 26100)
+        windows11 = (app.MACHINE_ARM64, 'ARM64', 'AMD64', 1, 26200)
+        cases = [
+            (evidence.SERVER, server, True),
+            (evidence.WINDOWS11, windows11, True),
+            (evidence.WINDOWS11, server, False),
+            (evidence.SERVER, windows11, False),
+            (evidence.SERVER, (app.MACHINE_X64, 'X64', 'AMD64', 1, 26100), False),
+            (evidence.WINDOWS11, (app.MACHINE_X64, 'X64', 'AMD64', 1, 26100), False),
+            (evidence.WINDOWS11, (app.MACHINE_ARM64, 'ARM64', 'ARM64', 1, 19045), False),
+            (evidence.WINDOWS11, (app.MACHINE_ARM64, 'ARM64', 'AMD64', 3, 26100), False),
+            (evidence.WINDOWS11, (app.MACHINE_ARM64, 'X64', 'AMD64', 1, 26200), False),
+            ('windows-10-x64', server, False),
+        ]
+        for host, facts, admitted in cases:
+            patches = self.host(*facts)
+            with self.subTest(host=host, facts=facts), patches[0], patches[1], patches[2]:
+                if admitted:
+                    selected = app.select_host(host)
+                    self.assertEqual(selected['host'], host)
+                    self.assertEqual(selected['osBuild'], str(facts[4]))
+                    self.assertEqual(selected['os'], evidence.HOSTS[host]['os'])
+                else:
+                    with self.assertRaisesRegex(ValueError, 'Selected hosted Windows'):
+                        app.select_host(host)
+
+    def test_arguments_choose_exactly_one_candidate_source_and_a_host(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name).resolve()
+            common = ['--scratch', str(root / 's'), '--evidence', str(root / 'e')]
+            args = app.arguments(['--host', evidence.WINDOWS11, '--candidate', str(root), *common])
+            self.assertEqual(args.candidate, root)
+            for invalid in [
+                ['--candidate', str(root), *common],
+                ['--host', evidence.SERVER, *common],
+                ['--host', evidence.SERVER, '--producer', str(root), *common],
+                [
+                    '--host',
+                    evidence.SERVER,
+                    '--candidate',
+                    str(root),
+                    '--record',
+                    str(root),
+                    *common,
+                ],
+                ['--host', 'windows-10-x64', '--candidate', str(root), *common],
+            ]:
+                with self.subTest(invalid=invalid), self.assertRaises(SystemExit):
+                    app.arguments(invalid)
+
+    def test_allocation_only_as_direct_children_of_one_runner_or_user_temp(self):
+        with tempfile.TemporaryDirectory() as runner, tempfile.TemporaryDirectory() as user:
+            runner, user = Path(runner).resolve(), Path(user).resolve()
+            (user / 'Temp').mkdir()
+            env = {'RUNNER_TEMP': str(runner), 'LOCALAPPDATA': str(user)}
+
+            def args(scratch, evidence):
+                return mock.Mock(scratch=scratch, evidence=evidence)
+
+            with (
+                mock.patch.dict(os.environ, env),
+                mock.patch.object(app.state, 'mkdir', side_effect=lambda path: path),
+            ):
+                for root in (runner, user / 'Temp'):
+                    self.assertEqual(
+                        app.allocate(args(root / 's', root / 'e')), (root / 's', root / 'e')
+                    )
+                for scratch, evidence in [
+                    (runner / 's', user / 'Temp' / 'e'),
+                    (runner / 'nested' / 's', runner / 'e'),
+                    (user / 's', user / 'e'),
+                ]:
+                    with self.subTest(scratch=scratch), self.assertRaises(ValueError):
+                        app.allocate(args(scratch, evidence))
+
+    def test_registration_must_name_owned_program_and_installed_version(self):
+        program = Path('C:/owned/program')
+        good = {
+            'user-1-uninstall': {
+                'DisplayName': app.PRODUCT,
+                'DisplayVersion': '1.2.3',
+                'Publisher': 'codexa',
+                'InstallLocation': '"' + str(program) + '"',
+                'UninstallString': '"' + str(program / 'uninstall.exe') + '"',
+            },
+            'user-1-manufacturer': {'': str(program)},
+        }
+        with mock.patch.object(app, 'shortcuts', return_value=[]):
+            app.check_registered(good, program, '1.2.3')
+            for changed in [
+                {},
+                {'user-1-uninstall': {**good['user-1-uninstall'], 'DisplayVersion': '1.2.2'}},
+            ]:
+                with self.assertRaises(ValueError):
+                    app.check_registered(changed or {}, program, '1.2.3')
+            with self.assertRaisesRegex(ValueError, 'version'):
+                app.check_registered(good, program, '1.2.4')
 
     def test_real_appdata_and_saved_state_loss_are_not_vacuous_scratch_survival(self):
         with tempfile.TemporaryDirectory() as name:
@@ -440,7 +570,11 @@ class LifecycleContracts(unittest.TestCase):
             with (
                 mock.patch.object(app, 'listening', return_value=False),
                 mock.patch.object(app, 'webview_processes', return_value=1),
-                mock.patch.object(app.time, 'monotonic', side_effect=[0, 1, 31]),
+                mock.patch.object(
+                    app.time,
+                    'monotonic',
+                    side_effect=[0, 1, 31 + app.WEBVIEW_QUERY_SECONDS],
+                ),
                 mock.patch.object(app.time, 'sleep'),
             ):
                 with self.assertRaises(RuntimeError):

@@ -1,8 +1,10 @@
-# Windows x64 alpha
+# Windows 11 x64
 
-The last Windows x64 alpha is [v0.1.4](../../../releases/tag/v0.1.4), with its original _Garmin Trainer_ installer name. Latest is macOS-only 0.2.0 and contains no Windows installer. Windows is experimental and outside supported macOS ARM64. Qualification is **hosted Windows Server 2025 x64 only**: not Windows 11, Windows 10 or ARM support. ARM runner availability is not testing.
+Windows 11 x64 is a supported platform. Every regular release ships an unsigned per-user installer, `Outbeat-<version>-windows-x64-setup.exe`, next to the macOS ARM64 DMG, built once by GitHub Actions from the same merged commit. Releases up to 0.1.4 used the _Garmin Trainer_ name; upgrading from that legacy Windows program is not supported.
 
-The mechanisms and build instructions below describe current `x86_64-pc-windows-msvc` source, including the renamed unsigned per-user NSIS installer, not a newly published or currently qualified Windows build.
+**Tested basis.** Each release's exact installer passes automated GitHub-hosted checks on Windows 11 (ARM runner, the x64 app under emulation) and Windows Server 2025 x64, plus an upgrade from the previous Outbeat Windows release when one exists. An operator runs the [hands-on check](#hands-on-windows-11-check) on real x64 Windows 11 when a [re-test trigger](#hands-on-re-test-triggers) applies; release notes claim a hands-on test only for a release that actually had one.
+
+**Not supported:** Windows 10, Windows on ARM as a target platform (the ARM runner only emulates the x64 app), code signing, auto-update, upgrades from the legacy _Garmin Trainer_ Windows program, and existing-database migration through the source CLI on Windows. A release that includes Windows and changes the database schema stops for a separate operator decision.
 
 ## What is the same
 
@@ -19,6 +21,8 @@ The mechanisms and build instructions below describe current `x86_64-pc-windows-
 
 ## Build from source (Windows x64 host)
 
+Releases are built only by `windows.yml`; a local build is for development.
+
 Install Git, Node 22/npm, Python 3.12 (`python`), Rust 1.98/MSVC with Visual Studio C++ tools, 7-Zip in `Program Files\7-Zip`, and WebView2 Runtime.
 
 ```powershell
@@ -33,7 +37,7 @@ Native-host only: pinned Node 22.23.4 archive verification, in-memory Node/SQLit
 
 Installs without elevation under `%LOCALAPPDATA%\Outbeat`, with shortcuts/uninstaller but no service, startup entry, updater or login item. SmartScreen may warn/refuse: do not disable protections or bypass trust. Missing WebView2 stops before installation; the installer never downloads it.
 
-Uninstall preserves DB/settings/tokens in `%APPDATA%\com.codexa.garmin-trainer.desktop`; the stock delete-data option is removed. Program replacement preserves private state, but qualification covers only reusing the exact same-version installer after owned shutdown. Earlier/development-version upgrades and downgrades remain unqualified; silent/update downgrade refusal is a contract, not normal-use proof. **Windows existing-database migration via the source CLI is not qualified** because maintenance retains POSIX uid/mode assumptions. Startup never migrates.
+Uninstall preserves DB/settings/tokens in `%APPDATA%\com.codexa.garmin-trainer.desktop`; the stock delete-data option is removed. Installing a newer release over an older one replaces the program and keeps private state; the [upgrade check](#upgrade-check) covers the previous Outbeat release to the candidate when both keep the same schema. A silent upgrade leaves previous-version files that the new release no longer ships in the program directory; the check reports them and uninstall leaves only them. Downgrades are unsupported; silent/update downgrade refusal is a contract, not normal-use proof. **Windows existing-database migration via the source CLI is not qualified** because maintenance retains POSIX uid/mode assumptions. Startup never migrates.
 
 ## Package and verify without installing
 
@@ -43,27 +47,37 @@ npm run release -- package --platform windows-x64 --execute --bundle $REL --scra
 npm run release -- verify --platform windows-x64 --bundle $REL --scratch <private-scratch> --record <printed release-windows-x64.json>
 ```
 
-Keep the build's npm environment; direct `release.py` context mismatches refuse. Package copies the stamped installer to `AI-Trainer-for-Garmin-Connect-<version>-windows-x64-setup.exe` and creates checksum/record, never rebuilds/relabels. Verify validates member names before owned 7-Zip extraction, then exact payload/x64 PE/resources/licenses/private exclusions. It never executes the installer. No macOS size budget applies.
+Keep the build's npm environment; direct `release.py` context mismatches refuse. Package copies the stamped installer to `Outbeat-<version>-windows-x64-setup.exe` and creates checksum/record, never rebuilds/relabels. Release sets still read the historical `AI-Trainer-for-Garmin-Connect-` and `Garmin-Trainer-` names. Verify validates member names before owned 7-Zip extraction, then exact payload/x64 PE/resources/licenses/private exclusions. It never executes the installer. No macOS size budget applies.
 
 ## On-demand execution
 
-`windows.yml` is manual-only and non-required in protection; PRs/pushes allocate nothing. Ubuntu Validate/macOS nightly triggers are unchanged.
+`windows.yml` is manual-only and non-required in protection; PRs/pushes allocate nothing. Ubuntu Validate/macOS nightly triggers are unchanged. One dispatch runs every check:
+
+| Job       | Runner           | Does                                                                                                                                               |
+| --------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `x64`     | `windows-2025`   | Tests, build, package/verify, backend smoke and the [installed scenario](#installed-app-scenario-and-narrow-evidence-exception) on Server 2025 x64 |
+| `win11`   | `windows-11-arm` | The same installed scenario on Windows 11 with the **same x64 installer** under emulation                                                          |
+| `upgrade` | `windows-2025`   | The [upgrade check](#upgrade-check) from the previous Outbeat Windows release                                                                      |
+| `export`  | `windows-2025`   | Only with `release_export=true`; see [release export](#explicit-exact-candidate-release-export)                                                    |
+| `verdict` | `ubuntu-24.04`   | Always runs: each job's actual result, runner label and timing in the run summary                                                                  |
+
+`x64` hands its exact verified release triple to `win11`, `upgrade` and `export` through a run-scoped artifact kept one day (no private data). Consumers accept it only when the record names the tested source and current version and the installer's extracted payload reproduces the record's payload identity with x64 binaries; this is portable identity, not producer admission. Nothing is built on the ARM runner; its x64 Node and Python run only the scenario harness.
 
 ```bash
 gh workflow run windows.yml --ref <branch>
 gh run list --workflow windows.yml --event workflow_dispatch --branch <branch> --limit 5
-gh run view <run-id> --json headSha,event,status,conclusion,url
+gh run view <run-id> --json headSha,event,status,conclusion,url,jobs
 ```
 
-Default `release_export=false` omits binary export, **not qualification**. Explicit `-f release_export=true` selects the separate export below, not publication.
+Default `release_export=false` omits the binary export, **not any check**. `-f release_export=true` adds the export, not publication. Then, before dependencies/Rust/resources/native builds, the [rendered preflight](release.md#rendered-disclosure-preflight) checks `release-notes/windows-preflight.json`, which the cut updates for the release being exported. Between cuts that context describes the previous Windows release, so ordinary runs skip this step; a stale or contradictory context refuses an export early.
 
-Before dependencies/Rust/resources/native builds, [rendered preflight](release.md#rendered-disclosure-preflight) checks `release-notes/windows-preflight.json`. It remains frozen at 0.1.4 while newer releases are macOS-only, so the manual Windows job refuses current source before expensive preparation. A future explicitly scoped Windows cut must update its prior-release/source/schema context and review current Windows disclosures; never infer Windows qualification from Latest or weaken the guard. Unknown/contradictory context or missing disclosure refuses early; placeholders are not artifact identities.
+Dispatch resolves once to immutable `github.sha`; every job's checkout/HEAD/`TESTED_SOURCE` must match. Compare provider `headSha` with the intended head. Later branch pushes require a new explicitly requested run; absent automatic Windows checks are not green evidence.
 
-Dispatch resolves once to immutable `github.sha`; checkout/HEAD/`TESTED_SOURCE` must match. Compare provider `headSha` with the intended head. Later branch pushes require a new explicitly requested run; absent automatic Windows checks are not green evidence.
+**Windows 11 host.** The scenario admits a host only through its explicit `--host` selector: `windows-server-2025-x64` needs a native x64 Server, `windows-11-arm64-x64-emulation` needs a native ARM64 client build ≥ 22000 on an ARM64 runner. Anything else refuses before installation. If WebView2/Tauri cannot run the x64 app under emulation there, the job fails; that stops for an operator decision and is never relabeled as passing.
 
 ## Installed-app scenario and narrow evidence exception
 
-After build/package/verify/backend checks, `npm run smoke:windows` uses that exact verified installer/record. It refuses non-hosted/non-Windows, dirty/mismatched source, existing registration/program/app-data/shortcuts, aliases, changed payload or missing WebView2. NSIS uses `/S /NS /D=<exclusive-runner-program-directory>`, with `/D` last and unquoted, including spaces. Installer/uninstaller start suspended in an invocation-owned job; wait for all descendants, including the forwarded temporary uninstaller. Timeout settles only that job. Installed bytes must match the payload; only generated `uninstall.exe` is additionally admitted and inventoried.
+After build/package/verify/backend checks, `npm run smoke:windows -- --host <host>` uses that exact verified installer/record (`--producer`/`--record` in `x64`, the handed-over `--candidate` triple in `win11`). It refuses non-hosted/non-Windows, dirty/mismatched source, existing registration/program/app-data/shortcuts, aliases, changed payload or missing WebView2. NSIS uses `/S /NS /D=<exclusive-runner-program-directory>`, with `/D` last and unquoted, including spaces. Installer/uninstaller start suspended in an invocation-owned job; wait for all descendants, including the forwarded temporary uninstaller. Timeout settles only that job. Installed bytes must match the payload; only generated `uninstall.exe` is additionally admitted and inventoried.
 
 The ordinary app uses schema-v2 admission, run-local ACL/file-ID/namespace owners, explicit settings/app-data/WebView/temp/DB roots and ownership stdin pipe. Never replace HOME/USERPROFILE or select normal singleton/settings. In-memory authored input drives actual hydrated Trainer/Sync/Profile navigation, controlled Goals Save, shutdown and fresh-boot restart/readback. Reject wrong-run/stale-boot access and preserve unrelated Profile fields.
 
@@ -75,19 +89,25 @@ After native/backend/WebView/endpoints/writer/namespace settlement, rerun the ex
 
 **Upload exception:** successful complete scenarios alone may upload exactly six masked synthetic PNGs and one closed sanitized source/runtime/scenario manifest, explicitly named, with three-day requested retention. No binaries, DB/sidecars, settings/keys/tokens, descriptors/capabilities, raw/unverified captures or logs. Public-repository artifacts must be disclosure-safe; retention is not privacy or immediate erasure. Other images, including macOS, remain no-upload.
 
-Download the exact run/attempt/source artifact via Actions, not a mirror; treat ZIP/manifest as untrusted:
+Each scenario host uploads its own artifact (`windows-installed-render-server-…` and `windows-installed-render-win11-…`). Download the exact run/attempt/source artifact via Actions, not a mirror; treat ZIP/manifest as untrusted:
 
 ```bash
 python3 scripts/desktop/windows_smoke_evidence.py --archive <downloaded.zip> \
   --directory <new-task-evidence-directory> --source <40-char-tested-SHA> \
-  --run <GitHub-run-id> --attempt <run-attempt>
+  --run <GitHub-run-id> --attempt <run-attempt> --host <windows-server-2025-x64|windows-11-arm64-x64-emulation>
 ```
 
-The destination must be absent. Validate exact members/types/bounds before exclusive extraction, then manifest/identities/hashes/PNGs. **Open all six images individually** and retain source/run/boot/view/preset/hash plus textual layout/masking/defect findings before expiry. Missing/expired images need fresh evidence. Never commit/mirror them. Masked blanks conceal data; own-WebView pixels prove neither chrome/focus/trusted input nor real services. Current manifest schema 2 includes programReplacement; schema 1 remains historical, not new-candidate qualification.
+The destination must be absent. Validate exact members/types/bounds before exclusive extraction, then manifest/identities/hashes/PNGs. **Open all six images individually** and retain source/run/boot/view/preset/hash plus textual layout/masking/defect findings before expiry. Missing/expired images need fresh evidence. Never commit/mirror them. Masked blanks conceal data; own-WebView pixels prove neither chrome/focus/trusted input nor real services. Current manifest schema 3 binds the host, OS, architecture and host-specific limits; schemas 1 and 2 remain historical, not new-candidate qualification.
+
+## Upgrade check
+
+The `upgrade` job selects the newest published stable release older than the candidate that carries the Outbeat Windows triple; legacy _Garmin Trainer_ installers are never selected. With none, it reports the fixed outcome `unavailable: no prior Outbeat Windows release`: not a pass, and the release has no automated upgrade evidence. The job itself still completes, because a failed job would make the run ineligible for export; read the outcome from its summary, its warning annotation and the verdict, never from the job's green status. An incomplete prior triple refuses.
+
+Otherwise, on a fresh Server 2025 x64 runner it downloads the prior triple, checks provider size/digest, checksum and record, refuses if the database schema changed since that release, and checks the prior installer's payload against its record. It installs the prior release, saves a synthetic Goals value through the prior app (authored synthetic database, app-data marker), installs the exact candidate over it and verifies: every candidate program file exact and only unchanged prior files left over, registration naming the candidate version, preserved database/settings/marker/schema version, the candidate app reading back the saved Goals, owned settlement and the preserving uninstall. Nothing is uploaded.
 
 ## Explicit exact-candidate release export
 
-`release_export=true` separately permits four public-safe files after native verification and the complete installed scenario: installer, `.exe.sha256`, `release-windows-x64.json` and `windows-release-export.json`. The closed v1 receipt binds source/run/attempt, installer/payload/member digests/sizes, scenario-manifest digest and passed outcomes. No private data or images. Artifact name binds run/attempt/full source; observe actual expiry despite three-day requested retention. This transports the exercised installer, never rebuilds/publishes it.
+`release_export=true` separately permits four public-safe files only after `x64` and `win11` succeeded and `upgrade` succeeded or reported exactly the no-prior-release outcome; any other failed, skipped or cancelled check blocks the export. The `export` job uploads: installer, `.exe.sha256`, `release-windows-x64.json` and `windows-release-export.json`. The closed v1 receipt binds source/run/attempt, installer/payload/member digests/sizes, the Server scenario-manifest digest and passed outcomes. No private data or images. Artifact name binds run/attempt/full source; observe actual expiry despite three-day requested retention. This transports the exercised installer, never rebuilds/publishes it.
 
 ```bash
 python3 scripts/desktop/windows_release_export.py download --source <SHA> \
@@ -105,10 +125,42 @@ The consumer checks live successful manual workflow/attempt/head/artifact, provi
 
 Proposed workload: toolchain facts, locked npm install, release/disclosure/identity/private-file/process tests, production resources/Node-SQLite probe, focused platform/ownership/renderer JS, locked native tests and synthetic packaged-backend smoke. Report actual stage/verdict/queue/runner times with failed/skipped/unavailable distinct; timeout stops rather than reducing coverage into success.
 
-Omit release/NSIS build, producer/package/final-installer qualification and every installed scenario/image/record/set/export/import/publication stage above. No `release_export` input, upload, candidate/qualification output or minted successful installed manifest/record. Always state **Development feedback only — not release qualification**. Resources or development receipts cannot substitute for the full workflow's current final installer, source/run/attempt, strict download and individual image inspection; real services, normal onboarding/trusted input/chrome and Windows 11/ARM remain unqualified.
+Omit release/NSIS build, producer/package/final-installer qualification and every installed scenario/image/record/set/export/import/publication stage above. No `release_export` input, upload, candidate/qualification output or minted successful installed manifest/record. Always state **Development feedback only — not release qualification**. Resources or development receipts cannot substitute for the full workflow's current final installer, source/run/attempt, strict download and individual image inspection; real services, normal onboarding/trusted input/chrome remain unqualified and it gives no Windows 11 evidence.
 
 Before implementation, prove manual least privilege, immutable source, useful workload enrollment and refusal/absence of qualification/export routes. Release consumers reject this workflow, missing manifest and forged/copied claims. Integration observes honest failed/skipped summaries and qualification only from a separate full success. Design grants no implementation/dispatch authority.
 
-## Evidence and deferred qualification
+## Hands-on Windows 11 check
 
-Rely on actual stage outcomes and individually inspected current-head captures, not build/backend-only health. The finite scenario uses no credentials/private services. Deferred: real Windows 11 per-user install/upgrade/uninstall/SmartScreen/WebView2/data preservation; native Settings/onboarding/menus/keys/focus/image labels; real provider/ChatGPT/Garmin access. Synthetic DOM actions are not OS input. The full ordinary macOS runner remains platform-specific; Windows has only the finite installed scenario above.
+An operator installs and exercises the **exact candidate installer** on real x64 Windows 11 (a rented Windows 365 Cloud PC or another real PC). The PC never builds or produces assets. Run every item and record pass or fail:
+
+1. Download the candidate installer and its `.sha256` from the candidate record or draft; compare `Get-FileHash -Algorithm SHA256 <installer>` with it.
+2. Run the installer. Note what SmartScreen shows for the unsigned installer and continue only through its own "More info → Run anyway"; never disable protection.
+3. Install completes without elevation; Outbeat appears in the Start menu.
+4. First run opens Settings; save them.
+5. ChatGPT sign-in opens the default browser and completes.
+6. Enter a Garmin Personal API key (see the key choice below).
+7. Sync latest completes.
+8. Send one chat message and get an answer.
+9. Save a weekly plan.
+10. Open the Health and Activity views.
+11. Typing, copy and paste work in chat and Settings.
+12. Quit (File → Exit) and reopen; the saved chat, plan and settings are there.
+13. After quitting, Task Manager shows no Outbeat, `node.exe` or WebView2 process left from the app.
+
+**Garmin key choice.** On a Microsoft-hosted Cloud PC the operator chooses between their own key (risk accepted) and a separate key revoked afterwards; record the choice, never the key.
+
+**Record** (in the release task, never in the repository): per-item pass/fail with a short note for each fail; Windows edition, version and build number (`winver`); PC type; the installer SHA-256, which must equal the candidate record; the key choice; the date. Screenshots stay private and are never committed or uploaded. A failed item stops the release for an operator decision.
+
+### Hands-on re-test triggers
+
+A release needs a new hands-on check when, since the last hands-on-tested release, any of these happened:
+
+- Windows-specific code changed: native Windows modules, the installer template (`src-tauri/windows/installer.nsi`), or process, path or private-state platform code.
+- A Windows bug was reported that the automated checks cannot reproduce.
+- Microsoft shipped a new major Windows 11 feature update (for example 25H2 → 26H2).
+
+Otherwise the release relies on the automated checks, and its notes must not imply a hands-on test.
+
+## Evidence and limits
+
+Rely on actual job outcomes and individually inspected current-head captures, not build/backend-only health. The automated scenario uses no credentials or private services. Not covered by automation: real SmartScreen/normal onboarding/menus/keys/focus/trusted input/window chrome and real ChatGPT/Garmin access; the hands-on check covers these only for the release it tested. Synthetic DOM actions are not OS input. The full ordinary macOS runner remains platform-specific.

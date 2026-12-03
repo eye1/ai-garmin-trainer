@@ -27,6 +27,7 @@
     "smoke:geometry": "python3 scripts/desktop/geometry_smoke.py",
     "smoke:snow-runs": "python3 scripts/desktop/snow_runs_smoke.py",
     "smoke:windows": "node scripts/desktop/python.mjs scripts/desktop/windows_app_smoke.py",
+    "smoke:windows-upgrade": "node scripts/desktop/python.mjs scripts/desktop/windows_upgrade.py",
     "smoke:chat": "python3 scripts/desktop/chat_smoke.py",
     "smoke:history": "python3 scripts/desktop/history_smoke.py",
     "smoke:history:live": "python3 scripts/desktop/history_live.py",

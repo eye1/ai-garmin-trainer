@@ -172,7 +172,9 @@ describe.runIf(windows)("Windows database writer admission", () => {
       holder.stdout!.once("data", () => resolve()),
     );
     try {
-      expect(() => acquireDatabaseWriter(path)).toThrow(/open elsewhere/);
+      expect(() => acquireDatabaseWriter(path)).toThrow(
+        /Exclusive database open failed \((EBUSY|EPERM|EACCES)\)\. Quit its owner/,
+      );
       expect(() => readFileSync(`${path}.trainer-writer`)).toThrow();
       expect(readFileSync(path)).toEqual(original);
     } finally {

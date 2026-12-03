@@ -12,7 +12,7 @@ curl -fsSL https://raw.githubusercontent.com/eye1/ai-garmin-trainer/main/install
 
 Then follow the [installation steps](#installation).
 
-Windows: the app also builds for Windows, but it has no maintainer yet. If you can help maintain and test it, [reply on this issue](../../issues/279).
+**Windows 11 (x64):** download `Outbeat-<version>-windows-x64-setup.exe` from a [release](../../releases/latest) that lists it and run it; it installs for your user only, without administrator rights. [Windows notes](docs/windows.md)
 
 [Install on macOS](#installation) · [Releases](../../releases/latest) · [Privacy](#privacy) · [Status and limits](#status-and-limits)
 
@@ -135,8 +135,8 @@ Run the app only for yourself on your own Mac. It has no sign-in of its own, and
 ## Status and limits
 
 - **Early software.** Version 0.1.x, built by one developer.
-- **Apple Silicon Macs only.** The experimental, unsupported Windows x64 alpha remains at [v0.1.4](../../releases/tag/v0.1.4), not Latest. See [Windows limits](docs/windows.md).
-- **Unsigned.** The download is not signed or notarized.
+- **Apple Silicon Macs and Windows 11 x64.** Each release page lists the platforms it includes. The Windows installer is checked automatically on Windows 11 and Windows Server 2025; Windows 10 and Windows on ARM are not supported. See [Windows limits](docs/windows.md).
+- **Unsigned.** The downloads are not signed or notarized, so macOS and Windows SmartScreen may warn before the first start.
 - **Garmin's Personal API is new.** It may change, keys can expire or be revoked, and its rate limits are not fully documented. [Garmin access risk](docs/garmin-risk.md)
 - **Personal use only.** Garmin offers the Personal API to individuals for their own data. Hosting this app for other people or sharing a key is not supported.
 - **Read-only.** The app does not send workouts, plans or settings to Garmin or to your watch.

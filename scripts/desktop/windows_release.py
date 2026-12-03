@@ -19,6 +19,7 @@ from ordinary_identity import document, provenance, resources_of, verify_ordinar
 import platform_files
 import platform_target
 from release_metadata import REPOSITORY, check, git
+import release_set
 from release_timing import stage
 import smoke_resources as resources
 import windows_package
@@ -51,8 +52,11 @@ PRIVATE = re.compile(
 )
 
 
+ASSET_PREFIX = 'Outbeat-'
+
+
 def asset_name(version):
-    return 'AI-Trainer-for-Garmin-Connect-' + version + '-windows-x64-setup.exe'
+    return ASSET_PREFIX + version + '-windows-x64-setup.exe'
 
 
 def regular(path):
@@ -93,6 +97,11 @@ def payload_checks(payload, release_dir, version):
             raise ValueError('Payload must contain Windows x64 native binaries: ' + name)
     if 'resources/runtime/node_modules/@resvg/resvg-wasm/index_bg.wasm' not in payload:
         raise ValueError('Required activity image rasterizer missing')
+    return inventory_identity(payload)
+
+
+def inventory_identity(payload):
+    """Digest of the extracted program inventory, bound into the release record."""
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
@@ -211,3 +220,57 @@ def transported(repo, release_dir, source, verified, inventory, record_path, scr
         finally:
             with resources.preserve_failure():
                 verify_current()
+
+
+def record_payload(installer, record, workspace):
+    """Extract a recorded installer without running it; its payload must match the record."""
+    if windows_package.digest(installer) != record['artifact']['sha256']:
+        raise ValueError('Installer differs from its release record')
+    with stage('recorded-payload-verify'):
+        extracted, payload = windows_package.payload(
+            windows_package.extractor(), installer, workspace
+        )
+    if inventory_identity(payload) != record['payloadIdentity']:
+        raise ValueError('Installer payload differs from its release record')
+    if windows_package.pe_machine(extracted / windows_package.BINARY) != X64:
+        raise ValueError('Installer payload is not a Windows x64 program')
+    return payload
+
+
+@contextlib.contextmanager
+def handed_over(repo, directory, source, workspace):
+    """The exact x64 candidate handed to another job of the same workflow run.
+
+    Portable identity only, not producer admission: the record must name this
+    tested source and current version, the directory must hold exactly the
+    release triple, and the installer's extracted payload must reproduce the
+    record's payload identity with x64 binaries. Nothing is rebuilt or relabeled.
+    """
+    record_path = directory / RECORD
+    record, entry, files = release_set.entry(record_path)
+    name = record['artifact']['name']
+    if (
+        entry['platform'] != PLATFORM
+        or record['commit'] != source
+        or record['version'] != check(repo)[0]
+        or name != asset_name(record['version'])
+        or {path.name for path in directory.iterdir()} != set(files)
+    ):
+        raise ValueError('Handed-over candidate is not the exact current-source release triple')
+    installer = directory / name
+    payload = record_payload(installer, record, workspace)
+
+    def verify_current():
+        with stage('handed-over-recheck'):
+            if (
+                document(record_path) != record
+                or windows_package.digest(installer) != record['artifact']['sha256']
+            ):
+                raise ValueError('Handed-over record/installer changed')
+
+    verify_current()
+    try:
+        yield installer, verify_current, record, payload
+    finally:
+        with resources.preserve_failure():
+            verify_current()
