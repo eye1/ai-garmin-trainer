@@ -807,10 +807,22 @@ def candidate(args, source, scratch):
             )
 
 
+def allocation_roots():
+    """Runner temp, or the runner user's own temp where the runner workspace's
+    ancestors grant other users delete rights (the app's private-state walk refuses those)."""
+    return {
+        str(state.canonical(Path(os.environ['RUNNER_TEMP']))),
+        str(state.canonical(Path(os.environ['LOCALAPPDATA']) / 'Temp')),
+    }
+
+
 def allocate(args):
-    runner_temp = state.canonical(Path(os.environ['RUNNER_TEMP']))
-    if any(str(path.parent) != str(runner_temp) for path in (args.scratch, args.evidence)):
-        raise ValueError('Only exclusive direct children of canonical RUNNER_TEMP may be allocated')
+    roots = allocation_roots()
+    parents = {str(path.parent) for path in (args.scratch, args.evidence)}
+    if len(parents) != 1 or not parents <= roots:
+        raise ValueError(
+            'Only exclusive direct children of one canonical runner or user temp may be allocated'
+        )
     return state.mkdir(args.scratch), state.mkdir(args.evidence)
 
 

@@ -467,6 +467,31 @@ class LifecycleContracts(unittest.TestCase):
                 with self.subTest(invalid=invalid), self.assertRaises(SystemExit):
                     app.arguments(invalid)
 
+    def test_allocation_only_as_direct_children_of_one_runner_or_user_temp(self):
+        with tempfile.TemporaryDirectory() as runner, tempfile.TemporaryDirectory() as user:
+            runner, user = Path(runner).resolve(), Path(user).resolve()
+            (user / 'Temp').mkdir()
+            env = {'RUNNER_TEMP': str(runner), 'LOCALAPPDATA': str(user)}
+
+            def args(scratch, evidence):
+                return mock.Mock(scratch=scratch, evidence=evidence)
+
+            with (
+                mock.patch.dict(os.environ, env),
+                mock.patch.object(app.state, 'mkdir', side_effect=lambda path: path),
+            ):
+                for root in (runner, user / 'Temp'):
+                    self.assertEqual(
+                        app.allocate(args(root / 's', root / 'e')), (root / 's', root / 'e')
+                    )
+                for scratch, evidence in [
+                    (runner / 's', user / 'Temp' / 'e'),
+                    (runner / 'nested' / 's', runner / 'e'),
+                    (user / 's', user / 'e'),
+                ]:
+                    with self.subTest(scratch=scratch), self.assertRaises(ValueError):
+                        app.allocate(args(scratch, evidence))
+
     def test_registration_must_name_owned_program_and_installed_version(self):
         program = Path('C:/owned/program')
         good = {

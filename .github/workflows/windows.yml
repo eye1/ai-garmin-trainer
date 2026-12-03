@@ -283,8 +283,10 @@ jobs:
         id: installed
         run: |
           $ErrorActionPreference = 'Stop'
-          $scratch = Join-Path $env:RUNNER_TEMP ('trainer-installed-' + [guid]::NewGuid())
-          $evidence = Join-Path $env:RUNNER_TEMP ('trainer-masked-evidence-' + [guid]::NewGuid())
+          # The ARM image's D:\a grants Authenticated Users Modify; the app refuses such private-state ancestors.
+          $root = Join-Path $env:LOCALAPPDATA 'Temp'
+          $scratch = Join-Path $root ('trainer-installed-' + [guid]::NewGuid())
+          $evidence = Join-Path $root ('trainer-masked-evidence-' + [guid]::NewGuid())
           npm run smoke:windows -- --host windows-11-arm64-x64-emulation `
             --candidate "$env:RUNNER_TEMP\candidate" --scratch $scratch --evidence $evidence
           if ($LASTEXITCODE -ne 0) { throw 'Windows 11 installed scenario failed' }
