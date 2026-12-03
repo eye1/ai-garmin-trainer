@@ -198,7 +198,7 @@ it("serializes immutable in-flight memory then automatically adopts latest on ne
   publish(2, generated);
   ensureConversation("sdk-chat");
   const admission = history.admit("sdk-chat", "Why that choice?").admission;
-  let replay = history.read(admission);
+  const replay = history.read(admission);
   const pin = { ...replay.segment.pinnedSummary!, tokens: 3000 };
   expect(history.projectSummary!(replay, pin)).toBe(true);
   expect(readSummaryPin("sdk-chat")?.tokens).toBeGreaterThan(2048);
@@ -240,7 +240,7 @@ it("serializes immutable in-flight memory then automatically adopts latest on ne
   }
   expect(calls[0].body.input).toEqual(calls[2].body.input);
   expect(calls[1].body.input).toEqual(calls[3].body.input);
-  replay = history.read(admission);
+  history.read(admission);
   history.abandon(admission);
   const fresh = history.admit("sdk-chat", "What remains unresolved?");
   const freshReplay = history.read(fresh.admission);

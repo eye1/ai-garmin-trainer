@@ -133,7 +133,7 @@ Before implementation, prove manual least privilege, immutable source, useful wo
 
 An operator installs and exercises the **exact candidate installer** on real x64 Windows 11 (a rented Windows 365 Cloud PC or another real PC). The PC never builds or produces assets. Run every item and record pass or fail:
 
-1. Download the candidate installer and its `.sha256` from the candidate record or draft; compare `Get-FileHash -Algorithm SHA256 <installer>` with it.
+1. Get the candidate installer and its `.sha256` from the release task (the verified export of the `windows.yml` run); compare `Get-FileHash -Algorithm SHA256 <installer>` with it.
 2. Run the installer. Note what SmartScreen shows for the unsigned installer and continue only through its own "More info → Run anyway"; never disable protection.
 3. Install completes without elevation; Outbeat appears in the Start menu.
 4. First run opens Settings; save them.

@@ -457,7 +457,7 @@ function showChatgptWelcome(
 async function refreshChatgpt() {
   const read = ++chatgptRead,
     epoch = settingsEpoch;
-  let context = null;
+  let context;
   try {
     const value = await invoke("chatgpt_context");
     if (!Number.isSafeInteger(value) || value < 0)
