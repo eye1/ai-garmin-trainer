@@ -1221,6 +1221,7 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
                 "hasManual",
                 "updatedManual",
                 "off",
+                "statusNoticeVisible",
                 "editing",
                 "rebuildVisible",
                 "rebuildStartDisabled",
@@ -2417,7 +2418,7 @@ mod tests {
             };
             assert!(command.valid());
             assert!(!config().permits(&command));
-            let value = json!({"ok":true,"action":action,"trustedInput":false,"visible":true,"loaded":true,"hasManual":false,"updatedManual":false,"off":false,"editing":false,"rebuildVisible":true,"rebuildStartDisabled":true,"rebuildCancelDisabled":true,"presentationFixture":false,"progressiveComplete":false,"confirmationVisible":false});
+            let value = json!({"ok":true,"action":action,"trustedInput":false,"visible":true,"loaded":true,"hasManual":false,"updatedManual":false,"off":false,"statusNoticeVisible":false,"editing":false,"rebuildVisible":true,"rebuildStartDisabled":true,"rebuildCancelDisabled":true,"presentationFixture":false,"progressiveComplete":false,"confirmationVisible":false});
             assert!(super::safe_result(&command, &value, true));
             assert!(!safe_result(&command, &value));
             for (key, changed) in [
