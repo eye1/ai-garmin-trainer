@@ -4,7 +4,7 @@ After [tool setup](#local-tool-setup), run validation in the subshell shown ther
 
 ## Local tool setup
 
-Pin Node 22.23.4, Python 3.12, Rust 1.98.0 and requirements-file Ruff/Vulture. Put Python environment outside checkout (managed disposable scratch). Create it once, then activate it only inside the validation subshell:
+Pin Node 22.23.5, Python 3.12, Rust 1.98.0 and requirements-file Ruff/Vulture. Put Python environment outside checkout (managed disposable scratch). Create it once, then activate it only inside the validation subshell:
 
 ```bash
 python3.12 -m venv '/absolute/outside-checkout/python-quality'
