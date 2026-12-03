@@ -147,7 +147,7 @@ describe("real SQLite incremental coverage, leases, atomicity and control", () =
     expect(() =>
       storage.usage(job, usage, "shape", { invariant: "item-id" }),
     ).toThrow("summary_invalid_usage");
-    expect(db.serialize()).toEqual(before);
+    expect(db.serialize().equals(before)).toBe(true);
     expect(() => storage.usage(job, usage, "value")).not.toThrow();
   });
   it("preserves historical unsafe-text fourth-item failure across reopen without passive replay", async () => {

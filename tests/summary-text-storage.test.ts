@@ -141,7 +141,7 @@ describe("complete-text real SQLite lifecycle", () => {
       expect(() => storage.configure(true, "gpt-6-luna", cap)).toThrow(
         "summary_invalid_character_limit",
       );
-    expect(db.serialize()).toEqual(beforeInvalid);
+    expect(db.serialize().equals(beforeInvalid)).toBe(true);
   });
   it("atomically preserves accounting and closed provider failure through reopen, Retry and configuration changes", () => {
     storage.editSummary(storage.version(), "Preserved prior", now);
@@ -251,7 +251,7 @@ describe("complete-text real SQLite lifecycle", () => {
     const before = db.serialize();
     storage.status(now);
     storage.status(now + 1000);
-    expect(db.serialize()).toEqual(before);
+    expect(db.serialize().equals(before)).toBe(true);
   });
   it("failure projection leaves transient/backoff, Off and attempt accounting unchanged", async () => {
     complete();

@@ -210,7 +210,7 @@ describe("explicit selected legacy recovery", () => {
         conversationIds: [],
       }),
     ).toThrow("not_ready");
-    expect(db.serialize()).toEqual(bytes);
+    expect(db.serialize().equals(bytes)).toBe(true);
   });
   it("applies reviewed legacy authority to assistant context and its no-save/suppressed origin", () => {
     message(
@@ -429,7 +429,7 @@ describe("full-pool original admission and local preflight", () => {
     );
     const bytes = db.serialize();
     const inspected = inventory();
-    expect(db.serialize()).toEqual(bytes);
+    expect(db.serialize().equals(bytes)).toBe(true);
     expect(inspected.counts).toMatchObject({
       chats: 15,
       messages: 244,
