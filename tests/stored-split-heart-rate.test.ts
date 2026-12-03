@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { migrateDatabase } from "../src/lib/db/migrations";
-import { upsertActivities } from "../src/lib/db/repository";
+import { upsertActivities } from "../src/lib/db/activity-repository";
 import { deriveActivitySplitHeartRates } from "../src/lib/db/split-heart-rate-repository";
 import { snowActivityEvidence } from "../src/lib/db/snow-split-repository";
 import { getActivitySupplement } from "../src/lib/db/supplement-repository";

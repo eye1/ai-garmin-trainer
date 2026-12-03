@@ -119,7 +119,7 @@ it.each([
   'import type { TrainingPlan } from "../db/training-plan-repository";',
   'export { trainingPlanStatus } from "./composition";',
   'import { readTerrainTuning } from "./terrain-tuning-store";',
-  'type Store = import("../db/repository");',
+  'type Store = import("../db/activity-repository");',
   'import type { NextRequest } from "next/server";',
   'import type { LanguageModel } from "ai";',
   'const io = import("node:fs");',

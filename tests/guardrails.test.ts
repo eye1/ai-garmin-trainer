@@ -48,15 +48,15 @@ beforeAll(async () => {
 
 describe("direct architecture boundaries", () => {
   it.each([
-    'import { value } from "@/lib/db/repository"; void value;',
-    'import { value } from "../lib/db/repository"; void value;',
+    'import { value } from "@/lib/db/activity-repository"; void value;',
+    'import { value } from "../lib/db/activity-repository"; void value;',
     'import { value } from "@/lib/garmin/connection"; void value;',
     'export { value } from "@/lib/garmin/importer";',
     'export * from "@/lib/env";',
     'void import("@/lib/ai/providers");',
-    'void require("../lib/db/repository");',
-    'import database = require("@/lib/db/repository"); void database;',
-    'const target = "@/lib/db/repository"; void import(target);',
+    'void require("../lib/db/activity-repository");',
+    'import database = require("@/lib/db/activity-repository"); void database;',
+    'const target = "@/lib/db/activity-repository"; void import(target);',
   ])("rejects client server dependency: %s", async (code) => {
     expect(await rules(`"use client"; ${code}`, clientFile)).toContain(
       boundary,
@@ -64,12 +64,12 @@ describe("direct architecture boundaries", () => {
   });
 
   it.each([
-    'import type { Value } from "@/lib/db/repository"; export type Result = Value;',
-    'import { type Value } from "@/lib/db/repository"; export type Result = Value;',
-    'export type { Value } from "@/lib/db/repository";',
+    'import type { Value } from "@/lib/db/activity-repository"; export type Result = Value;',
+    'import { type Value } from "@/lib/db/activity-repository"; export type Result = Value;',
+    'export type { Value } from "@/lib/db/activity-repository";',
     'import { progress } from "@/lib/ai/trainer-progress"; void progress;',
     'import { normalize } from "@/lib/garmin/normalize"; void normalize;',
-    'function example(require: (name: string) => void) { require("@/lib/db/repository"); } void example;',
+    'function example(require: (name: string) => void) { require("@/lib/db/activity-repository"); } void example;',
   ])(
     "allows client shared/type-only and shadowed loader cases: %s",
     async (code) => {
@@ -80,7 +80,8 @@ describe("direct architecture boundaries", () => {
   );
 
   it("allows server route orchestration and applies client directives outside app", async () => {
-    const code = 'import { getDb } from "@/lib/db/repository"; void getDb;';
+    const code =
+      'import { getDb } from "@/lib/db/activity-repository"; void getDb;';
     expect(await rules(code, "src/app/api/summary/route.ts")).toContain(
       boundary,
     );

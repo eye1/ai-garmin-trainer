@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/db/repository", () => {
+vi.mock("@/lib/db/activity-repository", () => {
   throw new Error("storage capability imported");
 });
 vi.mock("@/lib/db/connection", () => {

@@ -42,7 +42,7 @@ const math = 'export { score } from "../pure";';
 
 describe("runtime architecture graph", () => {
   it.each([
-    "db/repository",
+    "db/activity-repository",
     "garmin/connection",
     "garmin/importer",
     "env",

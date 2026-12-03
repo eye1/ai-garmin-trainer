@@ -1,5 +1,5 @@
 import { getDatabase } from "../db/connection";
-import { getAppMetadata, setAppMetadata } from "../db/repository";
+import { getAppMetadata, setAppMetadata } from "../db/app-metadata-repository";
 import { LOCAL_MEMORY_USER_ID } from "./types";
 import type {
   MemoryPersistence,

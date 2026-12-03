@@ -11,7 +11,10 @@ import {
   clearConversationHistory,
   deleteConversation,
 } from "@/lib/db/conversation-lifecycle";
-import { getAppMetadata, setAppMetadata } from "@/lib/db/repository";
+import {
+  getAppMetadata,
+  setAppMetadata,
+} from "@/lib/db/app-metadata-repository";
 import { isLlmDebugTraceEnabled } from "@/lib/env";
 
 const selectionKey = "chat.active_conversation.v1";

@@ -115,7 +115,7 @@ it("initializes a late-read explicit choice only from frozen startup compatibili
   const env = await import("@/lib/env");
   const boot = "12345678-1234-1234-1234-123456789abc";
   env.initializeLiveConfiguration(boot);
-  const metadata = await import("@/lib/db/repository");
+  const metadata = await import("@/lib/db/app-metadata-repository");
   expect(metadata.getAppMetadata("ai.chat_model.choice")).toBeNull();
   env.applyLiveConfiguration({
     version: 1,

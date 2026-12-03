@@ -117,9 +117,9 @@ it("keeps all Garmin application closures within reviewed pure modules and featu
     check(path.join(root, `src/lib/garmin/${file}.ts`));
 });
 it.each([
-  'import type { HealthCoverage } from "../db/repository";',
-  'export type { HealthCoverage } from "../db/repository";',
-  'type Store = import("../db/repository");',
+  'import type { SyncRunOptions } from "../db/sync-state-repository";',
+  'export type { SyncRunOptions } from "../db/sync-state-repository";',
+  'type Store = import("../db/activity-repository");',
   'import { runGarminSync } from "./composition";',
   'import { runGarminSync } from "./importer";',
   'import { GarminMcpClient } from "./mcp-client";',

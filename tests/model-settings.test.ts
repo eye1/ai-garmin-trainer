@@ -289,7 +289,7 @@ it("persists current choice on reopen, isolates DBs and preserves original prefe
   vi.stubEnv("AI_PROVIDER", "openai");
   vi.stubEnv("AI_MODEL", "independent-extractor");
   vi.stubEnv("CHAT_MODEL_CATALOG", JSON.stringify(config().catalog));
-  const repo = await import("@/lib/db/repository");
+  const repo = await import("@/lib/db/app-metadata-repository");
   repo.setAppMetadata("ai.chat_model", "original-private-unresolved");
   repo.setAppMetadata("ai.chat_model.v2", "");
   const { modelSettings, selectedTrainerModel } =
@@ -351,7 +351,7 @@ it("persists current choice on reopen, isolates DBs and preserves original prefe
   expect(network).not.toHaveBeenCalled();
   expect(
     decodeChoice(
-      (await import("@/lib/db/repository")).getAppMetadata(
+      (await import("@/lib/db/app-metadata-repository")).getAppMetadata(
         "ai.chat_model.choice",
       )!,
     ).status,
@@ -392,7 +392,7 @@ it("serves mixed-auth identity and preserves original authority across DB reopen
     JSON.stringify({ ...catalog, defaultEntryId: "entry_plan" }),
   );
   const network = vi.spyOn(globalThis, "fetch");
-  let repo = await import("@/lib/db/repository");
+  let repo = await import("@/lib/db/app-metadata-repository");
   repo.setAppMetadata("ai.chat_model", "original-private-unresolved");
   repo.setAppMetadata("ai.chat_model.v2", "");
   let route = await import("@/app/api/model-settings/route");
@@ -410,7 +410,7 @@ it("serves mixed-auth identity and preserves original authority across DB reopen
   const originalChoice = repo.getAppMetadata("ai.chat_model.choice");
   (await import("@/lib/db/connection")).getDatabase().close();
   vi.resetModules();
-  repo = await import("@/lib/db/repository");
+  repo = await import("@/lib/db/app-metadata-repository");
   route = await import("@/app/api/model-settings/route");
   expect(await route.GET().json()).toMatchObject({
     selected: "entry_plan",

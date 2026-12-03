@@ -21,10 +21,6 @@ vi.mock("ai", async (importOriginal) => ({
   generateText,
   tool: (definition: unknown) => definition,
 }));
-vi.mock("@/lib/db/repository", () => ({
-  TRAINING_PLAN_CONTENT_MAX_LENGTH: 32000,
-  TRAINING_PLAN_TITLE_MAX_LENGTH: 120,
-}));
 vi.mock("@/lib/db/training-plan-repository", () => ({
   getTrainingPlan: () => {
     if (state.failRead) throw new Error("private failure detail");

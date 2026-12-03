@@ -15,7 +15,7 @@ HTTP routes translate requests/results through feature composition; loopback bin
 
 ## Persistence owners
 
-`db/connection.ts` owns the single lazy SQLite connection, ordered migrations and compatibility DDL. Storage adapters use it directly; extracted owners never import the `repository.ts` compatibility facade. Feature applications own policy through synchronous ports; storage owns SQL/row decoding, not prompts or provider calls.
+`db/connection.ts` owns the single lazy SQLite connection, ordered migrations and compatibility DDL. Storage adapters use it directly. Composition binds named capabilities from their feature owners, not a shared storage namespace. Feature applications own policy through synchronous ports; storage owns SQL and row decoding, not prompts or provider calls.
 
 - `conversation-repository`: messages/conversations, pagination, grounding and monotonic message timestamps.
 - `conversation-history`: admission/completion journals, segments/CAS, integrity/privacy and durable local-compaction spend. Generation holds no transaction. [Conversation history](../conversation-history.md) owns migration and compatibility.
@@ -23,12 +23,13 @@ HTTP routes translate requests/results through feature composition; loopback bin
 - `training-plan-repository`: singleton SQL/ISO conversion; feature rules own normalization/review/guarded edits.
 - `profile-repository` and `memory/sqlite-storage`: Profile and preserved semantic storage; no retired proposal/confirmation writer facade.
 - `local-data-lifecycle`: exact bulk scopes and rollback; [local-data](analytics-and-local-data.md#local-data-application-and-adapters) owns their exclusions.
-- `repository`: Garmin SQL, summaries and metadata. Local-data policy interprets selected rows. Model selection initializes `ai.chat_model.choice` once from prior intent while preserving original preference bytes.
+- Garmin data has separate owners for activities, detail writes and coverage, activity read models, daily health, athlete baseline and body metrics. `sync-state-repository` owns checkpoints and run records; `import-summary-repository` assembles counts and coverage. Local-data policy interprets selected rows.
+- `app-metadata-repository` owns shared key/value persistence. Model selection initializes `ai.chat_model.choice` once from prior intent while preserving original preference bytes.
 
 Storage may depend on plain feature contracts/policy, never AI runtime. Conversation lifecycle depends on pure ID validation, not the reverse. Bulk chat/Profile clearing preserves semantic memory, unlike single-conversation deletion. Schema changes require explicit copy rehearsal; older desktop admission refuses unsupported schemas. `persistence-ownership.test.ts` covers shared visibility, deletion/rollback and route fallback; history/memory/plan/migration suites cover integration.
 
 ## Raw payload and evidence boundary
 
-Normalized facts coexist with a local `garmin_raw_payload` archive. The repository calls `redactGarminRawPayload` **before** persistence, removing credential/token/auth/cookie/command/environment/path-like fields. The archive is not general model/SQL-tool/renderer/public-artifact input. Bounded analysis bundles have their own redaction/evidence limits. Never put raw FIT, credentials, precise streams or private chat into task/PR evidence.
+Normalized facts coexist with a local `garmin_raw_payload` archive. `raw-payload-repository` calls `redactGarminRawPayload` **before** persistence, removing credential/token/auth/cookie/command/environment/path-like fields. The archive is not general model/SQL-tool/renderer/public-artifact input. Bounded analysis bundles have their own redaction/evidence limits. Never put raw FIT, credentials, precise streams or private chat into task/PR evidence.
 
 Ordinary chat displays synthesized prose and a generic local-data marker. Grounding retains ordered tool metadata; local debug is a separate explicit private surface. Failures disclose bounded truthful limitations, not invented facts or raw dumps.

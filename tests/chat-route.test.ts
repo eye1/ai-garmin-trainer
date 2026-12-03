@@ -535,17 +535,6 @@ let messages: Array<{
   grounding: Record<string, unknown> | null;
   createdAt: Date;
 }> = [];
-let memoryProposals: Array<{
-  id: string;
-  category: string;
-  value: string;
-  status: string;
-  sourceType: string;
-  sourceRef: string | null;
-  provenanceText: string;
-  createdAt: Date;
-  updatedAt: Date;
-}> = [];
 let retrievedMemories: Array<{
   id: string;
   kind: "saved_preference";
@@ -574,12 +563,17 @@ vi.mock("@/lib/weekly/composition", async () => {
     kpiMeasurements: {},
   };
 });
-vi.mock("@/lib/db/connection", () => ({
-  getDatabase: () => {
-    throw new Error(
-      "Unexpected SQLite access in supplied-evidence route tests.",
-    );
-  },
+const getDatabase = vi.fn(() => {
+  throw new Error("Unexpected SQLite access in supplied-evidence route tests.");
+});
+vi.mock("@/lib/db/connection", () => ({ getDatabase }));
+vi.mock("@/lib/db/summary-storage", async (original) => ({
+  ...(await original<typeof import("@/lib/db/summary-storage")>()),
+  noteSummaryActivity: vi.fn(),
+}));
+vi.mock("@/lib/memory/summary-lifetime", async (original) => ({
+  ...(await original<typeof import("@/lib/memory/summary-lifetime")>()),
+  notifySummaryActivity: vi.fn(),
 }));
 
 let selectedProvider = "deepseek";
@@ -679,32 +673,20 @@ vi.mock("@/lib/db/conversation-repository", () => ({
     messages.filter((message) => message.conversationId === conversationId),
   ),
 }));
-vi.mock("@/lib/db/repository", () => ({
+vi.mock("@/lib/db/import-summary-repository", () => ({
   importSummary: () => ({ history: null }),
-  activityDetailCoverage: () => coverage,
   dataCounts: () => ({
     activities: 3,
     healthDays: 10,
     detailedActivities: 1,
     detailCoverage: coverage,
   }),
-  createTrainerMemoryProposal: vi.fn((input) => {
-    const memory = {
-      id: `memory-${memoryProposals.length + 1}`,
-      category: input.category,
-      value: input.value,
-      status: "pending_confirmation",
-      sourceType: input.sourceType,
-      sourceRef: input.sourceRef ?? null,
-      provenanceText: input.provenanceText,
-      createdAt: new Date("2026-07-17T12:00:00Z"),
-      updatedAt: new Date("2026-07-17T12:00:00Z"),
-    };
-    memoryProposals.push(memory);
-    return memory;
-  }),
-  TRAINING_PLAN_CONTENT_MAX_LENGTH: 32000,
-  TRAINING_PLAN_TITLE_MAX_LENGTH: 120,
+}));
+vi.mock("@/lib/db/activity-detail-repository", () => ({
+  activityDetailCoverage: () => coverage,
+  listActivityDetailAvailability: () => [],
+}));
+vi.mock("@/lib/db/body-metrics-repository", () => ({
   getGarminBodyMetrics: () => ({
     availability: "partial",
     source: "garmin_mcp",
@@ -719,6 +701,8 @@ vi.mock("@/lib/db/repository", () => ({
       count: 0,
     },
   }),
+}));
+vi.mock("@/lib/db/athlete-baseline-repository", () => ({
   getGarminAthleteBaseline: () => ({
     availability: "partial",
     source: "garmin_mcp",
@@ -745,6 +729,9 @@ vi.mock("@/lib/db/repository", () => ({
       reason: "not_exposed_by_pinned_connector",
     },
   }),
+}));
+vi.mock("@/lib/db/activity-repository", async (original) => ({
+  ...(await original<typeof import("@/lib/db/activity-repository")>()),
   getActivityByGarminId: vi.fn((garminId: string) =>
     ["123456", "111111", "222222", "333333", "latest-999"].includes(garminId)
       ? {
@@ -765,13 +752,6 @@ vi.mock("@/lib/db/repository", () => ({
         }
       : null,
   ),
-  getTrainerProfile: () => ({
-    goals: [],
-    sports: [],
-    preferences: {},
-    constraints: [],
-  }),
-  listActivityDetailAvailability: () => [],
   listRecentActivities: () => [
     {
       garminId: "latest-999",
@@ -789,7 +769,23 @@ vi.mock("@/lib/db/repository", () => ({
       trainingEffect: null,
     },
   ],
+}));
+vi.mock("@/lib/db/profile-repository", () => ({
+  getTrainerProfile: () => ({
+    goals: [],
+    sports: [],
+    preferences: {},
+    constraints: [],
+  }),
+}));
+vi.mock("@/lib/db/daily-health-repository", async (original) => ({
+  ...(await original<typeof import("@/lib/db/daily-health-repository")>()),
   listTrainerRecoveryPreview: () => [],
+}));
+vi.mock("@/lib/db/activity-read-model-repository", async (original) => ({
+  ...(await original<
+    typeof import("@/lib/db/activity-read-model-repository")
+  >()),
   getActivityDetailForAnalytics: () => ({
     availability: null,
     laps: [],
@@ -880,7 +876,6 @@ async function postChatStream(message: string, conversationId?: string) {
 describe("chat route LLM tool orchestration", () => {
   beforeEach(() => {
     messages = [];
-    memoryProposals = [];
     retrievedMemories = [];
     memoryAddShouldFail = false;
     selectedProvider = "deepseek";
@@ -1384,10 +1379,11 @@ describe("chat route LLM tool orchestration", () => {
   );
 
   it("does not create the retired pending learned-memory proposal from explicit remember intent", async () => {
+    getDatabase.mockClear();
     const payload = await postChat("remember that I prefer morning hikes");
 
     expect(payload.memoryProposal).toMatchObject({ status: "none" });
-    expect(memoryProposals).toHaveLength(0);
+    expect(getDatabase).not.toHaveBeenCalled();
     const firstCall = generateText.mock.calls[0][0] as { system: string };
     expect(firstCall.system).toContain("Retrieved semantic memories");
     expect(firstCall.system).toContain("Evidence-based coaching principles");

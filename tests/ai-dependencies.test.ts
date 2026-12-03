@@ -176,7 +176,7 @@ it.each([
   'export { executeTrainerTool } from "./tool-composition";',
   'import { runReadOnlySql } from "./sql-analysis";',
   'import { selectedModel } from "./providers";',
-  'type Store = import("../db/repository");',
+  'type Store = import("../db/activity-repository");',
   'import { runGarminSync } from "../garmin/composition";',
   'import { saveGuardedTrainingPlan } from "../training-plan/composition";',
   'import { NextResponse } from "next/server";',

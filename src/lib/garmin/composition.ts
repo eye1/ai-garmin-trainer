@@ -11,29 +11,39 @@ import {
 import { liveConfigurationStatus, requireRuntimeEnv } from "../env";
 import {
   finishSyncRun,
-  healthHistoryBounds,
-  getActivityDetailAttempt,
   getCheckpoint,
-  listActivityIdsNeedingDetail,
+  recordSyncRun,
+  saveCheckpoints,
+} from "../db/sync-state-repository";
+import {
+  healthHistoryBounds,
   listDailyHealthMissingGapDates,
   listDailyHealthRepairCandidateDates,
   listDailyHealthIntensityRepairCandidateDates,
   listDailyHealthTrailingCandidateDates,
   listStoredDailyHealthDates,
-  listActivityIdsNeedingEffortBackfill,
+  upsertDailyHealth,
+} from "../db/daily-health-repository";
+import {
+  getActivityDetailAttempt,
+  listActivityIdsNeedingDetail,
   recordActivityDetailAttempt,
-  recordGarminAthleteBaselineFailure,
-  recordGarminBodyMetricsFailure,
-  recordSyncRun,
-  saveCheckpoints,
-  upsertActivities,
-  upsertGarminRawPayload,
   upsertActivityDetail,
   upsertActivityHrZoneTime,
-  upsertDailyHealth,
+} from "../db/activity-detail-repository";
+import {
+  listActivityIdsNeedingEffortBackfill,
+  upsertActivities,
+} from "../db/activity-repository";
+import {
+  recordGarminAthleteBaselineFailure,
   writeGarminAthleteBaselineRefresh,
+} from "../db/athlete-baseline-repository";
+import {
+  recordGarminBodyMetricsFailure,
   writeGarminBodyMetricsRefresh,
-} from "../db/repository";
+} from "../db/body-metrics-repository";
+import { upsertGarminRawPayload } from "../db/raw-payload-repository";
 import {
   recordExtraCoverage,
   upsertActivityListExtras,
