@@ -26,7 +26,7 @@ Every entry now left in the baseline is the only content of an otherwise-empty `
 
 ## Lint selection
 
-ESLint 9 uses Next 16 core-web-vitals/React hooks, TypeScript recommended, no explicit `any` and no unused variables (underscore arguments are intentional). SonarJS 4 blocks identical functions/branches/conditions, overwritten elements, extra arguments, ignored returns, inverted boolean checks, collection-size misuse, redundant jumps and use of empty returns. Duplicate-string and cognitive-complexity are not selected: repeated vocabulary need not duplicate knowledge, and there is no measured numerical complexity budget. This grants no baseline/debt waiver.
+ESLint 10 uses Next 16 core-web-vitals/React hooks, TypeScript recommended, no explicit `any` and no unused variables (underscore arguments are intentional). SonarJS 4 blocks identical functions/branches/conditions, overwritten elements, extra arguments, ignored returns, inverted boolean checks, collection-size misuse, redundant jumps and use of empty returns. Duplicate-string and cognitive-complexity are not selected: repeated vocabulary need not duplicate knowledge, and there is no measured numerical complexity budget. This grants no baseline/debt waiver.
 
 ## Typed asynchronous work
 

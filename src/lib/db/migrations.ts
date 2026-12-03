@@ -540,7 +540,7 @@ function validateLegacySummary(db: Database.Database): void {
       error.message === "summary_legacy_authored_decision_required"
     )
       throw error;
-    throw new Error("summary_legacy_corrupt_or_unsupported");
+    throw new Error("summary_legacy_corrupt_or_unsupported", { cause: error });
   }
 }
 function validateLegacySummaryState(db: Database.Database): void {
