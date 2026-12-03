@@ -1115,6 +1115,22 @@ describe("TrainerDashboard Profile hydration", () => {
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
       if (url === "/api/memory") return jsonResponse({ memories: [] });
+      if (url === "/api/model-settings")
+        return jsonResponse({
+          version: 3,
+          options: [
+            {
+              id: "entry_enter",
+              provider: "ollama",
+              modelId: "synthetic/enter",
+              label: "ollama / synthetic/enter",
+              available: true,
+            },
+          ],
+          selected: "entry_enter",
+          status: "selected",
+          available: true,
+        });
       if (url === "/api/chat" && init?.method === "POST") {
         return jsonResponse({
           ...emptyChat,
@@ -1157,7 +1173,7 @@ describe("TrainerDashboard Profile hydration", () => {
     });
 
     expect(
-      screen.getByText("Enter submitted this composer message."),
+      await screen.findByText("Enter submitted this composer message."),
     ).toBeTruthy();
     const postCalls = fetchMock.mock.calls.filter(
       ([url, init]) => String(url) === "/api/chat" && init?.method === "POST",
