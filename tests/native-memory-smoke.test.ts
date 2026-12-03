@@ -180,6 +180,7 @@ it("returns closed booleans, uses only fixed run draft and preserves exact confi
     hasManual: false,
     updatedManual: false,
     off: false,
+    statusNoticeVisible: false,
     editing: true,
     rebuildVisible: true,
     rebuildStartDisabled: true,
