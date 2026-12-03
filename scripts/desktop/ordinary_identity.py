@@ -21,6 +21,11 @@ from smoke_build import build_inputs, preparation_lock
 
 VERSION = 2
 MODE = 'ordinary-release/v2'
+NPM_LAUNCH_HINT = (
+    ' Only npm_config_* or PATH differs, which matches a launch outside npm run: start through'
+    ' plain npm run with the matching entry (for the ordinary smoke, npm run smoke:ordinary -- ...)'
+    ' on the existing build; this is not a rebuild.'
+)
 EXTERNAL = frozenset(
     [
         'scripts/desktop/ordinary_smoke.py',
@@ -218,22 +223,51 @@ def context_key(repo, snapshot):
     return context_identity(repo, snapshot)['key']
 
 
-def environment_difference(original, current):
-    """Names of added, removed or changed variables, or '' without usable detail."""
+def environment_changes(original, current):
+    """Added, removed and changed variable names, or None without usable detail."""
     if not all(
         isinstance(side, dict) and all(isinstance(hash_, str) for hash_ in side.values())
         for side in (original, current)
     ):
-        return ''
-    groups = {
+        return None
+    return {
         'added': current.keys() - original.keys(),
         'removed': original.keys() - current.keys(),
         'changed': {
             name for name in original.keys() & current.keys() if original[name] != current[name]
         },
     }
+
+
+def environment_difference(original, current):
+    """Names of added, removed or changed variables, or '' without usable detail."""
+    groups = environment_changes(original, current)
+    if groups is None:
+        return ''
     return '; '.join(
         label + ': ' + ', '.join(sorted(names)) for label, names in groups.items() if names
+    )
+
+
+def npm_launch_only(value, current):
+    """True when the only context difference is npm_config_* or PATH variables.
+
+    That is the signature of a launch outside `npm run`, which changes no build input.
+    """
+    original = value.get('buildContextComponents')
+    if not isinstance(original, dict) or original.keys() != current['components'].keys():
+        return False
+    changed = [
+        name for name in current['components'] if original[name] != current['components'][name]
+    ]
+    if changed != ['environment']:
+        return False
+    groups = environment_changes(original['environment'], current['components']['environment'])
+    if groups is None:
+        return False
+    names = set().union(*groups.values())
+    return bool(names) and all(
+        name.upper() == 'PATH' or name.upper().startswith('NPM_CONFIG_') for name in names
     )
 
 
@@ -305,11 +339,13 @@ def verify_ordinary(repo, bundle, source, inventory, workspace=None):
             'Never rebind provenance or rebuild a remotely selected candidate'
         )
     if value['buildContext'] != context:
+        hint = NPM_LAUNCH_HINT if npm_launch_only(value, captured_context) else ''
         raise ValueError(
             'Ordinary build inputs/context mismatch: '
             + context_difference(value, captured_context)
             + '; restore the original build inputs/toolchain/environment and retry verification. '
             'Never replay unverified environment, edit stamps or rebuild a remotely selected candidate'
+            + hint
         )
     info = bundle.stat()
     expected = {
