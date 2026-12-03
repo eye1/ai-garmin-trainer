@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// Single owner of the Validate stage list. `validate:ci` and `validate` both
-// run these stages through runStages(). Wave 0 generates Next declarations once,
-// wave 1 runs the static checks side by side, wave 2 runs the test suites side by
-// side, and wave 3 (validate only) runs the production build after tests pass.
-// A later wave starts only when every earlier stage passed.
 import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
@@ -37,7 +32,7 @@ function terminate(child, signal) {
     if (process.platform === "win32") child.kill(signal);
     else process.kill(-child.pid, signal);
   } catch {
-    // The process group already exited; there is nothing left to stop.
+    return;
   }
 }
 
@@ -101,7 +96,6 @@ export function summarize(results, stages) {
   return lines;
 }
 
-// Runs the stages wave by wave. Returns 0 only when every listed stage passed.
 export async function runStages(stages, { write = defaultWrite } = {}) {
   const session = { children: new Set(), interrupted: null };
   const onSignal = (signal) => {
