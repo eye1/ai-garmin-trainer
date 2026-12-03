@@ -31,7 +31,7 @@ npm ci
 npm run desktop:build
 ```
 
-Native-host only: pinned Node 22.23.4 archive verification, in-memory Node/SQLite ABI probe and locked app build produce `src-tauri\target\x86_64-pc-windows-msvc\release\bundle\nsis\Outbeat_<version>_x64-setup.exe`. Identity binds platform/source/dependencies/toolchain/inventory, installer and extracted payload. Neither host produces/verifies the other's platform.
+Native-host only: pinned Node 22.23.5 archive verification, in-memory Node/SQLite ABI probe and locked app build produce `src-tauri\target\x86_64-pc-windows-msvc\release\bundle\nsis\Outbeat_<version>_x64-setup.exe`. Identity binds platform/source/dependencies/toolchain/inventory, installer and extracted payload. Neither host produces/verifies the other's platform.
 
 ## Unsigned per-user installer
 

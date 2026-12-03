@@ -18,7 +18,7 @@ Build uses `--no-sign --no-binary-patching`; never disable Gatekeeper/sign/insta
 
 ### Reproducible resources
 
-Locked runtime inputs pin Node 22.23.4/archive hashes for native macOS ARM64/Windows x64. Assembly checks target, archive/SQLite ABI and launcher imports. Production Next/SQLite/launcher/OAuth resources exclude private env/data/keys/logs and development material. Garmin HTTPS/FIT is in-process, not packaged Python. [Redistribution](redistribution.md) owns required license/source/patch inventory.
+Locked runtime inputs pin Node 22.23.5/archive hashes for native macOS ARM64/Windows x64. Assembly checks target, archive/SQLite ABI and launcher imports. Production Next/SQLite/launcher/OAuth resources exclude private env/data/keys/logs and development material. Garmin HTTPS/FIT is in-process, not packaged Python. [Redistribution](redistribution.md) owns required license/source/patch inventory.
 
 Resources are immutable: no ISR disk flush/image optimization, bounded memory cache. Trusted config survives Next env reset; provider values never enter serialized build config. Private/WebView state stays outside bundle. Vendor/framework output is discarded except bounded startup vocabulary. [Ordinary identity/reuse](smoke/ownership.md#ordinary-build-identity-and-current-driver-reuse) binds source/build context/full inventory; rebuild legacy artifacts, never relabel them.
 
