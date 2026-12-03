@@ -2,17 +2,9 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-/**
- * Keeps the closed ordinary observation keys of `src-tauri/debug/smoke.js` equal to the
- * exact-key lists that `src-tauri/src/dev_bridge.rs` `safe_result` admits, in both
- * directions. Static and build-free: a key added on one side only fails here, naming the
- * command and key. Any spread, computed key or unresolved list fails loudly, never passes.
- */
-
 const smokeSource = readFileSync("src-tauri/debug/smoke.js", "utf8");
 const bridgeSource = readFileSync("src-tauri/src/dev_bridge.rs", "utf8");
 
-/** Bridge command arm name -> smoke.js function whose top-level return is the observation. */
 const observations: Record<string, string> = {
   Conversation: "conversationObservation",
   Memory: "memoryObservation",
@@ -25,7 +17,6 @@ const observations: Record<string, string> = {
   Terrain: "terrainObservation",
 };
 
-/** Nested object property of a top-level observation, checked against the bridge arm. */
 const nestedProperties: Record<string, string> = {
   historyGeometry: "Conversation",
 };
@@ -37,7 +28,6 @@ function quoted(text: string): string[] {
   return [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
 }
 
-/** The text of one `Command::<name>` arm of `safe_result`, up to the next arm. */
 function rustArm(name: string): string {
   const start = bridgeSource.search(
     new RegExp(`^ {8}Command::${name}\\b`, "m"),
@@ -49,7 +39,6 @@ function rustArm(name: string): string {
   return bridgeSource.slice(start, next < 0 ? undefined : start + 1 + next);
 }
 
-/** Exact keys one bridge arm admits: top-level keys and nested geometry keys by property. */
 function bridgeKeys(name: string): Observed {
   const arm = rustArm(name);
   const lists = new Map<string, string[]>();
@@ -110,7 +99,6 @@ function smokeFunction(
   return found;
 }
 
-/** Object literals returned at a function's own level; nested functions are skipped. */
 function ownReturns(
   node: ts.FunctionLikeDeclaration,
 ): ts.ObjectLiteralExpression[] {
@@ -129,7 +117,6 @@ function ownReturns(
   return returns;
 }
 
-/** Keys of a literal object; spreads, methods and computed keys fail loudly. */
 function literalKeys(object: ts.ObjectLiteralExpression, label: string): Keys {
   const keys: Keys = new Set();
   for (const property of object.properties) {
@@ -146,7 +133,6 @@ function literalKeys(object: ts.ObjectLiteralExpression, label: string): Keys {
   return keys;
 }
 
-/** Keys of an immediately-invoked nested object property, such as historyGeometry. */
 function nestedObservationKeys(
   object: ts.ObjectLiteralExpression,
   property: string,
