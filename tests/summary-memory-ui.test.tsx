@@ -2426,3 +2426,104 @@ describe("integrated Memory visible controls and stale-response safety", () => {
     expect(result.current.memoryMessage).toContain("Connection lost");
   });
 });
+
+describe("transient memory notices", () => {
+  const MEMORY_SUCCESS_NOTICE_MS = 6000;
+  const savePreference = (text: string) => ({
+    action: "edit" as const,
+    id: null,
+    text,
+  });
+  it("clears a routine success after the named delay and keeps failures until resolved", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(response(snapshot()))
+      .mockResolvedValueOnce(response({ ok: true }))
+      .mockResolvedValueOnce(response(snapshot()))
+      .mockResolvedValueOnce(response({ error: "stale" }, 409))
+      .mockImplementation(() => new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", fetcher);
+    const { result } = renderHook(() =>
+      useMemoryFeature({ setStatus: vi.fn() }),
+    );
+    await act(() => result.current.loadMemories(false, "A"));
+    await act(() =>
+      result.current.changeMemory(savePreference("Weekends are optional.")),
+    );
+    expect(result.current.memoryMessage).toBe("Preference added.");
+    await act(() => vi.advanceTimersByTimeAsync(MEMORY_SUCCESS_NOTICE_MS - 1));
+    expect(result.current.memoryMessage).toBe("Preference added.");
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(result.current.memoryMessage).toBe("");
+
+    await act(() =>
+      result.current.changeMemory(savePreference("Weekends are optional.")),
+    );
+    expect(result.current.memoryMessage).toContain("outcome unknown");
+    await act(() => vi.advanceTimersByTimeAsync(MEMORY_SUCCESS_NOTICE_MS * 3));
+    expect(result.current.memoryMessage).toContain("outcome unknown");
+  });
+  it("keeps consequence-bearing successes until replaced", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(response(snapshot()))
+      .mockResolvedValueOnce(response({ ok: true }))
+      .mockResolvedValueOnce(response(snapshot()));
+    vi.stubGlobal("fetch", fetcher);
+    const { result } = renderHook(() =>
+      useMemoryFeature({ setStatus: vi.fn() }),
+    );
+    await act(() => result.current.loadMemories(false, "A"));
+    await act(() => result.current.changeMemory({ action: "retry" }));
+    expect(result.current.memoryMessage).toContain("Previous unknown costs");
+    await act(() => vi.advanceTimersByTimeAsync(MEMORY_SUCCESS_NOTICE_MS * 3));
+    expect(result.current.memoryMessage).toContain("Previous unknown costs");
+  });
+  it("does not let a stale timer wipe a newer message", async () => {
+    vi.useFakeTimers();
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(response(snapshot()))
+      .mockResolvedValueOnce(response({ ok: true }))
+      .mockResolvedValueOnce(response(snapshot()))
+      .mockResolvedValueOnce(response({ ok: true }))
+      .mockResolvedValueOnce(response(snapshot()));
+    vi.stubGlobal("fetch", fetcher);
+    const { result } = renderHook(() =>
+      useMemoryFeature({ setStatus: vi.fn() }),
+    );
+    await act(() => result.current.loadMemories(false, "A"));
+    await act(() => result.current.changeMemory(savePreference("First.")));
+    await act(() =>
+      vi.advanceTimersByTimeAsync(MEMORY_SUCCESS_NOTICE_MS - 1000),
+    );
+    await act(() => result.current.changeMemory(savePreference("Second.")));
+    expect(result.current.memoryMessage).toBe("Preference added.");
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(result.current.memoryMessage).toBe("Preference added.");
+    await act(() => vi.advanceTimersByTimeAsync(MEMORY_SUCCESS_NOTICE_MS));
+    expect(result.current.memoryMessage).toBe("");
+  });
+  it("cancels the pending clear on unmount without a state update", async () => {
+    vi.useFakeTimers();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(response(snapshot()))
+      .mockResolvedValueOnce(response({ ok: true }))
+      .mockResolvedValueOnce(response(snapshot()));
+    vi.stubGlobal("fetch", fetcher);
+    const { result, unmount } = renderHook(() =>
+      useMemoryFeature({ setStatus: vi.fn() }),
+    );
+    await act(() => result.current.loadMemories(false, "A"));
+    await act(() =>
+      result.current.changeMemory(savePreference("Weekends are optional.")),
+    );
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(MEMORY_SUCCESS_NOTICE_MS));
+    expect(errors).not.toHaveBeenCalled();
+  });
+});
