@@ -174,9 +174,9 @@ After ordinary build: inventories that bundle, launches a separate denial probe 
 
 ## windows — Restricted platform-specific installed Windows scenario
 
-`npm run smoke:windows -- --help`
+`npm run smoke:windows -- --help` · `npm run smoke:windows-upgrade -- --help`
 
-Follow the [Windows runbook](windows.md#installed-app-scenario-and-narrow-evidence-exception), not macOS recipes. Explicit hosted qualification/install/uninstall; only six authored masked PNGs and sanitized manifest have the three-day upload exception. No Windows 11, hardware-input, normal onboarding or real-service claim. Release export is separate authority.
+Follow the [Windows runbook](windows.md#installed-app-scenario-and-narrow-evidence-exception), not macOS recipes. Explicit hosted install/uninstall on a selected host (Server 2025 x64 or Windows 11 ARM with x64 emulation) and the [upgrade check](windows.md#upgrade-check); only six authored masked PNGs and sanitized manifest per host have the three-day upload exception. No hardware-input, normal onboarding or real-service claim. Release export is separate authority.
 
 ## composition — Source-backed ordinary synthetic semantic actions
 

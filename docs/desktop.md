@@ -1,6 +1,6 @@
 # Local macOS desktop runtime
 
-Tauri supervises a private loopback Next.js/Node backend on **macOS Apple Silicon**, retaining React/HTTP/NDJSON/Next after()/SQLite/tools. It is not a browser product or Rust domain rewrite. [Release](release.md) owns unsigned/non-notarized distribution; [Windows alpha](windows.md) is experimental/unsupported. No auto-update, login item or background service.
+Tauri supervises a private loopback Next.js/Node backend on **macOS Apple Silicon** and [Windows 11 x64](windows.md), retaining React/HTTP/NDJSON/Next after()/SQLite/tools. It is not a browser product or Rust domain rewrite. [Release](release.md) owns unsigned/non-notarized distribution. No auto-update, login item or background service.
 
 ## Build and run
 

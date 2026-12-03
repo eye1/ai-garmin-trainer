@@ -80,7 +80,7 @@ A separate release-probe allows only isolated identity/paths/incognito/nonactiva
 
 ## Installed Windows scope
 
-[Windows installed scenario](../windows.md#installed-app-scenario-and-narrow-evidence-exception) owns exact executable/resources/uninstaller admission and bounded WebView2 callback/capture restoration. Only six authored masked PNGs plus sanitized manifest have the three-day Actions upload exception. Separate default-off release export permits exact qualified public-safe installer/checksum/record/receipt, no images/private state. This is Server renderer evidence, not Windows 11, hardware input/full chrome/default singleton/settings/onboarding/integration qualification.
+[Windows installed scenario](../windows.md#installed-app-scenario-and-narrow-evidence-exception) owns exact executable/resources/uninstaller admission and bounded WebView2 callback/capture restoration. Only six authored masked PNGs plus sanitized manifest have the three-day Actions upload exception. Separate default-off release export permits exact qualified public-safe installer/checksum/record/receipt, no images/private state. This is Server 2025 x64 and Windows 11 (ARM, x64 emulation) renderer evidence, not hardware input/full chrome/default singleton/settings/onboarding/integration qualification.
 
 ## Evidence and recovery
 
