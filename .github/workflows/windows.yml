@@ -387,6 +387,7 @@ jobs:
         run: |
           $os = Get-CimInstance Win32_OperatingSystem
           $line = if ($env:OUTCOME -eq 'available') { "Upgrade from $env:PRIOR to this candidate: $env:SCENARIO_RESULT" } else { "Upgrade check: $env:OUTCOME. No automated upgrade evidence exists for this candidate; this is not a pass." }
+          if ($env:OUTCOME -ne 'available') { "::warning title=Upgrade check not run::$env:OUTCOME. No automated upgrade evidence exists for this candidate; this is not a pass." }
           "### Upgrade check`n`n$line`n`nHost: $($os.Caption) build $($os.BuildNumber), image $env:ImageOS $env:ImageVersion." >> $env:GITHUB_STEP_SUMMARY
 
   export:

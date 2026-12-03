@@ -101,7 +101,7 @@ The destination must be absent. Validate exact members/types/bounds before exclu
 
 ## Upgrade check
 
-The `upgrade` job selects the newest published stable release older than the candidate that carries the Outbeat Windows triple; legacy _Garmin Trainer_ installers are never selected. With none, it reports the fixed outcome `unavailable: no prior Outbeat Windows release`: not a pass, and the release has no automated upgrade evidence. An incomplete prior triple refuses.
+The `upgrade` job selects the newest published stable release older than the candidate that carries the Outbeat Windows triple; legacy _Garmin Trainer_ installers are never selected. With none, it reports the fixed outcome `unavailable: no prior Outbeat Windows release`: not a pass, and the release has no automated upgrade evidence. The job itself still completes, because a failed job would make the run ineligible for export; read the outcome from its summary, its warning annotation and the verdict, never from the job's green status. An incomplete prior triple refuses.
 
 Otherwise, on a fresh Server 2025 x64 runner it downloads the prior triple, checks provider size/digest, checksum and record, refuses if the database schema changed since that release, and checks the prior installer's payload against its record. It installs the prior release, saves a synthetic Goals value through the prior app (authored synthetic database, app-data marker), installs the exact candidate over it and verifies: every candidate program file exact and only unchanged prior files left over, registration naming the candidate version, preserved database/settings/marker/schema version, the candidate app reading back the saved Goals, owned settlement and the preserving uninstall. Nothing is uploaded.
 

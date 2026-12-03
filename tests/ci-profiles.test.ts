@@ -260,6 +260,7 @@ describe("economical CI profiles", () => {
       "if: ${{ steps.resolve.outputs.outcome == 'available' }}",
     );
     expect(upgrade).not.toContain("upload-artifact");
+    expect(upgrade).toContain("::warning title=Upgrade check not run::");
     expect(windows).toContain(
       "needs.upgrade.outputs.outcome == 'unavailable: no prior Outbeat Windows release'",
     );
