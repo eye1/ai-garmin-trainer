@@ -421,6 +421,53 @@ describe("native-installed rendered smoke boundary", () => {
       getComputedStyle(screen.getByText(/private-scope-canary/)).visibility,
     ).toBe("hidden");
   });
+  it("reveals only closed Auto-sync copy and keeps the due time private", async () => {
+    smoke.__trainerOrdinaryIsolated = { runId: "unit" };
+    vi.stubGlobal("innerWidth", 1280);
+    vi.stubGlobal("innerHeight", 850);
+    const dateTime = "2026-11-20T13:00:00Z";
+    const time = new Intl.DateTimeFormat(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(new Date(dateTime));
+    const view = (status: React.ReactNode) => (
+      <div className="sync-view-active">
+        <section className="sync-view-panel">
+          <div className="sync-view-content">
+            <section aria-labelledby="sync-action-heading">
+              <h2 id="sync-action-heading">Run Garmin sync</h2>
+              <p className="helper-text sync-auto-status">{status}</p>
+            </section>
+          </div>
+        </section>
+      </div>
+    );
+    const waiting = "Auto-sync waiting: history import not finished";
+    const { rerender } = render(view(waiting));
+    const capture = () =>
+      command({ type: "captureView", view: "sync", preset: "wide" });
+    expect((await capture()).result.ok).toBe(true);
+    expect(getComputedStyle(screen.getByText(waiting)).visibility).toBe(
+      "visible",
+    );
+    rerender(
+      view(
+        <>
+          <span>Auto-sync on · next after</span>{" "}
+          <time dateTime={dateTime}>{time}</time>
+        </>,
+      ),
+    );
+    expect((await capture()).result.ok).toBe(true);
+    expect(
+      getComputedStyle(screen.getByText("Auto-sync on · next after"))
+        .visibility,
+    ).toBe("visible");
+    expect(getComputedStyle(screen.getByText(time)).visibility).toBe("hidden");
+    rerender(view("Auto-sync waiting: private-canary"));
+    expect((await capture()).result.ok).toBe(false);
+    expect(document.getElementById("trainer-smoke-sanitizer")).toBeNull();
+  });
   it("bounds the streaming preview to the synthetic draft/catalog, restores fetch and never posts to the backend", async () => {
     smoke.__trainerOrdinaryIsolated = { runId: "unit" };
     const { fetcher, posts } = composerFixture(undefined, true);

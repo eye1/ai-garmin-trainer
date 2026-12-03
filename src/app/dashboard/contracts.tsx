@@ -232,6 +232,7 @@ export type DetailCoveragePayload = {
 };
 
 export type ImportSummaryPayload = {
+  autoSync: import("@/lib/garmin/auto-sync-policy").AutoSyncStatus;
   sync?: import("@/lib/garmin/sync-policy").SyncState;
   discovery?:
     import("@/lib/garmin/discovery-policy").GarminDiscoveryState | null;

@@ -266,6 +266,7 @@ it("wires list/dashboard/health/summary/reference/tool reads to the same populat
   const summary = await import("../src/app/api/summary/route");
   expect(await (await summary.GET()).json()).toEqual({
     ...storage.importSummary(),
+    autoSync: { state: "waiting", reason: "missing-key" },
     sync: {
       operation: null,
       operationInvalid: false,

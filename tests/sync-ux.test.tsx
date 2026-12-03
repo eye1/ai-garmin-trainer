@@ -29,6 +29,7 @@ import {
 const summary = (
   state: "available" | "complete" = "available",
 ): ImportSummaryPayload => ({
+  autoSync: { state: "off" },
   activities: 8,
   healthDays: 20,
   detailedActivities: 0,
@@ -120,6 +121,55 @@ function SyncHarness({ visible = true }: { visible?: boolean }) {
 }
 
 describe("concise Sync presentation", () => {
+  it("renders one auto-sync line from the passive summary and updates it after settlement", async () => {
+    vi.useFakeTimers();
+    try {
+      const value = summary("complete");
+      const fetch = vi.fn(async () => response(value));
+      vi.stubGlobal("fetch", fetch);
+      await act(async () => {
+        render(<SyncHarness />);
+      });
+      const card = within(
+        screen.getByRole("region", { name: "Run Garmin sync" }),
+      );
+      expect(
+        card.getByText("Auto-sync off — turn on in Settings"),
+      ).toBeTruthy();
+      value.autoSync = { state: "waiting", reason: "history-unfinished" };
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(
+        card.getByText("Auto-sync waiting: history import not finished"),
+      ).toBeTruthy();
+      const nextDueAt = "2026-11-20T13:00:00Z";
+      value.autoSync = { state: "scheduled", nextDueAt, due: true };
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(card.getByText("Auto-sync on · due now")).toBeTruthy();
+      value.syncActive = true;
+      value.autoSync = { state: "waiting", reason: "sync-running" };
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(card.getByText("Auto-sync waiting: sync running")).toBeTruthy();
+      value.syncActive = false;
+      value.autoSync = { state: "scheduled", nextDueAt, due: false };
+      const time = new Intl.DateTimeFormat(undefined, {
+        hour: "numeric",
+        minute: "2-digit",
+      }).format(new Date(nextDueAt));
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      const label = card.getByText("Auto-sync on · next after");
+      expect(label.parentElement?.textContent).toBe(
+        `Auto-sync on · next after ${time}`,
+      );
+      expect(card.getByText(time).getAttribute("datetime")).toBe(nextDueAt);
+      expect(card.getAllByText(/^Auto-sync/)).toHaveLength(1);
+      expect(fetch.mock.calls).toEqual(
+        Array.from({ length: 5 }, () => ["/api/summary"]),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not borrow old latest success when current operation bytes are unsupported", async () => {
     const value = mixedSummary();
     value.sync!.operationInvalid = true;

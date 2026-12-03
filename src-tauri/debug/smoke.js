@@ -4700,6 +4700,50 @@
     });
     for (const label of labels) label.setAttribute("data-smoke-reveal", "");
   }
+  function revealAutoSyncStatus() {
+    const lines = [...document.querySelectorAll(".sync-auto-status")].filter(
+      visible,
+    );
+    if (!lines.length) return;
+    const [line] = lines;
+    const fixed = [
+      "Auto-sync off — turn on in Settings",
+      "Auto-sync on · due now",
+      "Auto-sync waiting: Garmin key not configured",
+      "Auto-sync waiting: history import not finished",
+      "Auto-sync waiting: history needs recovery",
+      "Auto-sync waiting: last sync did not finish — run Sync latest",
+      "Auto-sync waiting: sync running",
+    ];
+    if (
+      lines.length !== 1 ||
+      !line.closest('[aria-labelledby="sync-action-heading"]')
+    )
+      throw Error("Unexpected Auto-sync status placement");
+    if (!line.childElementCount && fixed.includes(line.textContent)) {
+      line.setAttribute("data-smoke-reveal", "");
+      return;
+    }
+    const [label, time] = line.children;
+    if (
+      line.childElementCount !== 2 ||
+      label.tagName !== "SPAN" ||
+      label.childElementCount ||
+      label.textContent !== "Auto-sync on · next after" ||
+      time.tagName !== "TIME" ||
+      time.childElementCount ||
+      !visible(time) ||
+      !Number.isFinite(Date.parse(time.dateTime)) ||
+      time.textContent !==
+        new Intl.DateTimeFormat(undefined, {
+          hour: "numeric",
+          minute: "2-digit",
+        }).format(new Date(time.dateTime))
+    )
+      throw Error("Unrecognized Auto-sync status");
+    label.setAttribute("data-smoke-reveal", "");
+  }
+
   async function maskedView(command) {
     if (
       !globalThis.__trainerOrdinaryIsolated ||
@@ -4964,6 +5008,7 @@
         for (const el of children) el.setAttribute("data-smoke-reveal", "");
       }
       try {
+        revealAutoSyncStatus();
         globalThis.__trainerCaptureMask.revealPath(
           document.querySelectorAll("[data-smoke-reveal]"),
           {

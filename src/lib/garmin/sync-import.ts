@@ -2,7 +2,7 @@ import type { GarminImportPorts } from "./import-ports";
 import {
   AUTO_SYNC_CHECKPOINT,
   autoSyncAttempt,
-  dueAutoSync,
+  evaluateAutoSync,
 } from "./auto-sync-policy";
 import {
   historicalAction,
@@ -78,6 +78,7 @@ export function createGarminImports({
   store,
   createReader,
   historyStartDate,
+  autoSyncSettings = () => ({ enabled: true, keyReady: true }),
   clock,
   wait,
   reportFailure = describeGarminFailure,
@@ -132,7 +133,7 @@ export function createGarminImports({
     return next.length || !state.repairAfter ? next : select(range.startDate);
   }
 
-  function syncSummary(active = running) {
+  function readSyncSummary(active: boolean) {
     const limit = historyStartDate() || null;
     const today = isoDate(clock());
     const recentStart =
@@ -143,10 +144,10 @@ export function createGarminImports({
     let discovery: GarminDiscoveryState | null = null;
     let invalid = false;
     try {
-      if (rawHistory) history = savedHistoryState(rawHistory);
+      if (rawHistory !== null) history = savedHistoryState(rawHistory);
       discovery = discoveryState(
         rawDiscovery,
-        rawDiscovery
+        rawDiscovery !== null
           ? (JSON.parse(rawDiscovery) as GarminDiscoveryState).limit
           : history.limit,
         history.health.nextDate,
@@ -165,9 +166,11 @@ export function createGarminImports({
       invalid,
     });
     let latest: SyncState["latest"] = null;
+    let latestInvalid = false;
     try {
       latest = latestSyncState(store.getCheckpoint(LATEST_CHECKPOINT));
     } catch (error) {
+      latestInvalid = true;
       reportFailure("Read saved latest Garmin checkpoint", error);
     }
     let operation: SyncOperation | null = null;
@@ -204,10 +207,47 @@ export function createGarminImports({
       }),
     };
     return {
-      sync,
-      history: rawHistory && !invalid ? history : null,
-      discovery: rawDiscovery && !invalid ? discovery : null,
+      latestInvalid,
+      summary: {
+        sync,
+        history: rawHistory && !invalid ? history : null,
+        discovery: rawDiscovery && !invalid ? discovery : null,
+      },
     };
+  }
+
+  function syncSummary(active = running) {
+    return readSyncSummary(active).summary;
+  }
+
+  function autoSyncEvaluation(
+    { summary, latestInvalid }: ReturnType<typeof readSyncSummary>,
+    settings: ReturnType<typeof autoSyncSettings>,
+  ) {
+    let attempt = null;
+    let attemptInvalid = false;
+    if (settings.enabled && settings.keyReady) {
+      try {
+        attempt = autoSyncAttempt(store.getCheckpoint(AUTO_SYNC_CHECKPOINT));
+      } catch (error) {
+        attemptInvalid = true;
+        reportFailure("Read saved Garmin auto-sync attempt", error);
+      }
+    }
+    return evaluateAutoSync({
+      ...summary,
+      ...settings,
+      latestInvalid,
+      attemptInvalid,
+      attempt,
+      now: clock().getTime(),
+    });
+  }
+
+  function syncSummaryWithAutoSync() {
+    const snapshot = readSyncSummary(running);
+    const { status } = autoSyncEvaluation(snapshot, autoSyncSettings());
+    return { ...snapshot.summary, autoSync: status };
   }
 
   function runGarminSync(
@@ -1082,12 +1122,9 @@ export function createGarminImports({
   }
   async function runAutoSync(cancelled: () => boolean = () => false) {
     if (running || cancelled()) return null;
-    latestSyncState(store.getCheckpoint(LATEST_CHECKPOINT));
-    const attempt = dueAutoSync({
-      ...syncSummary(),
-      attempt: autoSyncAttempt(store.getCheckpoint(AUTO_SYNC_CHECKPOINT)),
-      now: clock().getTime(),
-    });
+    const settings = autoSyncSettings();
+    if (!settings.enabled || !settings.keyReady) return null;
+    const { attempt } = autoSyncEvaluation(readSyncSummary(false), settings);
     if (!attempt) return null;
     store.saveCheckpoints([[AUTO_SYNC_CHECKPOINT, JSON.stringify(attempt)]]);
     try {
@@ -1135,6 +1172,7 @@ export function createGarminImports({
     runGarminSync,
     runAutoSync,
     syncSummary,
+    syncSummaryWithAutoSync,
     isSyncRunning: () => running,
     requestCancel: () => {
       if (running) cancelRequested = true;

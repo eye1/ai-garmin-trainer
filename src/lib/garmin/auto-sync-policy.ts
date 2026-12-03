@@ -30,56 +30,126 @@ export function autoSyncAttempt(raw: string | null): AutoSyncAttempt | null {
   return value;
 }
 
-export function dueAutoSync({
+type AutoSyncWaitingReason =
+  | "missing-key"
+  | "history-unfinished"
+  | "history-recovery"
+  | "last-sync-unfinished"
+  | "sync-running";
+
+export type AutoSyncStatus =
+  | { state: "off" }
+  | { state: "waiting"; reason: AutoSyncWaitingReason }
+  | { state: "scheduled"; nextDueAt: string; due: boolean };
+
+function waiting(reason: AutoSyncWaitingReason) {
+  return { status: { state: "waiting", reason } as const, attempt: null };
+}
+
+function historyNeedsRecovery(outcome: GarminHistoryState["outcome"]) {
+  return outcome === "failed" || outcome === "running";
+}
+
+function lastSuccess(history: GarminHistoryState, sync: SyncState) {
+  if (sync.operation) return sync.operation.updatedAt;
+  const historySuccess =
+    history.outcome === "settled" ? history.updatedAt : null;
+  const latest = sync.latest;
+  if (
+    latest &&
+    (historySuccess === null ||
+      Date.parse(latest.updatedAt) >= Date.parse(historySuccess))
+  ) {
+    if (latest.outcome !== "settled") return null;
+    if (
+      historySuccess === null ||
+      Date.parse(latest.updatedAt) > Date.parse(historySuccess)
+    )
+      return latest.updatedAt;
+  }
+  return historySuccess;
+}
+
+export function evaluateAutoSync({
+  enabled,
+  keyReady,
   history,
   discovery,
   sync,
   attempt,
+  latestInvalid = false,
+  attemptInvalid = false,
   now,
 }: {
+  enabled: boolean;
+  keyReady: boolean;
   history: GarminHistoryState | null;
   discovery: GarminDiscoveryState | null;
   sync: SyncState;
   attempt: AutoSyncAttempt | null;
+  latestInvalid?: boolean;
+  attemptInvalid?: boolean;
   now: number;
-}): AutoSyncAttempt | null {
+}): { status: AutoSyncStatus; attempt: AutoSyncAttempt | null } {
+  if (!enabled) return { status: { state: "off" }, attempt: null };
+  if (!keyReady) return waiting("missing-key");
+  const historical = sync.historical;
+  if (historical.state === "active") return waiting("sync-running");
+  if (
+    historical.state === "blocked" ||
+    historical.recovery !== null ||
+    historical.interrupted ||
+    (history && historyNeedsRecovery(history.outcome)) ||
+    (discovery?.operation &&
+      historyNeedsRecovery(discovery.operation.outcome)) ||
+    (sync.operation?.intent !== "latest" &&
+      (sync.operation?.outcome === "running" ||
+        sync.operation?.outcome === "failed"))
+  )
+    return waiting("history-recovery");
   if (
     !history ||
-    history.outcome !== "settled" ||
-    history.limit !== sync.historical.limit ||
-    sync.historical.savedLimit !== history.limit ||
-    sync.historical.state !== "complete" ||
-    sync.historical.next !== null ||
-    sync.historical.recovery !== null ||
+    history.limit !== historical.limit ||
+    historical.savedLimit !== history.limit ||
+    historical.state !== "complete" ||
+    historical.next !== null ||
+    sync.detailsRemaining !== 0
+  )
+    return waiting("history-unfinished");
+  if (
     sync.operationInvalid ||
-    sync.detailsRemaining !== 0 ||
-    (discovery?.operation && discovery.operation.outcome !== "settled") ||
+    latestInvalid ||
+    attemptInvalid ||
     (sync.operation && sync.operation.outcome !== "settled")
   )
-    return null;
-  const lastSuccessAt =
-    sync.operation?.updatedAt ??
-    (sync.latest?.outcome === "settled" &&
-    Date.parse(sync.latest.updatedAt) > Date.parse(history.updatedAt)
-      ? sync.latest.updatedAt
-      : history.updatedAt);
-  const success = Date.parse(lastSuccessAt);
+    return waiting("last-sync-unfinished");
+  const lastSuccessAt = lastSuccess(history, sync);
+  const dueAt =
+    lastSuccessAt === null
+      ? NaN
+      : Date.parse(lastSuccessAt) + AUTO_SYNC_INTERVAL_MS;
   if (
+    lastSuccessAt === null ||
     !Number.isFinite(now) ||
-    !Number.isFinite(success) ||
-    now - success < AUTO_SYNC_INTERVAL_MS ||
-    (!sync.operation &&
-      sync.latest &&
-      Date.parse(sync.latest.updatedAt) >= success &&
-      sync.latest.outcome !== "settled") ||
+    !Number.isFinite(dueAt) ||
     (attempt?.scope === history.limit &&
       attempt.lastSuccessAt === lastSuccessAt)
   )
-    return null;
+    return waiting("last-sync-unfinished");
+  const due = now >= dueAt;
   return {
-    version: 1,
-    scope: history.limit,
-    lastSuccessAt,
-    attemptedAt: new Date(now).toISOString(),
+    status: {
+      state: "scheduled",
+      nextDueAt: new Date(dueAt).toISOString(),
+      due,
+    },
+    attempt: due
+      ? {
+          version: 1,
+          scope: history.limit,
+          lastSuccessAt,
+          attemptedAt: new Date(now).toISOString(),
+        }
+      : null,
   };
 }

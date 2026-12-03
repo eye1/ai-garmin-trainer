@@ -1,9 +1,35 @@
 import {
   type DetailCoveragePayload,
   type HealthCoveragePayload,
+  type ImportSummaryPayload,
   type SyncProgressEvent,
   type SyncRunState,
 } from "./contracts";
+
+export function formatAutoSyncStatus(status: ImportSummaryPayload["autoSync"]) {
+  if (status.state === "off") return "Auto-sync off — turn on in Settings";
+  if (status.state === "scheduled") {
+    if (status.due) return "Auto-sync on · due now";
+    const time = new Intl.DateTimeFormat(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(new Date(status.nextDueAt));
+    return (
+      <>
+        <span>Auto-sync on · next after</span>{" "}
+        <time dateTime={status.nextDueAt}>{time}</time>
+      </>
+    );
+  }
+  const reasons = {
+    "missing-key": "Garmin key not configured",
+    "history-unfinished": "history import not finished",
+    "history-recovery": "history needs recovery",
+    "last-sync-unfinished": "last sync did not finish — run Sync latest",
+    "sync-running": "sync running",
+  };
+  return `Auto-sync waiting: ${reasons[status.reason]}`;
+}
 
 export function syncFailureRecovery(
   detail: string | undefined,
