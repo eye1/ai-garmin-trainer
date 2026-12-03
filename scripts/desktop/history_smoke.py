@@ -396,14 +396,12 @@ def prepare_automatic_history(run):
     _publish_settings(root, saved, 'automatic')
 
 
-def prepare_overdue_auto_sync(run):
-    """Age only a settled latest timestamp in this stopped authored run.
-
-    This is controlled due metadata, never a shortened product interval,
-    fabricated history completion or a private/primary database mutation.
-    """
+def prepare_overdue_auto_sync(run, *, pause=None):
+    """Age settled latest and optionally author a pause on already completed history."""
     from history_fixture import SYNTHETIC_KEY
 
+    if pause not in (None, 'remaining', 'complete'):
+        raise ValueError('Closed synthetic pause state required')
     run.verify_settled()
     root = _stopped_synthetic(run)
     database = canonical(run.database)
@@ -426,10 +424,46 @@ def prepare_overdue_auto_sync(run):
             raise ValueError('Settled latest required before controlled overdue metadata')
         operation['updatedAt'] = (datetime.now(timezone.utc) - timedelta(hours=8)).isoformat()
         with db:
+            if pause is not None:
+                _author_auto_sync_pause(db, saved['fields'].get('GARMIN_HISTORY_START_DATE'), pause)
             db.execute(
                 "update sync_checkpoint set value=? where key='garmin_sync_v1'",
                 (json.dumps(operation),),
             )
+
+
+def _author_auto_sync_pause(db, limit, pause):
+    rows = dict(
+        db.execute(
+            "select key,value from sync_checkpoint where key in ('garmin_history_v1','garmin_discovery_v1')"
+        )
+    )
+    history = json.loads(rows.get('garmin_history_v1', 'null'))
+    discovery = json.loads(rows.get('garmin_discovery_v1', 'null'))
+    expected = 'settled' if pause == 'remaining' else 'cancelled'
+    expected_repair = [] if pause == 'remaining' else [limit]
+    if (
+        not limit
+        or not history
+        or not discovery
+        or not discovery.get('operation')
+        or history['limit'] != limit
+        or discovery['limit'] != limit
+        or history['outcome'] != expected
+        or discovery['operation']['outcome'] != expected
+        or discovery['operation']['phase'] != 'settled'
+        or history['unresolvedHealth'] != expected_repair
+    ):
+        raise ValueError('Expected current-scope authored settled history or exact paused case')
+    history.update(outcome='cancelled', unresolvedHealth=[limit] if pause == 'remaining' else [])
+    discovery['operation']['outcome'] = 'cancelled'
+    db.executemany(
+        'update sync_checkpoint set value=? where key=?',
+        [
+            (json.dumps(history), 'garmin_history_v1'),
+            (json.dumps(discovery), 'garmin_discovery_v1'),
+        ],
+    )
 
 
 def prepare_mixed_sync_presentation(run, outcome):
@@ -735,8 +769,12 @@ class HistoryRun(OrdinaryRun):
             raise ValueError('Unexpected safe history outcome')
         operation = (value.get('discovery') or {}).get('operation') or {}
         sync_work = (value.get('sync') or {}).get('operation') or {}
+        auto_sync = value.get('autoSync') or {}
         return {
             'outcome': outcome,
+            'autoSyncState': auto_sync.get('state'),
+            'autoSyncReason': auto_sync.get('reason'),
+            'autoSyncDue': auto_sync.get('due') is True,
             'active': value.get('syncActive') is True,
             'batches': operation.get('batches', 0),
             'operationAttempts': operation.get('attempts', 0),
@@ -1018,7 +1056,7 @@ class HistoryRun(OrdinaryRun):
         """
         if self.summary()['historicalState'] != 'complete':
             raise ValueError('Actual completed history required')
-        digest, before = self.history_digest(), self.latest_snapshot()
+        before = self.latest_snapshot()
         self.auto_setting(False)
         self.stop()
         prepare_overdue_auto_sync(self)
@@ -1035,6 +1073,12 @@ class HistoryRun(OrdinaryRun):
         if synthetic_calls(self) != before_calls:
             raise ValueError('Save live-activated auto-sync')
         self.stop()
+        prepare_overdue_auto_sync(self, pause='remaining')
+        waiting = self.paused_history_auto_sync_waiting(before)
+        self.stop()
+        prepare_overdue_auto_sync(self, pause='complete')
+        digest = self.history_digest()
+        before_runs = self.sync_run_count()
         self.start(self.binary)
         self.command({'type': 'setViewport', 'preset': 'wide'})
         self.command({'type': 'click', 'target': 'Sync'})
@@ -1050,8 +1094,24 @@ class HistoryRun(OrdinaryRun):
         self.wait_sync(lambda value: value['completed'] and not value['running'], 10)
         after = self.latest_snapshot()
         after_calls = synthetic_calls(self)
-        if after_calls.get('activity-list', 0) - before_calls.get('activity-list', 0) != 1:
-            raise ValueError('Overdue refresh replayed or never admitted')
+        if (
+            after_calls.get('activity-list', 0) - before_calls.get('activity-list', 0) != 1
+            or self.sync_run_count() != before_runs + 1
+            or success['outcome'] != 'cancelled'
+            or success['historicalState'] != 'complete'
+            or success['historicalAction'] is not None
+            or success['autoSyncState'] != 'scheduled'
+            or success['autoSyncDue']
+        ):
+            raise ValueError(
+                'Expected one overdue latest and scheduled cadence on complete paused history'
+            )
+        self.sync_captures.append(
+            {
+                'scenario': 'auto-sync-paused-history-complete',
+                **self.synthetic_sync_capture('wide'),
+            }
+        )
         self.stop()
         self.start(self.binary)
         time.sleep(31)
@@ -1110,15 +1170,48 @@ class HistoryRun(OrdinaryRun):
             {
                 'source': self.config['source'],
                 'success': success,
+                'waiting': waiting,
+                'overdueAdmissions': 1,
                 'cancelled': cancelled,
                 'failed': failed,
                 'dataBefore': before,
                 'dataAfter': after,
                 'historyBytesPreserved': True,
-                'dueControl': 'stopped settled latest timestamp only',
+                'dueControl': 'stopped settled latest aged; cancelled checkpoints authored on actual completed history',
                 'limits': 'authored loopback service; no private Garmin or installed-app proof',
             },
         )
+
+    def paused_history_auto_sync_waiting(self, before):
+        digest, runs, calls = self.history_digest(), self.sync_run_count(), synthetic_calls(self)
+        self.start(self.binary)
+        self.command({'type': 'setViewport', 'preset': 'wide'})
+        self.command({'type': 'click', 'target': 'Sync'})
+        self.wait_sync(lambda value: value['startEnabled'] and not value['running'], 15)
+        waiting = self.summary()
+        if (
+            waiting['outcome'] != 'cancelled'
+            or waiting['historicalAction'] != 'continue'
+            or waiting['autoSyncState'] != 'waiting'
+            or waiting['autoSyncReason'] != 'history-unfinished'
+        ):
+            raise ValueError('Expected auto-sync waiting with remaining paused history')
+        self.sync_captures.append(
+            {
+                'scenario': 'auto-sync-paused-history-remaining',
+                **self.synthetic_sync_capture('wide'),
+            }
+        )
+        time.sleep(31)
+        if (
+            self.summary()['active']
+            or self.sync_run_count() != runs
+            or synthetic_calls(self) != calls
+            or self.history_digest() != digest
+            or self.latest_snapshot() != before
+        ):
+            raise ValueError('Waiting on paused history did not preserve operations or data')
+        return waiting
 
     def synthetic_sync_capture(self, preset):
         """Finite capture-only opt-out for unrelated Sync images in Snow HR review."""

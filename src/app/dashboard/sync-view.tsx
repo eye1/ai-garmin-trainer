@@ -7,6 +7,7 @@ import {
 import { numberLabel } from "./formatting";
 import { GarminSourceLabel } from "./garmin-source-label";
 import {
+  formatAutoSyncStatus,
   formatDetailCoverageSummary,
   formatHealthCoverageSummary,
   formatSyncCounts,
@@ -285,6 +286,11 @@ export function SyncView({
                 <span className="sync-busy-cue" aria-hidden="true" />
               ) : null}
               {currentMessage}
+            </p>
+          ) : null}
+          {summaryKnown !== false && importSummary?.autoSync ? (
+            <p className="helper-text sync-auto-status">
+              {formatAutoSyncStatus(importSummary.autoSync)}
             </p>
           ) : null}
           {countSummary && (!active || isSyncing) ? (

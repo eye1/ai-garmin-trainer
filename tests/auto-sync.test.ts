@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   autoSyncAttempt,
-  dueAutoSync,
+  evaluateAutoSync,
 } from "../src/lib/garmin/auto-sync-policy";
+import { discoveryState } from "../src/lib/garmin/discovery-policy";
 import { historyState } from "../src/lib/garmin/history-policy";
 import {
   historicalAction,
@@ -26,7 +27,7 @@ function completed() {
       null;
   const operation: SyncOperation = {
     version: 1,
-    intent: "history",
+    intent: "latest",
     outcome: "settled",
     updatedAt: success,
     stopReason: null,
@@ -36,6 +37,8 @@ function completed() {
     detailsRemaining: 0,
   };
   return {
+    enabled: true,
+    keyReady: true,
     history,
     discovery: null,
     sync: {
@@ -56,13 +59,32 @@ function completed() {
   };
 }
 
+function dueAutoSync(input: Parameters<typeof evaluateAutoSync>[0]) {
+  return evaluateAutoSync(input).attempt;
+}
+
+const pauseAt = "2026-11-20T12:30:00.000Z";
+const limit = "2026-11-20";
+
 afterEach(() => vi.useRealTimers());
 describe("hourly current-scope admission", () => {
   it("admits once at the elapsed boundary, not before or after clock rollback; reopen/wake does not replay missed hours", () => {
     const state = completed();
     expect(dueAutoSync({ ...state, now: state.now - 1 })).toBeNull();
-    expect(dueAutoSync({ ...state, now: start - 1 })).toBeNull();
-    const attempt = dueAutoSync(state)!;
+    expect(evaluateAutoSync({ ...state, now: start - 1 })).toEqual({
+      status: {
+        state: "scheduled",
+        nextDueAt: "2026-11-20T13:00:00.000Z",
+        due: false,
+      },
+      attempt: null,
+    });
+    const { attempt, status } = evaluateAutoSync(state);
+    expect(status).toEqual({
+      state: "scheduled",
+      nextDueAt: "2026-11-20T13:00:00.000Z",
+      due: true,
+    });
     expect(attempt).toMatchObject({
       version: 1,
       scope: state.history.limit,
@@ -90,15 +112,151 @@ describe("hourly current-scope admission", () => {
     state.sync.operation.updatedAt = "invalid";
     expect(dueAutoSync(state)).toBeNull();
   });
-  it.each(["running", "failed", "cancelled", "budget-limited"] as const)(
-    "never unlocks %s history or retries its current operation",
+  it.each(["cancelled", "budget-limited"] as const)(
+    "admits complete %s history and discovery without counting the pause as a success",
     (outcome) => {
       const state = completed();
       state.history.outcome = outcome;
-      expect(dueAutoSync(state)).toBeNull();
-      state.history.outcome = "settled";
+      state.history.updatedAt = pauseAt;
+      const discovery = {
+        ...discoveryState(null, limit, null),
+        operation: {
+          phase: "settled" as const,
+          startedAt: success,
+          updatedAt: pauseAt,
+          attempts: 1,
+          batches: 1,
+          outcome,
+          stopReason: null,
+        },
+      };
+      expect(dueAutoSync({ ...state, discovery })?.lastSuccessAt).toBe(success);
+      const legacy = { ...state.sync, operation: null };
+      expect(evaluateAutoSync({ ...state, discovery, sync: legacy })).toEqual({
+        status: { state: "waiting", reason: "last-sync-unfinished" },
+        attempt: null,
+      });
+      const latest = {
+        version: 1 as const,
+        outcome: "settled" as const,
+        updatedAt: success,
+        activitiesProcessed: 0,
+        healthDaysRefreshed: 0,
+      };
+      expect(
+        dueAutoSync({ ...state, discovery, sync: { ...legacy, latest } })
+          ?.lastSuccessAt,
+      ).toBe(success);
+    },
+  );
+  it.each(["running", "failed"] as const)(
+    "refuses %s history and discovery",
+    (outcome) => {
+      const state = completed();
+      const discovery = {
+        ...discoveryState(null, limit, null),
+        operation: {
+          phase: "settled" as const,
+          startedAt: success,
+          updatedAt: pauseAt,
+          attempts: 1,
+          batches: 1,
+          outcome,
+          stopReason: null,
+        },
+      };
+      const blocked = {
+        status: { state: "waiting", reason: "history-recovery" },
+        attempt: null,
+      };
+      expect(evaluateAutoSync({ ...state, discovery })).toEqual(blocked);
+      state.history.outcome = outcome;
+      expect(evaluateAutoSync(state)).toEqual(blocked);
+    },
+  );
+  it.each(["running", "failed", "cancelled", "budget-limited"] as const)(
+    "never retries a %s latest operation",
+    (outcome) => {
+      const state = completed();
       state.sync.operation.outcome = outcome;
-      expect(dueAutoSync(state)).toBeNull();
+      expect(evaluateAutoSync(state)).toEqual({
+        status: { state: "waiting", reason: "last-sync-unfinished" },
+        attempt: null,
+      });
+    },
+  );
+  const remaining = [
+    [
+      "repair",
+      (history, _discovery) => {
+        history.unresolvedHealth = [limit];
+      },
+    ],
+    [
+      "health",
+      (_history, discovery) => {
+        discovery.positiveDates = [limit];
+      },
+    ],
+    [
+      "health",
+      (history, _discovery) => {
+        history.health.nextDate = limit;
+      },
+    ],
+    [
+      "activities",
+      (history, _discovery) => {
+        history.activities.nextDate = limit;
+      },
+    ],
+    [
+      "body",
+      (history, _discovery) => {
+        history.body.nextDate = limit;
+      },
+    ],
+    [
+      "hint",
+      (_history, discovery) => {
+        discovery.nextHintEnd = limit;
+      },
+    ],
+  ] as const satisfies readonly (readonly [
+    string,
+    (
+      history: ReturnType<typeof historyState>,
+      discovery: ReturnType<typeof discoveryState>,
+    ) => void,
+  ])[];
+  describe.each(["cancelled", "budget-limited"] as const)(
+    "%s history",
+    (outcome) => {
+      it.each(remaining)("waits when %s work remains", (family, seed) => {
+        const state = completed();
+        state.history.outcome = outcome;
+        const discovery = discoveryState(null, limit, null);
+        seed(state.history, discovery);
+        const historical = historicalAction({
+          history: state.history,
+          discovery,
+          repairs: [],
+          exists: true,
+          active: false,
+          limit,
+        });
+        expect(historical.next?.family).toBe(family);
+        expect(
+          evaluateAutoSync({
+            ...state,
+            discovery,
+            sync: { ...state.sync, historical },
+          }),
+        ).toEqual({
+          status: { state: "waiting", reason: "history-unfinished" },
+          attempt: null,
+        });
+      });
     },
   );
   it("refuses missing history, incompatible scope, recovery, unresolved work, unknown operation and live claim", () => {

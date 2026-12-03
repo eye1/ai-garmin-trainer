@@ -150,7 +150,7 @@ function populate(account: Account) {
 }
 
 describe("official reader composed with import and SQLite", () => {
-  it("unlocks hourly latest only after actual history settlement, preserves scoped bytes, and never retries cancelled/failed work", async () => {
+  it("unlocks hourly latest after complete paused history, preserves scoped bytes, and never retries cancelled/failed latest", async () => {
     const account = newAccount();
     populate(account);
     const h = await harness(account, { limit: "2026-09-01" });
@@ -168,6 +168,25 @@ describe("official reader composed with import and SQLite", () => {
     expect(history.status).toBe("completed");
     expect(h.imports.syncSummary().sync.historical.state).toBe("complete");
     const keys = ["garmin_history_v1", "garmin_discovery_v1"];
+    const pausedHistory = {
+      ...JSON.parse(h.repo.getCheckpoint(keys[0])!),
+      outcome: "cancelled",
+    };
+    const discovery = JSON.parse(h.repo.getCheckpoint(keys[1])!);
+    h.repo.saveCheckpoints([
+      [keys[0], JSON.stringify(pausedHistory)],
+      [
+        keys[1],
+        JSON.stringify({
+          ...discovery,
+          operation: { ...discovery.operation, outcome: "budget-limited" },
+        }),
+      ],
+    ]);
+    expect(h.imports.syncSummary().sync.historical).toMatchObject({
+      state: "complete",
+      action: null,
+    });
     const before = keys.map(h.repo.getCheckpoint);
     vi.setSystemTime(new Date(NOW.getTime() + 3_599_999));
     expect(await h.imports.runAutoSync()).toBeNull();

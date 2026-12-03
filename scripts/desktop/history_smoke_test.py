@@ -364,8 +364,18 @@ class HistoryTokenContracts(unittest.TestCase):
 
         (self.destination / 'config').mkdir(mode=0o700)
         settings = self.destination / 'config/settings-v3.json'
-        private_json(settings, {'keys': {}, 'fields': {}, 'garminApiKey': SYNTHETIC_KEY})
+        limit = '2026-09-21'
+        private_json(
+            settings,
+            {
+                'keys': {},
+                'fields': {'GARMIN_HISTORY_START_DATE': limit},
+                'garminApiKey': SYNTHETIC_KEY,
+            },
+        )
         database = self.destination / 'trainer.sqlite'
+        history = {'outcome': 'settled', 'limit': limit, 'unresolvedHealth': []}
+        discovery = {'limit': limit, 'operation': {'phase': 'settled', 'outcome': 'settled'}}
         operation = {
             'version': 1,
             'intent': 'latest',
@@ -378,7 +388,8 @@ class HistoryTokenContracts(unittest.TestCase):
                 'insert into sync_checkpoint values (?,?)',
                 [
                     ('garmin_sync_v1', json.dumps(operation)),
-                    ('garmin_history_v1', 'authored-history-bytes'),
+                    ('garmin_history_v1', json.dumps(history)),
+                    ('garmin_discovery_v1', json.dumps(discovery)),
                 ],
             )
         database.chmod(0o600)
@@ -398,7 +409,32 @@ class HistoryTokenContracts(unittest.TestCase):
         self.assertEqual(
             aged, {key: value for key, value in operation.items() if key != 'updatedAt'}
         )
-        self.assertEqual(rows['garmin_history_v1'], 'authored-history-bytes')
+        self.assertEqual(rows['garmin_history_v1'], json.dumps(history))
+        self.assertEqual(rows['garmin_discovery_v1'], json.dumps(discovery))
+        before = database.read_bytes()
+        for pause in ('unsupported', 'complete'):
+            with self.assertRaises(ValueError):
+                prepare_overdue_auto_sync(run, pause=pause)
+            self.assertEqual(database.read_bytes(), before)
+        for pause in ('remaining', 'complete'):
+            prepare_overdue_auto_sync(run, pause=pause)
+            with sqlite3.connect(database) as db:
+                rows = dict(db.execute('select key,value from sync_checkpoint'))
+            self.assertEqual(
+                json.loads(rows['garmin_history_v1']),
+                {
+                    **history,
+                    'outcome': 'cancelled',
+                    'unresolvedHealth': [limit] if pause == 'remaining' else [],
+                },
+            )
+            self.assertEqual(
+                json.loads(rows['garmin_discovery_v1']),
+                {
+                    **discovery,
+                    'operation': {**discovery['operation'], 'outcome': 'cancelled'},
+                },
+            )
         before = database.read_bytes()
         run.child = object()
         with self.assertRaises(ValueError):

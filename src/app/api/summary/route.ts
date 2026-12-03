@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { importSummary } from "@/lib/local-data/composition";
-import { isGarminSyncRunning, syncSummary } from "@/lib/garmin/composition";
+import {
+  isGarminSyncRunning,
+  syncSummaryWithAutoSync,
+} from "@/lib/garmin/composition";
 
 import { localFailureResponse } from "../local-failure";
 
@@ -8,7 +11,7 @@ export async function GET() {
   try {
     return NextResponse.json({
       ...importSummary(),
-      ...syncSummary(),
+      ...syncSummaryWithAutoSync(),
       syncActive: isGarminSyncRunning(),
     });
   } catch (error) {
