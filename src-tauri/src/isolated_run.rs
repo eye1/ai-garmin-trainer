@@ -818,7 +818,8 @@ import windows_smoke_state as state
 from native_smoke import readonly,fingerprint,private_json
 repo=Path(sys.argv[1]).parent.parent
 identity=str(uuid.uuid4())
-root=state.mkdir(Path(os.environ['RUNNER_TEMP']).resolve(strict=True)/('ordinary-'+identity))
+temp=state.canonical(Path(os.environ['LOCALAPPDATA'])/'Temp')
+root=state.mkdir(temp/('ordinary-'+identity))
 for name in ['config','app-data','profile','setup-profile','tmp','screenshots']:
  state.mkdir(root/name)
 state.write_file(root/'owner',identity.encode())
@@ -847,6 +848,13 @@ pin.close()
             .read_line(&mut line)
             .unwrap();
         let root = PathBuf::from(line.trim());
+        let user_temp = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Temp");
+        assert!(
+            root.parent()
+                .and_then(|parent| fs::canonicalize(parent).ok())
+                == Some(fs::canonicalize(user_temp).expect("User temp unavailable")),
+            "Python fixture must be a direct child of the user's temp directory"
+        );
         let resources = fs::canonicalize(root.join("portable resources")).unwrap();
         std::env::set_var("TEMP", root.join("tmp"));
         std::env::set_var("TMP", root.join("tmp"));
