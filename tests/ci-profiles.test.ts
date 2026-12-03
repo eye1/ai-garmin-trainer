@@ -266,6 +266,31 @@ describe("economical CI profiles", () => {
     );
   });
 
+  it("keeps native installed-scenario state off the shared runner temp volume", () => {
+    const windows = read(".github/workflows/windows.yml");
+    for (const [name, step] of [
+      [
+        "x64",
+        "Installed ordinary app render, restart and preserving uninstall",
+      ],
+      [
+        "win11",
+        "Installed ordinary app render, restart and preserving uninstall on Windows 11",
+      ],
+      [
+        "upgrade",
+        "Install prior release, save synthetic data, upgrade to the candidate and verify",
+      ],
+    ]) {
+      const scenario = job(windows, name)
+        .split(`      - name: ${step}\n`)[1]
+        ?.split("      - name:")[0];
+      expect(scenario).toContain("$root = Join-Path $env:LOCALAPPDATA 'Temp'");
+      expect(scenario).toContain("$scratch = Join-Path $root ");
+      expect(scenario).toContain("$evidence = Join-Path $root ");
+    }
+  });
+
   it("uploads only six masked synthetic images and a manifest per scenario host", () => {
     const windows = read(".github/workflows/windows.yml");
     const uploads = windows

@@ -161,8 +161,9 @@ jobs:
           WINDOWS_RELEASE_RECORD: ${{ steps.package.outputs.record }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $scratch = Join-Path $env:RUNNER_TEMP ('trainer-installed-' + [guid]::NewGuid())
-          $evidence = Join-Path $env:RUNNER_TEMP ('trainer-masked-evidence-' + [guid]::NewGuid())
+          $root = Join-Path $env:LOCALAPPDATA 'Temp'
+          $scratch = Join-Path $root ('trainer-installed-' + [guid]::NewGuid())
+          $evidence = Join-Path $root ('trainer-masked-evidence-' + [guid]::NewGuid())
           npm run smoke:windows -- --host windows-server-2025-x64 `
             --producer "$env:GITHUB_WORKSPACE\src-tauri\target\x86_64-pc-windows-msvc\release" `
             --record "$env:WINDOWS_RELEASE_RECORD" --scratch $scratch --evidence $evidence
@@ -283,7 +284,6 @@ jobs:
         id: installed
         run: |
           $ErrorActionPreference = 'Stop'
-          # The ARM image's D:\a grants Authenticated Users Modify; the app refuses such private-state ancestors.
           $root = Join-Path $env:LOCALAPPDATA 'Temp'
           $scratch = Join-Path $root ('trainer-installed-' + [guid]::NewGuid())
           $evidence = Join-Path $root ('trainer-masked-evidence-' + [guid]::NewGuid())
@@ -372,8 +372,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $scratch = Join-Path $env:RUNNER_TEMP ('trainer-upgrade-' + [guid]::NewGuid())
-          $evidence = Join-Path $env:RUNNER_TEMP ('trainer-upgrade-evidence-' + [guid]::NewGuid())
+          $root = Join-Path $env:LOCALAPPDATA 'Temp'
+          $scratch = Join-Path $root ('trainer-upgrade-' + [guid]::NewGuid())
+          $evidence = Join-Path $root ('trainer-upgrade-evidence-' + [guid]::NewGuid())
           npm run smoke:windows-upgrade -- scenario --prior "$env:RUNNER_TEMP\prior-release.json" `
             --candidate "$env:RUNNER_TEMP\candidate" --scratch $scratch --evidence $evidence
           if ($LASTEXITCODE -ne 0) { throw 'Upgrade scenario failed' }
