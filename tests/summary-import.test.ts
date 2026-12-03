@@ -233,7 +233,7 @@ describe("explicit bounded historical transition sharing S", () => {
     expect(() => readSummaryImportBatch()).toThrow(
       "summary_import_unavailable",
     );
-    expect(db.serialize()).toEqual(corrupted);
+    expect(db.serialize().equals(corrupted)).toBe(true);
     expect(
       storage.admit(now + 152000, "must-not-skip-corrupt-prefix"),
     ).toBeNull();

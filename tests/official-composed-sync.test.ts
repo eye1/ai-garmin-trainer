@@ -10,17 +10,19 @@ import {
   fitFor,
   newAccount,
 } from "./official-api-fixture";
+import { skipDiskSync } from "./skip-disk-sync";
 
 const NOW = new Date("2026-09-21T12:00:00Z");
 let directory: string;
 
-beforeEach(() => {
+beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), "official-composed-"));
   vi.stubEnv("DATABASE_PATH", join(directory, "test.sqlite"));
   vi.stubEnv("TZ", "UTC");
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   vi.resetModules();
+  await skipDiskSync();
 });
 afterEach(async () => {
   const { getDatabase } = await import("../src/lib/db/connection");

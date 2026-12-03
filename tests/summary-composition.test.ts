@@ -437,7 +437,7 @@ describe("actual production summary composition and foreground cancellation", ()
       ),
     ).toBe(true);
     statements.mockRestore();
-    expect(db.serialize()).toEqual(before);
+    expect(db.serialize().equals(before)).toBe(true);
   });
   it("owns activity notification only in the native lifetime and stops it on shutdown", async () => {
     const tick = vi.fn(async () => false);

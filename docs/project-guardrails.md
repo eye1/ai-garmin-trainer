@@ -1,6 +1,6 @@
 # Blocking project guardrails
 
-[Validation](validation.md) owns setup and execution profiles. After pinned setup, `npm ci && CI=true npm run validate` is comprehensive local validation; push `validate:ci` omits the production build. Checks do not rewrite source. Fix formatting explicitly with Prettier, pinned rustfmt or Ruff; type generation/build create ignored output.
+[Validation](validation.md) owns setup and execution profiles. After pinned setup, `npm ci && CI=true npm run validate` is comprehensive local validation; push `validate:ci` omits the production build. Both run the stage list in `scripts/validate-stages.mjs`, which generates Next types once before the static checks and runs the test suites side by side. Checks do not rewrite source. Fix formatting explicitly with Prettier, pinned rustfmt or Ruff; type generation/build create ignored output.
 
 ## Comments
 
@@ -32,7 +32,7 @@ ESLint 9 uses Next 16 core-web-vitals/React hooks, TypeScript recommended, no ex
 
 TS/TSX application, tests and tooling use the actual tsconfig project. `no-floating-promises` (`ignoreVoid:false`), `no-misused-promises` including JSX/void callbacks, and `await-thenable` are errors. JS/MJS/CJS are untyped. Await/return promises for sequencing; background work needs a meaningful rejection handler, not bare `void` or empty catch. `async/no-void-promise` also rejects concise-arrow promise erasure, not synchronous void expressions. UI final rejection boundaries expose sanitized unexpected-failure status, not response bodies. SQLite stays synchronous.
 
-`CI=true npx vitest run tests/guardrails.test.ts` exercises real configured lint with successive overlays/imported types. Its long-lived API disables automatic single-run inference so overlays remain current; production CLI retains the optimization. Cold project setup has 30 seconds in `beforeAll`; probes retain five-second timeouts. Setup failure still fails. Lint needs no generated Next files; typecheck generates them.
+`CI=true npx vitest run tests/guardrails.test.ts` exercises real configured lint with successive overlays/imported types. Its long-lived API disables automatic single-run inference so overlays remain current; production CLI retains the optimization. Cold project setup has 30 seconds in `beforeAll`; probes retain five-second timeouts. Setup failure still fails. Lint needs no generated Next files, so it runs alone; the runner generates types before the static checks start, so type-aware lint and Knip never read declarations while typegen writes them.
 
 ## Architecture boundaries
 
