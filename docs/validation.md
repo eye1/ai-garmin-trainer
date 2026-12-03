@@ -1,6 +1,6 @@
 # Local validation and smoke checklist
 
-After [tool setup](#local-tool-setup), run validation in the subshell shown there. PR/main Ubuntu `validate:ci` checks formatting, lint/dead code, architecture, the comment ratchet, both Knip modes, fresh types and Vitest/Python tests; full validate adds Next build. Required hosted checks must **succeed on exact PR head** before merge; pending/skipped/neutral is not success. [Guardrails](project-guardrails.md) owns individual rules.
+After [tool setup](#local-tool-setup), run validation in the subshell shown there. PR/main Ubuntu `validate:ci` checks formatting, lint/dead code, architecture, the comment ratchet, both Knip modes, fresh types and Vitest/Python tests; full validate adds Next build. `scripts/validate-stages.mjs` owns that stage list: it generates types first, runs the static checks side by side, then Vitest and the Python suites side by side, and starts a later wave only when every stage of the earlier one passed. Every stage runs to completion so one run reports every failure; the verdict is non-zero when any stage fails, is killed or cannot start, and each stage's output and seconds are printed. Required hosted checks must **succeed on exact PR head** before merge; pending/skipped/neutral is not success. [Guardrails](project-guardrails.md) owns individual rules.
 
 ## Local tool setup
 
@@ -68,17 +68,7 @@ Use focused affected tests early; load-sensitive failures need affected file the
 ```bash
 npm run doctor -- --json
 npm run db:status -- --json
-npm run format
-npm run format:rust
-npm run format:python
-npm run lint:python
-npm run deadcode:python
-npm run lint
-npm run architecture
-npm run comments
-npm run knip
-npm run typecheck
-npm run test
+npm run validate:ci
 npm run eval:reliability
 npm run deps:evidence -- --output ./tmp/dependency-evidence.json
 npm run build
@@ -89,6 +79,8 @@ Doctor/status/dependency reports need review before sharing. They prove local co
 #### Vitest timeouts
 
 Unit tests keep Vitest's default 5 s test timeout and default hook timeout. Use the shared `integrationTimeoutMs` from [`tests/test-timeouts.ts`](../tests/test-timeouts.ts) only on tests or hooks that run real tooling or child processes, or exercise a real cross-component deadline longer than the default. Use `integrationChildTimeoutMs` for explicit child-process limits in those tests; it is half the integration limit so two sequential launches can share the budget. Leave product deadlines and fixture values alone.
+
+A test that makes thousands of SQLite commits against its temporary database calls `skipDiskSync()` from [`tests/skip-disk-sync.ts`](../tests/skip-disk-sync.ts) in `beforeEach` instead of lengthening its timeout: every commit otherwise waits for the disk, which is slow on shared runners. Durability across a crash is not what those tests prove.
 
 The 20 s integration limit leaves headroom over the slowest observed two-launch case (3.4 s locally, 7.7 s in hosted `Validate`) and the 16.4 s hosted whole-file upper bound for the cold guardrails hook. To revisit the limit, measure affected tests locally and on hosted `Validate` at normal concurrency, separate individual or hook timings from file totals, and change the shared constant rather than adding a local override.
 

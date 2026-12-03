@@ -30,6 +30,7 @@
     "scripts/migrate.ts!",
     "scripts/reconcile-weekly-kpi-sources.ts!",
     "scripts/smoke-help.mjs!",
+    "scripts/validate-stages.mjs!",
     "src-tauri/ui/setup.js!",
     "src-tauri/ui/about.js!",
     "src-tauri/debug/capture-mask.js!",

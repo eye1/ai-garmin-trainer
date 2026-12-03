@@ -15,20 +15,50 @@ describe("economical CI profiles", () => {
     expect(normalizeNewlines(yaml)).toBe(yaml);
   });
 
-  it("preserves every blocking gate, fresh type generation and existing full semantics", () => {
-    const fast =
-      "npm run format && npm run format:rust && npm run format:python && npm run lint:python && npm run deadcode:python && npm run lint && npm run architecture && npm run comments && npm run knip && npm run typecheck && npm run test";
-    expect(manifest.scripts["validate:ci"]).toBe(fast);
-    expect(manifest.scripts.validate).toBe(`${fast} && npm run build`);
-    expect(manifest.scripts.typecheck).toBe("next typegen && tsc --noEmit");
-    expect(manifest.scripts.test).toBe("vitest run && npm run smoke:test");
+  it("runs every blocking gate through one stage owner with fresh type generation and full semantics", () => {
+    expect(manifest.scripts["validate:ci"]).toBe(
+      "node scripts/validate-stages.mjs validate:ci",
+    );
+    expect(manifest.scripts.validate).toBe(
+      "node scripts/validate-stages.mjs validate",
+    );
+    expect(manifest.scripts.typecheck).toBe(
+      "npm run typegen && npm run typecheck:tsc",
+    );
+    expect(manifest.scripts.typegen).toBe("next typegen");
+    expect(manifest.scripts["typecheck:tsc"]).toBe("tsc --noEmit");
+    expect(manifest.scripts.test).toBe(
+      "npm run test:vitest && npm run smoke:test",
+    );
+    expect(manifest.scripts["test:vitest"]).toBe("vitest run");
+    expect(manifest.scripts.build).toBe("next build");
     expect(manifest.scripts["desktop:resources"]).toBe(
       "npm run build && npm run desktop:assemble",
     );
     expect(manifest.scripts["desktop:assemble"]).toBe(
       "node scripts/desktop/assemble.mjs",
     );
-    expect(fast).not.toMatch(/build|desktop|coverage/);
+    const runner = read("scripts/validate-stages.mjs");
+    const stageTable = runner.slice(
+      runner.indexOf("export const STAGES"),
+      runner.indexOf("const BUILD_STAGE"),
+    );
+    for (const gate of [
+      "format",
+      "format:rust",
+      "format:python",
+      "lint:python",
+      "deadcode:python",
+      "lint",
+      "architecture",
+      "comments",
+      "knip",
+      "typecheck",
+      "vitest",
+      "smoke:test",
+    ])
+      expect(stageTable).toContain(`name: "${gate}"`);
+    expect(stageTable).not.toMatch(/name: "(?:build|desktop|coverage)/);
   });
 
   it("pins both Knip modes and all new language gates to the reviewed tools", () => {

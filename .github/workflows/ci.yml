@@ -47,5 +47,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-fund
 
+      - name: Runner CPU
+        run: |
+          echo "CPU: $(lscpu | sed -n 's/^Model name: *//p') cores=$(nproc)"
+
       - name: Validate
         run: npm run validate:ci

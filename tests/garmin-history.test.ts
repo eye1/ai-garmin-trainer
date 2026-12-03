@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installSyntheticKey } from "./garmin-reader-fake";
+import { skipDiskSync } from "./skip-disk-sync";
 import {
   HISTORY_CHECKPOINT,
   historyState,
@@ -205,6 +206,7 @@ beforeEach(async () => {
   });
   vi.resetModules();
   await installSyntheticKey();
+  await skipDiskSync();
 });
 afterEach(async () => {
   const { getDatabase } = await import("../src/lib/db/connection");
