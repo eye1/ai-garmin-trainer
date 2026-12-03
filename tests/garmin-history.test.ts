@@ -56,7 +56,11 @@ vi.mock("../src/lib/garmin/official-reader", async () => {
       throw new Error("body fixture read failed");
     if (remote.cancelAt === remote.calls.length) remote.cancelled = true;
     if (remote.advanceAt === remote.calls.length)
-      vi.setSystemTime(Date.now() + SYNC_LIMITS.milliseconds + 1);
+      vi.setSystemTime(
+        Date.now() +
+          Math.max(SYNC_LIMITS.milliseconds, DISCOVERY_LIMITS.milliseconds) +
+          1,
+      );
   };
   return fake.fakeOfficialReaderModule((deps) => ({
     calls: [],
@@ -924,6 +928,7 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
     );
     expect(pair()).toEqual(before.pair);
     remote.calls = [];
+    remote.advanceAt = 40;
     const discover = await post("discover");
     expect(discover.status).toBe(200);
     const result = discover.events.at(-1);
@@ -1121,6 +1126,8 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
     db.exec("drop trigger inject_t0335");
     const composition = await import("../src/lib/garmin/composition");
     expect(composition.isGarminSyncRunning()).toBe(false);
+    remote.calls = [];
+    remote.advanceAt = 40;
     const retry = (await post("discover")).events.at(-1);
     expect(["completed", "budget-limited"]).toContain(retry.status);
     expect(JSON.parse(pair()[0]!).limit).toBeNull();
@@ -1159,6 +1166,7 @@ describe("explicit finite limit -> automatic discovery through HTTP/NDJSON/SQLit
     remote.cancelAt = 0;
     remote.cancelled = false;
     remote.calls = [];
+    remote.advanceAt = 40;
     const resumed = (await post("history")).events.at(-1);
     expect(["completed", "budget-limited"]).toContain(resumed.status);
     const continued = JSON.parse(pair()[0]!);
