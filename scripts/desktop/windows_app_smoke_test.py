@@ -570,7 +570,11 @@ class LifecycleContracts(unittest.TestCase):
             with (
                 mock.patch.object(app, 'listening', return_value=False),
                 mock.patch.object(app, 'webview_processes', return_value=1),
-                mock.patch.object(app.time, 'monotonic', side_effect=[0, 1, 31]),
+                mock.patch.object(
+                    app.time,
+                    'monotonic',
+                    side_effect=[0, 1, 31 + app.WEBVIEW_QUERY_SECONDS],
+                ),
                 mock.patch.object(app.time, 'sleep'),
             ):
                 with self.assertRaises(RuntimeError):

@@ -370,14 +370,19 @@ def execute_installer(executable, arguments, *, cwd, timeout=120):
     return code
 
 
+WEBVIEW_QUERY_SECONDS = 60
+
+
 def webview_processes(profile):
-    script = "$ErrorActionPreference='Stop'; @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -and $_.CommandLine.IndexOf($env:OWNED_WEBVIEW_PROFILE, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count"
+    """Count WebView2 processes using this run's profile. A CIM query with command
+    lines takes tens of seconds on the emulated Windows 11 ARM runner."""
+    script = "$ErrorActionPreference='Stop'; @(Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($env:OWNED_WEBVIEW_PROFILE, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count"
     executable = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
     result = subprocess.run(
         [str(executable), '-NoProfile', '-NonInteractive', '-Command', script],
         env={**os.environ, 'OWNED_WEBVIEW_PROFILE': str(profile)},
         capture_output=True,
-        timeout=15,
+        timeout=WEBVIEW_QUERY_SECONDS,
         check=True,
     )
     return int(result.stdout.decode('utf8').strip())
@@ -608,7 +613,7 @@ class InstalledRun(Run):
                 )
                 raise
             self.child = None
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 30 + WEBVIEW_QUERY_SECONDS
         while time.monotonic() < deadline:
             backend_port = int(self.origin.rsplit(':', 1)[1]) if self.origin else None
             if (
