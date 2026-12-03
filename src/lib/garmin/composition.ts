@@ -81,6 +81,10 @@ export function reportGarminFailure(operation: string, error: unknown): string {
 const imports = createGarminImports({
   reportFailure: reportGarminFailure,
   historyStartDate: () => requireRuntimeEnv().GARMIN_HISTORY_START_DATE,
+  autoSyncSettings: () => ({
+    enabled: requireRuntimeEnv().GARMIN_AUTO_SYNC === "true",
+    keyReady: garminConnectionReady().ok,
+  }),
   clock: () => new Date(),
   wait: (milliseconds) =>
     new Promise((resolve) => setTimeout(resolve, milliseconds)),
@@ -146,13 +150,7 @@ export function garminAutoSyncOwner(identity: string | null): boolean {
   }
 }
 export async function runGarminAutoSync(signal: AbortSignal) {
-  if (
-    autoSyncLifetime().stopping ||
-    signal.aborted ||
-    requireRuntimeEnv().GARMIN_AUTO_SYNC !== "true" ||
-    !garminConnectionReady().ok
-  )
-    return null;
+  if (autoSyncLifetime().stopping || signal.aborted) return null;
   const result = await imports.runAutoSync(
     () => autoSyncLifetime().stopping || signal.aborted,
   );
@@ -160,6 +158,7 @@ export async function runGarminAutoSync(signal: AbortSignal) {
 }
 export const {
   syncSummary,
+  syncSummaryWithAutoSync,
   backfillActivityDetail,
   backfillActivityEffortFields,
 } = imports;

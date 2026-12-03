@@ -99,7 +99,9 @@ describe("HTTP through real production composition, official reader and SQLite",
     await installKey(undefined);
     const route = await import("../src/app/api/sync/route");
     const summary = await import("../src/app/api/summary/route");
-    await summary.GET();
+    expect(await (await summary.GET()).json()).toMatchObject({
+      autoSync: { state: "waiting", reason: "missing-key" },
+    });
     expect(api.requests).toEqual([]);
     const post = await route.POST();
     expect(post.status).toBe(409);
@@ -110,6 +112,75 @@ describe("HTTP through real production composition, official reader and SQLite",
     const check = await route.GET();
     expect(check.status).toBe(409);
     expect(await check.json()).toMatchObject({ state: "not-configured" });
+    expect(api.requests).toEqual([]);
+  });
+
+  it("reads auto-sync settings and eligibility without touching SQLite or Garmin", async () => {
+    const route = await import("../src/app/api/summary/route");
+    const { getDatabase } = await import("../src/lib/db/connection");
+    const { saveCheckpoints } = await import("../src/lib/db/repository");
+    const { historyState, HISTORY_CHECKPOINT } =
+      await import("../src/lib/garmin/history-policy");
+    const { discoveryState, DISCOVERY_CHECKPOINT } =
+      await import("../src/lib/garmin/discovery-policy");
+    const { SYNC_CHECKPOINT } = await import("../src/lib/garmin/sync-policy");
+    const limit = "2026-09-21";
+    const updatedAt = "2026-09-21T11:00:00.000Z";
+    const history = historyState(null, limit, limit);
+    history.outcome = "cancelled";
+    history.health.nextDate =
+      history.body.nextDate =
+      history.activities.nextDate =
+        null;
+    saveCheckpoints([
+      [HISTORY_CHECKPOINT, JSON.stringify(history)],
+      [DISCOVERY_CHECKPOINT, JSON.stringify(discoveryState(null, limit, null))],
+      [
+        SYNC_CHECKPOINT,
+        JSON.stringify({
+          version: 1,
+          intent: "latest",
+          outcome: "settled",
+          updatedAt,
+          stopReason: null,
+          detailsAttempted: 0,
+          detailsProcessed: 0,
+          detailsFailed: 0,
+          detailsRemaining: 0,
+        }),
+      ],
+    ]);
+    const db = getDatabase();
+    const before = db.serialize();
+    expect(await (await route.GET()).json()).toMatchObject({
+      autoSync: {
+        state: "scheduled",
+        nextDueAt: "2026-09-21T12:00:00.000Z",
+        due: true,
+      },
+      sync: { historical: { state: "complete", action: null } },
+    });
+    expect(db.serialize().equals(before)).toBe(true);
+    expect(api.requests).toEqual([]);
+    for (const key of [HISTORY_CHECKPOINT, DISCOVERY_CHECKPOINT]) {
+      saveCheckpoints([[key, ""]]);
+      const damaged = db.serialize();
+      expect(await (await route.GET()).json()).toMatchObject({
+        autoSync: { state: "waiting", reason: "history-recovery" },
+      });
+      expect(db.serialize().equals(damaged)).toBe(true);
+      saveCheckpoints([[HISTORY_CHECKPOINT, JSON.stringify(history)]]);
+    }
+    expect(api.requests).toEqual([]);
+  });
+
+  it("reports off when auto-sync is disabled, including with a missing key", async () => {
+    vi.stubEnv("GARMIN_AUTO_SYNC", "false");
+    await installKey(undefined);
+    const route = await import("../src/app/api/summary/route");
+    expect(await (await route.GET()).json()).toMatchObject({
+      autoSync: { state: "off" },
+    });
     expect(api.requests).toEqual([]);
   });
 

@@ -163,6 +163,7 @@ export type GarminImportPorts = {
   store: GarminImportStore;
   createReader: (control?: GarminReadControl) => GarminReader;
   historyStartDate: () => string | undefined;
+  autoSyncSettings?: () => { enabled: boolean; keyReady: boolean };
   clock: () => Date;
   wait?: (milliseconds: number) => Promise<void>;
   reportFailure?: (operation: string, error: unknown) => string;
