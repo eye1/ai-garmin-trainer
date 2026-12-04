@@ -47,21 +47,23 @@ npm run release -- package --platform windows-x64 --execute --bundle $REL --scra
 npm run release -- verify --platform windows-x64 --bundle $REL --scratch <private-scratch> --record <printed release-windows-x64.json>
 ```
 
-Keep the build's npm environment; direct `release.py` context mismatches refuse. Package copies the stamped installer to `Outbeat-<version>-windows-x64-setup.exe` and creates checksum/record, never rebuilds/relabels. Release sets still read the historical `AI-Trainer-for-Garmin-Connect-` and `Garmin-Trainer-` names. Verify validates member names before owned 7-Zip extraction, then exact payload/x64 PE/resources/licenses/private exclusions. It never executes the installer. No macOS size budget applies.
+Keep the build's npm environment, through plain `npm run` (not `-s`); direct `release.py` context mismatches refuse. Package copies the stamped installer to `Outbeat-<version>-windows-x64-setup.exe` and creates checksum/record, never rebuilds/relabels. Release sets still read the historical `AI-Trainer-for-Garmin-Connect-` and `Garmin-Trainer-` names. Package already runs these payload checks before it writes the record; `verify` repeats them later against a stored record. Both validate member names before owned 7-Zip extraction, then exact payload/x64 PE/resources/licenses/private exclusions, and never execute the installer. No macOS size budget applies.
 
 ## On-demand execution
 
-`windows.yml` is manual-only and non-required in protection; PRs/pushes allocate nothing. Ubuntu Validate/macOS nightly triggers are unchanged. One dispatch runs every check:
+`windows.yml` is manual-only and non-required in protection; PRs/pushes allocate nothing. Ubuntu Validate/macOS nightly triggers are unchanged. One dispatch runs every check; `build` and `tests` start together, then the three installed checks run in parallel on the built installer:
 
-| Job       | Runner           | Does                                                                                                                                               |
-| --------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `x64`     | `windows-2025`   | Tests, build, package/verify, backend smoke and the [installed scenario](#installed-app-scenario-and-narrow-evidence-exception) on Server 2025 x64 |
-| `win11`   | `windows-11-arm` | The same installed scenario on Windows 11 with the **same x64 installer** under emulation                                                          |
-| `upgrade` | `windows-2025`   | The [upgrade check](#upgrade-check) from the previous Outbeat Windows release                                                                      |
-| `export`  | `windows-2025`   | Only with `release_export=true`; see [release export](#explicit-exact-candidate-release-export)                                                    |
-| `verdict` | `ubuntu-24.04`   | Always runs: each job's actual result, runner label and timing in the run summary                                                                  |
+| Job       | Runner           | Needs   | Does                                                                                                                               |
+| --------- | ---------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `build`   | `windows-2025`   | —       | Build, package with payload verification, backend smoke and the candidate hand-over                                                |
+| `tests`   | `windows-2025`   | —       | Release/identity contract tests, production resources probe, focused JS/TS tests and locked native tests                           |
+| `server`  | `windows-2025`   | `build` | The [installed scenario](#installed-app-scenario-and-narrow-evidence-exception) on Server 2025 x64                                 |
+| `win11`   | `windows-11-arm` | `build` | The same installed scenario on Windows 11 with the **same x64 installer** under emulation                                          |
+| `upgrade` | `windows-2025`   | `build` | The [upgrade check](#upgrade-check) from the previous Outbeat Windows release                                                      |
+| `export`  | `windows-2025`   | all     | Only with `release_export=true`; see [release export](#explicit-exact-candidate-release-export)                                    |
+| `verdict` | `ubuntu-24.04`   | all     | Always runs: each job's actual result, runner label and timing in the run summary; any failed, skipped or cancelled check fails it |
 
-`x64` hands its exact verified release triple to `win11`, `upgrade` and `export` through a run-scoped artifact kept one day (no private data). Consumers accept it only when the record names the tested source and current version and the installer's extracted payload reproduces the record's payload identity with x64 binaries; this is portable identity, not producer admission. Nothing is built on the ARM runner; its x64 Node and Python run only the scenario harness.
+`build` hands its exact verified release triple to `server`, `win11`, `upgrade` and `export` through a run-scoped artifact kept one day (no private data). Consumers accept it only when the record names the tested source and current version and the installer's extracted payload reproduces the record's payload identity with x64 binaries; this is portable identity, not producer admission. Nothing is built on the ARM runner; its x64 Node and Python run only the scenario harness.
 
 ```bash
 gh workflow run windows.yml --ref <branch>
@@ -77,7 +79,7 @@ Dispatch resolves once to immutable `github.sha`; every job's checkout/HEAD/`TES
 
 ## Installed-app scenario and narrow evidence exception
 
-After build/package/verify/backend checks, `npm run smoke:windows -- --host <host>` uses that exact verified installer/record (`--producer`/`--record` in `x64`, the handed-over `--candidate` triple in `win11`). It refuses non-hosted/non-Windows, dirty/mismatched source, existing registration/program/app-data/shortcuts, aliases, changed payload or missing WebView2. NSIS uses `/S /NS /D=<exclusive-runner-program-directory>`, with `/D` last and unquoted, including spaces. Installer/uninstaller start suspended in an invocation-owned job; wait for all descendants, including the forwarded temporary uninstaller. Timeout settles only that job. Installed bytes must match the payload; only generated `uninstall.exe` is additionally admitted and inventoried.
+`npm run smoke:windows -- --host <host> --candidate <triple>` installs the exact handed-over installer in `server` and `win11`. Locally, on the producer's own host, `--producer`/`--record` admits the original build instead. It refuses non-hosted/non-Windows, dirty/mismatched source, existing registration/program/app-data/shortcuts, aliases, changed payload or missing WebView2. NSIS uses `/S /NS /D=<exclusive-runner-program-directory>`, with `/D` last and unquoted, including spaces. Installer/uninstaller start suspended in an invocation-owned job; wait for all descendants, including the forwarded temporary uninstaller. Timeout settles only that job. Installed bytes must match the payload; only generated `uninstall.exe` is additionally admitted and inventoried.
 
 The ordinary app uses schema-v2 admission, run-local ACL/file-ID/namespace owners, explicit settings/app-data/WebView/temp/DB roots and ownership stdin pipe. Never replace HOME/USERPROFILE or select normal singleton/settings. In-memory authored input drives actual hydrated Trainer/Sync/Profile navigation, controlled Goals Save, shutdown and fresh-boot restart/readback. Reject wrong-run/stale-boot access and preserve unrelated Profile fields.
 
@@ -107,7 +109,7 @@ Otherwise, on a fresh Server 2025 x64 runner it downloads the prior triple, chec
 
 ## Explicit exact-candidate release export
 
-`release_export=true` separately permits four public-safe files only after `x64` and `win11` succeeded and `upgrade` succeeded or reported exactly the no-prior-release outcome; any other failed, skipped or cancelled check blocks the export. The `export` job uploads: installer, `.exe.sha256`, `release-windows-x64.json` and `windows-release-export.json`. The closed v1 receipt binds source/run/attempt, installer/payload/member digests/sizes, the Server scenario-manifest digest and passed outcomes. No private data or images. Artifact name binds run/attempt/full source; observe actual expiry despite three-day requested retention. This transports the exercised installer, never rebuilds/publishes it.
+`release_export=true` separately permits four public-safe files only after `build`, `tests`, `server` and `win11` succeeded and `upgrade` succeeded or reported exactly the no-prior-release outcome; any other failed, skipped or cancelled check blocks the export. The `export` job uploads: installer, `.exe.sha256`, `release-windows-x64.json` and `windows-release-export.json`. The closed v1 receipt binds source/run/attempt, installer/payload/member digests/sizes, the Server scenario-manifest digest and passed outcomes. No private data or images. Artifact name binds run/attempt/full source; observe actual expiry despite three-day requested retention. This transports the exercised installer, never rebuilds/publishes it.
 
 ```bash
 python3 scripts/desktop/windows_release_export.py download --source <SHA> \

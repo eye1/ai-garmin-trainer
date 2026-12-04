@@ -16,6 +16,7 @@ import stat
 import subprocess
 import uuid
 
+import parallel_files
 import platform_files
 from release_timing import stage
 
@@ -126,7 +127,7 @@ def payload(seven_zip, installer, workspace):
 
 @stage('windows-extracted-inventory-hash')
 def payload_inventory(destination):
-    inventory = {}
+    selected = []
     for path in sorted(destination.rglob('*')):
         info = path.lstat()
         if platform_files.is_link(info):
@@ -136,22 +137,23 @@ def payload_inventory(destination):
         relative = path.relative_to(destination).as_posix()
         if INSTALLER_ONLY.search(relative):
             continue
-        inventory[relative] = digest(path)
-    return inventory
+        selected.append((relative, path))
+    hashes = parallel_files.map_ordered(digest, [path for _, path in selected])
+    return {relative: value for (relative, _), value in zip(selected, hashes)}
 
 
 @stage('windows-producer-inventory-hash')
 def expected(release_dir, resources):
     """Program files the installer must carry: the binary and every resource."""
-    result = {BINARY: digest(release_dir / BINARY)}
+    selected = [(BINARY, release_dir / BINARY)]
     for path in sorted(resources.rglob('*')):
         info = path.lstat()
         if platform_files.is_link(info):
             raise ValueError('Producer resource link refused')
         if stat.S_ISREG(info.st_mode):
-            relative = path.relative_to(resources.parent).as_posix()
-            result[relative] = digest(path)
-    return result
+            selected.append((path.relative_to(resources.parent).as_posix(), path))
+    hashes = parallel_files.map_ordered(digest, [path for _, path in selected])
+    return {relative: value for (relative, _), value in zip(selected, hashes)}
 
 
 def check_payload(inventory, release_dir, resources):

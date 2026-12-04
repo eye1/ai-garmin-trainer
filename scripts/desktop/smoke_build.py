@@ -11,6 +11,7 @@ import stat
 import subprocess
 import uuid
 
+import parallel_files
 import platform_files
 from release_timing import stage
 
@@ -38,24 +39,33 @@ def digest_file(path):
 
 @stage('tree-content-identity')
 def tree_digest(root, *, dependencies=False):
-    digest = hashlib.sha256()
+    """Walk in sorted order, hash regular files concurrently, then compose in walk order."""
+    entries = []
     for directory, dirs, files in os.walk(root, followlinks=False):
         parent = Path(directory)
         relative = parent.relative_to(root).as_posix()
         prefix = '' if relative == '.' else relative + '/'
         for name in sorted(dirs + files):
             path = parent / name
-            digest.update((prefix + name).encode() + b'\0')
             info = path.lstat()
             if stat.S_ISLNK(info.st_mode):
                 if not dependencies or not path.resolve(strict=True).is_relative_to(root):
                     raise ValueError('Prepared input/output alias refused')
-                digest.update(os.readlink(path).encode())
+                entries.append((prefix + name, os.readlink(path).encode(), None))
             elif stat.S_ISREG(info.st_mode):
-                digest.update(str(info.st_mode & 0o777).encode() + digest_file(path).encode())
-            elif not stat.S_ISDIR(info.st_mode):
+                entries.append((prefix + name, str(info.st_mode & 0o777).encode(), path))
+            elif stat.S_ISDIR(info.st_mode):
+                entries.append((prefix + name, b'', None))
+            else:
                 raise ValueError('Unexpected prepared input/output object')
         dirs.sort()
+    files = [path for _, _, path in entries if path is not None]
+    hashes = iter(parallel_files.map_ordered(digest_file, files))
+    digest = hashlib.sha256()
+    for name, value, path in entries:
+        digest.update(name.encode() + b'\0' + value)
+        if path is not None:
+            digest.update(next(hashes).encode())
     return digest.hexdigest()
 
 

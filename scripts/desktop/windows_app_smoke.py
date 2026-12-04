@@ -23,6 +23,7 @@ import uuid
 
 from native_smoke import REPO, Run, fingerprint, listening, port, private_json, readonly
 from ordinary_identity import inventory_hash, ordinary_preparation, source_snapshot
+import parallel_files
 import platform_files
 import windows_package
 import windows_release
@@ -209,14 +210,16 @@ def startup_diagnostic(root, launch, exit_code):
 
 def inventory(root):
     state.canonical(root)
-    result = {}
+    files = []
     for path in sorted(root.rglob('*')):
         state.canonical(path)
         if path.is_dir():
             continue
         if not path.is_file() or path.stat().st_nlink != 1:
             raise ValueError('Unexpected installed/state object')
-        result[path.relative_to(root).as_posix()] = windows_package.digest(path)
+        files.append(path)
+    hashes = parallel_files.map_ordered(windows_package.digest, files)
+    result = {path.relative_to(root).as_posix(): value for path, value in zip(files, hashes)}
     if not result or len(result) > 50000:
         raise ValueError('Empty/overbound inventory')
     return result
