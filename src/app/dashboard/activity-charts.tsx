@@ -858,7 +858,6 @@ function selectedRoutePath(
   ) {
     return "";
   }
-  // Mark only existing route edges with both endpoints inside the selection.
   const edges: string[] = [];
   for (let index = 1; index < points.length; index += 1) {
     const from = points[index - 1];

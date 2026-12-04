@@ -5061,9 +5061,18 @@
   globalThis.__trainerSmokeRestore = restore;
   const demoAdmitted = globalThis.__trainerOrdinaryIsolated?.demo === true;
   const demoPaint = () =>
-    new Promise((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(resolve)),
-    );
+    new Promise((resolve) => {
+      const fallback = setTimeout(() => {
+        cancelAnimationFrame(frame);
+        resolve();
+      }, 120);
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          clearTimeout(fallback);
+          resolve();
+        });
+      });
+    });
   let demoActivityQuery;
   let demoSearch;
   let demoChatBefore;
@@ -5308,13 +5317,15 @@
         if (document.getElementById("trainer-smoke-sanitizer"))
           throw Error("Mask-free demo renderer required");
         break;
-      case "viewport":
-        for (let frame = 0; frame < 60; frame++) {
+      case "viewport": {
+        const deadline = performance.now() + 2000;
+        do {
           if (innerWidth === step.width && innerHeight === step.height)
             return { ok: true };
           await demoPaint();
-        }
+        } while (performance.now() < deadline);
         throw Error("Demo viewport did not settle");
+      }
       case "panel":
         demoChartPresentation();
         if (step.view === "sleep") {

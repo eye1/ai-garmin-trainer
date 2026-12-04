@@ -364,12 +364,15 @@ def render(
                 destination = folder, None
             renderer = SceneRenderer(run, replay, done, helper)
             viewport = scene['viewport']
-            if isinstance(viewport, str):
-                run.command({'type': 'setViewport', 'preset': viewport})
-            else:
-                renderer.send('viewport', **viewport)
-            if scene.get('timeZone'):
-                renderer.send('presentation', zone=scene['timeZone'], label=scene['modelLabel'])
+            try:
+                if isinstance(viewport, str):
+                    run.command({'type': 'setViewport', 'preset': viewport})
+                else:
+                    renderer.send('viewport', **viewport)
+                if scene.get('timeZone'):
+                    renderer.send('presentation', zone=scene['timeZone'], label=scene['modelLabel'])
+            except (ValueError, RuntimeError, OSError) as error:
+                raise ValueError(f'{scene_file} → presentation setup: {error}') from error
             for index, step in planned:
                 try:
                     if step['type'] == 'capture':
