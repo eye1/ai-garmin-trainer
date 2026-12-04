@@ -10,42 +10,40 @@ import subprocess
 
 class CategoryPaths:
     def __init__(self, scratch):
-        self.root = scratch
         self.task = None
         self.evidence = scratch
         self.disposable = scratch
         self.runs = []
         task = os.environ.get('PIVAN_TASK_PATH')
-        if task:
-            task = Path(task)
-            if (
-                task.is_absolute()
-                and len(task.parents) >= 3
-                and scratch == task.parents[2] / 'tmp' / task.parent.name[:5] / task.name[:5]
-            ):
-                self.task = task
-                self.evidence = self.category('path', 'evidence')
-                self.disposable = self.category('path', 'disposable')
+        if not task:
+            return
+        task = Path(task)
+        if not task.is_absolute() or len(task.parents) < 3:
+            return
+        workspace = task.parents[2]
+        relative = Path(task.parent.name[:5]) / task.name[:5]
+        managed = workspace / 'scratch.noindex'
+        legacy = workspace / 'tmp' / relative
+        if not (scratch.is_relative_to(managed) or scratch.is_relative_to(legacy)):
+            return
+        if scratch not in (managed / relative, legacy):
+            raise ValueError(
+                'Pass the canonical managed task scratch root, not a child or foreign root'
+            )
+        self.task = task
+        self.resolve(scratch)
+        self.evidence = self.resolve(scratch / 'evidence', 'evidence')
+        self.disposable = self.resolve(scratch / 'disposable', 'disposable')
 
-    def category(self, command, category):
-        result = subprocess.run(
-            [
-                'pivan-harness',
-                'task-scratch',
-                command,
-                str(self.task),
-                '--category',
-                category,
-                *(['--create'] if command == 'path' else []),
-            ],
-            text=True,
-            capture_output=True,
-            timeout=30,
-        )
+    def resolve(self, expected, category=None):
+        command = ['pivan-harness', 'task-scratch', 'path', str(self.task)]
+        if category:
+            command.extend(['--category', category, '--create'])
+        result = subprocess.run(command, text=True, capture_output=True, timeout=30)
         if result.returncode:
             raise RuntimeError('Compatible category tooling required: ' + result.stderr[:500])
         path = Path(result.stdout.strip())
-        if path != self.root / category:
+        if path != expected:
             raise ValueError('Category resolver returned a foreign allocation')
         return path
 
