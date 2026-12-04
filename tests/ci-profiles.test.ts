@@ -200,22 +200,32 @@ describe("economical CI profiles", () => {
   const job = (windows: string, name: string) =>
     windows.split(`\n  ${name}:\n`)[1]?.split(/\n {2}[a-z0-9]+:\n/)[0] ?? "";
 
-  it("builds once on Windows Server 2025 x64 and hands the exact triple to dependent jobs", () => {
+  it("builds once, tests in parallel and hands the exact triple to dependent jobs", () => {
     const windows = read(".github/workflows/windows.yml");
-    const x64 = job(windows, "x64");
-    expect(x64).toContain("runs-on: windows-2025");
+    const build = job(windows, "build");
+    const tests = job(windows, "tests");
+    for (const [name, value] of [
+      ["build", build],
+      ["tests", tests],
+    ]) {
+      expect(value, name).toContain("runs-on: windows-2025");
+      expect(value, name).not.toMatch(/\n {4}needs:/);
+      expect(value, name).toContain(
+        "throw 'Checked-out source differs from tested source'",
+      );
+    }
     expect(windows).toContain("TESTED_SOURCE: ${{ github.sha }}");
-    expect(x64).toContain(
-      "throw 'Checked-out source differs from tested source'",
+    expect(build).toContain("npm run desktop:build");
+    expect(build).toContain(
+      "npm run release -- package --platform windows-x64",
     );
-    expect(x64).toContain("npm run desktop:build");
-    expect(x64).toContain("--platform windows-x64");
-    expect(x64).toContain("cargo test --locked");
-    expect(x64).toContain("Windows Server 2025 x64 host");
-    expect(x64).toContain(
-      "npm run smoke:windows -- --host windows-server-2025-x64",
-    );
-    const handoff = x64
+    expect(build).not.toMatch(/cargo test|vitest|unittest|smoke:windows/);
+    expect(tests).toContain("cargo test --locked");
+    expect(tests).toContain("npx vitest run");
+    expect(tests).toContain("python -m unittest");
+    expect(tests).toContain("npm run desktop:resources");
+    expect(tests).not.toMatch(/desktop:build|upload-artifact/);
+    const handoff = build
       .split(
         "      - name: Hand the exact verified release triple to this run's dependent jobs",
       )[1]
@@ -228,17 +238,37 @@ describe("economical CI profiles", () => {
     expect(handoff).not.toMatch(
       /always\(\)|\*|\.sqlite|\.log|\.png|include-hidden-files: true/,
     );
-    for (const name of ["win11", "upgrade", "export"])
+    for (const name of ["server", "win11", "upgrade", "export"])
       expect(job(windows, name)).not.toMatch(
         /desktop:build|cargo |desktop:resources/,
       );
-    for (const name of ["x64", "win11", "upgrade", "export", "verdict"])
+    for (const name of [
+      "build",
+      "tests",
+      "server",
+      "win11",
+      "upgrade",
+      "export",
+      "verdict",
+    ])
       expect(job(windows, name)).toMatch(/timeout-minutes: \d+/);
+  });
+
+  it("runs the Server 2025 installed scenario on the handed-over installer", () => {
+    const server = job(read(".github/workflows/windows.yml"), "server");
+    expect(server).toContain("needs: build");
+    expect(server).toContain("runs-on: windows-2025");
+    expect(server).toContain("Windows Server 2025 x64 scenario host");
+    expect(server).toContain(
+      "npm run smoke:windows -- --host windows-server-2025-x64",
+    );
+    expect(server).toContain('--candidate "$env:RUNNER_TEMP\\candidate"');
+    expect(server).toContain("id: prerequisites");
   });
 
   it("runs the same installer on Windows 11 ARM (x64 emulation) through the explicit host selector", () => {
     const win11 = job(read(".github/workflows/windows.yml"), "win11");
-    expect(win11).toContain("needs: x64");
+    expect(win11).toContain("needs: build");
     expect(win11).toContain("runs-on: windows-11-arm\n");
     expect(win11).not.toContain("vs2026");
     expect(win11).toContain(
@@ -251,7 +281,7 @@ describe("economical CI profiles", () => {
   it("checks the upgrade from the previous release and reports its distinct unavailable outcome", () => {
     const windows = read(".github/workflows/windows.yml");
     const upgrade = job(windows, "upgrade");
-    expect(upgrade).toContain("needs: x64");
+    expect(upgrade).toContain("needs: build");
     expect(upgrade).toContain(
       "npm run smoke:windows-upgrade -- resolve --version",
     );
@@ -270,8 +300,8 @@ describe("economical CI profiles", () => {
     const windows = read(".github/workflows/windows.yml");
     for (const [name, step] of [
       [
-        "x64",
-        "Installed ordinary app render, restart and preserving uninstall",
+        "server",
+        "Installed ordinary app render, restart and preserving uninstall on Server 2025",
       ],
       [
         "win11",
@@ -329,10 +359,14 @@ describe("economical CI profiles", () => {
   it("exports only after every check succeeded and keeps an always-run verdict", () => {
     const windows = read(".github/workflows/windows.yml");
     const exportJob = job(windows, "export");
-    expect(exportJob).toContain("needs: [x64, win11, upgrade]");
+    expect(exportJob).toContain(
+      "needs: [build, tests, server, win11, upgrade]",
+    );
     for (const condition of [
       "inputs.release_export",
-      "needs.x64.result == 'success'",
+      "needs.build.result == 'success'",
+      "needs.tests.result == 'success'",
+      "needs.server.result == 'success'",
       "needs.win11.result == 'success'",
       "needs.upgrade.result == 'success'",
       "needs.upgrade.outputs.outcome == 'available'",
@@ -359,7 +393,17 @@ describe("economical CI profiles", () => {
     expect(upload).toContain("/release-windows-x64.json");
     expect(upload).toContain("/windows-release-export.json");
     const verdict = job(windows, "verdict");
-    expect(verdict).toContain("needs: [x64, win11, upgrade, export]");
+    expect(verdict).toContain(
+      "needs: [build, tests, server, win11, upgrade, export]",
+    );
+    for (const result of [
+      "$BUILD_RESULT",
+      "$TESTS_RESULT",
+      "$SERVER_RESULT",
+      "$WIN11_RESULT",
+      "$UPGRADE_RESULT",
+    ])
+      expect(verdict).toContain(result);
     expect(verdict).toContain("if: ${{ always() }}");
     expect(verdict).toContain("actions: read");
     expect(verdict).toContain('[ "$verdict" != failed ]');
