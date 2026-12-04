@@ -59,7 +59,7 @@ describe("read-only smoke command discovery", () => {
         "summary-native-copy — Opt-in real native responder; replaces system clipboard",
       );
       expect(result.stdout).toContain(
-        "real-provider — Restricted task-bound paid/private recipes",
+        "windows — Restricted platform-specific installed Windows scenario",
       );
     },
     integrationTimeoutMs,
@@ -79,8 +79,8 @@ describe("read-only smoke command discovery", () => {
         "history-setup —",
       );
       expect(discover("search", "chat", "authored").stdout).toContain("chat —");
-      expect(discover("search", "paid").stdout).toContain(
-        "real-provider — Restricted",
+      expect(discover("search", "installed", "windows").stdout).toContain(
+        "windows — Restricted",
       );
     },
     integrationTimeoutMs,
@@ -98,8 +98,8 @@ describe("read-only smoke command discovery", () => {
       expect(discover("show", "summary-native-copy").stdout).toContain(
         "never reads/restores previous contents",
       );
-      expect(discover("show", "real-provider").stdout).toContain(
-        "not new-task consent",
+      expect(discover("show", "windows").stdout).toContain(
+        "Release export is separate authority",
       );
     },
     integrationTimeoutMs,

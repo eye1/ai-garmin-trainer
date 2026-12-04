@@ -3,6 +3,7 @@
 
 import argparse
 import contextlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,6 @@ from native_smoke import Observer, canonical, fingerprint, private_json, readonl
 from ordinary_smoke import audit, private_directory
 from history_smoke import HistoryRun
 from smoke_input import prepare, json_document
-from summary_live import api
 
 
 SUMMARY_ENTRY = {
@@ -68,11 +68,7 @@ def preserved_fields(run):
 
 
 def prepare_settings(run):
-    if (
-        run.child is not None
-        or run.descriptor.get('providerSmoke') is not None
-        or run.descriptor.get('historySetup') != 'use-existing'
-    ):
+    if run.child is not None or run.descriptor.get('historySetup') != 'use-existing':
         raise ValueError('Stopped keyless existing-installation scope required')
     private_json(
         run.root / 'config/settings-v3.json',
@@ -90,7 +86,39 @@ def prepare_settings(run):
             'chatCatalog': SUMMARY_CATALOG,
         },
     )
-    run.keyless_lifecycle = True
+
+
+def api(run, method, path, body=None):
+    if not run.accept_identity(run.http('/identity')):
+        raise ValueError('Exact native run/source required')
+    if (
+        run.descriptor.get('historySetup') != 'use-existing'
+        or (method, path)
+        not in [
+            ('GET', '/api/model-settings'),
+            ('GET', '/api/cross-chat-summary'),
+            ('POST', '/api/cross-chat-summary'),
+        ]
+        or (method == 'POST' and body not in [{'action': 'clear'}, {'action': 'disable'}])
+    ):
+        raise ValueError('Exact credential-free lifecycle scope required')
+    connection = http.client.HTTPConnection(
+        '127.0.0.1', int(run.origin.rsplit(':', 1)[1]), timeout=5
+    )
+    try:
+        connection.request(
+            method,
+            path,
+            json.dumps(body) if body is not None else None,
+            {'Content-Type': 'application/json'},
+        )
+        response = connection.getresponse()
+        raw = response.read(512 * 1024 + 1)
+        if len(raw) > 512 * 1024:
+            raise ValueError('Bounded API result exceeded')
+        return response.status, json.loads(raw)
+    finally:
+        connection.close()
 
 
 def metadata(run):

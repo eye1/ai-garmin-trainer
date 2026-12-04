@@ -25,36 +25,11 @@ afterEach(() => {
   for (const root of roots.splice(0))
     rmSync(root, { recursive: true, force: true });
 });
-it.each([
-  "keyless",
-  "diagnostics",
-  "live",
-  "integrated",
-  "controls",
-  "correction",
-  "compaction",
-  "capacity",
-])(
+it.each(["keyless", "diagnostics"])(
   "finite %s producer seed uses current production completion/eligibility on only a stopped private run and refuses replay",
   (mode) => {
-    const task =
-      mode === "diagnostics"
-        ? "T0343"
-        : mode === "capacity"
-          ? "T0274"
-          : ["integrated", "controls", "correction", "compaction"].includes(
-                mode,
-              )
-            ? "T0272"
-            : "T0270";
-    const completed =
-      mode === "capacity"
-        ? 1
-        : mode === "integrated"
-          ? 184
-          : mode === "compaction"
-            ? 68
-            : 4;
+    const task = mode === "diagnostics" ? "T0343" : "T0270";
+    const completed = 4;
     const base = realpathSync(mkdtempSync(join(tmpdir(), "summary-seed-")));
     roots.push(base);
     const id = randomUUID(),
@@ -90,22 +65,7 @@ it.each([
       incomplete: 1,
       providerCalls: 0,
       schema: LATEST_SCHEMA_VERSION,
-      variant:
-        mode === "diagnostics"
-          ? "keyless-diagnostics"
-          : mode === "capacity"
-            ? "memory-capacity"
-            : mode === "compaction"
-              ? "integrated-compaction"
-              : mode === "correction"
-                ? "integrated-correction"
-                : mode === "controls"
-                  ? "integrated-controls"
-                  : mode === "integrated"
-                    ? "integrated-summary"
-                    : mode === "live"
-                      ? "live-summary"
-                      : "keyless",
+      variant: mode === "diagnostics" ? "keyless-diagnostics" : "keyless",
     });
     const seeded = new Database(path, { readonly: true });
     expect(
@@ -114,26 +74,7 @@ it.each([
           "select count(*) as n from conversation_turn where summary_eligible=1",
         )
         .get(),
-    ).toEqual({
-      n: mode === "controls" ? 0 : mode === "compaction" ? 4 : completed,
-    });
-    if (mode === "controls") {
-      expect(
-        seeded
-          .prepare("select enabled,configured_enabled from summary_control")
-          .get(),
-      ).toEqual({ enabled: 0, configured_enabled: 1 });
-      expect(
-        seeded
-          .prepare(
-            "select count(*) as n from conversation_turn where status='completed' and summary_eligible=0",
-          )
-          .get(),
-      ).toEqual({ n: 4 });
-      expect(
-        seeded.prepare("select count(*) as n from summary_attempt").get(),
-      ).toEqual({ n: 0 });
-    }
+    ).toEqual({ n: completed });
     expect(
       seeded.prepare("select count(*) as n from conversation_completion").get(),
     ).toEqual({ n: completed });
@@ -163,65 +104,6 @@ it.each([
         },
       });
       expect(JSON.parse(row.usage_json)).not.toHaveProperty("input");
-    }
-    if (mode !== "keyless" && mode !== "diagnostics") {
-      expect(
-        seeded
-          .prepare(
-            "select count(*) as n from conversation where id in (?,?) and manual_title=1",
-          )
-          .get(`${task}-${id}-A`, `${task}-${id}-B`),
-      ).toEqual({ n: mode === "capacity" ? 1 : 2 });
-      expect(result.conversationId).toBe(`${task}-${id}-A`);
-    }
-    if (mode === "capacity") {
-      expect(result).toMatchObject({
-        manualItems: 18,
-        configuredCharacters: 20000,
-      });
-      expect(result.manualCharacters).toBeGreaterThan(12000);
-      expect(result.renderedCharacters).toBe(0);
-      expect(seeded.prepare("select cap from summary_control").get()).toEqual({
-        cap: 20000,
-      });
-      expect(
-        seeded.prepare("select count(*) as n from summary_preference").get(),
-      ).toEqual({ n: 18 });
-      expect(
-        seeded.prepare("select count(*) as n from summary_attempt").get(),
-      ).toEqual({ n: 0 });
-    }
-    if (mode === "compaction") {
-      expect(
-        seeded
-          .prepare(
-            "select count(*) as n from conversation_turn where conversation_id=? and status='completed' and summary_eligible=0",
-          )
-          .get(`${task}-${id}-long`),
-      ).toEqual({ n: 64 });
-      expect(
-        seeded
-          .prepare(
-            "select payload from conversation_summary_pin where conversation_id=?",
-          )
-          .get(`${task}-${id}-long`),
-      ).toEqual({ payload: "null" });
-      expect(
-        seeded
-          .prepare(
-            "select covered_through from conversation_segment where conversation_id=?",
-          )
-          .get(`${task}-${id}-long`),
-      ).toEqual({ covered_through: 0 });
-    }
-    if (mode === "correction") {
-      expect(
-        seeded
-          .prepare(
-            "select content from message where role='user' and conversation_id=? order by created_at,rowid limit 1",
-          )
-          .get(`${task}-${id}-A`),
-      ).toEqual({ content: "Remember: evening sessions suit me." });
     }
     seeded.close();
     const before = readFileSync(path);

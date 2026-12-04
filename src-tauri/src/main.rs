@@ -19,7 +19,6 @@ mod onboarding;
 mod private_fs;
 mod private_store;
 mod process_tree;
-mod provider_smoke;
 mod settings;
 #[cfg(debug_assertions)]
 mod setup_smoke;
@@ -1161,7 +1160,7 @@ fn main() {
             });
             let signal_handle = app.handle().clone();
             ctrlc::set_handler(move || { stop_runtime(&signal_handle); signal_handle.exit(0); })?;
-            if app.try_state::<std::sync::Arc<isolated_run::Admission>>().map(|run| cfg!(windows) || run.descriptor.history_setup.is_some() || run.descriptor.provider_smoke.is_some()).unwrap_or(false) {
+            if app.try_state::<std::sync::Arc<isolated_run::Admission>>().map(|run| cfg!(windows) || run.descriptor.history_setup.is_some()).unwrap_or(false) {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
                     isolated_run::wait_for_owner_loss(&mut std::io::stdin());

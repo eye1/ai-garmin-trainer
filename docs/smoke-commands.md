@@ -189,9 +189,3 @@ Trainer → Sync → Trainer navigation, not Garmin reads. `Scenario` / `run_sce
 `npm run smoke:history:live -- --help`
 
 Refuses before private input; token files are retired. Real Personal API evidence needs separate current authority, an operator-entered key and a reviewed finite official-key envelope; none exists yet. [Independent gate](smoke/sync.md#independent-real-service-evidence-gate).
-
-## real-provider — Restricted task-bound paid/private recipes; not reusable approvals
-
-Commands: `smoke:conversation:live`, `smoke:summary:live`, `smoke:memory:live`, `smoke:memory:capacity`, `smoke:rebuild:live`, `smoke:t0284:summary`.
-
-These can read the normal OpenAI slot and spend money; actual-history helpers also use authorized private history. Prior completed-task approvals, presets/budgets/receipts and flags are not new-task consent. Obtain explicit task-scoped spend/private approval and requalify source/pricing first. Unknown spend is not refunded; no blind retry, private discovery or primary activation.

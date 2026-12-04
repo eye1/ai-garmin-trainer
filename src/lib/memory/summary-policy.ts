@@ -3,7 +3,6 @@ import type { TrainerProfile } from "../profile/contracts";
 import type { ProviderFailureDiagnostic } from "../ai/debug-types";
 
 export const SUMMARY_MODEL_CONTEXT = 1_050_000;
-const SUMMARY_MODEL_OUTPUT = 128_000;
 export const SUMMARY_PRICE_BASIS =
   "luna-standard-2026-11-04/usd-per-million:0.10-input,0.50-output;reserve:0.25-input";
 export function summaryModelAvailable(raw: string): boolean {
@@ -32,17 +31,6 @@ export function summaryPolicyIdentity(raw: string): string {
 export const SUMMARY_DEADLINE_MS = 300_000;
 export const SUMMARY_DEBOUNCE_MS = 2000;
 export const SUMMARY_CATCHUP_MS = 8000;
-export function summaryLimits(cap: number) {
-  const output = 4 * summaryCap(cap) + 32768;
-  const input = 2 * output + 32768;
-  if (output > SUMMARY_MODEL_OUTPUT || input + output > SUMMARY_MODEL_CONTEXT)
-    throw new Error("summary_impossible_capacity");
-  return {
-    input,
-    output,
-    reservedUsd: (input * 0.25 + output * 0.5) / 1_000_000,
-  };
-}
 export type SummarySource = {
   eventSeq: number;
   sourceId: string;

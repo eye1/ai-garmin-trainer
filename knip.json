@@ -15,7 +15,6 @@
     "scripts/dependency-evidence.ts!",
     "scripts/desktop/assemble.mjs!",
     "scripts/desktop/chatgpt-oauth.mjs!",
-    "scripts/desktop/conversation_seed.ts!",
     "scripts/desktop/python.mjs!",
     "scripts/desktop/render_icons.mjs!",
     "scripts/desktop/runtime.ts!",

@@ -26,7 +26,6 @@ class SummarySettingsTests(unittest.TestCase):
             self.assertEqual(value['chatCatalog'], settings.SUMMARY_CATALOG)
             self.assertEqual(value['fields']['SUMMARY_ENABLED'], 'false')
             self.assertEqual(value['fields']['SUMMARY_MODEL'], 'gpt-6-luna')
-            self.assertTrue(run.keyless_lifecycle)
             self.assertEqual(len(settings.preserved_fields(run)), 14)
             for key, value in settings.preserved_fields(run).items():
                 self.assertEqual(
@@ -35,11 +34,47 @@ class SummarySettingsTests(unittest.TestCase):
             for descriptor in [
                 {},
                 {'historySetup': 'create-new'},
-                {'historySetup': 'use-existing', 'providerSmoke': 't0270-summary-luna-100'},
             ]:
                 run.descriptor = descriptor
                 with self.assertRaises(ValueError):
                     settings.prepare_settings(run)
+            run.descriptor = {'historySetup': 'use-existing'}
+            run.child = object()
+            with self.assertRaises(ValueError):
+                settings.prepare_settings(run)
+
+    def test_api_checks_identity_scope_and_response_limit(self):
+        run = SimpleNamespace(
+            descriptor={'historySetup': 'use-existing'},
+            origin='http://127.0.0.1:23456',
+            http=lambda path: {'path': path},
+            accept_identity=lambda value: value == {'path': '/identity'},
+        )
+        path = '/api/cross-chat-summary'
+        with patch.object(settings.http.client, 'HTTPConnection') as connect:
+            for method, route, body in [
+                ('GET', '/api/chat', None),
+                ('POST', path, {'action': 'x'}),
+            ]:
+                with self.assertRaisesRegex(ValueError, 'credential-free'):
+                    settings.api(run, method, route, body)
+            connect.assert_not_called()
+            connection = connect.return_value
+            response = connection.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b'{"enabled": false}'
+            self.assertEqual(
+                settings.api(run, 'POST', path, {'action': 'disable'}), (200, {'enabled': False})
+            )
+            connect.assert_called_once_with('127.0.0.1', 23456, timeout=5)
+            response.read.assert_called_once_with(512 * 1024 + 1)
+            response.read.return_value = b' ' * (512 * 1024 + 1)
+            with self.assertRaisesRegex(ValueError, 'Bounded API'):
+                settings.api(run, 'GET', path)
+            self.assertEqual(connection.close.call_count, 2)
+        run.accept_identity = lambda _: False
+        with self.assertRaisesRegex(ValueError, 'native run/source'):
+            settings.api(run, 'GET', path)
 
     def test_saved_fields_refuse_hidden_path_legacy_key_or_history_scope_loss(self):
         with tempfile.TemporaryDirectory() as folder:

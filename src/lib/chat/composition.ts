@@ -86,7 +86,6 @@ const turns = createChatTurns({
       assertCurrent: providerCurrent,
     } = selectedTrainerModel(assertCurrent);
     const generate: ChatGenerator = ({
-      executionLimit,
       conversation,
       assertCurrent,
       system,
@@ -99,7 +98,6 @@ const turns = createChatTurns({
     }) =>
       orchestrateTrainerChat({
         model,
-        ...(executionLimit ? { executionLimit } : {}),
         ...(conversation ? { conversation } : {}),
         ...(assertCurrent ? { assertCurrent } : {}),
         system,
