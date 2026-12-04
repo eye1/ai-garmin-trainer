@@ -13,6 +13,7 @@ import { join } from "node:path";
 import {
   validateSettings,
   activationEnvironment,
+  activationFailureCode,
   decodePrivateFrame,
   PRIVATE_FRAME_LIMIT,
   SECRET_SLOTS,
@@ -42,6 +43,53 @@ afterEach(() => {
   roots
     .splice(0)
     .forEach((root) => rmSync(root, { recursive: true, force: true }));
+});
+
+it("names the failed first-run check with a finite code, never the input", () => {
+  const base = baseline();
+  const frame = {
+    version: 2,
+    fields: { ...base.fields, GARMIN_HISTORY_START_DATE: "" },
+    secrets: { OPENAI_API_KEY: "synthetic-key" },
+    chatCatalog: { version: 1, entries: [], defaultEntryId: null },
+  };
+  const code = (value: unknown) => {
+    try {
+      activationEnvironment(value, "new");
+    } catch (error) {
+      return activationFailureCode(error);
+    }
+    return "accepted";
+  };
+  expect(code(frame)).toBe("accepted");
+  expect(code({ ...frame, secrets: { OPENAI_API_KEY: "your-key" } })).toBe(
+    "provider-key",
+  );
+  expect(
+    code({ ...frame, secrets: { OPENAI_API_KEY: "synthetic-key\n" } }),
+  ).toBe("provider-key");
+  expect(
+    code({
+      ...frame,
+      version: 3,
+      selectionCompatibility: null,
+      garminKey: "short",
+    }),
+  ).toBe("garmin-key");
+  expect(
+    code({
+      ...frame,
+      fields: { ...frame.fields, GARMIN_HISTORY_START_DATE: "2999-01-01" },
+    }),
+  ).toBe("history-date");
+  expect(
+    code({
+      ...frame,
+      chatCatalog: { version: 1, entries: [{ id: "x" }], defaultEntryId: null },
+    }),
+  ).toBe("chat-catalog");
+  for (const message of ["sk-private", "constructor", "__proto__"])
+    expect(activationFailureCode(new Error(message))).toBe("unavailable");
 });
 
 it("bounds the two-document v4 frame without widening legacy commands or bypassing activation validation", () => {
