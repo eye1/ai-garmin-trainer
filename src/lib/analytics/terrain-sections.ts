@@ -426,17 +426,33 @@ function bestGradeSplit(
 }
 
 type ClassifiedSpan = { start: number; end: number; section: TerrainSection };
+
+function ownKind(
+  section: TerrainSection,
+  geometry: ReturnType<typeof measureGeometry>,
+): TerrainSection["kind"] {
+  const { kind, meanGradePct } = section;
+  const limit = TERRAIN_PARAMETERS.enterGradePct;
+  if (
+    (kind === "climb" && meanGradePct >= limit) ||
+    (kind === "descent" && meanGradePct <= -limit)
+  )
+    return kind;
+  return kindFor(
+    section.distanceMeters,
+    geometry.up,
+    geometry.down,
+    geometry.range,
+  );
+}
+
 function splitByGrade(
   anchors: Anchor[],
   span: ClassifiedSpan,
   tuning: TerrainTuning,
 ): TerrainSection[] {
   const { section } = span;
-  if (
-    (section.kind !== "climb" && section.kind !== "descent") ||
-    tuning.gradeChangeSplitPct === Infinity
-  )
-    return [section];
+  if (section.kind !== "climb" && section.kind !== "descent") return [section];
 
   const pending = [{ start: span.start, end: span.end }];
   const pieces: TerrainSection[] = [];
@@ -445,20 +461,49 @@ function splitByGrade(
     const split = bestGradeSplit(anchors, start, end, tuning);
     if (split !== undefined) {
       pending.push({ start: split, end }, { start, end: split });
-    } else {
-      pieces.push(
-        start === span.start && end === span.end
-          ? section
-          : sectionFromGeometry(
-              anchors[start],
-              anchors[end],
-              section.kind,
-              measureGeometry(anchors, start, end),
-            ),
-      );
+      continue;
     }
+    const geometry = measureGeometry(anchors, start, end);
+    const piece =
+      start === span.start && end === span.end
+        ? section
+        : sectionFromGeometry(
+            anchors[start],
+            anchors[end],
+            section.kind,
+            geometry,
+          );
+    piece.kind = ownKind(piece, geometry);
+    pieces.push(piece);
   }
   return pieces;
+}
+
+function absorbSection(into: TerrainSection, next: TerrainSection) {
+  into.endDistanceMeters = next.endDistanceMeters;
+  into.endTimeSec = next.endTimeSec;
+  into.endStoredElapsedSec = next.endStoredElapsedSec;
+  into.distanceMeters += next.distanceMeters;
+  into.ascentMeters += next.ascentMeters;
+  into.descentMeters += next.descentMeters;
+  into.steepUpMeters += next.steepUpMeters;
+  into.steepDownMeters += next.steepDownMeters;
+  into.meanGradePct =
+    (100 * (into.ascentMeters - into.descentMeters)) / into.distanceMeters;
+}
+
+function joinLevelNeighbours(sections: TerrainSection[]): TerrainSection[] {
+  const joined: TerrainSection[] = [];
+  for (const section of sections) {
+    const previous = joined.at(-1);
+    if (
+      previous?.kind === section.kind &&
+      (section.kind === "flat" || section.kind === "rolling")
+    )
+      absorbSection(previous, section);
+    else joined.push(section);
+  }
+  return joined;
 }
 
 function geometrySections(run: Run, tuning: TerrainTuning): TerrainSection[] {
@@ -469,7 +514,7 @@ function geometrySections(run: Run, tuning: TerrainTuning): TerrainSection[] {
     const { index: start, trend: confirmedTrend } = boundaries[part - 1];
     const end = boundaries[part].index;
     const geometry = measureGeometry(anchors, start, end);
-    const { up, down, steepUp, steepDown, range } = geometry;
+    const { up, down, range } = geometry;
     const a = anchors[start],
       b = anchors[end],
       distance = b.d - a.d,
@@ -485,17 +530,7 @@ function geometrySections(run: Run, tuning: TerrainTuning): TerrainSection[] {
     );
     if (previousSpan && previous?.kind === kind) {
       previousSpan.end = end;
-      previous.endDistanceMeters = b.d;
-      previous.endTimeSec = b.t;
-      previous.endStoredElapsedSec = b.elapsed;
-      previous.distanceMeters += distance;
-      previous.ascentMeters += up;
-      previous.descentMeters += down;
-      previous.steepUpMeters += steepUp;
-      previous.steepDownMeters += steepDown;
-      previous.meanGradePct =
-        (100 * (previous.ascentMeters - previous.descentMeters)) /
-        previous.distanceMeters;
+      absorbSection(previous, sectionFromGeometry(a, b, kind, geometry));
     } else {
       spans.push({
         start,
@@ -504,7 +539,9 @@ function geometrySections(run: Run, tuning: TerrainTuning): TerrainSection[] {
       });
     }
   }
-  return spans.flatMap((span) => splitByGrade(anchors, span, tuning));
+  return joinLevelNeighbours(
+    spans.flatMap((span) => splitByGrade(anchors, span, tuning)),
+  );
 }
 function addTimeMetrics(sections: TerrainSection[], edges: Edge[]) {
   let cursor = 0;

@@ -332,6 +332,81 @@ describe("shared terrain analysis", () => {
       5, 15, 25,
     ]);
   });
+  describe("grade-split pieces take the label their own grade earns", () => {
+    const stretches = (parts: [number, number][]) => (d: number) => {
+      let z = 0,
+        x = 0;
+      for (const [length, grade] of parts) {
+        const covered = Math.min(d - x, length);
+        if (covered <= 0) break;
+        z += (covered * grade) / 100;
+        x += length;
+      }
+      return z;
+    };
+    const expectKindsMatchGrades = (points: TerrainPoint[]) => {
+      const { sections } = analyze(points);
+      for (const s of sections) {
+        if (s.kind === "climb")
+          expect(s.meanGradePct).toBeGreaterThanOrEqual(3);
+        else if (s.kind === "descent")
+          expect(s.meanGradePct).toBeLessThanOrEqual(-3);
+        else expect(Math.abs(s.meanGradePct)).toBeLessThan(3);
+      }
+      return sections;
+    };
+
+    it("relabels a descending piece that kept the parent's climb label", () => {
+      const sections = expectKindsMatchGrades(
+        profile(
+          stretches([
+            [400, 5.8],
+            [300, 14.9],
+            [280, 0.5],
+            [350, 4.9],
+            [400, -3.7],
+          ]),
+          2400,
+        ),
+      );
+      expect(sections.map((s) => s.kind)).toEqual(["climb", "climb", "flat"]);
+    });
+    it("relabels a near-flat piece of a steep climb as flat and joins level neighbours", () => {
+      const sections = expectKindsMatchGrades(
+        profile(
+          stretches([
+            [450, 10],
+            [300, 3.2],
+            [300, -0.3],
+            [450, 7.3],
+            [300, 0],
+            [600, -2],
+          ]),
+          2400,
+        ),
+      );
+      expect(sections.map((s) => s.kind)).toEqual([
+        "climb",
+        "flat",
+        "climb",
+        "flat",
+      ]);
+    });
+    it("never grade-splits, so classification alone decides with splitting disabled", () => {
+      const points = profile(
+        stretches([
+          [400, 5.8],
+          [300, 14.9],
+          [280, 0.5],
+          [350, 4.9],
+          [400, -3.7],
+        ]),
+        1730,
+      );
+      const { sections } = analyzeTuned(points, noGradeSplit);
+      expect(sections.map((s) => s.kind)).toEqual(["climb", "descent"]);
+    });
+  });
   it("does not grade-split flat, rolling or a noisy uniform climb at one point", () => {
     const tuning = { ...TERRAIN_TUNING_DEFAULTS, gradeChangeSplitPct: 1 };
     for (const [points, kind] of [
