@@ -28,6 +28,7 @@ logs/
 coverage/
 
 # Build artifacts
+/.vite-cache/
 __pycache__/
 *.pyc
 .turbo/
