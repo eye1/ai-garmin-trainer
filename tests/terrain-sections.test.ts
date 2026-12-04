@@ -333,7 +333,6 @@ describe("shared terrain analysis", () => {
     ]);
   });
   describe("grade-split pieces take the label their own grade earns", () => {
-    // Piecewise-linear profile from [length m, grade %] stretches.
     const stretches = (parts: [number, number][]) => (d: number) => {
       let z = 0,
         x = 0;

@@ -427,9 +427,6 @@ function bestGradeSplit(
 
 type ClassifiedSpan = { start: number; end: number; section: TerrainSection };
 
-// A climb or descent keeps its label only while its own mean grade reaches the
-// enter threshold in its direction; otherwise it takes the label its own
-// geometry earns (flat, rolling or the opposite direction).
 function ownKind(
   section: TerrainSection,
   geometry: ReturnType<typeof measureGeometry>,
@@ -495,8 +492,6 @@ function absorbSection(into: TerrainSection, next: TerrainSection) {
     (100 * (into.ascentMeters - into.descentMeters)) / into.distanceMeters;
 }
 
-// Relabelling can leave neighbours of one flat or rolling kind; join them as
-// classification already does. Climbs and descents stay separate sections.
 function joinLevelNeighbours(sections: TerrainSection[]): TerrainSection[] {
   const joined: TerrainSection[] = [];
   for (const section of sections) {
