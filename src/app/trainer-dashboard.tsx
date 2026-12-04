@@ -43,8 +43,6 @@ type ViewNavigation = {
   canClose?: () => boolean;
   onClose?: () => void;
   immediateReturnFocus?: boolean;
-  closeOnEscape?: boolean;
-  restoreTranscript?: boolean;
 };
 
 export function TrainerDashboard() {
@@ -250,8 +248,6 @@ export function TrainerDashboard() {
     health: {
       buttonRef: useRef<HTMLButtonElement>(null),
       shellClass: "health-dashboard-active",
-      closeOnEscape: false,
-      restoreTranscript: false,
       onOpen: () => {
         if (healthDashboardData === null && healthDashboardState === "idle") {
           runInBackground(loadHealthDashboard());
@@ -281,8 +277,7 @@ export function TrainerDashboard() {
   const restoreSectionTranscript = useEffectEvent(() => {
     const previousView = previousViewRef.current;
     if (activeView !== "chat" || previousView === "chat") return;
-    const previous = views[previousView];
-    if (previous.shellClass && previous.restoreTranscript !== false) {
+    if (views[previousView].shellClass) {
       restoreTranscriptScrollSnapshot();
     }
   });
@@ -309,9 +304,7 @@ export function TrainerDashboard() {
       return;
     }
     if (isMainMenuOpen) return;
-    if (activeView !== "chat" && views[activeView].closeOnEscape !== false) {
-      closeView();
-    }
+    closeView();
   });
   const reloadActivitySearch = useEffectEvent((query: string) => {
     runInBackground(loadActivities(query));
