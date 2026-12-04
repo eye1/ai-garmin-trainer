@@ -12,7 +12,6 @@ import os
 import shutil
 import subprocess
 import time
-import parallel_files
 import smoke_resources as resources
 from native_smoke import (
     REPO,
@@ -54,7 +53,6 @@ def audit(app, extra=None):
     base = app if extra is None else app.parent
     files = [app] if extra is not None else []
     files += sorted((extra or app).rglob('*'))
-    regular = []
     for file in files:
         if file.is_symlink():
             raise ValueError('Unexpected alias in production artifact')
@@ -66,23 +64,14 @@ def audit(app, extra=None):
             raise ValueError(
                 'Hardlinked production artifact refused: ' + file.relative_to(base).as_posix()
             )
-        regular.append(file)
-
-    def inspect(file):
         data = file.read_bytes()
-        found = [marker for marker in MARKERS if marker in data]
-        return found, {marker for marker in REQUIRED if marker in data}, hashlib.sha256(data)
-
-    for file, (found, required, digest) in zip(
-        regular, parallel_files.map_ordered(inspect, regular)
-    ):
-        if found:
+        if any(marker in data for marker in MARKERS):
             raise ValueError(
                 'Debug/probe surface marker in ordinary production artifact: '
                 + str(file.relative_to(base))
             )
-        admitted.update(required)
-        inventory[file.relative_to(base).as_posix()] = digest.hexdigest()
+        admitted.update(marker for marker in REQUIRED if marker in data)
+        inventory[file.relative_to(base).as_posix()] = hashlib.sha256(data).hexdigest()
     if not inventory or admitted != set(REQUIRED):
         raise ValueError(
             'Missing ordinary artifact or supported admission/control markers; static audit is not launch evidence'
