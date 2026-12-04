@@ -55,6 +55,34 @@ export function desktopValidationFailureCode(error: unknown): string {
     : "unavailable";
 }
 
+const ACTIVATION_FAILURES: Record<string, string> = {
+  "Invalid secret slots.": "provider-key",
+  "Invalid provider secret.": "provider-key",
+  "Required provider key unavailable. Update private settings; no provider fallback.":
+    "provider-key-missing",
+  "Invalid Garmin key.": "garmin-key",
+  "History date must be a calendar date no later than today.": "history-date",
+  "Invalid chat catalog version or size (maximum 32 entries).": "chat-catalog",
+  "Each chat entry needs a stable identity, supported provider and nonblank bounded model/name without controls.":
+    "chat-catalog",
+  "Duplicate chat entry identity.": "chat-catalog",
+  "This provider and exact model ID already exist.": "chat-catalog",
+  "Choose an existing default entry or explicitly clear the default.":
+    "chat-catalog",
+  "Use an HTTP endpoint without credentials, query or fragment; Ollama must be loopback.":
+    "endpoint",
+  "Invalid memory switch.": "advanced",
+  "Invalid memory dimension or timeout.": "advanced",
+  "Model cannot be blank.": "advanced",
+};
+
+export function activationFailureCode(error: unknown): string {
+  return error instanceof Error &&
+    Object.hasOwn(ACTIVATION_FAILURES, error.message)
+    ? ACTIVATION_FAILURES[error.message]!
+    : desktopValidationFailureCode(error);
+}
+
 function literalPath(value: string): string {
   if (
     value !== value.trim() ||

@@ -8,6 +8,7 @@ import { assertDesktopDatabase } from "../../src/lib/db/desktop-preflight";
 import { releaseDatabaseWritersForProcessExit } from "../../src/lib/db/writer-ownership";
 import {
   activationEnvironment,
+  activationFailureCode,
   decodePrivateFrame,
   desktopValidationFailureCode,
   PRIVATE_FRAME_LIMIT,
@@ -324,8 +325,8 @@ async function entry(): Promise<void> {
       delete fields.CHAT_SELECTION_COMPATIBILITY;
       report({ ok: true, fields });
       process.exit(0);
-    } catch {
-      report({ ok: false });
+    } catch (error) {
+      report({ ok: false, code: activationFailureCode(error) });
       process.exit(1);
     }
   }

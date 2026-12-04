@@ -187,11 +187,12 @@ pub fn bundled(
     cancel: &AtomicBool,
     quitting: &AtomicBool,
 ) -> Result<Vec<u8>, &'static str> {
+    let runtime = crate::process_tree::runtime_directory(resources);
     let mut command = Command::new(crate::process_tree::node(resources));
     command
-        .arg(resources.join("runtime/runtime.cjs"))
+        .arg(runtime.join("runtime.cjs"))
         .arg(mode)
-        .current_dir(resources.join("runtime"))
+        .current_dir(runtime)
         .env_clear()
         .env("NODE_ENV", "production")
         .stdin(Stdio::piped())
@@ -228,11 +229,7 @@ pub fn bundled(
                 );
             }
             if let Some(exit) = child.try_wait().map_err(|_| "Setup interrupted.")? {
-                return if exit.success() {
-                    Ok(())
-                } else {
-                    Err("Setup validation refused. Check provider key, calendar date, paths, current schema and advanced values. No plaintext fallback.")
-                };
+                return Ok(exit.success());
             }
             std::thread::sleep(Duration::from_millis(25));
         }
@@ -244,13 +241,33 @@ pub fn bundled(
     let _ = child.wait();
     let sent = sender.join().map_err(|_| "Setup input interrupted.")?;
     let (read, bytes) = reader.join().map_err(|_| "Setup result interrupted.")?;
-    result?;
+    if !result? {
+        return Err(refusal(&bytes));
+    }
     sent.map_err(|_| "Setup input interrupted.")?;
     read.map_err(|_| "Setup result unavailable.")?;
     if bytes.len() as u64 > limit {
         return Err("Setup result exceeded its bound.");
     }
     Ok(bytes)
+}
+
+fn refusal(bytes: &[u8]) -> &'static str {
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return "Setup helper stopped before reporting a result, so your entries were not checked. Reinstall Outbeat and retry.";
+    };
+    match value["code"].as_str().unwrap_or("") {
+        "provider-key" => "Setup refused a provider API key. Paste only the key itself, without spaces, line breaks or placeholder text.",
+        "provider-key-missing" => "Setup needs the API key for the selected provider.",
+        "garmin-key" => "Setup refused the Garmin key. Paste only the key, without spaces, or continue without Garmin.",
+        "history-date" => "History date must be a calendar date no later than today.",
+        "chat-catalog" => "Setup refused the chat model list. Give each entry a provider and a model ID.",
+        "endpoint" => "Setup refused an endpoint. Use HTTP without credentials, query or fragment; Ollama must be local.",
+        "advanced" => "Setup refused an advanced memory or summary value. Restore the default and retry.",
+        "canonical-path" | "database-file" => "Setup refused the database path. Choose a regular local file, not an alias or link.",
+        "database-schema" | "database-integrity" | "database-compatibility" | "database-control" => "Setup refused the existing database. Back it up, or create a new database instead.",
+        _ => "Setup validation refused. Check provider key, calendar date, paths, current schema and advanced values. No plaintext fallback.",
+    }
 }
 
 pub fn validate(
@@ -423,6 +440,58 @@ mod tests {
         parent.remove_owned(&part, &retained);
         assert_eq!(fs::read(&owned.path).unwrap(), b"foreign");
         fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn packaged_activation_validator_runs_from_installed_resource_spelling() {
+        let resources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources");
+        let resources = fs::canonicalize(resources).unwrap();
+        #[cfg(windows)]
+        assert!(resources.to_string_lossy().starts_with(r"\\?\"));
+        let cancel = AtomicBool::new(false);
+        let quitting = AtomicBool::new(false);
+        let frame = |secret: &str| {
+            let mut bytes = serde_json::to_vec(&serde_json::json!({
+                "version": 2,
+                "fields": {"DATABASE_PATH": "/private/fresh.sqlite"},
+                "secrets": {"OPENAI_API_KEY": secret},
+                "chatCatalog": {"version": 1, "entries": [], "defaultEntryId": null},
+            }))
+            .unwrap();
+            bytes.push(b'\n');
+            bytes
+        };
+        let accepted = bundled(
+            &resources,
+            "--validate-new-activation",
+            &mut frame("synthetic-provider-key"),
+            128 * 1024,
+            &cancel,
+            &quitting,
+        )
+        .unwrap();
+        let accepted: serde_json::Value = serde_json::from_slice(&accepted).unwrap();
+        assert_eq!(accepted["ok"], true);
+        assert!(accepted["fields"].get("OPENAI_API_KEY").is_none());
+        assert_eq!(
+            bundled(
+                &resources,
+                "--validate-new-activation",
+                &mut frame("your-key"),
+                128 * 1024,
+                &cancel,
+                &quitting,
+            ),
+            Err(refusal(br#"{"ok":false,"code":"provider-key"}"#))
+        );
+    }
+    #[test]
+    fn refusals_name_the_failed_check_without_echoing_input() {
+        assert!(refusal(b"").starts_with("Setup helper stopped"));
+        assert!(refusal(br#"{"ok":false,"code":"garmin-key"}"#).contains("Garmin key"));
+        assert!(refusal(br#"{"ok":false,"code":"history-date"}"#).contains("History date"));
+        assert!(refusal(br#"{"ok":false}"#).starts_with("Setup validation refused."));
+        assert!(refusal(br#"{"ok":false,"code":"sk-private"}"#)
+            .starts_with("Setup validation refused."));
     }
     #[test]
     fn packaged_initializer_commits_once_retries_exact_identity_and_settles_sidecars() {

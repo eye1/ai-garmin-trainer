@@ -462,7 +462,11 @@ impl Owner {
         }
         let mut command = Command::new(process_tree::node(&self.resources));
         command
-            .arg(self.resources.join("runtime/scripts/chatgpt-oauth.mjs"))
+            .arg(
+                process_tree::runtime_directory(&self.resources)
+                    .join("scripts")
+                    .join("chatgpt-oauth.mjs"),
+            )
             .env_clear()
             .env("PATH", process_tree::search_path("/usr/bin:/bin"))
             .stdin(Stdio::piped())
@@ -1329,6 +1333,18 @@ mod tests {
                 .pending_authorization
                 .is_none());
         }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn helper_runs_from_the_installed_verbatim_resource_spelling() {
+        let fixture = Fixture::new();
+        let resources = std::fs::canonicalize(&fixture.0).unwrap();
+        assert!(resources.to_string_lossy().starts_with(r"\\?\"));
+        let owner = Owner::start(&fixture.0, &resources).unwrap();
+        let prior = connected(&owner);
+        fake_helper(&fixture, json!({"ok":true,"result":prior}), "");
+        let epoch = owner.reserve_sign_in().unwrap();
+        owner.sign_in(Some(prior.id), false, epoch, None).unwrap();
     }
     #[test]
     fn matching_email_does_not_merge_distinct_verified_subjects() {
