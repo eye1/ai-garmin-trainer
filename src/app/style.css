@@ -1838,6 +1838,16 @@ th {
   stroke: #8fb58a;
 }
 
+.route-map-terrain-selection {
+  fill: none;
+  stroke: #ffc3da;
+  stroke-linecap: round;
+  stroke-width: 7;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 2px #16131c);
+  pointer-events: none;
+}
+
 .route-map-chart-position {
   fill: #f6c48a;
   stroke: #fff;

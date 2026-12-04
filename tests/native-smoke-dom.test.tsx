@@ -2444,7 +2444,9 @@ it.each(["supported", "partial", "capped"])(
             onSelect={(id) => select(selected ? null : id)}
           />
           {selected ? (
-            <span aria-label="Selected terrain section elevation interval" />
+            <svg aria-label="Elevation profile over elapsed time; selected terrain section highlighted">
+              <rect className="terrain-selection" />
+            </svg>
           ) : null}
         </>
       );

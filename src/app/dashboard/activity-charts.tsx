@@ -378,7 +378,7 @@ export function MiniLineChart({
     point: ActivityDashboardPayload["charts"]["points"][number],
   ) => string | null;
   note?: string;
-  selectedInterval?: { start: number; end: number } | null;
+  selectedInterval?: TimeInterval | null;
   onActiveSample?: (
     owner: "heartRate" | "altitudeMeters" | "speedKmh",
     sourceElapsedSec: number | null,
@@ -544,7 +544,7 @@ export function MiniLineChart({
         preserveAspectRatio="none"
         role="img"
         tabIndex={0}
-        aria-label={`${title} over elapsed time`}
+        aria-label={`${title} over elapsed time${selectedInterval ? "; selected terrain section highlighted" : ""}`}
         onPointerEnter={handlePointer}
         onPointerMove={handlePointer}
         onPointerLeave={() => selectPoint(null)}
@@ -569,7 +569,7 @@ export function MiniLineChart({
         {selectedInterval ? (
           <rect
             className="terrain-selection"
-            aria-label="Selected terrain section elevation interval"
+            aria-hidden="true"
             x={
               model.plotLeft +
               ((clamp(
@@ -633,6 +633,8 @@ export function MiniLineChart({
     </figure>
   );
 }
+
+type TimeInterval = { start: number; end: number };
 
 type RouteMapPoint = ActivityDashboardPayload["route"]["points"][number];
 
@@ -832,22 +834,54 @@ function routeSegmentClass(point: RouteMapSvgPoint) {
   return "route-map-segment rolling";
 }
 
+function isSupportedRoutePoint(point: RouteMapSvgPoint) {
+  return (
+    Number.isFinite(point.elapsedSec) &&
+    Number.isFinite(point.lat) &&
+    Math.abs(point.lat) <= 90 &&
+    Number.isFinite(point.lon) &&
+    Math.abs(point.lon) <= 180 &&
+    Number.isFinite(point.x) &&
+    Number.isFinite(point.y)
+  );
+}
+
+function selectedRoutePath(
+  points: RouteMapSvgPoint[],
+  interval: TimeInterval | null,
+) {
+  if (
+    !interval ||
+    !Number.isFinite(interval.start) ||
+    !Number.isFinite(interval.end) ||
+    interval.end <= interval.start
+  ) {
+    return "";
+  }
+  const edges: string[] = [];
+  for (let index = 1; index < points.length; index += 1) {
+    const from = points[index - 1];
+    const to = points[index];
+    if (
+      from.elapsedSec >= interval.start &&
+      to.elapsedSec <= interval.end &&
+      from.elapsedSec < to.elapsedSec &&
+      isSupportedRoutePoint(from) &&
+      isSupportedRoutePoint(to)
+    ) {
+      edges.push(`M ${from.x} ${from.y} L ${to.x} ${to.y}`);
+    }
+  }
+  return edges.join(" ");
+}
+
 function nearestSupportedRoutePoint(
   points: RouteMapSvgPoint[],
   sourceElapsedSec: number | null,
 ) {
   if (sourceElapsedSec === null || !Number.isFinite(sourceElapsedSec))
     return null;
-  const supported = points.filter(
-    (point) =>
-      Number.isFinite(point.elapsedSec) &&
-      Number.isFinite(point.lat) &&
-      Math.abs(point.lat) <= 90 &&
-      Number.isFinite(point.lon) &&
-      Math.abs(point.lon) <= 180 &&
-      Number.isFinite(point.x) &&
-      Number.isFinite(point.y),
-  );
+  const supported = points.filter(isSupportedRoutePoint);
   if (supported.length < 2) return null;
   const minimum = Math.min(...supported.map((point) => point.elapsedSec));
   const maximum = Math.max(...supported.map((point) => point.elapsedSec));
@@ -865,11 +899,13 @@ function nearestSupportedRoutePoint(
 export function RouteMap({
   route,
   selectedSourceElapsedSec = null,
+  selectedStoredElapsedInterval = null,
   viewport = { width: ROUTE_MAP_WIDTH, height: ROUTE_MAP_HEIGHT },
   onEnlarge,
 }: {
   route: ActivityDashboardPayload["route"];
   selectedSourceElapsedSec?: number | null;
+  selectedStoredElapsedInterval?: TimeInterval | null;
   viewport?: { width: number; height: number };
   onEnlarge?: EnlargeHandler;
 }) {
@@ -897,6 +933,10 @@ export function RouteMap({
   const selectedPoint = nearestSupportedRoutePoint(
     svgPoints,
     selectedSourceElapsedSec,
+  );
+  const selectedPath = selectedRoutePath(
+    svgPoints,
+    selectedStoredElapsedInterval,
   );
   const first = svgPoints[0];
   const last = svgPoints[svgPoints.length - 1];
@@ -1055,7 +1095,7 @@ export function RouteMap({
             onPointerCancel={(event) => endRouteMapDrag(event.pointerId)}
             onLostPointerCapture={(event) => endRouteMapDrag(event.pointerId)}
             role="img"
-            aria-label="GPS route map with OpenTopoMap background and start and finish markers"
+            aria-label={`GPS route map with OpenTopoMap background and start and finish markers${selectedPath ? "; selected terrain section highlighted" : ""}`}
           >
             <defs>
               <linearGradient id="route-map-bg" x1="0" x2="1" y1="0" y2="1">
@@ -1137,6 +1177,13 @@ export function RouteMap({
                 );
               })}
             </g>
+            {selectedPath ? (
+              <path
+                className="route-map-terrain-selection"
+                aria-hidden="true"
+                d={selectedPath}
+              />
+            ) : null}
             {first ? (
               <g className="route-map-marker start">
                 <circle cx={first.x} cy={first.y} r="4.5" />

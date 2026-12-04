@@ -45,6 +45,22 @@ def built(root):
 
 
 class OpenTests(unittest.TestCase):
+    def test_only_presented_trainer_requests_activation(self):
+        for present in (False, True):
+            with self.subTest(present=present):
+                calls = []
+                run = SimpleNamespace(
+                    command=calls.append,
+                    wait=lambda predicate, label: self.assertTrue(
+                        predicate({'view': 'Trainer', 'hydrated': True}), label
+                    ),
+                )
+                demo_open.ready_trainer(run, present=present)
+                self.assertEqual(
+                    [call['type'] for call in calls],
+                    ['presentNaming', 'setViewport'] if present else ['setViewport'],
+                )
+
     def test_overlays_and_scene_pass_through_as_absolute_paths_in_order(self):
         calls = []
 

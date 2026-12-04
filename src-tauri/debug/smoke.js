@@ -3636,7 +3636,7 @@
   }
   let terrainVariant = null;
   const terrainCopy =
-    "Approximate elevation, not surface or technical difficulty: smoothing hides short features and gaps are excluded. Movement times are estimates; pace uses elapsed time and HR is averaged per section. Missing data isn’t zero; selection highlights only aligned elevation. Adjust the sliders to change where sections begin and end.";
+    "Approximate elevation, not surface or technical difficulty: smoothing hides short features and gaps are excluded. Movement times are estimates; pace uses elapsed time and HR is averaged per section. Missing data isn’t zero. Select a section to mark it on the line charts and route map where data allows. Adjust the sliders to change where sections begin and end.";
   const terrainEmptyCopy =
     " Analysis unavailable. There is not enough continuous elevation and distance support for sections.";
   const terrainSuffix = {
@@ -3886,7 +3886,7 @@
         region?.querySelector('button[aria-pressed="true"]') !== null &&
         !!region,
       highlighted: !!document.querySelector(
-        '[aria-label="Selected terrain section elevation interval"]',
+        'svg[aria-label="Elevation profile over elapsed time; selected terrain section highlighted"] .terrain-selection',
       ),
       compact:
         !!region &&
@@ -5061,9 +5061,18 @@
   globalThis.__trainerSmokeRestore = restore;
   const demoAdmitted = globalThis.__trainerOrdinaryIsolated?.demo === true;
   const demoPaint = () =>
-    new Promise((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(resolve)),
-    );
+    new Promise((resolve) => {
+      const fallback = setTimeout(() => {
+        cancelAnimationFrame(frame);
+        resolve();
+      }, 120);
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          clearTimeout(fallback);
+          resolve();
+        });
+      });
+    });
   let demoActivityQuery;
   let demoSearch;
   let demoChatBefore;
@@ -5308,13 +5317,15 @@
         if (document.getElementById("trainer-smoke-sanitizer"))
           throw Error("Mask-free demo renderer required");
         break;
-      case "viewport":
-        for (let frame = 0; frame < 60; frame++) {
+      case "viewport": {
+        const deadline = performance.now() + 2000;
+        do {
           if (innerWidth === step.width && innerHeight === step.height)
             return { ok: true };
           await demoPaint();
-        }
+        } while (performance.now() < deadline);
         throw Error("Demo viewport did not settle");
+      }
       case "panel":
         demoChartPresentation();
         if (step.view === "sleep") {

@@ -135,6 +135,14 @@ describe("demo-admitted scene actions", () => {
     },
   );
 
+  it("completes an admitted snapshot request even when WebKit pauses animation frames", async () => {
+    load();
+    vi.spyOn(window, "requestAnimationFrame").mockReturnValue(123);
+    const cancelFrame = vi.spyOn(window, "cancelAnimationFrame");
+    expect((await demo({ action: "snapshot" })).ok).toBe(true);
+    expect(cancelFrame).toHaveBeenCalledWith(123);
+  });
+
   it("opens a plan tab by clicking the real tab button", async () => {
     load();
     const clicked = vi.fn();

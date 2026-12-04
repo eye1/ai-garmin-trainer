@@ -314,9 +314,12 @@ def render(
     only=None,
     *,
     window_capture=False,
+    quiet=False,
     request_screen_recording=False,
     overlays=(),
 ):
+    if quiet and (window_capture or request_screen_recording):
+        raise ValueError('--quiet is for app-view captures, not native window capture')
     scene_file = Path(os.path.abspath(scene_file))
     scene = load_scene(scene_file, only, overlays)
     planned = list(actions(scene, only))
@@ -361,12 +364,15 @@ def render(
                 destination = folder, None
             renderer = SceneRenderer(run, replay, done, helper)
             viewport = scene['viewport']
-            if isinstance(viewport, str):
-                run.command({'type': 'setViewport', 'preset': viewport})
-            else:
-                renderer.send('viewport', **viewport)
-            if scene.get('timeZone'):
-                renderer.send('presentation', zone=scene['timeZone'], label=scene['modelLabel'])
+            try:
+                if isinstance(viewport, str):
+                    run.command({'type': 'setViewport', 'preset': viewport})
+                else:
+                    renderer.send('viewport', **viewport)
+                if scene.get('timeZone'):
+                    renderer.send('presentation', zone=scene['timeZone'], label=scene['modelLabel'])
+            except (ValueError, RuntimeError, OSError) as error:
+                raise ValueError(f'{scene_file} → presentation setup: {error}') from error
             for index, step in planned:
                 try:
                     if step['type'] == 'capture':
@@ -385,6 +391,7 @@ def render(
             **({'done': stop} if stop is not None else {}),
             emit=lambda _: None,
             scene=execute,
+            present=not quiet,
             **({'overlays': overlays, 'scene_file': scene_file} if scene.get('overlays') else {}),
         )
         manifest = {
@@ -409,6 +416,9 @@ def main():
     parser.add_argument('--scratch', required=True)
     parser.add_argument('--out', help='Existing local output directory; never overwrite')
     parser.add_argument('--only', help='Render only this capture, applying its preceding actions')
+    parser.add_argument(
+        '--quiet', action='store_true', help='Take app-view captures without activation'
+    )
     parser.add_argument(
         '--window-capture',
         action='store_true',
@@ -435,6 +445,7 @@ def main():
             args.out,
             args.only,
             window_capture=args.window_capture,
+            quiet=args.quiet,
             request_screen_recording=args.request_screen_recording,
             overlays=args.overlay,
         )

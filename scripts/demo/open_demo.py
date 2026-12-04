@@ -110,9 +110,10 @@ def write_handle(run, built):
     return handle
 
 
-def present(run):
-    """Show the owned window (regular activation of this process only) and wait for Trainer."""
-    run.command({'type': 'presentNaming'})
+def ready_trainer(run, *, present):
+    """Wait for the owned Trainer; only presented demos request activation."""
+    if present:
+        run.command({'type': 'presentNaming'})
     run.command({'type': 'setViewport', 'preset': 'wide'})
     run.wait(lambda value: value['view'] == 'Trainer' and value['hydrated'], 'Hydrated Trainer')
 
@@ -134,6 +135,7 @@ def open_demo(
     emit=None,
     *,
     scene=None,
+    present=True,
     overlays=(),
     scene_file=None,
 ):
@@ -159,7 +161,7 @@ def open_demo(
                 )
                 install_settings(run, demo_settings(built, run, replay.base_url))
                 run.start(run.binary)
-                present(run)
+                ready_trainer(run, present=present)
                 handle = write_handle(run, built)
                 emit(
                     json.dumps(
