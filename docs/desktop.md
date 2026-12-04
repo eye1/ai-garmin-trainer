@@ -94,7 +94,7 @@ Live `/__desktop/live-settings` POST/GET requires owned port/auth and rejects br
 
 Separately approve exact target, make/integrity-check WAL-consistent online backup, rehearse process-env migration on independent populated copy, stop every owner, migrate stopped target, verify integrity/FKs/version/preservation, then controlled reopen. [Readiness](source-beta-readiness.md) owns operations. Startup/Use-existing never migrate. Recovery is compatible forward fix or separately reconciled restore, never downgrade/older writer/blind copy-back.
 
-Saved conversation selection resolves beyond sidebar paging, otherwise stable most-recent; empty startup creates nothing and never imports browser selection. Explicit New chat creates. [History](conversation-history.md) owns replay/privacy and migration; domain deletion scopes remain separate.
+Saved conversation selection resolves beyond sidebar paging, otherwise stable most-recent; empty startup creates nothing and never imports browser selection. New chat starts a conversation explicitly. If there are no saved conversations, sending the first message with Send or Enter starts one and selects it. [History](conversation-history.md) owns replay/privacy and migration; domain deletion scopes remain separate.
 
 ## Optional ChatGPT subscription
 

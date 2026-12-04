@@ -166,7 +166,7 @@ describe("conversation sidebar SSR hydration", () => {
         ).toBeTruthy();
       else
         expect(
-          ui.getByText("No saved conversation. Choose New chat to begin."),
+          ui.getByText("Type a message to start your first chat."),
         ).toBeTruthy();
       expect(evidence.recoverableError).not.toHaveBeenCalled();
     },

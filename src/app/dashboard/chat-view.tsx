@@ -57,6 +57,7 @@ export function ChatView({
   message,
   setMessage,
   sendChat,
+  canSendChat,
   lastFailedMessage,
   submitChat,
   cancelChat,
@@ -114,6 +115,7 @@ export function ChatView({
   message: string;
   setMessage: Dispatch<SetStateAction<string>>;
   sendChat: () => Promise<void>;
+  canSendChat: boolean;
   lastFailedMessage: string;
   submitChat: (text: string) => Promise<void>;
   cancelChat: () => void;
@@ -438,7 +440,7 @@ export function ChatView({
           ) : conversationId === undefined ? (
             <p role="status">Loading conversation selection…</p>
           ) : conversationId === null ? (
-            <p>No saved conversation. Choose New chat to begin.</p>
+            <p>Type a message to start your first chat.</p>
           ) : null}
         </div>
         <div
@@ -582,7 +584,7 @@ export function ChatView({
                 type="button"
                 className="primary-action"
                 onClick={() => runInBackground(sendChat())}
-                disabled={isChatLoading || !conversationId || !message.trim()}
+                disabled={!canSendChat || !message.trim()}
               >
                 {isChatLoading ? "Streaming…" : "Send"}
               </button>

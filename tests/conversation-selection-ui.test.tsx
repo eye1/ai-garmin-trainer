@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TrainerDashboard } from "../src/app/trainer-dashboard";
@@ -269,7 +270,7 @@ it("empty startup never creates; duplicate New chat intent creates one explicit 
       return creation.promise;
     if (url.includes("/new?")) return Promise.resolve(json({ messages: [] }));
   }, null);
-  await screen.findByText("No saved conversation. Choose New chat to begin.");
+  await screen.findByText("Type a message to start your first chat.");
   expect(
     state.fetcher.mock.calls.some(([, init]) => init?.method === "POST"),
   ).toBe(false);
@@ -282,16 +283,182 @@ it("empty startup never creates; duplicate New chat intent creates one explicit 
   ).toHaveLength(1);
 });
 
+function composer() {
+  return {
+    input: screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Message",
+    }),
+    send: screen.getByRole<HTMLButtonElement>("button", { name: "Send" }),
+  };
+}
+
+it.each(["button", "Enter"])(
+  "first send via %s creates once, saves selection and streams into the new chat",
+  async (via) => {
+    const creation = deferred();
+    const save = deferred();
+    const reply = deferred();
+    const oldHistory = deferred();
+    const created = { ...rows[0], id: "new", title: "New chat" };
+    const titled = { ...created, title: "First training question" };
+    let titleReady = false;
+    const writesStarted: string[] = [];
+    const state = setup((url, init) => {
+      if (url === "/api/conversations") {
+        if (init?.method === "POST") return creation.promise;
+        if (titleReady)
+          return Promise.resolve(json({ conversations: [titled] }));
+        if (writesStarted.length)
+          return Promise.resolve(
+            json({ conversations: [{ ...created, titlePending: true }] }),
+          );
+      }
+      if (url === "/api/conversations/selection" && init?.method === "PUT") {
+        writesStarted.push(JSON.parse(String(init.body)).conversationId);
+        return save.promise;
+      }
+      if (url.includes("/new?")) return oldHistory.promise;
+      if (url === "/api/chat") return reply.promise;
+    }, null);
+    await screen.findByText("Type a message to start your first chat.");
+    const { input, send } = composer();
+    expect(send.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "   " } });
+    expect(send.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "  Plan tomorrow  " } });
+    expect(send.disabled).toBe(false);
+    if (via === "button") fireEvent.click(send);
+    else fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(send);
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    await act(async () => creation.resolve(json({ conversation: created })));
+    expect(writesStarted).toEqual([created.id]);
+    expect(state.fetcher.mock.calls.some(([url]) => url === "/api/chat")).toBe(
+      false,
+    );
+    await act(async () => save.resolve(json({ conversationId: created.id })));
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Streaming…" })
+        .disabled,
+    ).toBe(true);
+    expect(input.value).toBe("");
+    const requests = state.fetcher.mock.calls.filter(
+      ([, init]) => init?.method === "POST",
+    );
+    expect(requests.map(([url]) => url)).toEqual([
+      "/api/conversations",
+      "/api/chat",
+    ]);
+    expect(JSON.parse(String(requests[1][1]?.body))).toMatchObject({
+      conversationId: created.id,
+      message: "Plan tomorrow",
+      stream: true,
+    });
+    const events = [
+      {
+        type: "start",
+        userMessage: {
+          id: "prompt",
+          role: "user",
+          content: "Plan tomorrow",
+          createdAt: date,
+        },
+      },
+      {
+        type: "done",
+        assistantMessage: {
+          id: "answer",
+          role: "assistant",
+          content: "Keep it easy.",
+          createdAt: date,
+        },
+        memoryProposal: { status: "skipped", reason: "test" },
+      },
+    ];
+    await act(async () =>
+      reply.resolve(
+        new Response(events.map((event) => JSON.stringify(event)).join("\n"), {
+          headers: {
+            "content-type": "application/x-ndjson",
+            "x-chat-title-pending": "true",
+          },
+        }),
+      ),
+    );
+    await act(async () => oldHistory.resolve(json({ messages: [] })));
+    const transcript = within(
+      screen.getByRole("log", { name: "Chat transcript" }),
+    );
+    expect(transcript.getByText("Plan tomorrow")).toBeTruthy();
+    expect(transcript.getByText("Keep it easy.")).toBeTruthy();
+    titleReady = true;
+    const savedList = within(
+      screen.getByRole("list", { name: "Saved conversations" }),
+    );
+    const selected = await savedList.findByRole("button", {
+      name: /^First training question/,
+    });
+    expect(selected.getAttribute("aria-current")).toBe("true");
+    expect(savedList.getAllByRole("listitem")).toHaveLength(1);
+  },
+);
+
+it("retains the first prompt and does not send if creation fails", async () => {
+  const state = setup((url, init) => {
+    if (url === "/api/conversations" && init?.method === "POST")
+      return Promise.resolve(json({}, 500));
+  }, null);
+  await screen.findByText("Type a message to start your first chat.");
+  const { input, send } = composer();
+  fireEvent.change(input, { target: { value: "Keep this draft" } });
+  fireEvent.click(send);
+  await screen.findByRole("button", { name: "Retry selection" });
+  expect(input.value).toBe("Keep this draft");
+  expect(send.disabled).toBe(true);
+  expect(state.writes).toEqual([]);
+  expect(state.fetcher.mock.calls.some(([url]) => url === "/api/chat")).toBe(
+    false,
+  );
+});
+
+it("blocks Send and Enter while startup selection is loading or failed", async () => {
+  const bootstrap = deferred();
+  const state = setup((url, init) =>
+    url === "/api/conversations/selection" && init?.method === "GET"
+      ? bootstrap.promise
+      : undefined,
+  );
+  const { input, send } = composer();
+  fireEvent.change(input, { target: { value: "Plan tomorrow" } });
+  expect(send.disabled).toBe(true);
+  fireEvent.keyDown(input, { key: "Enter" });
+  await act(async () => bootstrap.resolve(json({}, 500)));
+  await screen.findByRole("button", { name: "Retry selection" });
+  expect(send.disabled).toBe(true);
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(input.value).toBe("Plan tomorrow");
+  expect(
+    state.fetcher.mock.calls.some(([, init]) => init?.method === "POST"),
+  ).toBe(false);
+});
+
 it("history 404 re-resolves existing selection without creating or calling legacy creating history", async () => {
+  const recovery = deferred();
   let resolutions = 0;
   const state = setup((url, init) => {
-    if (url === "/api/conversations/selection" && init?.method === "GET") {
-      return Promise.resolve(
-        json({ conversationId: ++resolutions === 1 ? "a" : "b" }),
-      );
-    }
+    if (url === "/api/conversations/selection" && init?.method === "GET")
+      return ++resolutions === 1
+        ? Promise.resolve(json({ conversationId: "a" }))
+        : recovery.promise;
     if (url.includes("/a?")) return Promise.resolve(json({}, 404));
   });
+  await waitFor(() => expect(resolutions).toBe(2));
+  const { input, send } = composer();
+  fireEvent.change(input, { target: { value: "During recovery" } });
+  expect(send.disabled).toBe(true);
+  fireEvent.keyDown(input, { key: "Enter" });
+  await act(async () => recovery.resolve(json({ conversationId: "b" })));
   await screen.findByText("Transcript b");
   expect(
     state.fetcher.mock.calls.some(

@@ -74,12 +74,18 @@ export function useChatFeature({
     return result;
   }
 
-  function applySelection(id: string | null) {
+  function applySelection(id: string | null | undefined) {
     selectionRevisionRef.current++;
     setSelectionError("");
     if (selectedIdRef.current === id) return;
     selectedIdRef.current = id;
     chatHistoryRequestRef.current++;
+    skipInitialHistoryRef.current = null;
+    const refresh = titleRefreshRef.current;
+    if (refresh) {
+      refresh.cancelled = true;
+      clearTimeout(refresh.timer);
+    }
     setConversationId(id);
     setChatMessages([]);
     setHistoryCursor(null);
@@ -177,6 +183,7 @@ export function useChatFeature({
   const [llmDebugTracesEnabled, setLlmDebugTracesEnabled] = useState(false);
 
   const chatHistoryRequestRef = useRef(0);
+  const skipInitialHistoryRef = useRef<string | null>(null);
 
   const chatAbortRef = useRef<AbortController | null>(null);
   const titleRefreshRef = useRef<{
@@ -185,17 +192,14 @@ export function useChatFeature({
   } | null>(null);
 
   useEffect(() => {
-    const lifetime = { cancelled: false };
-    titleRefreshRef.current = lifetime;
     return () => {
-      lifetime.cancelled = true;
       const refresh = titleRefreshRef.current;
       if (refresh) {
         refresh.cancelled = true;
         clearTimeout(refresh.timer);
       }
     };
-  }, [conversationId]);
+  }, []);
 
   const renameInputRef = useRef<HTMLInputElement>(null);
 
@@ -314,6 +318,10 @@ export function useChatFeature({
   async function loadChatHistory(id: string) {
     if (!id || id !== selectedIdRef.current || deletedIdsRef.current.has(id))
       return;
+    if (skipInitialHistoryRef.current === id) {
+      skipInitialHistoryRef.current = null;
+      return;
+    }
     const requestId = chatHistoryRequestRef.current + 1;
     chatHistoryRequestRef.current = requestId;
     try {
@@ -321,7 +329,7 @@ export function useChatFeature({
       if (!mountedRef.current || chatHistoryRequestRef.current !== requestId)
         return;
       if (response.status === 404) {
-        applySelection(null);
+        applySelection(undefined);
         await resolveConversationSelection();
         await loadConversations(false);
         return;
@@ -598,8 +606,8 @@ export function useChatFeature({
     }
   }
 
-  async function startNewChat() {
-    if (isChatLoading || creatingRef.current) return;
+  async function createConversation(firstSend = false) {
+    if (chatAbortRef.current || creatingRef.current) return;
     creatingRef.current = true;
     let revision = ++selectionRevisionRef.current;
     setStatus({
@@ -607,7 +615,7 @@ export function useChatFeature({
       message: "New chat: giving pending memory up to 8 seconds to catch up…",
     });
     try {
-      await queueSelection(async () => {
+      const id = await queueSelection(async () => {
         const payload = await readJsonResponse<ConversationCreatePayload>(
           await fetch("/api/conversations", {
             method: "POST",
@@ -619,15 +627,21 @@ export function useChatFeature({
           throw new Error("Conversation was not created");
         if (!mountedRef.current || revision !== selectionRevisionRef.current)
           return;
-        applySelection(payload.conversation.id);
+        const id = payload.conversation.id;
+        applySelection(id);
+        if (firstSend) skipInitialHistoryRef.current = id;
         revision = selectionRevisionRef.current;
-        await writeSelection(payload.conversation.id);
+        await writeSelection(id);
+        if (!mountedRef.current || revision !== selectionRevisionRef.current)
+          return;
         setStatus({
           kind: "ok",
           message: `New chat created. Prior transcripts, Profile and Garmin data are preserved. ${payload.memoryNotice ?? "Inspect Memory for the actual selected snapshot and pending updates; later work requires explicit Refresh."}`,
         });
+        return id;
       });
-      await loadConversations(false);
+      if (!firstSend) await loadConversations(false);
+      return id;
     } catch (error) {
       if (!mountedRef.current || revision !== selectionRevisionRef.current)
         return;
@@ -643,25 +657,49 @@ export function useChatFeature({
     }
   }
 
+  async function startNewChat() {
+    await createConversation();
+  }
+
+  function canSendToSelection(id: typeof conversationId) {
+    return id !== undefined && (id !== null || !selectionError);
+  }
+
   async function submitChat(text: string) {
+    const trimmed = text.trim();
+    let id = selectedIdRef.current;
     if (
-      !text.trim() ||
-      isChatLoading ||
-      !conversationId ||
+      !trimmed ||
+      chatAbortRef.current ||
       creatingRef.current ||
-      deletedIdsRef.current.has(conversationId)
+      !canSendToSelection(id)
     )
       return;
-    const trimmed = text.trim();
+    const firstSend = id === null;
+    if (firstSend) {
+      id = await createConversation(true);
+      if (id) runInBackground(loadConversations(false));
+    }
+    if (!id || id !== selectedIdRef.current || deletedIdsRef.current.has(id))
+      return;
+    await streamChat(id, trimmed, firstSend);
+  }
+
+  async function streamChat(
+    conversationId: string,
+    trimmed: string,
+    preserveNewDraft: boolean,
+  ) {
     const pendingAssistantId = `streaming-assistant-${Date.now()}`;
     let assistantDraft = "";
     let acceptsProgress = true;
     let titlePending = false;
-    const titleRefreshOwner = titleRefreshRef.current;
     chatHistoryRequestRef.current += 1;
     const controller = new AbortController();
     chatAbortRef.current = controller;
-    setMessage("");
+    setMessage((draft) =>
+      preserveNewDraft && draft.trim() !== trimmed ? draft : "",
+    );
     setLastFailedMessage("");
     setChatPendingStatus({ message: "Starting your request…" });
     setIsChatLoading(true);
@@ -844,7 +882,11 @@ export function useChatFeature({
           : `Chat failed: ${error instanceof Error ? error.message : "unknown error"}`,
       });
     } finally {
-      if (titlePending && titleRefreshOwner && !titleRefreshOwner.cancelled)
+      if (
+        titlePending &&
+        mountedRef.current &&
+        selectedIdRef.current === conversationId
+      )
         refreshPendingTitle(conversationId);
       if (chatAbortRef.current === controller) {
         chatAbortRef.current = null;
@@ -875,6 +917,7 @@ export function useChatFeature({
     conversationId,
     chatMessages,
     isChatLoading,
+    canSendChat: canSendToSelection(conversationId) && !isChatLoading,
     chatPendingStatus,
     renameTarget,
     renameInputRef,
