@@ -2500,92 +2500,194 @@ describe("strength activity detail visibility", () => {
     view.unmount();
   });
 
-  it("selects terrain elevation intervals without GPS, resets on activity changes and tolerates legacy payloads", () => {
+  const terrainHighlight = /selected terrain section highlighted/;
+  const selectFirstSection = () =>
+    screen.getByRole("button", { name: "Select section 1" });
+
+  function terrainActivity() {
     const data = sparseStrength();
     data.activity.sport = "hiking";
     data.detail.hasElevation = true;
+    data.detail.hasHeartRate = true;
     const points = Array.from({ length: 61 }, (_, i) => ({
-      elapsedSec: i * 10,
+      elapsedSec: 1200 + i * 10,
       timestamp: new Date(Date.UTC(2026, 0, 1) + i * 10000).toISOString(),
       distanceMeters: i * 10,
       altitudeMeters: i,
-      heartRate: null,
+      heartRate: 120 + i,
     }));
-    data.terrainSections = analyzeTerrainSections(
+    const analysis = analyzeTerrainSections(
       data.activity.garminId,
       "hiking",
       points,
     );
-    data.charts.points = points.map((p) => ({ ...p, gradePct: null }));
+    data.terrainSections = analysis;
+    data.charts.points = points.map((p) => ({
+      ...p,
+      elapsedSec: p.elapsedSec - 1200,
+      sourceElapsedSec: p.elapsedSec,
+      gradePct: null,
+      speedKmh: 3.6,
+    }));
+    data.charts.timeScaleStatus = "timestamp_derived";
+    data.charts.sourcePointCount = points.length;
     data.charts.domainEndSec = 600;
-    data.laps = [
-      lap({ durationSec: 300 }),
-      lap({ lapNumber: 2, durationSec: 300 }),
-    ];
-    const view = render(detailView(data));
-    const button = screen.getByRole("button", { name: "Select section 1" });
-    button.focus();
+    data.charts.speed = {
+      status: "available",
+      sourcePointCount: points.length,
+      pointCount: points.length,
+      message: "",
+    };
+    const { startStoredElapsedSec: start, endStoredElapsedSec: end } =
+      analysis.sections[0]!;
+    data.route = buildActivityDashboardRoute(
+      [start - 10, start, end, end + 10].map((elapsedSec, index) => ({
+        elapsedSec,
+        lat: 40 + index / 1000,
+        lon: 10 + index / 1000,
+        altitudeMeters: null,
+        gradePct: null,
+      })),
+    );
+    return { data, analysis, start, end };
+  }
+
+  it("marks all line charts and only the stored-time route edge, including in enlarged views", () => {
+    const { data } = terrainActivity();
+    render(detailView(data));
+    const chart = screen.getByRole("img", {
+      name: "Heart rate over elapsed time",
+    });
+    const map = screen.getByRole("img", { name: /^GPS route map/ });
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in route map" }));
+    fireEvent.focus(chart);
+    const dot = map.querySelector(".route-map-chart-position");
+    expect(dot).not.toBeNull();
+    const edge = map.querySelectorAll(".route-map-route-line line")[1]!;
+    const button = selectFirstSection();
     fireEvent.click(button);
     expect(button.getAttribute("aria-pressed")).toBe("true");
+    const images = screen.getAllByRole("img", { name: terrainHighlight });
+    expect(images).toHaveLength(4);
+    const bands = images.flatMap((image) => [
+      ...image.querySelectorAll(".terrain-selection"),
+    ]);
+    expect(bands).toHaveLength(3);
+    const bandBounds = bands.map((band) => [
+      band.getAttribute("x"),
+      band.getAttribute("width"),
+    ]);
+    expect(bandBounds).toEqual(Array(3).fill(bandBounds[0]));
+    expect(Number(bandBounds[0]?.[1])).toBeGreaterThan(0);
+    const coords = (axis: string, index: number) =>
+      edge.getAttribute(`${axis}${index}`);
+    const path = map.querySelector(".route-map-terrain-selection")!;
+    expect(path.getAttribute("d")).toBe(
+      `M ${coords("x", 1)} ${coords("y", 1)} L ${coords("x", 2)} ${coords("y", 2)}`,
+    );
+    expect(map.getAttribute("data-zoom-offset")).toBe("1");
     expect(
-      screen.getByLabelText("Selected terrain section elevation interval"),
+      path.compareDocumentPosition(dot!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    fireEvent.blur(chart);
+    expect(map.querySelector(".route-map-chart-position")).toBeNull();
+    expect(map.querySelector(".route-map-terrain-selection")).toBe(path);
+
+    for (const title of [
+      "Heart rate",
+      "Elevation profile",
+      "Speed",
+      "Route map",
+    ]) {
+      fireEvent.click(screen.getByRole("button", { name: `Enlarge ${title}` }));
+      const modal = screen.getByRole("dialog", { name: title });
+      expect(
+        within(modal).getByRole("img", { name: terrainHighlight }),
+      ).toBeTruthy();
+      fireEvent.click(within(modal).getByRole("button", { name: "Close" }));
+    }
     fireEvent.click(button);
     expect(button.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(button);
+    expect(
+      screen.queryAllByRole("img", { name: terrainHighlight }),
+    ).toHaveLength(0);
+    expect(map.getAttribute("data-zoom-offset")).toBe("1");
+  });
+
+  it("uses stored route keys when chart clocks cannot align, but requires two supported points inside the section", () => {
+    const { data, start, end } = terrainActivity();
+    data.charts.sourcePointCount -= 1;
+    const view = render(detailView(data));
+    fireEvent.click(selectFirstSection());
+    expect(screen.getByText(/chart highlights unavailable/)).toBeTruthy();
+    expect(screen.getAllByRole("img", { name: terrainHighlight })).toEqual([
+      screen.getByRole("img", { name: /^GPS route map/ }),
+    ]);
+    const sparseRoute = {
+      ...data.route,
+      points: data.route.points.filter(
+        (point) => point.elapsedSec <= start || point.elapsedSec > end,
+      ),
+    };
+    view.rerender(detailView({ ...data, route: sparseRoute }));
+    expect(screen.queryByRole("img", { name: terrainHighlight })).toBeNull();
+    expect(screen.getByRole("img", { name: /^GPS route map/ })).toBeTruthy();
+  });
+
+  it("clears all marks when retuning drops a section or the activity changes", () => {
+    const { data, analysis } = terrainActivity();
+    const view = render(detailView(data));
+    fireEvent.click(selectFirstSection());
+    expect(screen.getAllByRole("img", { name: terrainHighlight })).toHaveLength(
+      4,
+    );
     view.rerender(
       React.cloneElement(detailView(data), {
-        terrain: { analysis: { ...data.terrainSections, sections: [] } },
+        terrain: { analysis: { ...analysis, sections: [] } },
       }),
     );
-    expect(
-      screen.queryByLabelText("Selected terrain section elevation interval"),
-    ).toBeNull();
+    expect(screen.queryByRole("img", { name: terrainHighlight })).toBeNull();
     view.rerender(detailView(data));
-    const restoredSameActivity = screen.getByRole("button", {
-      name: "Select section 1",
-    });
-    expect(restoredSameActivity.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(restoredSameActivity);
+    expect(selectFirstSection().getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(selectFirstSection());
     view.rerender(
       detailView({
         ...data,
         activity: { ...data.activity, garminId: "other-hike" },
       }),
     );
+    expect(selectFirstSection().getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByRole("img", { name: terrainHighlight })).toBeNull();
+  });
+
+  it("marks only elevation when HR, speed and GPS are unavailable, and tolerates missing terrain", () => {
+    const { data } = terrainActivity();
+    data.detail.hasHeartRate = false;
+    data.charts.speed!.status = "missing_speed";
+    data.route = sparseStrength().route;
+    data.laps = [
+      lap({ durationSec: 300 }),
+      lap({ lapNumber: 2, durationSec: 300 }),
+    ];
+    const view = render(detailView(data));
+    fireEvent.click(selectFirstSection());
     expect(
       screen
-        .getByRole("button", { name: "Select section 1" })
-        .getAttribute("aria-pressed"),
-    ).toBe("false");
+        .getByRole("img", { name: terrainHighlight })
+        .getAttribute("aria-label"),
+    ).toMatch(/^Elevation profile/);
     expect(
-      screen.queryByLabelText("Selected terrain section elevation interval"),
+      screen.queryByLabelText("Selected activity effort widgets"),
     ).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Select section 1" }));
-    expect(
-      screen.getByLabelText("Selected terrain section elevation interval"),
-    ).toBeTruthy();
     for (const terrainSections of [
       analyzeTerrainSections("empty-walk", "walking", []),
       undefined,
     ]) {
-      view.rerender(
-        detailView({
-          ...data,
-          activity: {
-            ...data.activity,
-            garminId: terrainSections ? "empty-walk" : "legacy",
-          },
-          terrainSections,
-        }),
-      );
+      view.rerender(detailView({ ...data, terrainSections }));
       expect(
         screen.queryByRole("region", { name: "Terrain sections" }),
       ).toBeNull();
-      expect(screen.queryByText("Method and quality")).toBeNull();
-      expect(
-        screen.queryByLabelText("Selected terrain section elevation interval"),
-      ).toBeNull();
+      expect(screen.queryByRole("img", { name: terrainHighlight })).toBeNull();
       expect(
         screen.getByRole("figure", { name: "Elevation profile chart" }),
       ).toBeTruthy();
@@ -2594,20 +2696,9 @@ describe("strength activity detail visibility", () => {
       ).toBeTruthy();
       expect(screen.getByRole("table", { name: "Lap details" })).toBeTruthy();
       view.rerender(detailView(data));
-      const restored = screen.getByRole("button", { name: "Select section 1" });
-      expect(restored.getAttribute("aria-pressed")).toBe("false");
-      expect(
-        screen.queryByLabelText("Selected terrain section elevation interval"),
-      ).toBeNull();
-      expect(screen.queryByText("Method and quality")).toBeNull();
-      const terrain = screen.getByRole("region", { name: "Terrain sections" });
-      expect(terrain.querySelectorAll("p")).toHaveLength(1);
-      expect(terrain.querySelector("details")).toBeNull();
-      fireEvent.click(restored);
-      expect(restored.getAttribute("aria-pressed")).toBe("true");
-      expect(
-        screen.getByLabelText("Selected terrain section elevation interval"),
-      ).toBeTruthy();
+      expect(selectFirstSection().getAttribute("aria-pressed")).toBe("false");
+      fireEvent.click(selectFirstSection());
+      expect(screen.getByRole("img", { name: terrainHighlight })).toBeTruthy();
     }
   });
 
@@ -3686,6 +3777,12 @@ describe("TrainerDashboard activity charts", () => {
     const effortWidgets = screen.getByLabelText(
       "Selected activity effort widgets",
     );
+    expect(effortWidgets.previousElementSibling).toBe(summaryStats);
+    expect(
+      effortWidgets.nextElementSibling?.classList.contains(
+        "activity-chart-grid",
+      ),
+    ).toBe(true);
     expect(effortWidgets.textContent).toContain("Intensity Minutes");
     expect(effortWidgets.textContent).toContain("Moderate");
     expect(effortWidgets.textContent).toContain("3 min");
@@ -3988,14 +4085,11 @@ describe("TrainerDashboard activity charts", () => {
       screen.queryByText(/Garmin-configured HR-zone boundaries/),
     ).toBeNull();
     expect(screen.getByText("1m 00s · 100%")).toBeTruthy();
-    const routeZoneGrid = document.querySelector(".route-zone-grid");
-    expect(routeZoneGrid).toBeTruthy();
+    const routeZoneGrid = document.querySelector(".route-zone-grid")!;
     expect(
-      Boolean(
-        (routeZoneGrid?.compareDocumentPosition(effortWidgets) ?? 0) &
+      effortWidgets.compareDocumentPosition(routeZoneGrid) &
         Node.DOCUMENT_POSITION_FOLLOWING,
-      ),
-    ).toBe(true);
+    ).toBeTruthy();
     expect(
       screen.getAllByText(/Zone [1-5]/).map((item) => item.textContent),
     ).toEqual(["Zone 5", "Zone 4", "Zone 3", "Zone 2", "Zone 1"]);
@@ -4337,14 +4431,11 @@ describe("TrainerDashboard activity charts", () => {
     expect(
       screen.getByText("Primary Benefit").nextElementSibling?.textContent,
     ).toBe("Unavailable");
-    const routeZoneGrid = document.querySelector(".route-zone-grid");
-    expect(routeZoneGrid).toBeTruthy();
+    const routeZoneGrid = document.querySelector(".route-zone-grid")!;
     expect(
-      Boolean(
-        (routeZoneGrid?.compareDocumentPosition(effortWidgets) ?? 0) &
+      effortWidgets.compareDocumentPosition(routeZoneGrid) &
         Node.DOCUMENT_POSITION_FOLLOWING,
-      ),
-    ).toBe(true);
+    ).toBeTruthy();
     expect(screen.queryByText(/No lap rows/)).toBeNull();
     expect(screen.queryByRole("table", { name: "Lap details" })).toBeNull();
     expect(document.querySelector(".lap-table-wrap")).toBeNull();

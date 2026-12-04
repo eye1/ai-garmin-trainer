@@ -90,8 +90,9 @@ class SceneTests(unittest.TestCase):
                 calls.append(dto)
                 return {'capture': str(snapshot)}
 
-            def launch(_scratch, _bundle, dataset, anchor, *, emit, scene):
+            def launch(_scratch, _bundle, dataset, anchor, *, emit, scene, present):
                 self.assertEqual((dataset, anchor), ('invented', '2026-11-30'))
+                self.assertFalse(present)
                 run = SimpleNamespace(
                     root=owned, child=SimpleNamespace(poll=lambda: None), command=command
                 )
@@ -102,7 +103,9 @@ class SceneTests(unittest.TestCase):
                 patch.object(run_scene, 'open_demo', side_effect=launch),
                 patch.object(run_scene.subprocess, 'check_output', return_value='a' * 40 + '\n'),
             ):
-                manifest = run_scene.render('authored.json', '/unused-app', scratch, out, 'shot')
+                manifest = run_scene.render(
+                    'authored.json', '/unused-app', scratch, out, 'shot', quiet=True
+                )
             self.assertEqual(
                 calls,
                 [
@@ -133,6 +136,14 @@ class SceneTests(unittest.TestCase):
                     ],
                 },
             )
+
+    def test_quiet_refuses_native_capture_before_launch(self):
+        with patch.object(run_scene, 'load_scene') as load:
+            with self.assertRaisesRegex(ValueError, 'quiet.*not native window capture'):
+                run_scene.render(
+                    'scene.json', '/unused-app', '/unused', quiet=True, window_capture=True
+                )
+            load.assert_not_called()
 
     def test_overlays_reach_the_build_and_are_recorded_in_the_manifest(self):
         record = [{'source': 'scene-inline', 'sha256': 'b' * 64}]

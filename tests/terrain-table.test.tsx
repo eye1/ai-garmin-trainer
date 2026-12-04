@@ -463,7 +463,7 @@ describe("terrain section presentation", () => {
       "pace uses elapsed time",
       "HR is averaged per section",
       "Missing data isn’t zero",
-      "selection highlights only aligned elevation",
+      "Select a section to mark it on the line charts and route map where data allows.",
     ])
       expect(explanation).toContain(meaning);
     expect(explanation).not.toMatch(

@@ -171,6 +171,8 @@ function activityPresentation(dashboard: ActivityDashboardPayload) {
       isFiniteMetric(activity.trainingLoad),
     ),
   ]);
+  const showIntensity = intensity.some((item) => item.available);
+  const showTrainingEffect = trainingEffect.some((item) => item.available);
   const chartable = (key: "heartRate" | "altitudeMeters" | "speedKmh") =>
     charts.points.filter((point) => isFiniteMetric(point[key])).length >= 2;
   const heartRate =
@@ -266,8 +268,8 @@ function activityPresentation(dashboard: ActivityDashboardPayload) {
   return {
     strength,
     summary,
-    intensity,
-    trainingEffect,
+    intensity: showIntensity ? intensity : [],
+    trainingEffect: showTrainingEffect ? trainingEffect : [],
     heartRate,
     elevation,
     speed,
@@ -382,17 +384,20 @@ export function ActivityView({
   const aligned =
     !derivedTime ||
     activityDashboard?.charts.sourcePointCount === terrainAnalysis?.inputPoints;
-  const interval =
-    selectedSection && aligned
-      ? {
-          start: derivedTime
-            ? selectedSection.startTimeSec
-            : selectedSection.startStoredElapsedSec,
-          end: derivedTime
-            ? selectedSection.endTimeSec
-            : selectedSection.endStoredElapsedSec,
-        }
-      : null;
+  const storedElapsedInterval = selectedSection
+    ? {
+        start: selectedSection.startStoredElapsedSec,
+        end: selectedSection.endStoredElapsedSec,
+      }
+    : null;
+  const chartInterval = derivedTime
+    ? aligned &&
+      selectedSection &&
+      selectedSection.startTimeSec !== null &&
+      selectedSection.endTimeSec !== null
+      ? { start: selectedSection.startTimeSec, end: selectedSection.endTimeSec }
+      : null
+    : storedElapsedInterval;
   const presentation = activityDashboard
     ? activityPresentation(activityDashboard)
     : null;
@@ -438,6 +443,7 @@ export function ActivityView({
       onActiveSample: handleActiveSample,
       domainStartSec: activityDashboard.charts.domainStartSec,
       domainEndSec: activityDashboard.charts.domainEndSec,
+      selectedInterval: chartInterval,
       onEnlarge,
     };
     if (widget === "heartRate") {
@@ -460,11 +466,6 @@ export function ActivityView({
           title="Elevation profile"
           unit="m"
           valueKey="altitudeMeters"
-          selectedInterval={
-            interval && interval.start !== null && interval.end !== null
-              ? { start: interval.start, end: interval.end }
-              : null
-          }
           readoutDetail={elevationReadout}
         />
       );
@@ -489,6 +490,7 @@ export function ActivityView({
         <RouteMap
           route={activityDashboard.route}
           selectedSourceElapsedSec={mapSampleSec}
+          selectedStoredElapsedInterval={storedElapsedInterval}
           viewport={routeMapViewportFor(size)}
         />
       );
@@ -671,62 +673,6 @@ export function ActivityView({
                 ))}
               </div>
             ) : null}
-            {presentation.heartRate ||
-            presentation.elevation ||
-            presentation.speed ? (
-              <div className="activity-chart-grid">
-                {presentation.heartRate ? (
-                  activityDashboard.detail.hasHeartRate ? (
-                    renderChartWidget("heartRate", enlargeWidget("heartRate"))
-                  ) : (
-                    <div className="activity-chart empty-state">
-                      No heart-rate stream data available.
-                    </div>
-                  )
-                ) : null}
-                {presentation.elevation ? (
-                  activityDashboard.detail.hasElevation ? (
-                    renderChartWidget("elevation", enlargeWidget("elevation"))
-                  ) : (
-                    <div className="activity-chart empty-state">
-                      No per-point altitude stream data available.
-                    </div>
-                  )
-                ) : null}
-                {presentation.speed ? (
-                  activityDashboard.charts.speed?.status === "available" ? (
-                    renderChartWidget("speed", enlargeWidget("speed"))
-                  ) : (
-                    <div className="activity-chart empty-state">
-                      <strong>Speed</strong>
-                      <span>
-                        {activityDashboard.charts.speed?.message ??
-                          "Speed unavailable because normalized cumulative-distance stream samples are not available."}
-                      </span>
-                    </div>
-                  )
-                ) : null}
-              </div>
-            ) : null}
-            {presentation.showRoute || presentation.zones ? (
-              <div
-                className={`route-zone-grid ${presentation.strength ? "strength-detail-grid" : ""}`}
-              >
-                {presentation.showRoute ? (
-                  <RouteMap
-                    route={activityDashboard.route}
-                    selectedSourceElapsedSec={mapSampleSec}
-                    onEnlarge={enlargeWidget("route")}
-                  />
-                ) : null}
-                {presentation.zones ? (
-                  <HeartRateZoneTimeChart
-                    summary={activityDashboard.heartRateZones}
-                    onEnlarge={enlargeWidget("zones")}
-                  />
-                ) : null}
-              </div>
-            ) : null}
             {presentation.intensity.length ||
             presentation.trainingEffect.length ? (
               <div
@@ -785,6 +731,63 @@ export function ActivityView({
                 ) : null}
               </div>
             ) : null}
+            {presentation.heartRate ||
+            presentation.elevation ||
+            presentation.speed ? (
+              <div className="activity-chart-grid">
+                {presentation.heartRate ? (
+                  activityDashboard.detail.hasHeartRate ? (
+                    renderChartWidget("heartRate", enlargeWidget("heartRate"))
+                  ) : (
+                    <div className="activity-chart empty-state">
+                      No heart-rate stream data available.
+                    </div>
+                  )
+                ) : null}
+                {presentation.elevation ? (
+                  activityDashboard.detail.hasElevation ? (
+                    renderChartWidget("elevation", enlargeWidget("elevation"))
+                  ) : (
+                    <div className="activity-chart empty-state">
+                      No per-point altitude stream data available.
+                    </div>
+                  )
+                ) : null}
+                {presentation.speed ? (
+                  activityDashboard.charts.speed?.status === "available" ? (
+                    renderChartWidget("speed", enlargeWidget("speed"))
+                  ) : (
+                    <div className="activity-chart empty-state">
+                      <strong>Speed</strong>
+                      <span>
+                        {activityDashboard.charts.speed?.message ??
+                          "Speed unavailable because normalized cumulative-distance stream samples are not available."}
+                      </span>
+                    </div>
+                  )
+                ) : null}
+              </div>
+            ) : null}
+            {presentation.showRoute || presentation.zones ? (
+              <div
+                className={`route-zone-grid ${presentation.strength ? "strength-detail-grid" : ""}`}
+              >
+                {presentation.showRoute ? (
+                  <RouteMap
+                    route={activityDashboard.route}
+                    selectedSourceElapsedSec={mapSampleSec}
+                    selectedStoredElapsedInterval={storedElapsedInterval}
+                    onEnlarge={enlargeWidget("route")}
+                  />
+                ) : null}
+                {presentation.zones ? (
+                  <HeartRateZoneTimeChart
+                    summary={activityDashboard.heartRateZones}
+                    onEnlarge={enlargeWidget("zones")}
+                  />
+                ) : null}
+              </div>
+            ) : null}
             {activityDashboard.supplement ? (
               <SnowSection
                 supplement={activityDashboard.supplement}
@@ -804,8 +807,8 @@ export function ActivityView({
             />
             {selectedSection && !aligned ? (
               <p role="status">
-                Section selected; elevation highlight unavailable because
-                timestamp/chart origins differ.
+                Section selected; chart highlights unavailable because the time
+                scales don’t align.
               </p>
             ) : null}
             {activityDashboard.laps.length >= 2 &&

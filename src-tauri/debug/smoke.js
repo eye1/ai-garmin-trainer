@@ -3636,7 +3636,7 @@
   }
   let terrainVariant = null;
   const terrainCopy =
-    "Approximate elevation, not surface or technical difficulty: smoothing hides short features and gaps are excluded. Movement times are estimates; pace uses elapsed time and HR is averaged per section. Missing data isn’t zero; selection highlights only aligned elevation. Adjust the sliders to change where sections begin and end.";
+    "Approximate elevation, not surface or technical difficulty: smoothing hides short features and gaps are excluded. Movement times are estimates; pace uses elapsed time and HR is averaged per section. Missing data isn’t zero. Select a section to mark it on the line charts and route map where data allows. Adjust the sliders to change where sections begin and end.";
   const terrainEmptyCopy =
     " Analysis unavailable. There is not enough continuous elevation and distance support for sections.";
   const terrainSuffix = {
@@ -3886,7 +3886,7 @@
         region?.querySelector('button[aria-pressed="true"]') !== null &&
         !!region,
       highlighted: !!document.querySelector(
-        '[aria-label="Selected terrain section elevation interval"]',
+        'svg[aria-label="Elevation profile over elapsed time; selected terrain section highlighted"] .terrain-selection',
       ),
       compact:
         !!region &&
