@@ -23,10 +23,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  x64:
-    name: Windows Server 2025 x64 build and installed scenario
+  build:
+    name: Windows x64 build and candidate
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 45
     outputs:
       version: ${{ steps.package.outputs.version }}
     defaults:
@@ -71,27 +71,103 @@ jobs:
           $webview = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue
           "WebView2 Runtime: $($webview.pv)"
 
-      - name: Early hosted-session and fresh-install prerequisites
-        id: prerequisites
+      - name: Install locked dependencies
+        id: dependencies
+        run: npm ci --no-fund
+
+      - name: Full ordinary build and unsigned per-user NSIS installer
+        id: build
+        run: npm run desktop:build
+
+      - name: Non-installing package with final-payload verification
+        id: package
         run: |
           $ErrorActionPreference = 'Stop'
-          $session = (Get-Process -Id $PID).SessionId
-          "Hosted session: $session; interactive: $([Environment]::UserInteractive) (not renderer success)"
-          if ($session -eq 0 -or -not [Environment]::UserInteractive) { throw 'Interactive hosted desktop session unavailable; no machine fallback' }
-          $runtime = @(
-            'HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
-            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-          ) | ForEach-Object { Get-ItemProperty $_ -ErrorAction SilentlyContinue } | Where-Object { $_.pv -and $_.pv -ne '0.0.0.0' }
-          if (-not $runtime) { throw 'WebView2 prerequisite unavailable; no download or fallback' }
-          foreach ($hive in @('HKCU:', 'HKLM:')) {
-            foreach ($key in @('SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Outbeat', 'SOFTWARE\codexa\Outbeat')) {
-              if (Test-Path "$hive\$key") { throw 'Pre-existing product registration; refusing to adopt installation' }
-            }
-          }
-          foreach ($path in @((Join-Path $env:LOCALAPPDATA 'Outbeat'), (Join-Path $env:APPDATA 'com.codexa.garmin-trainer.desktop'))) {
-            if (Test-Path -LiteralPath $path) { throw 'Pre-existing product data/program directory; fresh runner required' }
-          }
-          'Prerequisites passed; installed renderer, capture and lifecycle remain unproven.'
+          $scratch = Join-Path $env:RUNNER_TEMP ('trainer-windows-' + [guid]::NewGuid())
+          New-Item -ItemType Directory $scratch | Out-Null
+          # Same npm entry as desktop:build so the bound build context matches.
+          # Package verifies the installer payload against the producer before writing the record.
+          npm run release -- package --platform windows-x64 --execute `
+            --bundle "$env:GITHUB_WORKSPACE\src-tauri\target\x86_64-pc-windows-msvc\release" --scratch $scratch
+          if ($LASTEXITCODE -ne 0) { throw 'package failed' }
+          $records = @(Get-ChildItem -Recurse -Filter release-windows-x64.json $scratch)
+          if ($records.Count -ne 1) { throw 'Exactly one release record required' }
+          $record = $records[0]
+          Get-Content $record.FullName
+          "record=$($record.FullName)" >> $env:GITHUB_OUTPUT
+          "directory=$($record.DirectoryName)" >> $env:GITHUB_OUTPUT
+          "version=$((Get-Content $record.FullName | ConvertFrom-Json).version)" >> $env:GITHUB_OUTPUT
+
+      - name: Synthetic packaged-backend smoke (no window, installer or services)
+        id: backend
+        run: python scripts/desktop/windows_backend_smoke.py --resources src-tauri/target/x86_64-pc-windows-msvc/release/resources
+
+      - name: Hand the exact verified release triple to this run's dependent jobs
+        id: handoff
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-candidate-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.TESTED_SOURCE }}
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: false
+          path: |
+            ${{ steps.package.outputs.directory }}/Outbeat-${{ steps.package.outputs.version }}-windows-x64-setup.exe
+            ${{ steps.package.outputs.directory }}/Outbeat-${{ steps.package.outputs.version }}-windows-x64-setup.exe.sha256
+            ${{ steps.package.outputs.directory }}/release-windows-x64.json
+
+      - name: Record actual build coverage
+        if: ${{ always() }}
+        env:
+          DEPENDENCIES_RESULT: ${{ steps.dependencies.outcome }}
+          BUILD_RESULT: ${{ steps.build.outcome }}
+          PACKAGE_RESULT: ${{ steps.package.outcome }}
+          BACKEND_RESULT: ${{ steps.backend.outcome }}
+          HANDOFF_RESULT: ${{ steps.handoff.outcome }}
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          $summary = @"
+          ### Windows x64 build
+
+          Host: $($os.Caption) build $($os.BuildNumber), image $env:ImageOS $env:ImageVersion, $env:PROCESSOR_ARCHITECTURE.
+          Dependencies: $env:DEPENDENCIES_RESULT; build (includes production resources): $env:BUILD_RESULT; package with payload verification: $env:PACKAGE_RESULT; backend: $env:BACKEND_RESULT; candidate hand-over: $env:HANDOFF_RESULT.
+          Safe timingObservation JSON in the logs subdivides stages; nested spans overlap and are not runner cost.
+          "@
+          $summary >> $env:GITHUB_STEP_SUMMARY
+
+  tests:
+    name: Windows x64 contract, JS and native tests
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.TESTED_SOURCE }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.5
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+
+      - name: Exact source and pinned Rust toolchain
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:TESTED_SOURCE) { throw 'Checked-out source differs from tested source' }
+          rustup toolchain install 1.98.0 --profile minimal
+          rustc -vV; cargo --version
 
       - name: Install locked dependencies
         id: dependencies
@@ -125,48 +201,97 @@ jobs:
         id: native
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
-      - name: Full ordinary build and unsigned per-user NSIS installer
-        id: build
-        run: npm run desktop:build
+      - name: Record actual test coverage
+        if: ${{ always() }}
+        env:
+          CONTRACTS_RESULT: ${{ steps.contracts.outcome }}
+          RESOURCES_RESULT: ${{ steps.resources.outcome }}
+          JAVASCRIPT_RESULT: ${{ steps.javascript.outcome }}
+          NATIVE_RESULT: ${{ steps.native.outcome }}
+        run: |
+          "### Windows x64 tests`n`nContracts: $env:CONTRACTS_RESULT; resources: $env:RESOURCES_RESULT; JS/TS: $env:JAVASCRIPT_RESULT; native tests: $env:NATIVE_RESULT." >> $env:GITHUB_STEP_SUMMARY
 
-      - name: Non-installing package and final-payload verification
-        id: package
+  server:
+    name: Windows Server 2025 x64 installed scenario
+    runs-on: windows-2025
+    timeout-minutes: 30
+    needs: build
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.TESTED_SOURCE }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.5
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+
+      - name: Record exact source, runner and toolchain
         run: |
           $ErrorActionPreference = 'Stop'
-          $scratch = Join-Path $env:RUNNER_TEMP ('trainer-windows-' + [guid]::NewGuid())
-          New-Item -ItemType Directory $scratch | Out-Null
-          # Same npm entry as desktop:build so the bound build context matches.
-          npm run release -- package --platform windows-x64 --execute `
-            --bundle "$env:GITHUB_WORKSPACE\src-tauri\target\x86_64-pc-windows-msvc\release" --scratch $scratch
-          if ($LASTEXITCODE -ne 0) { throw 'package failed' }
-          $records = @(Get-ChildItem -Recurse -Filter release-windows-x64.json $scratch)
-          if ($records.Count -ne 1) { throw 'Exactly one release record required' }
-          $record = $records[0]
-          npm run release -- verify --platform windows-x64 `
-            --bundle "$env:GITHUB_WORKSPACE\src-tauri\target\x86_64-pc-windows-msvc\release" `
-            --scratch $scratch --record $record.FullName
-          if ($LASTEXITCODE -ne 0) { throw 'verify failed' }
-          Get-Content $record.FullName
-          "record=$($record.FullName)" >> $env:GITHUB_OUTPUT
-          "directory=$($record.DirectoryName)" >> $env:GITHUB_OUTPUT
-          "version=$((Get-Content $record.FullName | ConvertFrom-Json).version)" >> $env:GITHUB_OUTPUT
+          if ((git rev-parse HEAD) -ne $env:TESTED_SOURCE) { throw 'Checked-out source differs from tested source' }
+          if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Windows x64 runner required' }
+          $os = Get-CimInstance Win32_OperatingSystem
+          "Source: $env:TESTED_SOURCE; run: $env:GITHUB_RUN_ID; image: $env:ImageOS $env:ImageVersion"
+          "OS: $($os.Caption) $($os.Version) build $($os.BuildNumber) $env:PROCESSOR_ARCHITECTURE (Windows Server 2025 x64 scenario host)"
+          node --version; python --version
+          & "$env:ProgramFiles\7-Zip\7z.exe" | Select-Object -First 2
+          $webview = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue
+          "WebView2 Runtime: $($webview.pv)"
 
-      - name: Synthetic packaged-backend smoke (no window, installer or services)
-        id: backend
-        run: python scripts/desktop/windows_backend_smoke.py --resources src-tauri/target/x86_64-pc-windows-msvc/release/resources
+      - name: Early hosted-session and fresh-install prerequisites
+        id: prerequisites
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $session = (Get-Process -Id $PID).SessionId
+          "Hosted session: $session; interactive: $([Environment]::UserInteractive) (not renderer success)"
+          if ($session -eq 0 -or -not [Environment]::UserInteractive) { throw 'Interactive hosted desktop session unavailable; no machine fallback' }
+          $runtime = @(
+            'HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          ) | ForEach-Object { Get-ItemProperty $_ -ErrorAction SilentlyContinue } | Where-Object { $_.pv -and $_.pv -ne '0.0.0.0' }
+          if (-not $runtime) { throw 'WebView2 prerequisite unavailable; no download or fallback' }
+          foreach ($hive in @('HKCU:', 'HKLM:')) {
+            foreach ($key in @('SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Outbeat', 'SOFTWARE\codexa\Outbeat')) {
+              if (Test-Path "$hive\$key") { throw 'Pre-existing product registration; refusing to adopt installation' }
+            }
+          }
+          foreach ($path in @((Join-Path $env:LOCALAPPDATA 'Outbeat'), (Join-Path $env:APPDATA 'com.codexa.garmin-trainer.desktop'))) {
+            if (Test-Path -LiteralPath $path) { throw 'Pre-existing product data/program directory; fresh runner required' }
+          }
+          'Prerequisites passed; installed renderer, capture and lifecycle remain unproven.'
 
-      - name: Installed ordinary app render, restart and preserving uninstall
+      - name: Install locked dependencies
+        id: dependencies
+        run: npm ci --no-fund
+
+      - name: Download the exact candidate handed over by the build job
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: windows-candidate-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.TESTED_SOURCE }}
+          path: ${{ runner.temp }}/candidate
+
+      - name: Installed ordinary app render, restart and preserving uninstall on Server 2025
         id: installed
-        env:
-          WINDOWS_RELEASE_RECORD: ${{ steps.package.outputs.record }}
         run: |
           $ErrorActionPreference = 'Stop'
           $root = Join-Path $env:LOCALAPPDATA 'Temp'
           $scratch = Join-Path $root ('trainer-installed-' + [guid]::NewGuid())
           $evidence = Join-Path $root ('trainer-masked-evidence-' + [guid]::NewGuid())
           npm run smoke:windows -- --host windows-server-2025-x64 `
-            --producer "$env:GITHUB_WORKSPACE\src-tauri\target\x86_64-pc-windows-msvc\release" `
-            --record "$env:WINDOWS_RELEASE_RECORD" --scratch $scratch --evidence $evidence
+            --candidate "$env:RUNNER_TEMP\candidate" --scratch $scratch --evidence $evidence
           if ($LASTEXITCODE -ne 0) { throw 'Installed scenario failed; no artifact eligible' }
           "evidence=$evidence" >> $env:GITHUB_OUTPUT
 
@@ -188,50 +313,9 @@ jobs:
             ${{ steps.installed.outputs.evidence }}/profile-narrow.png
             ${{ steps.installed.outputs.evidence }}/manifest.json
 
-      - name: Hand the exact verified release triple to this run's dependent jobs
-        id: handoff
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: windows-candidate-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.TESTED_SOURCE }}
-          retention-days: 1
-          if-no-files-found: error
-          compression-level: 0
-          include-hidden-files: false
-          path: |
-            ${{ steps.package.outputs.directory }}/Outbeat-${{ steps.package.outputs.version }}-windows-x64-setup.exe
-            ${{ steps.package.outputs.directory }}/Outbeat-${{ steps.package.outputs.version }}-windows-x64-setup.exe.sha256
-            ${{ steps.package.outputs.directory }}/release-windows-x64.json
-
-      - name: Record actual x64 per-stage coverage
-        if: ${{ always() }}
-        env:
-          PREREQUISITES_RESULT: ${{ steps.prerequisites.outcome }}
-          DEPENDENCIES_RESULT: ${{ steps.dependencies.outcome }}
-          CONTRACTS_RESULT: ${{ steps.contracts.outcome }}
-          RESOURCES_RESULT: ${{ steps.resources.outcome }}
-          JAVASCRIPT_RESULT: ${{ steps.javascript.outcome }}
-          NATIVE_RESULT: ${{ steps.native.outcome }}
-          BUILD_RESULT: ${{ steps.build.outcome }}
-          PACKAGE_RESULT: ${{ steps.package.outcome }}
-          BACKEND_RESULT: ${{ steps.backend.outcome }}
-          INSTALLED_RESULT: ${{ steps.installed.outcome }}
-          IMAGES_RESULT: ${{ steps.images.outcome }}
-          HANDOFF_RESULT: ${{ steps.handoff.outcome }}
-        run: |
-          $os = Get-CimInstance Win32_OperatingSystem
-          $summary = @"
-          ### Windows Server 2025 x64 job
-
-          Host: $($os.Caption) build $($os.BuildNumber), image $env:ImageOS $env:ImageVersion, $env:PROCESSOR_ARCHITECTURE.
-          Prerequisites: $env:PREREQUISITES_RESULT; dependencies: $env:DEPENDENCIES_RESULT; contracts: $env:CONTRACTS_RESULT; resources: $env:RESOURCES_RESULT; JS/TS: $env:JAVASCRIPT_RESULT; native tests: $env:NATIVE_RESULT.
-          Build: $env:BUILD_RESULT; package/verify: $env:PACKAGE_RESULT; backend: $env:BACKEND_RESULT; installed scenario: $env:INSTALLED_RESULT; image upload: $env:IMAGES_RESULT; candidate hand-over: $env:HANDOFF_RESULT.
-          Safe timingObservation JSON in the logs subdivides stages; nested spans overlap and are not runner cost.
-          "@
-          $summary >> $env:GITHUB_STEP_SUMMARY
-
   win11:
     name: Windows 11 (ARM runner, x64 emulation) installed scenario
-    needs: x64
+    needs: build
     runs-on: windows-11-arm
     timeout-minutes: 45
     defaults:
@@ -274,7 +358,7 @@ jobs:
         id: dependencies
         run: npm ci --no-fund
 
-      - name: Download the exact candidate handed over by the x64 job
+      - name: Download the exact candidate handed over by the build job
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: windows-candidate-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.TESTED_SOURCE }}
@@ -312,7 +396,7 @@ jobs:
 
   upgrade:
     name: Upgrade from the previous Outbeat Windows release
-    needs: x64
+    needs: build
     runs-on: windows-2025
     timeout-minutes: 45
     outputs:
@@ -345,7 +429,7 @@ jobs:
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
-          CANDIDATE_VERSION: ${{ needs.x64.outputs.version }}
+          CANDIDATE_VERSION: ${{ needs.build.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ((git rev-parse HEAD) -ne $env:TESTED_SOURCE) { throw 'Checked-out source differs from tested source' }
@@ -358,7 +442,7 @@ jobs:
         if: ${{ steps.resolve.outputs.outcome == 'available' }}
         run: npm ci --no-fund
 
-      - name: Download the exact candidate handed over by the x64 job
+      - name: Download the exact candidate handed over by the build job
         if: ${{ steps.resolve.outputs.outcome == 'available' }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -393,9 +477,10 @@ jobs:
 
   export:
     name: Upload the exact qualified Windows release files
-    needs: [x64, win11, upgrade]
+    needs: [build, tests, server, win11, upgrade]
     if: >-
-      ${{ inputs.release_export && needs.x64.result == 'success' && needs.win11.result == 'success'
+      ${{ inputs.release_export && needs.build.result == 'success' && needs.tests.result == 'success'
+      && needs.server.result == 'success' && needs.win11.result == 'success'
       && needs.upgrade.result == 'success'
       && (needs.upgrade.outputs.outcome == 'available' || needs.upgrade.outputs.outcome == 'unavailable: no prior Outbeat Windows release') }}
     runs-on: windows-2025
@@ -415,13 +500,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Download the exact candidate and the x64 scenario evidence
+      - name: Download the exact candidate
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: windows-candidate-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.TESTED_SOURCE }}
           path: ${{ runner.temp }}/candidate
 
-      - name: Download the x64 scenario images and manifest
+      - name: Download the Server 2025 scenario images and manifest
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: windows-installed-render-server-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.TESTED_SOURCE }}
@@ -458,7 +543,7 @@ jobs:
 
   verdict:
     name: Windows checks verdict
-    needs: [x64, win11, upgrade, export]
+    needs: [build, tests, server, win11, upgrade, export]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -469,7 +554,9 @@ jobs:
       - name: Summarize each check's actual outcome, host and timing
         env:
           GH_TOKEN: ${{ github.token }}
-          X64_RESULT: ${{ needs.x64.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          TESTS_RESULT: ${{ needs.tests.result }}
+          SERVER_RESULT: ${{ needs.server.result }}
           WIN11_RESULT: ${{ needs.win11.result }}
           UPGRADE_RESULT: ${{ needs.upgrade.result }}
           UPGRADE_OUTCOME: ${{ needs.upgrade.outputs.outcome }}
@@ -491,7 +578,7 @@ jobs:
             upgrade="$UPGRADE_OUTCOME (no automated upgrade evidence; not green)"
           fi
           verdict=passed
-          for result in "$X64_RESULT" "$WIN11_RESULT" "$UPGRADE_RESULT"; do
+          for result in "$BUILD_RESULT" "$TESTS_RESULT" "$SERVER_RESULT" "$WIN11_RESULT" "$UPGRADE_RESULT"; do
             [ "$result" = "success" ] || verdict=failed
           done
           case "$UPGRADE_OUTCOME" in
@@ -506,7 +593,9 @@ jobs:
             echo
             echo "Source \`$GITHUB_SHA\`; run/attempt $RUN_ID/$RUN_ATTEMPT."
             echo
-            echo "- Windows Server 2025 x64 (build, package, installed scenario): $X64_RESULT"
+            echo "- Windows x64 build and candidate (build, package with payload verification, backend): $BUILD_RESULT"
+            echo "- Windows x64 contract, JS and native tests: $TESTS_RESULT"
+            echo "- Windows Server 2025 x64 installed scenario: $SERVER_RESULT"
             echo "- Windows 11 (ARM runner, x64 emulation) installed scenario on the same installer: $WIN11_RESULT"
             echo "- Upgrade from the previous Outbeat Windows release: $upgrade"
             echo "- Release export (requested: $RELEASE_EXPORT): $EXPORT_RESULT"
