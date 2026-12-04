@@ -69,7 +69,6 @@
     "eval:reliability": "tsx scripts/evaluate-coaching.ts",
     "validate": "node scripts/validate-stages.mjs validate",
     "validate:ci": "node scripts/validate-stages.mjs validate:ci",
-    "backfill:activity-effort": "tsx scripts/backfill-activity-effort.ts",
     "knip": "knip && knip --production"
   },
   "dependencies": {

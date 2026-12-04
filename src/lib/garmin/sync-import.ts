@@ -1173,6 +1173,5 @@ export function createGarminImports({
       return running;
     },
     backfillActivityDetail: details.backfillActivityDetail,
-    backfillActivityEffortFields: details.backfillActivityEffortFields,
   };
 }

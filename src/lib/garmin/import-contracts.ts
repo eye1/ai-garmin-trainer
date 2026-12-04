@@ -78,14 +78,6 @@ type GarminSyncProgress = {
 
 export type ProgressReporter = (progress: GarminSyncProgress) => void;
 
-export type ActivityEffortBackfillResult = {
-  status: "completed" | "failed";
-  attempted: number;
-  updated: number;
-  remaining: number;
-  detail: string;
-};
-
 export type DetailedBackfillResult = {
   status: "completed" | "failed";
   garminId: string;
