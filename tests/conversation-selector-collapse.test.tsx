@@ -164,7 +164,7 @@ it("closes an open row menu when collapsing and closes it with Escape while expa
 
 it("keeps New chat reachable for an empty history", async () => {
   setup([]);
-  await screen.findByText("No saved conversation. Choose New chat to begin.");
+  await screen.findByText("Type a message to start your first chat.");
   fireEvent.click(toggle("Expand"));
   expect(screen.getByRole("button", { name: "New chat" })).toBeTruthy();
   expect(screen.getByText("No saved conversations yet.")).toBeTruthy();

@@ -193,6 +193,7 @@ export function TrainerDashboard() {
     message,
     setMessage,
     sendChat,
+    canSendChat,
     lastFailedMessage,
     submitChat,
     cancelChat,
@@ -918,6 +919,7 @@ export function TrainerDashboard() {
           message={message}
           setMessage={setMessage}
           sendChat={sendChat}
+          canSendChat={canSendChat}
           lastFailedMessage={lastFailedMessage}
           submitChat={submitChat}
           cancelChat={cancelChat}
