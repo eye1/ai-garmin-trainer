@@ -6646,6 +6646,55 @@ describe("TrainerDashboard transcript scrolling", () => {
     expect(restoredTranscript.scrollTop).toBe(450);
   });
 
+  it("restores a scrolled-up transcript after returning from Health", async () => {
+    const animationFrames = captureAnimationFrames();
+    const message = "Health return transcript line";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/conversations/selection")
+          return selectionResponse(init);
+        if (url === "/api/profile") return jsonResponse(profile([]));
+        if (url === "/api/health-dashboard")
+          return jsonResponse({ days: [], latestDate: null });
+        if (
+          url.startsWith("/api/chat") ||
+          (url.startsWith("/api/conversations/") && init?.method === "GET")
+        ) {
+          return jsonResponse({
+            ...emptyChat,
+            messages: [
+              {
+                id: "assistant-health",
+                role: "assistant",
+                content: message,
+                createdAt: "2026-07-17T12:00:00Z",
+              },
+            ],
+          });
+        }
+        return jsonResponse({ ok: true, conversations: [], memories: [] });
+      }),
+    );
+    render(React.createElement(TrainerDashboard));
+    await screen.findByText(message);
+    const transcript = screen.getByRole("log", { name: "Chat transcript" });
+    const metrics = { scrollHeight: 1200, clientHeight: 200, scrollTop: 320 };
+    setTranscriptMetrics(transcript, metrics);
+    fireEvent.scroll(transcript);
+
+    fireEvent.click(screen.getByRole("button", { name: "Health" }));
+    await screen.findByText("No health data yet");
+    expect(screen.queryByRole("log", { name: "Chat transcript" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to chat" }));
+
+    const restored = screen.getByRole("log", { name: "Chat transcript" });
+    setTranscriptMetrics(restored, { ...metrics, scrollTop: 0 });
+    animationFrames.flush();
+    expect(restored.scrollTop).toBe(metrics.scrollTop);
+  });
+
   it("keeps near-bottom users at the latest turn after section return", async () => {
     const animationFrames = captureAnimationFrames();
     const messages = Array.from({ length: 4 }, (_, index) => ({
