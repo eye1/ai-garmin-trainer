@@ -33,8 +33,10 @@ class CategoryTests(unittest.TestCase):
         self.commands.append(command)
         if command[2] != 'path':
             return SimpleNamespace(returncode=2, stdout='', stderr='retired recovery-hold writer')
-        path = self.scratch / command[command.index('--category') + 1]
-        path.mkdir(mode=0o700, exist_ok=True)
+        path = self.scratch
+        if '--category' in command:
+            path /= command[command.index('--category') + 1]
+            path.mkdir(mode=0o700, exist_ok=True)
         return SimpleNamespace(returncode=0, stdout=str(path) + '\n', stderr='')
 
     def invoke(self, body):
@@ -50,7 +52,10 @@ class CategoryTests(unittest.TestCase):
         ):
             return main()
 
-    def test_managed_runtime_evidence_and_owned_disposal_are_separate(self):
+    def test_legacy_managed_runtime_evidence_and_owned_disposal_are_separate(self):
+        self.assert_managed_separation()
+
+    def assert_managed_separation(self):
         state = {}
 
         def body(scratch):
@@ -135,6 +140,26 @@ class CategoryTests(unittest.TestCase):
         )
         self.assertFalse(receipt['recoveryHold'])
         self.assertTrue(receipt['retentionReason'])
+
+    def test_current_managed_root_uses_verified_categories_and_refuses_children(self):
+        self.scratch = self.root / 'scratch.noindex/E0005/T1492'
+        self.scratch.mkdir(parents=True, mode=0o700)
+        self.assert_managed_separation()
+        self.assertEqual(
+            self.commands[0], ['pivan-harness', 'task-scratch', 'path', str(self.task)]
+        )
+        with (
+            patch.dict(os.environ, PIVAN_TASK_PATH=str(self.task)),
+            patch('smoke_categories.subprocess.run') as resolve,
+        ):
+            for path in (self.scratch / 'evidence', self.scratch.parent / 'T1493'):
+                with self.assertRaisesRegex(ValueError, 'canonical managed task scratch root'):
+                    CategoryPaths(path)
+            resolve.assert_not_called()
+            resolve.return_value = SimpleNamespace(returncode=0, stdout='/foreign', stderr='')
+            with self.assertRaisesRegex(ValueError, 'foreign allocation'):
+                CategoryPaths(self.scratch)
+            resolve.assert_called_once()
 
     def test_standalone_scratch_and_wrong_resolver_or_old_tooling(self):
         with patch.dict(os.environ, PIVAN_TASK_PATH=str(self.task)):

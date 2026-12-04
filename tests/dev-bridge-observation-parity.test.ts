@@ -5,16 +5,16 @@ import { describe, expect, it } from "vitest";
 const smokeSource = readFileSync("src-tauri/debug/smoke.js", "utf8");
 const bridgeSource = readFileSync("src-tauri/src/dev_bridge.rs", "utf8");
 
-const observations: Record<string, string> = {
-  Conversation: "conversationObservation",
-  Memory: "memoryObservation",
-  Tables: "tablesAction",
-  Composer: "composerObservation",
-  WeeklyKpis: "weeklyKpiObservation",
-  TitleMemory: "titleMemoryObservation",
-  ActivityLabels: "labelsObservation",
-  SnowRuns: "snowObservation",
-  Terrain: "terrainObservation",
+const observations: Record<string, { module: string; renderer: string }> = {
+  Conversation: { module: "conversation", renderer: "conversationObservation" },
+  Memory: { module: "memory", renderer: "memoryObservation" },
+  Tables: { module: "tables", renderer: "tablesAction" },
+  Composer: { module: "composer", renderer: "composerObservation" },
+  WeeklyKpis: { module: "weekly_kpis", renderer: "weeklyKpiObservation" },
+  TitleMemory: { module: "title_memory", renderer: "titleMemoryObservation" },
+  ActivityLabels: { module: "activity_labels", renderer: "labelsObservation" },
+  SnowRuns: { module: "snow_runs", renderer: "snowObservation" },
+  Terrain: { module: "terrain", renderer: "terrainObservation" },
 };
 
 const nestedProperties: Record<string, string> = {
@@ -29,14 +29,23 @@ function quoted(text: string): string[] {
 }
 
 function rustArm(name: string): string {
-  const start = bridgeSource.search(
-    new RegExp(`^ {8}Command::${name}\\b`, "m"),
+  const owner = observations[name];
+  if (!owner) throw new Error(`owner for Command::${name} not found`);
+  const arm = new RegExp(
+    `^ {8}Command::${name} \\{ [^}]+ \\} =>\\s*(?:\\{\\s*)?${owner.module}::safe_result\\(`,
+    "m",
   );
-  if (start < 0)
-    throw new Error(`dev_bridge.rs arm Command::${name} not found`);
-  const rest = bridgeSource.slice(start + 1);
-  const next = rest.search(/^ {8}Command::/m);
-  return bridgeSource.slice(start, next < 0 ? undefined : start + 1 + next);
+  if (!arm.test(bridgeSource))
+    throw new Error(
+      `dev_bridge.rs result delegation for Command::${name} not found`,
+    );
+  const path = `src-tauri/src/dev_bridge/${owner.module}.rs`;
+  const result = readFileSync(path, "utf8").match(
+    /^pub\(super\) fn safe_result\([\s\S]*?^}/m,
+  );
+  if (!result)
+    throw new Error(`${path} safe_result for Command::${name} not found`);
+  return result[0];
 }
 
 function bridgeKeys(name: string): Observed {
@@ -45,14 +54,12 @@ function bridgeKeys(name: string): Observed {
   for (const match of arm.matchAll(/let (\w+) = \[([^\]]*)\];/g))
     lists.set(match[1], quoted(match[2]));
   const base = arm.match(/let mut keys = vec!\[([^\]]*)\];/);
-  if (!base) throw new Error(`dev_bridge.rs Command::${name} has no keys vec`);
+  if (!base)
+    throw new Error(`Command::${name} has no keys vec in its family module`);
   const top: Keys = new Set(quoted(base[1]));
   for (const match of arm.matchAll(/keys\.extend\((\w+)\)/g)) {
     const list = lists.get(match[1]);
-    if (!list)
-      throw new Error(
-        `dev_bridge.rs Command::${name} unresolved list ${match[1]}`,
-      );
+    if (!list) throw new Error(`Command::${name} unresolved list ${match[1]}`);
     list.forEach((key) => top.add(key));
   }
   for (const match of arm.matchAll(/keys\.push\("([^"]+)"\)/g))
@@ -66,9 +73,7 @@ function bridgeKeys(name: string): Observed {
     if (match[1] === "value") continue;
     const property = nestedVars.get(match[1]);
     if (!property)
-      throw new Error(
-        `dev_bridge.rs Command::${name} unresolved nested ${match[1]}`,
-      );
+      throw new Error(`Command::${name} unresolved nested ${match[1]}`);
     nested[property] = new Set(quoted(match[2]));
   }
   return { top, nested };
@@ -201,19 +206,19 @@ describe("dev bridge observation key parity", () => {
     );
   });
 
-  it("matches smoke.js result keys and dev_bridge.rs exact keys for each command", () => {
+  it("matches smoke.js result keys and native family exact keys for each command", () => {
     const file = parseSmoke();
     const mismatches: Record<string, Record<string, unknown>> = {};
-    for (const [command, functionName] of Object.entries(observations)) {
+    for (const [command, { renderer }] of Object.entries(observations)) {
       const rust = bridgeKeys(command);
-      const js = observedKeys(file, functionName);
+      const js = observedKeys(file, renderer);
       const report: Record<string, unknown> = {};
       const top = compare(rust.top, js.top);
       if (top.rustOnly.length || top.smokeOnly.length) report.keys = top;
       for (const [property, owner] of Object.entries(nestedProperties)) {
         if (owner !== command) continue;
         if (!rust.nested[property])
-          throw new Error(`dev_bridge.rs ${command} lacks ${property} keys`);
+          throw new Error(`Command::${command} lacks ${property} keys`);
         const nested = compare(
           rust.nested[property],
           js.nested[property] ?? new Set(),
@@ -228,9 +233,9 @@ describe("dev bridge observation key parity", () => {
 
   it("extracts a non-trivial envelope for every command on both sides", () => {
     const file = parseSmoke();
-    for (const [command, functionName] of Object.entries(observations)) {
+    for (const [command, { renderer }] of Object.entries(observations)) {
       const rust = bridgeKeys(command).top;
-      const js = observedKeys(file, functionName).top;
+      const js = observedKeys(file, renderer).top;
       for (const key of ["ok", "action", "trustedInput"]) {
         if (command === "Tables") continue;
         expect(rust.has(key), `${command} rust ${key}`).toBe(true);

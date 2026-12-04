@@ -26,7 +26,7 @@ class PrepareCliTests(unittest.TestCase):
         self.root = Path(self.temp.name).resolve()
         self.task = self.root / 'epics/E0007-authored/T9001-authored'
         self.task.mkdir(parents=True)
-        self.scratch = self.root / 'tmp/E0007/T9001'
+        self.scratch = self.root / 'scratch.noindex/E0007/T9001'
         self.scratch.mkdir(parents=True, mode=0o700)
         self.bin = self.root / 'bin'
         self.bin.mkdir()
@@ -37,10 +37,14 @@ class PrepareCliTests(unittest.TestCase):
             + '\n'
             + """import os, pathlib, sys
 args = sys.argv[1:]
-assert args[:2] == ['task-scratch', 'path'] and args[-1] == '--create'
+assert args[:2] == ['task-scratch', 'path']
 task = pathlib.Path(args[2])
+root = task.parents[2] / 'scratch.noindex' / task.parent.name[:5] / task.name[:5]
+if len(args) == 3:
+    print(root)
+    sys.exit(0)
+assert args[-1] == '--create'
 category = args[args.index('--category') + 1]
-root = task.parents[2] / 'tmp' / task.parent.name[:5] / task.name[:5]
 mode = os.environ.get('AUTHORED_ALLOCATOR', '')
 if mode == 'invalid-proof':
     sys.exit('authored registration proof refused')
