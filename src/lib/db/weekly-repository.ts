@@ -4,7 +4,7 @@ import type {
   WeeklyStore,
   WeeklySummary,
 } from "../weekly/contracts";
-import { getDatabase } from "./connection";
+import type { getDatabase } from "./connection";
 import type {
   KpiRecipe,
   KpiWeekMeasurements,
@@ -234,4 +234,3 @@ export function createWeeklyStore(
     },
   };
 }
-export const weeklyStore = createWeeklyStore(getDatabase);

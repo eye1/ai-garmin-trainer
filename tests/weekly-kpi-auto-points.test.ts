@@ -2,18 +2,14 @@ type PointsRule = NonNullable<
   import("../src/lib/weekly/kpi-contracts").KpiTrack["pointsRule"]
 >;
 import { expect, it } from "vitest";
-import type {
-  KpiRead,
-  KpiSetInput,
-  KpiTrack,
-} from "../src/lib/weekly/kpi-contracts";
+import type { KpiRead, KpiTrack } from "../src/lib/weekly/kpi-contracts";
 import {
   kpiActual,
   kpiPointsProjection,
   kpiWeekTotal,
   latestKpiScore,
-  validateKpiSet,
 } from "../src/lib/weekly/kpis";
+import { applyFreshKpiCommitment } from "./kpi-fixture";
 
 function fixture(
   rule: PointsRule = { kind: "proportional" },
@@ -374,6 +370,9 @@ it("preserves no-rule and legacy pool behavior", () => {
   expect(latestKpiScore(read).automatic).toBe(false);
 });
 it("rejects invalid rule parameters, combinations, unknown fields and cross-item/numeric conditions", () => {
+  const trackRejection = expect.objectContaining({
+    path: expect.stringMatching(/^commitment\.items\[0\]\.tracks\[0\]\./),
+  });
   const invalid: unknown[] = [
     { kind: "other" },
     { kind: "threshold", formula: "anything" },
@@ -384,7 +383,7 @@ it("rejects invalid rule parameters, combinations, unknown fields and cross-item
   for (const rule of invalid) {
     const read = fixture();
     read.sets[0].items[0].tracks[0].pointsRule = rule as PointsRule;
-    expect(() => validateKpiSet(read.sets[0] as KpiSetInput)).toThrow();
+    expect(() => applyFreshKpiCommitment(read.sets[0])).toThrow(trackRejection);
   }
   for (const mutate of [
     (t: KpiTrack) => {
@@ -411,6 +410,6 @@ it("rejects invalid rule parameters, combinations, unknown fields and cross-item
   ]) {
     const read = fixture();
     mutate(read.sets[0].items[0].tracks[0]);
-    expect(() => validateKpiSet(read.sets[0] as KpiSetInput)).toThrow();
+    expect(() => applyFreshKpiCommitment(read.sets[0])).toThrow(trackRejection);
   }
 });

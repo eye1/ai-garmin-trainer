@@ -13,7 +13,8 @@ import type {
 import { migrateDatabase, databaseHasUserData } from "../src/lib/db/migrations";
 import { PROGRESS_MAX_WEEKS } from "../src/lib/weekly/calendar";
 import { createWeeklyStore } from "../src/lib/db/weekly-repository";
-import { projectKpis, validateKpiSet } from "../src/lib/weekly/kpis";
+import { projectKpis } from "../src/lib/weekly/kpis";
+import { applyFreshKpiCommitment } from "./kpi-fixture";
 
 it("preserves bounded retained history and read-only back-sync no-op on oversized canonical reads", () => {
   const base = {
@@ -28,7 +29,7 @@ it("preserves bounded retained history and read-only back-sync no-op on oversize
       selection: "x".repeat(600),
     })),
   };
-  validateKpiSet(base);
+  applyFreshKpiCommitment(base);
   const state: WeeklyKpis = {
     revision: "large-history",
     timeZone: "UTC",
@@ -256,7 +257,7 @@ it("includes derived metadata in the complete-read budget and narrows rather tha
   ) {
     for (const set of sets) for (const item of set.items) item.scoring += "x";
   }
-  sets.forEach(validateKpiSet);
+  sets.forEach(applyFreshKpiCommitment);
   expect(projectKpis(week, state).complete).toBe(true);
   store.saveKpis(week, state);
   const read = app.readKpis(week);
