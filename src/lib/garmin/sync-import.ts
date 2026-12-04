@@ -28,7 +28,6 @@ import {
   BatchEnd,
   DISCOVERY_CHECKPOINT,
   DISCOVERY_LIMITS,
-  LIVE_SMOKE_LIMITS,
   discoveryState,
 } from "./discovery-policy";
 import type { GarminSyncResult, ProgressReporter } from "./import-contracts";
@@ -62,7 +61,6 @@ import {
 type SyncOptions = {
   cancelled?: () => boolean;
   interactive?: boolean;
-  finiteLiveSmoke?: boolean;
   intent?: SyncIntent;
 };
 
@@ -317,11 +315,7 @@ export function createGarminImports({
       ? reconciled.history
       : historyState(rawHistory, limit, today);
     const interactive = Boolean(options.interactive);
-    const operationLimits = interactive
-      ? options.finiteLiveSmoke
-        ? LIVE_SMOKE_LIMITS
-        : DISCOVERY_LIMITS
-      : SYNC_LIMITS;
+    const operationLimits = interactive ? DISCOVERY_LIMITS : SYNC_LIMITS;
     if (interactive && !wait)
       throw new Error("Interactive sync requires an owned pacing port.");
     const discovery =

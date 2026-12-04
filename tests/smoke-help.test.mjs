@@ -93,7 +93,7 @@ describe("read-only smoke command discovery", () => {
         "No private key, Garmin or provider",
       );
       expect(discover("show", "history-setup").stdout).toContain(
-        "unavailable and refuse before private input access",
+        "Sync remains keyless idle",
       );
       expect(discover("show", "summary-native-copy").stdout).toContain(
         "never reads/restores previous contents",

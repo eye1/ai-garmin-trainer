@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finite ordinary-artifact keyless setup and authored Sync; legacy live route unavailable."""
+"""Finite ordinary-artifact keyless setup and authored Sync."""
 
 import argparse
 import contextlib
@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 import signal
 import sqlite3
-import stat
 import smoke_resources as resources
 import time
 import urllib.request
@@ -35,102 +34,8 @@ from history_fixture import AUTHORED_SUMMARY_IDS
 def setup_modes(args):
     return (
         ['use-existing']
-        if args.continuation_only or args.dependency_guidance or args.synthetic_sync
+        if args.dependency_guidance or args.synthetic_sync
         else ['create-new', 'use-existing']
-    )
-
-
-def selected_tokens(selection, purpose='T0238 private copied-token smoke only'):
-    selection = canonical(selection)
-    info = selection.stat()
-    if (
-        info.st_uid != os.getuid()
-        or info.st_mode & 0o777 != 0o600
-        or info.st_nlink != 1
-        or info.st_size > 8192
-    ):
-        raise ValueError('Private explicit bounded token selection required')
-    value = json.loads(selection.read_text())
-    if set(value) != {'tokenDirectory', 'tokenFiles', 'purpose'} or value['purpose'] != purpose:
-        raise ValueError('Explicit copied-token purpose required')
-    directory = private_directory(value['tokenDirectory'])
-    names = value['tokenFiles']
-    if (
-        not isinstance(names, list)
-        or len(names) != len(set(names))
-        or 'garmin_tokens.json' not in names
-        or not set(names) <= {'garmin_tokens.json', 'garmin_tokens.base64'}
-    ):
-        raise ValueError('Only known explicitly selected token files are admitted')
-    return directory, names
-
-
-def token_bytes(directory, name):
-    if name not in ('garmin_tokens.json', 'garmin_tokens.base64'):
-        raise ValueError('Known token file required')
-    directory = private_directory(directory)
-    parent = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        pinned = os.fstat(parent)
-        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
-        with os.fdopen(fd, 'rb') as source:
-            info = os.fstat(source.fileno())
-            if (
-                not stat.S_ISREG(info.st_mode)
-                or info.st_nlink != 1
-                or info.st_uid != os.getuid()
-                or info.st_mode & 0o777 != 0o600
-                or not 0 < info.st_size <= 1048576
-            ):
-                raise ValueError('Token source metadata refused; originals unchanged')
-            data = source.read(1048577)
-
-            def stable(item):
-                return (
-                    item.st_dev,
-                    item.st_ino,
-                    item.st_size,
-                    item.st_mtime_ns,
-                    item.st_ctime_ns,
-                    item.st_nlink,
-                    item.st_mode,
-                    item.st_uid,
-                )
-
-            current_parent = os.stat(directory, follow_symlinks=False)
-            if (
-                len(data) != info.st_size
-                or stable(os.fstat(source.fileno())) != stable(info)
-                or stable(os.stat(name, dir_fd=parent, follow_symlinks=False)) != stable(info)
-                or (current_parent.st_dev, current_parent.st_ino) != (pinned.st_dev, pinned.st_ino)
-            ):
-                raise ValueError('Token source changed; no ambiguous copy')
-            return data
-    finally:
-        os.close(parent)
-
-
-def copy_tokens(selection, root, purpose='T0238 private copied-token smoke only'):
-    directory, names = selected_tokens(selection, purpose)
-    destination = private_directory(root) / 'tokens'
-    destination.mkdir(mode=0o700)
-    hashes = {}
-    for name in names:
-        data = token_bytes(directory, name)
-        hashes[name] = hashlib.sha256(data).hexdigest()
-        with open(
-            destination / name,
-            'xb',
-            opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW, 0o600),
-        ) as output:
-            output.write(data)
-    return directory, hashes
-
-
-def tokens_unchanged(directory, hashes):
-    return all(
-        hashlib.sha256(token_bytes(directory, name)).hexdigest() == expected
-        for name, expected in hashes.items()
     )
 
 
@@ -1753,180 +1658,6 @@ class HistoryRun(OrdinaryRun):
             self.wait(lambda value: value['view'] == 'Health', 'saved offline Health')
             self.stop()
 
-    def continue_once(self):
-        """One explicitly selected checkpoint continuation; never replay Cancel/start."""
-        self.command({'type': 'setViewport', 'preset': 'wide'})
-        self.command({'type': 'click', 'target': 'Sync'})
-        self.wait(lambda value: value['view'] == 'Sync', 'Sync continuation')
-        before = self.summary()
-        if before['active'] or before['outcome'] not in (
-            'failed',
-            'cancelled',
-            'budget-limited',
-            'settled',
-        ):
-            raise ValueError('Stopped explicit prior discovery checkpoint required')
-        images = self.sync_captures = []
-        self.wait_sync(lambda value: value['startEnabled'], 40)
-        self.command({'type': 'sync', 'action': 'continue'})
-        started = self.wait_sync(lambda value: value['running'] or value['failed'], 15)
-        if not started['failed']:
-            images.append(
-                {
-                    'scenario': 'single-continuation-progress',
-                    **self.command({'type': 'captureView', 'view': 'sync', 'preset': 'wide'}),
-                }
-            )
-            private_json(
-                self.root / 'single-continuation-progress.json',
-                {'captures': images, 'source': self.config['source'], 'boot': self.boot},
-            )
-            result = self.wait_sync(
-                lambda value: (
-                    not value['running']
-                    and (value['paused'] or value['completed'] or value['failed'])
-                )
-            )
-        else:
-            result = started
-        self.settle_claim()
-        after = self.summary()
-        images.append(
-            {
-                'scenario': 'single-continuation-settled',
-                **self.command({'type': 'captureView', 'view': 'sync', 'preset': 'wide'}),
-            }
-        )
-        private_json(
-            self.root / 'single-continuation.json',
-            {
-                'before': before,
-                'after': after,
-                'rendered': result,
-                'captures': images,
-                'maxInvocations': 1,
-                'maxRemoteAttempts': 96,
-                'maxSeconds': 180,
-                'source': self.config['source'],
-                'boot': self.boot,
-                'remoteLowerBoundProven': False,
-            },
-        )
-        if result['failed']:
-            raise ValueError('Single continuation failed; no retry or login')
-
-    def real_sync(self):
-        self.command({'type': 'setViewport', 'preset': 'wide'})
-        self.command({'type': 'click', 'target': 'Sync'})
-        self.wait(lambda value: value['view'] == 'Sync', 'Sync')
-        before = self.summary()
-        images = self.sync_captures = []
-        self.command({'type': 'sync', 'action': 'start'})
-        self.wait_sync(
-            lambda value: value['running'] and value['cancelEnabled'] and value['progressStarted'],
-            15,
-        )
-        images.append(
-            {
-                'scenario': 'real-sync-progress',
-                **self.command({'type': 'captureView', 'view': 'sync', 'preset': 'wide'}),
-            }
-        )
-        private_json(
-            self.root / 'real-sync-progress.json',
-            {
-                'captures': images,
-                'before': before,
-                'source': self.config['source'],
-                'boot': self.boot,
-            },
-        )
-        self.command({'type': 'sync', 'action': 'cancel'})
-        cancelled = self.wait_sync(
-            lambda value: (
-                not value['running'] and (value['paused'] or value['completed'] or value['failed'])
-            ),
-            40,
-        )
-        if cancelled['failed']:
-            raise ValueError('Real copied-token Sync failed; no automatic login or retry')
-        self.settle_claim()
-        images.append(
-            {
-                'scenario': 'real-sync-cancelled',
-                **self.command({'type': 'captureView', 'view': 'sync', 'preset': 'wide'}),
-            }
-        )
-        private_json(
-            self.root / 'real-sync-cancelled.json',
-            {
-                'captures': images,
-                'cancelled': cancelled,
-                'summary': self.summary(),
-                'source': self.config['source'],
-                'boot': self.boot,
-            },
-        )
-        settled = []
-        for _ in range(2):
-            self.wait_sync(lambda value: value['startEnabled'], 40)
-            self.command({'type': 'sync', 'action': 'continue'})
-            started = self.wait_sync(lambda value: value['running'] or value['failed'], 15)
-            if started['failed']:
-                private_json(
-                    self.root / 'real-sync-failure.json',
-                    {
-                        'before': before,
-                        'summary': self.summary(),
-                        'rendered': started,
-                        'cancelled': cancelled,
-                        'captures': images,
-                    },
-                )
-                raise ValueError(
-                    'Real copied-token continuation failed during start; no login/retry'
-                )
-            result = self.wait_sync(
-                lambda value: (
-                    not value['running']
-                    and (value['paused'] or value['completed'] or value['failed'])
-                )
-            )
-            self.settle_claim()
-            settled.append({'rendered': result, 'summary': self.summary()})
-            if result['failed']:
-                private_json(
-                    self.root / 'real-sync-failure.json',
-                    {
-                        'before': before,
-                        'settled': settled,
-                        'cancelled': cancelled,
-                        'captures': images,
-                    },
-                )
-                raise ValueError(
-                    'Real copied-token continuation failed; preserve error, no login/retry'
-                )
-        images.append(
-            {
-                'scenario': 'real-sync-continued',
-                **self.command({'type': 'captureView', 'view': 'sync', 'preset': 'wide'}),
-            }
-        )
-        private_json(
-            self.root / 'real-sync.json',
-            {
-                'before': before,
-                'cancelled': cancelled,
-                'settled': settled,
-                'maxInvocations': 3,
-                'maxRemoteAttempts': 288,
-                'maxSeconds': 540,
-                'remoteLowerBoundProven': False,
-            },
-        )
-        return images
-
 
 @resources.invocation
 def main():
@@ -1979,36 +1710,15 @@ def main():
         action='store_true',
         help='macOS: launch the owned app where executing Python/uv/uvx/pip is denied (synthetic scopes only)',
     )
-    parser.add_argument(
-        '--token-input',
-        help='UNAVAILABLE legacy route: always refuses before private input access; old T0238 authority does not apply',
-    )
-    parser.add_argument(
-        '--continuation-only',
-        action='store_true',
-        help='UNAVAILABLE legacy route: requires --token-input, which is refused; not a supported continuation recipe',
-    )
     args = parser.parse_args()
-    if args.dependency_guidance and (
-        args.synthetic_sync or args.token_input or args.continuation_only
-    ):
+    if args.dependency_guidance and args.synthetic_sync:
         parser.error('Dependency evidence is synthetic-only and cannot combine execution scopes')
-    if args.synthetic_sync and (args.token_input or args.continuation_only):
-        parser.error(
-            'Synthetic history cannot consume private tokens or legacy continuation authority'
-        )
     if args.snow_hr_no_sync_captures and not args.synthetic_sync:
         parser.error('--snow-hr-no-sync-captures requires --synthetic-sync')
     if args.auto_sync and not args.synthetic_sync:
         parser.error('--auto-sync requires --synthetic-sync')
     if args.no_external_tools and not (args.synthetic_sync or args.dependency_guidance):
         parser.error('--no-external-tools applies only to the synthetic Sync scopes')
-    if args.token_input:
-        parser.error(
-            'The historical T0238 live envelope cannot authorize the new interactive operation. Independently approve and review a finite live envelope before use; no private input opened.'
-        )
-    if args.continuation_only and not args.token_input:
-        parser.error('--continuation-only requires explicitly selected copied tokens')
     os.umask(0o077)
     scratch = private_directory(resources.configure(canonical(args.scratch)))
     selection = canonical(args.input_file)
@@ -2051,7 +1761,6 @@ def history_scenario(
 ):
     runs = []
     observer = None
-    token_source = None
     receipt = {
         'scenarioPassed': False,
         'source': source,
@@ -2115,29 +1824,8 @@ def history_scenario(
             receipt['realGarmin'] = (
                 'unavailable: no current private-input or finite live account authority'
             )
-        elif args.token_input:
-            token_source, token_hashes = copy_tokens(args.token_input, run.root)
-            path = run.root / 'config/settings-v3.json'
-            saved = json.loads(path.read_text())
-            if saved['keys']:
-                raise ValueError('History runner never copies provider keys')
-            saved['fields']['GARMIN_MCP_TOKEN_DIR'] = str(run.root / 'tokens')
-            staged = run.root / 'config/copied-token-settings.json'
-            private_json(staged, saved)
-            os.replace(staged, path)
-            run.start(run.binary)
-            if args.continuation_only:
-                run.continue_once()
-                receipt['realGarmin'] = (
-                    'one explicit copied-token native-owned checkpoint continuation passed; no new Cancel/start batch'
-                )
-            else:
-                run.real_sync()
-                receipt['realGarmin'] = (
-                    'copied-token native-owned Sync/cancel/two explicit continuations passed'
-                )
         else:
-            receipt['realGarmin'] = 'unavailable: no explicit private copied-token input'
+            receipt['realGarmin'] = 'unavailable: no real-service runner'
             run.start(run.binary)
             run.command({'type': 'setViewport', 'preset': 'wide'})
             run.command({'type': 'click', 'target': 'Sync'})
@@ -2173,21 +1861,12 @@ def history_scenario(
             receipt['originalDatabaseUnchanged'] = all(
                 fingerprint(original) == run.original for run in runs
             )
-        receipt['originalTokensUnchanged'] = (
-            tokens_unchanged(token_source, token_hashes)
-            if token_source
-            else (None if args.token_input else True)
-        )
         receipt['captures'].extend(
             capture for run in runs for capture in getattr(run, 'sync_captures', [])
         )
         receipt.update({'runs': [str(run.root) for run in runs], 'shutdownErrors': errors})
         private_json(scratch / ('history-receipt-' + str(uuid.uuid4()) + '.json'), receipt)
-        if (
-            errors
-            or not receipt['originalDatabaseUnchanged']
-            or not receipt['originalTokensUnchanged']
-        ):
+        if errors or not receipt['originalDatabaseUnchanged']:
             raise RuntimeError(
                 'Original preservation/owned shutdown gate failed; private evidence retained'
             )

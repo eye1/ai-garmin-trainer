@@ -124,7 +124,7 @@ next-env.d.ts/.next are ignored framework output, never hand-edited/committed. F
 
 1. Native chat/Profile loads without app sign-in; doctor flags non-loopback exposure.
 2. Native [Garmin setup](garmin-auth.md), Save/reopen/explicit Verify, no secret/raw-error exposure or old connector mutation.
-3. Finite approved live Sync, cancel/settle/restart/explicit Continue and passive no-replay/scope/finality/preservation. Product maxima are not test authority; no checkpoint reset/exhaustive backfill. Retired token runners refuse.
+3. Finite approved live Sync, cancel/settle/restart/explicit Continue and passive no-replay/scope/finality/preservation. Product maxima are not test authority; no checkpoint reset/exhaustive backfill.
 4. Targeted imported detail: normalized coverage or supported failure, archive redacted/in-memory FIT, interruption/repeat idempotence.
 5. Exact configured provider on no-tool coaching/grounded SQL+same-turn math/reference/gaps with transparent criteria. Optional loopback Ollama is independently prepared; record bounded statuses/timing/redacted evidence, not hidden app rubric or model-only arithmetic.
 6. Restart persistence/Profile edits and separately authorized chat/Profile, memory and Garmin deletion on copies under distinct [scopes](source-beta-readiness.md#local-data-lifecycle).

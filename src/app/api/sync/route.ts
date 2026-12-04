@@ -59,12 +59,6 @@ export async function POST(request?: Request) {
       );
     }
   }
-  const budget = request?.headers.get("x-trainer-sync-budget");
-  if (budget && budget !== "finite-live-smoke")
-    return NextResponse.json(
-      { status: "blocked", detail: "Unsupported Sync budget selector." },
-      { status: 400 },
-    );
   if (isGarminSyncRunning())
     return NextResponse.json(
       {
@@ -112,7 +106,6 @@ export async function POST(request?: Request) {
             cancelled,
             intent,
             interactive: true,
-            finiteLiveSmoke: budget === "finite-live-smoke",
           },
         );
         send({ type: "result", ...result });
