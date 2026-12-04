@@ -32,6 +32,19 @@ import { useProfileFeature } from "./dashboard/use-profile";
 import { useSyncFeature } from "./dashboard/use-sync";
 import { useTrainingPlanFeature } from "./dashboard/use-training-plan";
 
+type DashboardView =
+  "plan" | "activities" | "health" | "sync" | "memory" | "settings";
+
+type ViewNavigation = {
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  shellClass?: string;
+  onOpen?: () => void;
+  onEntered?: () => void;
+  canClose?: () => boolean;
+  onClose?: () => void;
+  immediateReturnFocus?: boolean;
+};
+
 export function TrainerDashboard() {
   const [status, setStatus] = useState<Status>({
     kind: "idle",
@@ -48,46 +61,18 @@ export function TrainerDashboard() {
     left: number;
   } | null>(null);
   const [isMainMenuOpen, setIsMainMenuOpen] = useState(false);
-  const [activityDashboardOpen, setActivityDashboardOpen] = useState(false);
-  const [trainingPlanOpen, setTrainingPlanOpen] = useState(false);
-  const [syncOpen, setSyncOpen] = useState(false);
-  const [memoryOpen, setMemoryOpen] = useState(false);
-  const [healthDashboardOpen, setHealthDashboardOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const chatVisible =
-    !activityDashboardOpen &&
-    !trainingPlanOpen &&
-    !syncOpen &&
-    !healthDashboardOpen &&
-    !settingsOpen &&
-    !memoryOpen;
-  const modelSettings = useModelSettings(chatVisible);
+  const [activeView, setActiveView] = useState<DashboardView | "chat">("chat");
+  const modelSettings = useModelSettings(activeView === "chat");
   const transcriptRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
   const forceNextScrollRef = useRef(false);
   const transcriptScrollSnapshotRef = useRef<TranscriptScrollSnapshot | null>(
     null,
   );
-  const restoreTranscriptOnSectionReturnRef = useRef(false);
+  const previousViewRef = useRef<DashboardView | "chat">("chat");
+  const viewCloseRef = useRef<HTMLButtonElement>(null);
   const conversationSelectorToggleRef = useRef<HTMLButtonElement>(null);
-  const activityDashboardButtonRef = useRef<HTMLButtonElement>(null);
-  const activityDashboardCloseRef = useRef<HTMLButtonElement>(null);
-  const activityDashboardReturnFocusRef = useRef(false);
-  const trainingPlanButtonRef = useRef<HTMLButtonElement>(null);
-  const trainingPlanCloseRef = useRef<HTMLButtonElement>(null);
-  const trainingPlanReturnFocusRef = useRef(false);
-  const syncButtonRef = useRef<HTMLButtonElement>(null);
-  const syncCloseRef = useRef<HTMLButtonElement>(null);
   const syncLogRef = useRef<HTMLPreElement>(null);
-  const syncReturnFocusRef = useRef(false);
-  const memoryButtonRef = useRef<HTMLButtonElement>(null);
-  const memoryCloseRef = useRef<HTMLButtonElement>(null);
-  const memoryReturnFocusRef = useRef(false);
-  const healthDashboardReturnFocusRef = useRef(false);
-  const healthDashboardButtonRef = useRef<HTMLButtonElement | null>(null);
-  const healthDashboardCloseRef = useRef<HTMLButtonElement | null>(null);
-  const settingsButtonRef = useRef<HTMLButtonElement>(null);
-  const settingsCloseRef = useRef<HTMLButtonElement>(null);
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const conversationMenuRef = useRef<HTMLDivElement>(null);
   const mainMenuToggleRef = useRef<HTMLButtonElement>(null);
@@ -247,17 +232,79 @@ export function TrainerDashboard() {
     if (id) runInBackground(loadChatHistory(id));
     runInBackground(loadMemories(false, id));
   });
-  const restoreSectionTranscript = useEffectEvent(() =>
-    restoreTranscriptScrollSnapshot(),
-  );
-  const cancelRenameFromKeyboard = useEffectEvent(() =>
-    cancelConversationRename(),
-  );
-  const closeMemoryFromKeyboard = useEffectEvent(() => closeMemoryView());
-  const closePlanFromKeyboard = useEffectEvent(() => closeTrainingPlan());
-  const reloadOpenedPlan = useEffectEvent(() => {
-    runInBackground(weekly.load("current"));
-    runInBackground(loadTrainingPlan("manual", false));
+  const views: Record<DashboardView, ViewNavigation> = {
+    plan: {
+      buttonRef: useRef<HTMLButtonElement>(null),
+      shellClass: "training-plan-active",
+      onEntered: () => {
+        runInBackground(weekly.load("current"));
+        runInBackground(loadTrainingPlan("manual", false));
+      },
+    },
+    activities: {
+      buttonRef: useRef<HTMLButtonElement>(null),
+      shellClass: "activity-dashboard-active",
+    },
+    health: {
+      buttonRef: useRef<HTMLButtonElement>(null),
+      shellClass: "health-dashboard-active",
+      onOpen: () => {
+        if (healthDashboardData === null && healthDashboardState === "idle") {
+          runInBackground(loadHealthDashboard());
+        }
+      },
+    },
+    sync: {
+      buttonRef: useRef<HTMLButtonElement>(null),
+      shellClass: "sync-view-active",
+    },
+    memory: {
+      buttonRef: useRef<HTMLButtonElement>(null),
+      canClose: () => memoryFeature.canDiscardMemoryEdit(),
+      onClose: () => memoryFeature.cancelMemoryEdit(),
+    },
+    settings: {
+      buttonRef: useRef<HTMLButtonElement>(null),
+      immediateReturnFocus: true,
+    },
+  };
+  const shellClass =
+    activeView === "chat" ? undefined : views[activeView].shellClass;
+  const fullScreenView = Boolean(shellClass);
+  const syncVisible = activeView === "sync";
+  const activitiesVisible = activeView === "activities";
+
+  const restoreSectionTranscript = useEffectEvent(() => {
+    const previousView = previousViewRef.current;
+    if (activeView !== "chat" || previousView === "chat") return;
+    if (views[previousView].shellClass) {
+      restoreTranscriptScrollSnapshot();
+    }
+  });
+  const focusAfterNavigation = useEffectEvent(() => {
+    const previousView = previousViewRef.current;
+    previousViewRef.current = activeView;
+    if (activeView !== "chat") {
+      viewCloseRef.current?.focus();
+      views[activeView].onEntered?.();
+    } else if (
+      previousView !== "chat" &&
+      !views[previousView].immediateReturnFocus
+    ) {
+      focusMainNavigationControl(views[previousView].buttonRef);
+    }
+  });
+  const handleDashboardEscape = useEffectEvent(() => {
+    if (renameTarget) {
+      cancelConversationRename();
+      return;
+    }
+    if (openConversationMenuId) {
+      closeConversationMenu();
+      return;
+    }
+    if (isMainMenuOpen) return;
+    closeView();
   });
   const reloadActivitySearch = useEffectEvent((query: string) => {
     runInBackground(loadActivities(query));
@@ -277,117 +324,27 @@ export function TrainerDashboard() {
     forceNextScrollRef.current = false;
   }, [chatMessages, isChatLoading, chatPendingStatus]);
   useLayoutEffect(() => {
-    if (activityDashboardOpen || trainingPlanOpen || syncOpen) return;
-    if (!restoreTranscriptOnSectionReturnRef.current) return;
-    restoreTranscriptOnSectionReturnRef.current = false;
     restoreSectionTranscript();
-  }, [activityDashboardOpen, trainingPlanOpen, syncOpen]);
+  }, [activeView]);
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      if (renameTarget) {
-        cancelRenameFromKeyboard();
-        return;
-      }
-      if (openConversationMenuId) {
-        closeConversationMenu();
-        return;
-      }
-      if (isMainMenuOpen) return;
-      if (settingsOpen) {
-        setSettingsOpen(false);
-        focusMainNavigationControl(settingsButtonRef);
-        return;
-      }
-      if (syncOpen) {
-        closeSyncView();
-        return;
-      }
-      if (memoryOpen) {
-        closeMemoryFromKeyboard();
-        return;
-      }
-      if (trainingPlanOpen) {
-        closePlanFromKeyboard();
-        return;
-      }
-      if (activityDashboardOpen) closeActivityDashboard();
+      if (event.key === "Escape") handleDashboardEscape();
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [
-    openConversationMenuId,
-    renameTarget,
-    activityDashboardOpen,
-    trainingPlanOpen,
-    syncOpen,
-    memoryOpen,
-    settingsOpen,
-    isMainMenuOpen,
-  ]);
+  }, []);
   useEffect(() => {
-    if (settingsOpen) settingsCloseRef.current?.focus();
-  }, [settingsOpen]);
-  useEffect(() => {
-    if (activityDashboardOpen) {
-      activityDashboardCloseRef.current?.focus();
-      return;
-    }
-    if (activityDashboardReturnFocusRef.current) {
-      activityDashboardReturnFocusRef.current = false;
-      focusMainNavigationControl(activityDashboardButtonRef);
-    }
-  }, [activityDashboardOpen]);
-  useEffect(() => {
-    if (trainingPlanOpen) {
-      trainingPlanCloseRef.current?.focus();
-      reloadOpenedPlan();
-      return;
-    }
-    if (trainingPlanReturnFocusRef.current) {
-      trainingPlanReturnFocusRef.current = false;
-      focusMainNavigationControl(trainingPlanButtonRef);
-    }
-  }, [trainingPlanOpen]);
-  useEffect(() => {
-    if (syncOpen) {
-      syncCloseRef.current?.focus();
-      return;
-    }
-    if (syncReturnFocusRef.current) {
-      syncReturnFocusRef.current = false;
-      focusMainNavigationControl(syncButtonRef);
-    }
-  }, [syncOpen]);
-  useEffect(() => {
-    if (memoryOpen) {
-      memoryCloseRef.current?.focus();
-      return;
-    }
-    if (memoryReturnFocusRef.current) {
-      memoryReturnFocusRef.current = false;
-      focusMainNavigationControl(memoryButtonRef);
-    }
-  }, [memoryOpen]);
-  useEffect(() => {
-    if (healthDashboardOpen) {
-      healthDashboardCloseRef.current?.focus();
-      return;
-    }
-    if (healthDashboardReturnFocusRef.current) {
-      healthDashboardReturnFocusRef.current = false;
-      focusMainNavigationControl(healthDashboardButtonRef);
-    }
-  }, [healthDashboardOpen]);
+    focusAfterNavigation();
+  }, [activeView]);
   useLayoutEffect(() => {
     const syncLog = syncLogRef.current;
-    if (!syncLog || !syncOpen) return;
+    if (!syncLog || !syncVisible) return;
     syncLog.scrollTop = syncLog.scrollHeight;
-  }, [syncOpen, syncRun.lines]);
+  }, [syncVisible, syncRun.lines]);
   useEffect(() => {
-    if (!activityDashboardOpen) return;
+    if (!activitiesVisible) return;
     reloadActivitySearch(activitySearchQuery);
-  }, [activityDashboardOpen, activitySearchQuery]);
+  }, [activitiesVisible, activitySearchQuery]);
   useEffect(() => {
     if (renameTarget) renameInputRef.current?.focus();
   }, [renameTarget, renameInputRef]);
@@ -450,16 +407,6 @@ export function TrainerDashboard() {
     conversationSelectorToggleRef.current?.focus();
   }
 
-  function openSyncFromNavigation() {
-    setIsMainMenuOpen(false);
-    openSyncView();
-  }
-
-  function openMemoryFromNavigation() {
-    setIsMainMenuOpen(false);
-    openMemoryView();
-  }
-
   const memoryPaused = memoryPausedAfterProviderFailure(memoryFeature.memory);
   const [memoryNoticeDismissed, setMemoryNoticeDismissed] = useState(false);
   if (!memoryPaused && memoryNoticeDismissed) setMemoryNoticeDismissed(false);
@@ -467,24 +414,23 @@ export function TrainerDashboard() {
     ? { "aria-describedby": "memory-attention-description" }
     : {};
 
-  function openHealthDashboardFromNavigation() {
+  function openView(view: DashboardView) {
+    const target = views[view];
     setIsMainMenuOpen(false);
-    openHealthDashboard();
+    if (target.shellClass) rememberTranscriptFollowIntent();
+    setActiveView(view);
+    target.onOpen?.();
   }
 
-  function openActivityDashboardFromNavigation() {
-    setIsMainMenuOpen(false);
-    openActivityDashboard();
-  }
-
-  function openTrainingPlanFromNavigation() {
-    setIsMainMenuOpen(false);
-    openTrainingPlan();
-  }
-
-  function openSettingsFromNavigation() {
-    setIsMainMenuOpen(false);
-    setSettingsOpen(true);
+  function closeView() {
+    if (activeView === "chat") return;
+    const target = views[activeView];
+    if (target.canClose?.() === false) return;
+    setActiveView("chat");
+    if (target.immediateReturnFocus) {
+      focusMainNavigationControl(target.buttonRef);
+    }
+    target.onClose?.();
   }
 
   function toggleConversationMenu(itemId: string, trigger: HTMLButtonElement) {
@@ -512,11 +458,6 @@ export function TrainerDashboard() {
     setConversationMenuPosition({ top, left });
   }
 
-  function closeSettingsSheet() {
-    setSettingsOpen(false);
-    focusMainNavigationControl(settingsButtonRef);
-  }
-
   function transcriptIsNearBottom(): boolean {
     const transcript = transcriptRef.current;
     if (!transcript) return true;
@@ -537,10 +478,6 @@ export function TrainerDashboard() {
   }
 
   function handleTranscriptScroll() {
-    rememberTranscriptFollowIntent();
-  }
-
-  function captureTranscriptScrollSnapshot() {
     rememberTranscriptFollowIntent();
   }
 
@@ -587,33 +524,6 @@ export function TrainerDashboard() {
     restoreTranscriptScrollSnapshot(false);
   }
 
-  function openActivityDashboard() {
-    captureTranscriptScrollSnapshot();
-    setActivityDashboardOpen(true);
-  }
-
-  function openTrainingPlan() {
-    captureTranscriptScrollSnapshot();
-    setTrainingPlanOpen(true);
-  }
-
-  function openSyncView() {
-    captureTranscriptScrollSnapshot();
-    setSyncOpen(true);
-  }
-
-  function openMemoryView() {
-    setMemoryOpen(true);
-  }
-
-  function openHealthDashboard() {
-    captureTranscriptScrollSnapshot();
-    setHealthDashboardOpen(true);
-    if (healthDashboardData === null && healthDashboardState === "idle") {
-      runInBackground(loadHealthDashboard());
-    }
-  }
-
   function scrollTranscriptToBottom() {
     const transcript = transcriptRef.current;
     if (!transcript) return;
@@ -622,41 +532,11 @@ export function TrainerDashboard() {
   }
 
   async function refreshHealthAfterSync() {
-    if (healthDashboardOpen || healthDashboardData) {
+    if (activeView === "health" || healthDashboardData) {
       await loadHealthDashboard();
     }
   }
 
-  function closeActivityDashboard() {
-    activityDashboardReturnFocusRef.current = true;
-    restoreTranscriptOnSectionReturnRef.current = true;
-    setActivityDashboardOpen(false);
-  }
-
-  function closeTrainingPlan() {
-    trainingPlanReturnFocusRef.current = true;
-    restoreTranscriptOnSectionReturnRef.current = true;
-    setTrainingPlanOpen(false);
-  }
-
-  function closeSyncView() {
-    syncReturnFocusRef.current = true;
-    restoreTranscriptOnSectionReturnRef.current = true;
-    setSyncOpen(false);
-  }
-
-  function closeMemoryView() {
-    if (!memoryFeature.canDiscardMemoryEdit()) return;
-    memoryReturnFocusRef.current = true;
-    setMemoryOpen(false);
-    memoryFeature.cancelMemoryEdit();
-  }
-
-  function closeHealthDashboard() {
-    healthDashboardReturnFocusRef.current = true;
-    restoreTranscriptOnSectionReturnRef.current = true;
-    setHealthDashboardOpen(false);
-  }
   const openConversationMenuItem = conversationRows.find(
     (item) => item.id === openConversationMenuId,
   );
@@ -666,7 +546,7 @@ export function TrainerDashboard() {
       {...memoryFeature}
       runInBackground={runInBackground}
       onOpenSource={(id) => {
-        closeMemoryView();
+        closeView();
         runInBackground(selectConversation(id));
       }}
     />
@@ -674,13 +554,12 @@ export function TrainerDashboard() {
 
   return (
     <section
-      className={`dashboard-shell ${activityDashboardOpen ? "activity-dashboard-active" : ""} ${trainingPlanOpen ? "training-plan-active" : ""} ${syncOpen ? "sync-view-active" : ""} ${healthDashboardOpen ? "health-dashboard-active" : ""}`}
+      className={
+        shellClass ? `dashboard-shell ${shellClass}` : "dashboard-shell"
+      }
       aria-label="AI trainer dashboard"
     >
-      {!activityDashboardOpen &&
-      !trainingPlanOpen &&
-      !syncOpen &&
-      !healthDashboardOpen ? (
+      {!fullScreenView ? (
         <header className="app-topbar">
           {memoryPaused ? (
             <span id="memory-attention-description" hidden>
@@ -696,51 +575,51 @@ export function TrainerDashboard() {
             <button
               type="button"
               className="chrome-button"
-              onClick={openTrainingPlanFromNavigation}
-              ref={trainingPlanButtonRef}
+              onClick={() => openView("plan")}
+              ref={views.plan.buttonRef}
               aria-label="Plan"
-              aria-expanded={trainingPlanOpen}
+              aria-expanded={activeView === "plan"}
             >
               Plan
             </button>
             <button
               type="button"
               className="chrome-button"
-              onClick={openActivityDashboardFromNavigation}
-              ref={activityDashboardButtonRef}
+              onClick={() => openView("activities")}
+              ref={views.activities.buttonRef}
               aria-label="Activities"
-              aria-expanded={activityDashboardOpen}
+              aria-expanded={activeView === "activities"}
             >
               Activities
             </button>
             <button
               type="button"
               className="chrome-button"
-              onClick={openHealthDashboardFromNavigation}
-              ref={healthDashboardButtonRef}
+              onClick={() => openView("health")}
+              ref={views.health.buttonRef}
               aria-label="Health"
-              aria-expanded={healthDashboardOpen}
+              aria-expanded={activeView === "health"}
             >
               Health
             </button>
             <button
               type="button"
               className="chrome-button sync-now-button"
-              onClick={openSyncFromNavigation}
-              ref={syncButtonRef}
+              onClick={() => openView("sync")}
+              ref={views.sync.buttonRef}
               aria-label="Sync"
-              aria-expanded={syncOpen}
+              aria-expanded={syncVisible}
             >
               {isSyncing ? "Sync · syncing" : "Sync"}
             </button>
             <button
               type="button"
               className="chrome-button"
-              onClick={openMemoryFromNavigation}
-              ref={memoryButtonRef}
+              onClick={() => openView("memory")}
+              ref={views.memory.buttonRef}
               aria-label="Memory"
               {...memoryAttention}
-              aria-expanded={memoryOpen}
+              aria-expanded={activeView === "memory"}
             >
               Memory
               {memoryPaused ? (
@@ -750,8 +629,8 @@ export function TrainerDashboard() {
             <button
               type="button"
               className="chrome-button"
-              onClick={openSettingsFromNavigation}
-              ref={settingsButtonRef}
+              onClick={() => openView("settings")}
+              ref={views.settings.buttonRef}
               aria-label="Profile & data"
             >
               Profile &amp; data
@@ -783,7 +662,7 @@ export function TrainerDashboard() {
               <button
                 type="button"
                 className="app-menu-item"
-                onClick={openTrainingPlanFromNavigation}
+                onClick={() => openView("plan")}
                 aria-label="Plan"
               >
                 Plan
@@ -791,7 +670,7 @@ export function TrainerDashboard() {
               <button
                 type="button"
                 className="app-menu-item"
-                onClick={openActivityDashboardFromNavigation}
+                onClick={() => openView("activities")}
                 aria-label="Activities"
               >
                 Activities
@@ -799,7 +678,7 @@ export function TrainerDashboard() {
               <button
                 type="button"
                 className="app-menu-item"
-                onClick={openHealthDashboardFromNavigation}
+                onClick={() => openView("health")}
                 aria-label="Health"
               >
                 Health
@@ -807,7 +686,7 @@ export function TrainerDashboard() {
               <button
                 type="button"
                 className="app-menu-item"
-                onClick={openSyncFromNavigation}
+                onClick={() => openView("sync")}
                 aria-label="Sync"
               >
                 {isSyncing ? "Sync · syncing" : "Sync"}
@@ -815,7 +694,7 @@ export function TrainerDashboard() {
               <button
                 type="button"
                 className="app-menu-item"
-                onClick={openMemoryFromNavigation}
+                onClick={() => openView("memory")}
                 aria-label="Memory"
                 {...memoryAttention}
               >
@@ -827,7 +706,7 @@ export function TrainerDashboard() {
               <button
                 type="button"
                 className="app-menu-item"
-                onClick={openSettingsFromNavigation}
+                onClick={() => openView("settings")}
                 aria-label="Profile & data"
               >
                 Profile &amp; data
@@ -837,10 +716,10 @@ export function TrainerDashboard() {
         </header>
       ) : null}
 
-      {syncOpen ? (
+      {syncVisible ? (
         <SyncView
-          closeSyncView={closeSyncView}
-          syncCloseRef={syncCloseRef}
+          closeSyncView={closeView}
+          syncCloseRef={viewCloseRef}
           syncPillKind={syncPillKind}
           syncPillLabel={syncPillLabel}
           runInBackground={runInBackground}
@@ -863,11 +742,11 @@ export function TrainerDashboard() {
         />
       ) : null}
 
-      {activityDashboardOpen ? (
+      {activitiesVisible ? (
         <ActivityView
           activitySelectorCollapsed={activitySelectorCollapsed}
-          closeActivityDashboard={closeActivityDashboard}
-          activityDashboardCloseRef={activityDashboardCloseRef}
+          closeActivityDashboard={closeView}
+          activityDashboardCloseRef={viewCloseRef}
           setActivitySelectorCollapsed={setActivitySelectorCollapsed}
           activitySearchQuery={activitySearchQuery}
           setActivitySearchQuery={setActivitySearchQuery}
@@ -887,18 +766,18 @@ export function TrainerDashboard() {
         />
       ) : null}
 
-      {trainingPlanOpen ? (
+      {activeView === "plan" ? (
         <WeeklyPlanView
           weekly={weekly}
           openGeneral={() => loadTrainingPlan("manual", false)}
-          close={closeTrainingPlan}
-          closeRef={trainingPlanCloseRef}
+          close={closeView}
+          closeRef={viewCloseRef}
           run={runInBackground}
         >
           <TrainingPlanView
             trainingPlan={trainingPlan}
-            closeTrainingPlan={closeTrainingPlan}
-            trainingPlanCloseRef={trainingPlanCloseRef}
+            closeTrainingPlan={closeView}
+            trainingPlanCloseRef={viewCloseRef}
             trainingPlanMessage={trainingPlanMessage}
             trainingPlanStale={trainingPlanStale}
             trainingPlanStaleAfterDays={trainingPlanStaleAfterDays}
@@ -918,10 +797,10 @@ export function TrainerDashboard() {
         </WeeklyPlanView>
       ) : null}
 
-      {healthDashboardOpen ? (
+      {activeView === "health" ? (
         <HealthView
-          closeHealthDashboard={closeHealthDashboard}
-          healthDashboardCloseRef={healthDashboardCloseRef}
+          closeHealthDashboard={closeView}
+          healthDashboardCloseRef={viewCloseRef}
           healthDashboardState={healthDashboardState}
           healthDashboardError={healthDashboardError}
           healthDashboardData={healthDashboardData}
@@ -931,13 +810,13 @@ export function TrainerDashboard() {
         />
       ) : null}
 
-      {memoryOpen ? (
+      {activeView === "memory" ? (
         <div className="modal-layer memory-sheet-layer" role="presentation">
           <button
             type="button"
             className="settings-backdrop"
             aria-label="Close memory"
-            onClick={closeMemoryView}
+            onClick={closeView}
           />
           <aside
             className={`settings-sheet memory-sheet${memoryFeature.editingMemoryId === "summary" ? " memory-summary-sheet" : ""}`}
@@ -982,8 +861,8 @@ export function TrainerDashboard() {
               <button
                 type="button"
                 className="chrome-button"
-                onClick={closeMemoryView}
-                ref={memoryCloseRef}
+                onClick={closeView}
+                ref={viewCloseRef}
               >
                 Close
               </button>
@@ -995,10 +874,7 @@ export function TrainerDashboard() {
         </div>
       ) : null}
 
-      {!activityDashboardOpen &&
-      !trainingPlanOpen &&
-      !syncOpen &&
-      !healthDashboardOpen ? (
+      {!fullScreenView ? (
         <ChatView
           modelSettings={modelSettings}
           conversationSelectorExpanded={conversationSelectorExpanded}
@@ -1056,7 +932,7 @@ export function TrainerDashboard() {
                     runInBackground(
                       memoryFeature.changeMemory({ action: "retry" }),
                     ),
-                  openMemory: openMemoryFromNavigation,
+                  openMemory: () => openView("memory"),
                   dismiss: () => setMemoryNoticeDismissed(true),
                   disabled:
                     memoryFeature.isMemoryLoading ||
@@ -1067,14 +943,10 @@ export function TrainerDashboard() {
         />
       ) : null}
 
-      {!activityDashboardOpen &&
-      !trainingPlanOpen &&
-      !syncOpen &&
-      !healthDashboardOpen &&
-      settingsOpen ? (
+      {activeView === "settings" ? (
         <SettingsView
-          closeSettingsSheet={closeSettingsSheet}
-          settingsCloseRef={settingsCloseRef}
+          closeSettingsSheet={closeView}
+          settingsCloseRef={viewCloseRef}
           isProfileDirty={isProfileDirty}
           profileSaveState={profileSaveState}
           profileSummary={profileSummary}

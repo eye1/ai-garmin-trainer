@@ -561,6 +561,25 @@ describe("TrainerDashboard Health dashboard", () => {
     ).toBeNull();
   });
 
+  it("closes Health on Escape and returns focus to Health navigation", async () => {
+    stubViewport(false);
+    renderDashboard(baseFetchMock());
+
+    const panel = await openHealthDashboard();
+    const back = within(panel).getByRole("button", { name: "Back to chat" });
+    expect(document.activeElement).toBe(back);
+
+    fireEvent.keyDown(back, { key: "Escape" });
+
+    expect(
+      screen.queryByRole("heading", { name: "Health", level: 1 }),
+    ).toBeNull();
+    expect(screen.getByRole("log", { name: "Chat transcript" })).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Health" }),
+    );
+  });
+
   it("opens Health dashboard from the mobile main menu and dismisses the menu", async () => {
     stubViewport(true);
     renderDashboard(baseFetchMock());

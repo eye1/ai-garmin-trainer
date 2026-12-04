@@ -4,7 +4,9 @@ Part of [architecture](../architecture.md). Product field meanings belong to [Ga
 
 ## Dashboard ownership and lifetime
 
-`trainer-dashboard.tsx` owns navigation, visibility, focus/scroll restoration, startup and cross-feature refresh. Feature hooks run unconditionally in the persistent shell; hiding views does not reset request/state ownership or repeat startup fetches. Conditional views own presentation lifetime, including Health mode/charts. No shared dashboard store, sibling-hook imports or client provider/storage access.
+`trainer-dashboard.tsx` owns navigation, visibility, focus/scroll restoration, startup and cross-feature refresh. One active view is either chat or one destination. Plan, Activities, Health and Sync replace chat and restore its scroll position on return. Memory and Profile & data stay overlays over mounted chat. The shell shares destination close and focus return; Escape gives rename and menus priority.
+
+Feature hooks run unconditionally in the persistent shell; hiding views does not reset request/state ownership or repeat startup fetches. Conditional views own presentation lifetime, including Health mode/charts. No shared dashboard store, sibling-hook imports or client provider/storage access.
 
 Hooks own request generations, loading/errors and mutations; views render. Superseded reads cannot replace newer intent or dirty drafts; Cancel restores saved state and saves invalidate older reads. Shared transport/contracts/formatting/Markdown own decoding/defaults/labels/safe links, not server capabilities.
 
