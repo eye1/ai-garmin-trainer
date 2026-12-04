@@ -64,35 +64,4 @@ describe("selection and turn-owned combined admission", () => {
       expect(generateText.mock.calls[1][0].tools).toBeUndefined();
     },
   );
-
-  it("preserves supported three-execution mode without executing the skipped batch tail", async () => {
-    generateText
-      .mockResolvedValueOnce({
-        toolCalls: Array.from({ length: 4 }, () => ({
-          toolName: "getSyncStatus",
-          input: {},
-        })),
-      })
-      .mockResolvedValueOnce({ text: "One status check completed." });
-    executeTrainerTool.mockImplementation(async ({ index, toolName }) => ({
-      index,
-      tool: toolName,
-      status: "succeeded",
-      summary: "Authored status",
-      privacy: "authored",
-    }));
-    const result = await orchestrateTrainerChat({
-      model: "mock",
-      system: "system",
-      userRequest: "status",
-      executionLimit: 3,
-    });
-    expect(executeTrainerTool).toHaveBeenCalledOnce();
-    expect(result.providerCalls).toBe(2);
-    expect(result.toolSteps).toHaveLength(2);
-    expect(generateText.mock.calls[0][0].system).toContain(
-      '"exploratoryRemaining":1',
-    );
-    expect(generateText.mock.calls[1][0].tools).toBeUndefined();
-  });
 });

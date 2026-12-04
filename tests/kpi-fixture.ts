@@ -2,7 +2,29 @@ import type {
   WeeklyKpis,
   KpiSet,
   KpiAssessment,
+  KpiSetInput,
 } from "../src/lib/weekly/kpi-contracts";
+import { applyKpiChange, projectKpis } from "../src/lib/weekly/kpis";
+
+export function applyFreshKpiCommitment(commitment: KpiSetInput) {
+  const weekStart = "2026-11-09";
+  let serial = 0;
+  return applyKpiChange(
+    { weekStart, commitment },
+    null,
+    null,
+    {
+      conversationId: "authored",
+      turnId: "authored-turn",
+      previousAssistantId: null,
+      timeZone: "UTC",
+    },
+    [projectKpis(weekStart, null)],
+    new Date("2026-11-09T12:00:00Z"),
+    () => `authored-${++serial}`,
+    () => {},
+  );
+}
 
 export function authoredWeeklyKpis(now = new Date()): WeeklyKpis {
   const savedAt = "2026-11-01T12:00:00.000Z";

@@ -16,7 +16,7 @@ Discovery reads the [catalog](smoke-commands.md), never prepares/builds/launches
 - **Navigation/Profile/shared native:** `ordinary`, full plus affected features.
 - **Features:** search `chat`, `terrain`, `tables`, `activity-labels`, `weekly-kpis`, `summary`, `composer` or `conversations`. Weekly lookup/recovery uses [authored KPI chat](smoke/features.md#authored-kpi-chat); KPI rendering/Refresh uses the separate presentation scenario.
 - **Settings:** `summary-settings` ordinary; `settings`/`live-settings`/`health` debug—different evidence.
-- **Real service:** `real-provider`/`real-garmin` restricted; current authority before access/spend.
+- **Real service:** No real-service runner exists; real-service evidence needs a new task with explicit authority.
 - **Demo data, screenshots, video:** `demo`: [open demo fixtures](demo-fixtures.md) with scripted chat or [render a scene](demo-scenes.md) into app-view stills and stepped frames.
 - **Build/admission/extension:** relevant [reference](#detailed-reference), no bypass/retry loop.
 
@@ -102,5 +102,3 @@ Deep links route below. Read relevant sections only for changes, diagnosis or ex
 <a id="declared-automatic-point-proof-t0336"></a>
 
 **[Authored chat/privacy/images, tables, Terrain, activity labels and KPIs](smoke/features.md)**
-
-Restricted paid/private recipes: see the [`real-provider` catalog entry](smoke-commands.md#real-provider--restricted-task-bound-paidprivate-recipes-not-reusable-approvals).

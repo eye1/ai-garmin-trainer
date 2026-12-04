@@ -49,8 +49,6 @@ pub struct Descriptor {
     #[serde(default)]
     pub history_setup: Option<HistorySetup>,
     #[serde(default)]
-    pub provider_smoke: Option<crate::provider_smoke::Mode>,
-    #[serde(default)]
     pub demo_replay_port: Option<u16>,
     #[serde(default)]
     pub garmin_fixture: Option<GarminFixture>,
@@ -70,7 +68,6 @@ pub struct Admission {
     database: std::sync::Mutex<Option<FileId>>,
     descriptor_capture: private_store::Capture,
     owner_capture: private_store::Capture,
-    provider_source: std::sync::Mutex<Option<crate::provider_smoke::Capture>>,
 }
 
 fn hex(value: &str) -> bool {
@@ -99,25 +96,22 @@ pub fn intent(args: &[std::ffi::OsString]) -> Result<Option<PathBuf>, &'static s
 
 impl Descriptor {
     fn validate(&self, path: &Path) -> Result<(), &'static str> {
-        if (self.provider_smoke.is_some() && self.history_setup.is_some())
-            || self.demo_replay_port.is_some_and(|port| {
-                port < 1024
-                    || port == self.control_port
-                    || self.history_setup.is_some()
-                    || self.provider_smoke.is_some()
-                    || self.garmin_fixture.is_some()
+        if self.demo_replay_port.is_some_and(|port| {
+            port < 1024
+                || port == self.control_port
+                || self.history_setup.is_some()
+                || self.garmin_fixture.is_some()
+        }) || self
+            .garmin_fixture
+            .as_ref()
+            .map(|fixture| {
+                self.history_setup.is_none()
+                    || fixture.port < 1024
+                    || fixture.port == self.control_port
+                    || !hex(&fixture.capability)
+                    || fixture.capability == self.capability
             })
-            || self
-                .garmin_fixture
-                .as_ref()
-                .map(|fixture| {
-                    self.history_setup.is_none()
-                        || fixture.port < 1024
-                        || fixture.port == self.control_port
-                        || !hex(&fixture.capability)
-                        || fixture.capability == self.capability
-                })
-                .unwrap_or(false)
+            .unwrap_or(false)
             || self.schema_version != 2
             || uuid::Uuid::parse_str(&self.run_id)
                 .map(|id| id.to_string())
@@ -361,11 +355,7 @@ impl Admission {
             return Err(refusal("mode"));
         }
         let admission = Self::admit(path, verify_artifact)?;
-        if (cfg!(windows)
-            || admission.descriptor.history_setup.is_some()
-            || admission.descriptor.provider_smoke.is_some())
-            && !stdin_is_pipe()
-        {
+        if (cfg!(windows) || admission.descriptor.history_setup.is_some()) && !stdin_is_pipe() {
             return Err(refusal("owner-pipe"));
         }
         Ok(admission)
@@ -426,7 +416,6 @@ impl Admission {
             database: std::sync::Mutex::new(database),
             descriptor_capture,
             owner_capture,
-            provider_source: std::sync::Mutex::new(None),
         };
         admission
             .verify_settings()
@@ -656,35 +645,18 @@ impl Admission {
     }
     pub fn provider_activation(&self, path: &Path) -> Result<Vec<u8>, &'static str> {
         self.verify_settings()?;
-        let Some(mode) = self.descriptor.provider_smoke else {
-            let frame = settings::activation(path)?;
-            let Some(fixture) = &self.descriptor.garmin_fixture else {
-                return Ok(frame);
-            };
-            let mut value: serde_json::Value =
-                serde_json::from_slice(&frame).map_err(|_| DENIED)?;
-            value["garminFixture"] = serde_json::json!({
-                "origin": format!("http://127.0.0.1:{}", fixture.port),
-                "capability": fixture.capability,
-            });
-            let mut bytes = serde_json::to_vec(&value).map_err(|_| DENIED)?;
-            bytes.push(b'\n');
-            return Ok(bytes);
+        let frame = settings::activation(path)?;
+        let Some(fixture) = &self.descriptor.garmin_fixture else {
+            return Ok(frame);
         };
-        let (frame, capture) = crate::provider_smoke::activation(
-            path,
-            &crate::provider_smoke::production_directory()?,
-            mode,
-        )?;
-        *self.provider_source.lock().map_err(|_| DENIED)? = Some(capture);
-        Ok(frame)
-    }
-    pub fn provider_source_unchanged(&self) -> bool {
-        self.provider_source
-            .lock()
-            .ok()
-            .and_then(|source| source.as_ref().map(|source| source.unchanged()))
-            .unwrap_or(false)
+        let mut value: serde_json::Value = serde_json::from_slice(&frame).map_err(|_| DENIED)?;
+        value["garminFixture"] = serde_json::json!({
+            "origin": format!("http://127.0.0.1:{}", fixture.port),
+            "capability": fixture.capability,
+        });
+        let mut bytes = serde_json::to_vec(&value).map_err(|_| DENIED)?;
+        bytes.push(b'\n');
+        Ok(bytes)
     }
     pub fn verify_settings(&self) -> Result<(), &'static str> {
         self.verify()?;
@@ -943,24 +915,6 @@ pin.close()
             "Python-state native keyless backend refused: {:?}",
             backend.err()
         );
-    }
-    #[test]
-    fn finite_provider_scope_never_combines_with_history_setup() {
-        let (_root, path) = fixture();
-        let mut descriptor: Descriptor = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        for mode in [
-            crate::provider_smoke::Mode::OpenaiLuna025,
-            crate::provider_smoke::Mode::OpenaiLuna100,
-            crate::provider_smoke::Mode::SummaryLuna100,
-            crate::provider_smoke::Mode::IntegratedMemoryLuna200,
-            crate::provider_smoke::Mode::CapacityLuna5000,
-        ] {
-            descriptor.history_setup = None;
-            descriptor.provider_smoke = Some(mode);
-            assert!(descriptor.validate(&path).is_ok());
-            descriptor.history_setup = Some(HistorySetup::UseExisting);
-            assert!(descriptor.validate(&path).is_err());
-        }
     }
     #[test]
     fn demo_commands_require_native_admission_and_matching_keyless_replay() {

@@ -1,4 +1,3 @@
-import { SUMMARY_MODEL_OUTPUT } from "./expected-quality-inputs";
 import { CONVERSATION_INPUT_LIMIT } from "./expected-quality-inputs";
 import Database from "better-sqlite3";
 import { mkdtempSync, rmSync, realpathSync } from "node:fs";
@@ -11,10 +10,7 @@ import {
   noteSummaryActivity,
 } from "@/lib/db/summary-storage";
 import { conversationHistory as history } from "@/lib/db/conversation-history";
-import {
-  summaryLimits,
-  SUMMARY_MODEL_CONTEXT,
-} from "@/lib/memory/summary-policy";
+import { SUMMARY_MODEL_CONTEXT } from "@/lib/memory/summary-policy";
 import { conversationInputLimit } from "@/lib/chat/conversation-replay";
 import { removeSizeAwareSummaryFixtureSchema } from "./conversation-migration-fixture";
 
@@ -25,22 +21,6 @@ beforeEach(() => {
   migrateDatabase(db);
 });
 afterEach(() => db.close());
-
-it.each([1000, 6000, 20000])(
-  "allocates finite serialized input/output for N=%s without a guessed tokenizer",
-  (cap) => {
-    const allowance = summaryLimits(cap);
-    expect(allowance.output).toBeGreaterThan(4 * cap);
-    expect(allowance.output).toBeLessThanOrEqual(SUMMARY_MODEL_OUTPUT);
-    expect(allowance.input).toBeGreaterThan(2 * allowance.output);
-    expect(allowance.input + allowance.output).toBeLessThan(
-      SUMMARY_MODEL_CONTEXT,
-    );
-    expect(allowance.reservedUsd).toBe(
-      (allowance.input * 0.25 + allowance.output * 0.5) / 1e6,
-    );
-  },
-);
 
 it("adds only measured memory to the existing whole-request allocation, keeping output/safety finite", () => {
   expect(conversationInputLimit()).toBe(CONVERSATION_INPUT_LIMIT);

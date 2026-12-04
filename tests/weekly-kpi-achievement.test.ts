@@ -8,7 +8,6 @@ import {
   latestKpiScore,
   projectKpis,
 } from "../src/lib/weekly/kpis";
-import { reconcileKpiSources } from "../src/lib/weekly/backfill";
 import { createWeeklyStore } from "../src/lib/db/weekly-repository";
 import { migrateDatabase } from "../src/lib/db/migrations";
 import type { WeeklyRecord } from "../src/lib/weekly/contracts";
@@ -188,73 +187,4 @@ it("joins renamed historical labels and changed targets by stable exact meaning,
     state.sets[0].items[0],
     structuredClone(state.sets[0].items[0]),
   ];
-});
-it("adds only reviewed source bindings/conflict revision, preserves every other value/reference and reconciles an identical rerun", () => {
-  const store = createWeeklyStore(() => db);
-  store.save(source);
-  const expected = authoredWeeklyKpis(now);
-  store.saveKpis(week, expected);
-  const mapping = {
-    source,
-    expected,
-    newRevision: "reconciled",
-    planRevisions: {
-      [expected.originalId!]: source.original!.revision,
-      [expected.latestId!]: source.latest!.revision,
-    },
-  };
-  const narrative = db.prepare("select * from weekly_artifact").all();
-  const registry = db.prepare("select * from weekly_kpi_track").all();
-  expect(reconcileKpiSources(store, [mapping])).toEqual({
-    applied: 1,
-    reconciled: 0,
-    weeks: 1,
-  });
-  expect(reconcileKpiSources(store, [mapping])).toEqual({
-    applied: 0,
-    reconciled: 1,
-    weeks: 1,
-  });
-  const saved = store.readKpis(week)!;
-  expect(saved.sets.map((value) => value.planRevision)).toEqual([
-    source.original!.revision,
-    source.latest!.revision,
-  ]);
-  expect({
-    ...saved,
-    revision: expected.revision,
-    sets: saved.sets.map(({ planRevision: _binding, ...set }) => set),
-  }).toEqual(expected);
-  expect(db.prepare("select * from weekly_artifact").all()).toEqual(narrative);
-  expect(db.prepare("select * from weekly_kpi_track").all()).toEqual(registry);
-  store.saveKpis(week, { ...saved, revision: "newer-write" });
-  expect(() => reconcileKpiSources(store, [mapping])).toThrow(
-    "structured_source_changed",
-  );
-});
-it("refuses changed narratives and invalid bindings and atomically rolls back earlier writes in a finite batch", () => {
-  const store = createWeeklyStore(() => db);
-  store.save(source);
-  const expected = authoredWeeklyKpis(now);
-  store.saveKpis(week, expected);
-  const mapping = {
-    source,
-    expected,
-    newRevision: "reconciled",
-    planRevisions: { [expected.latestId!]: source.latest!.revision },
-  };
-  const other = { ...source, weekStart: "2026-11-02" };
-  store.save(other);
-  store.saveKpis(other.weekStart, expected);
-  expect(() =>
-    reconcileKpiSources(store, [
-      mapping,
-      { ...mapping, source: other, planRevisions: { unknown: "missing" } },
-    ]),
-  ).toThrow("incompatible_kpi_source_binding");
-  expect(store.readKpis(week)).toEqual(expected);
-  store.save({ ...source, revision: "newer" });
-  expect(() => reconcileKpiSources(store, [mapping])).toThrow("source_changed");
-  expect(db.pragma("integrity_check", { simple: true })).toBe("ok");
-  expect(db.pragma("foreign_key_check")).toEqual([]);
 });

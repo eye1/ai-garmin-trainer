@@ -26,13 +26,14 @@ import { displayedWeeklyProposal as renderWeeklyProposal } from "./weekly-propos
 import { authoredWeeklyKpis } from "./kpi-fixture";
 import type { WeeklyChange, WeeklyTurn } from "../src/lib/weekly/contracts";
 import { migrateDatabase, databaseHasUserData } from "../src/lib/db/migrations";
-import { weeklyStore } from "../src/lib/db/weekly-repository";
+import { createWeeklyStore } from "../src/lib/db/weekly-repository";
 import {
   clearChatAndProfile,
   clearGarminData,
 } from "../src/lib/db/local-data-lifecycle";
 
 let db: Database.Database;
+const weeklyStore = createWeeklyStore(() => db);
 vi.mock("../src/lib/db/connection", () => ({ getDatabase: () => db }));
 let now = new Date("2026-09-27T12:00:00Z");
 let serial = 0;

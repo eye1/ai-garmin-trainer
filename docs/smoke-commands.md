@@ -50,7 +50,7 @@ Follow the [build/run card](synthetic-sync-smoke.md). Twelve operations use the 
 
 `npm run smoke:history -- --scratch "$scratch" --input-file "$selection" --bundle "$bundle"`
 
-Blank Create and populated Use existing, Finish, saved launch and optional limit Save/restart; Sync remains keyless idle. `--token-input` and `--continuation-only` are unavailable and refuse before private input access. [Setup contract](smoke/sync.md#bounded-ordinary-history-setup-and-copied-token-sync).
+Blank Create and populated Use existing, Finish, saved launch and optional limit Save/restart; Sync remains keyless idle. [Setup contract](smoke/sync.md#bounded-ordinary-history-setup-and-copied-token-sync).
 
 ## dependency-guidance — Ordinary authored missing/rejected/rate-limited/healthy connection presentation
 
@@ -183,15 +183,3 @@ Follow the [Windows runbook](windows.md#installed-app-scenario-and-narrow-eviden
 `npm run env -- python3 scripts/desktop/ordinary_composition_example.py --scratch "$scratch" --bundle "$bundle"`
 
 Trainer → Sync → Trainer navigation, not Garmin reads. `Scenario` / `run_scenarios` shares launch/settlement for source-attributed assertions and compatible authored configuration; no arbitrary loader, private/paid permission or sandbox claim. [Callable contract](smoke/protocol.md#importable-guarded-compositions).
-
-## real-garmin — Retired copied-token runner; no executable real-service recipe
-
-`npm run smoke:history:live -- --help`
-
-Refuses before private input; token files are retired. Real Personal API evidence needs separate current authority, an operator-entered key and a reviewed finite official-key envelope; none exists yet. [Independent gate](smoke/sync.md#independent-real-service-evidence-gate).
-
-## real-provider — Restricted task-bound paid/private recipes; not reusable approvals
-
-Commands: `smoke:conversation:live`, `smoke:summary:live`, `smoke:memory:live`, `smoke:memory:capacity`, `smoke:rebuild:live`, `smoke:t0284:summary`.
-
-These can read the normal OpenAI slot and spend money; actual-history helpers also use authorized private history. Prior completed-task approvals, presets/budgets/receipts and flags are not new-task consent. Obtain explicit task-scoped spend/private approval and requalify source/pricing first. Unknown spend is not refunded; no blind retry, private discovery or primary activation.

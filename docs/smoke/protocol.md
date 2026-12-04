@@ -77,7 +77,7 @@ Safe finite extensions are expected within authorized implementation/validation;
 ### Planning examples, not newly implemented commands
 
 - Settings: extend finite native actions with mode-specific denial and Save-next-launch tests, not arbitrary fields/adoption/pickers/Finish. Debug subtree evidence is not ordinary wizard/trusted input.
-- Sync: finite start/cancel/continue with checkpoint/deadline/partial-commit/restart/no-duplicate coverage. Navigation is not execution; real service needs the [official-key gate](sync.md#independent-real-service-evidence-gate). Retired copied-token routes refuse.
+- Sync: finite start/cancel/continue with checkpoint/deadline/partial-commit/restart/no-duplicate coverage. Navigation is not execution; real service needs the [official-key gate](sync.md#independent-real-service-evidence-gate).
 - Real keys: separately authorized operator-entered native key, bounded readonly official requests, no credentials in command/results/logs, original fingerprints and actual normalization proof. Never discover/reuse another task's key or bypass refusal.
 
 ### Keep evidence classes distinct

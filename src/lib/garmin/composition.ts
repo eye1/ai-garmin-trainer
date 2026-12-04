@@ -166,12 +166,8 @@ export async function runGarminAutoSync(signal: AbortSignal) {
   );
   return result ? measuredAfterSync(Promise.resolve(result)) : null;
 }
-export const {
-  syncSummary,
-  syncSummaryWithAutoSync,
-  backfillActivityDetail,
-  backfillActivityEffortFields,
-} = imports;
+export const { syncSummary, syncSummaryWithAutoSync, backfillActivityDetail } =
+  imports;
 export const isGarminSyncRunning = imports.isSyncRunning;
 export const cancelGarminSync = imports.requestCancel;
 export const verifyGarminConnection = createConnectionCheck(

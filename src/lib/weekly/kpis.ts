@@ -104,10 +104,7 @@ function evidence(value: KpiEvidence, path: string) {
     `when present ${textRule(800, true)}`,
   );
 }
-export function validateKpiSet(set: KpiSetInput) {
-  validateSet(set, "commitment");
-}
-function validateSet(set: KpiSetInput, path: string) {
+function validateKpiSet(set: KpiSetInput, path: string) {
   requireValid(
     set && ["planned", "adaptation", "review-defined"].includes(set.origin),
     `${path}.origin`,
@@ -348,7 +345,7 @@ function listed(values: string[]) {
   return `${values.slice(0, SHORT_LIST).join(", ")}${values.length > SHORT_LIST ? ", …" : ""}`;
 }
 
-export function validateKpiAssessment(
+function validateKpiAssessment(
   assessment: KpiAssessmentInput,
   set: KpiSetInput,
   weekStart: string,
@@ -674,7 +671,7 @@ export function applyKpiChange(
   );
   if (change.commitment) {
     const commitment = change.commitment;
-    validateSet(commitment, at("commitment"));
+    validateKpiSet(commitment, at("commitment"));
     requireValid(
       hasRead(state.latestId) && hasRead(state.originalId),
       at("weekStart"),

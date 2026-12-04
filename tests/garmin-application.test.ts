@@ -970,20 +970,14 @@ describe("Garmin imports with supplied capabilities, no infrastructure mocks", (
     expect(f.reader.close).toHaveBeenCalledOnce();
   });
 
-  it("retains distinct startup failures for sync, effort and targeted detail", async () => {
-    for (const operation of ["sync", "effort", "detail"]) {
+  it("retains distinct startup failures for sync and targeted detail", async () => {
+    for (const operation of ["sync", "detail"]) {
       const f = fixture();
       vi.mocked(f.reader.start).mockRejectedValue(new Error("startup"));
       if (operation === "sync")
         expect(await f.app.runGarminSync()).toMatchObject({
           status: "failed",
           detail: expect.stringContaining("connection or storage failure"),
-        });
-      if (operation === "effort")
-        expect(await f.app.backfillActivityEffortFields()).toMatchObject({
-          status: "failed",
-          detail: "Start Garmin activity effort reader failed (Error).",
-          updated: 0,
         });
       if (operation === "detail")
         await expect(f.app.backfillActivityDetail("1")).rejects.toThrow(
@@ -1021,35 +1015,6 @@ describe("Garmin imports with supplied capabilities, no infrastructure mocks", (
       vi.mocked(f.store.finishSyncRun).mock.calls.map((args) => args[1]),
     ).toEqual(["completed"]);
     expect(f.reader.close).toHaveBeenCalledOnce();
-  });
-
-  it("counts only successful effort writes, defaults to 100 and reports remaining as a bounded existence count", async () => {
-    const f = fixture();
-    vi.mocked(f.store.listActivityIdsNeedingEffortBackfill)
-      .mockReturnValueOnce(["1", "2", "3"])
-      .mockReturnValueOnce(["2"]);
-    vi.mocked(f.reader.activityEffort)
-      .mockResolvedValueOnce(
-        normalizeActivity({
-          activityId: "1",
-          activityType: "running",
-          startTimeLocal: "2026-09-21T08:00:00",
-        }),
-      )
-      .mockRejectedValueOnce(new Error("unavailable"))
-      .mockResolvedValueOnce(null);
-    expect(await f.app.backfillActivityEffortFields()).toMatchObject({
-      status: "completed",
-      attempted: 3,
-      updated: 1,
-      remaining: 1,
-    });
-    expect(
-      f.store.listActivityIdsNeedingEffortBackfill,
-    ).toHaveBeenNthCalledWith(1, 100);
-    expect(
-      f.store.listActivityIdsNeedingEffortBackfill,
-    ).toHaveBeenNthCalledWith(2, 1);
   });
 
   it.each(["available", "partial"] as const)(

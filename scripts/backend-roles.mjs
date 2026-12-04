@@ -302,7 +302,7 @@ const groups = [
     "weekly",
     "application",
     "lib/weekly",
-    ["application", "kpis", "backfill", "measurements"],
+    ["application", "kpis", "measurements"],
   ],
   ["weekly", "composition", "lib/weekly", ["composition"]],
   [

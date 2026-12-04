@@ -4,7 +4,7 @@
 
 ## Bounded ordinary history setup and copied-token Sync
 
-`smoke:history` uses current ordinary artifact/copies. Default requests no account and proves Create-new/Use-existing wizard, keyless idle Sync and limit restarts. Retired token/continuation options refuse before private input.
+`smoke:history` uses current ordinary artifact/copies. Default requests no account and proves Create-new/Use-existing wizard, keyless idle Sync and limit restarts.
 
 Setup requires genuinely absent run settings; invalid/legacy state is not blank-install authority. Create binds an absent exact DB through verified onboarding ownership and refuses collisions/replacement. Existing uses a compatible populated copy. Newest committed settings remain authoritative even invalid; no filename/version fallback. Original preflight/revision/no-overwrite rules apply. Runner/observer ownership pipes self-stop only their owned processes on EOF/error, never saved-PID recovery.
 
@@ -48,16 +48,10 @@ After actual settlement, separate stopped 6-activity/14-health-date checkpoint s
 
 ### Finite connection-recovery evidence
 
-`smoke:history --dependency-guidance` exercises stopped missing-key/rejected-key/rate-limited/healthy fixture states. Missing key makes no request; each other state gets one rendered Sync, healthy explicitly cancelled after key exchange/data read. Verify closed auth/rate-limit reasons and retained navigation, no retries/account access. Cannot combine private/continuation/synthetic-batch scopes.
+`smoke:history --dependency-guidance` exercises stopped missing-key/rejected-key/rate-limited/healthy fixture states. Missing key makes no request; each other state gets one rendered Sync, healthy explicitly cancelled after key exchange/data read. Verify closed auth/rate-limit reasons and retained navigation, no retries/account access. Cannot combine with the synthetic batch scenario.
 
 Capture only exact connection-help heading/summary/two paragraphs at actual scroll geometry; private progress stays hidden. Separate debug `smoke:settings --dependency-guidance` verifies Save/Cancel footer, Connect/Back/Cancel, keyless Save/reload and Settings reopening after owned backend stop. No key entry/adoption/picker/Finish; ordinary denies debug Settings. Neither proves real key validity or default-menu/trusted input.
 
 ### Independent real-service evidence gate
 
-There is **no executable real-service runner**. `smoke:history:live` refuses before private input: product uses the official key, not copied tokens. Real evidence requires current attributable authorization, operator-entered key and reviewed finite official-key envelope **before access**. Synthetic success is no substitute.
-
-The safety-reducing native header `x-trainer-sync-budget: finite-live-smoke` caps an operation at 150 HTTP requests/180s, preserving pacing/internal 96/180 and 30s per request. Unknown selectors refuse before reader construction. No numeric override, larger budget, endpoint or authority is added.
-
-### Retained legacy contract — not executable authority
-
-`--token-input`/`--continuation-only` refuse before reading private input. Historical token-copy/96-attempt procedures remain in Git/tests, not current run instructions or authorization for interactive 480-request/30-minute Sync. Re-enablement requires reviewed current authority/envelope. Auth/rate/network failures grant no login/retry; unknown replies must not invent empty coverage or remote inception. Never expose vendor reply text in diagnostics.
+No real-service runner exists; real Garmin evidence needs a new task with explicit authority, an operator-entered key and a reviewed finite official-key envelope before access.

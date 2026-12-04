@@ -1,6 +1,5 @@
 import type { GarminReader, DetailStore } from "./import-ports";
 import type {
-  ActivityEffortBackfillResult,
   DetailedBackfillResult,
   DetailRefreshOptions,
 } from "./import-contracts";
@@ -14,7 +13,6 @@ export function createDetailImports(
 ) {
   const {
     upsertActivities,
-    listActivityIdsNeedingEffortBackfill,
     upsertActivityHrZoneTime,
     getDetailAvailability,
     recordActivityDetailAttempt,
@@ -58,44 +56,6 @@ export function createDetailImports(
     } catch (error) {
       report("Read or store activity effort", error);
       return false;
-    }
-  }
-
-  async function backfillActivityEffortFields(
-    options: { limit?: number } = {},
-  ): Promise<ActivityEffortBackfillResult> {
-    const ids = listActivityIdsNeedingEffortBackfill(options.limit ?? 100);
-    const client = createReader();
-    let updated = 0;
-    let operation = "Start Garmin activity effort reader";
-    try {
-      await client.start();
-      operation = "Backfill activity effort";
-      for (const garminId of ids) {
-        if (await fetchAndStoreActivityEffort(client, garminId)) updated += 1;
-      }
-      const remaining = listActivityIdsNeedingEffortBackfill(1).length;
-      return {
-        status: "completed",
-        attempted: ids.length,
-        updated,
-        remaining,
-        detail:
-          remaining === 0
-            ? `Activity effort back-sync completed for ${updated}/${ids.length} attempted activities; no activities remain without any normalized effort fields.`
-            : `Activity effort back-sync completed for ${updated}/${ids.length} attempted activities; at least one activity still has no normalized effort fields.`,
-      };
-    } catch (error) {
-      const remaining = listActivityIdsNeedingEffortBackfill(1).length;
-      return {
-        status: "failed",
-        attempted: ids.length,
-        updated,
-        remaining,
-        detail: report(operation, error),
-      };
-    } finally {
-      client.close();
     }
   }
 
@@ -252,7 +212,6 @@ export function createDetailImports(
   return {
     fetchAndStoreActivityEffort,
     fetchAndStoreActivityDetail,
-    backfillActivityEffortFields,
     backfillActivityDetail,
   };
 }
