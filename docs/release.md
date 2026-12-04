@@ -36,6 +36,8 @@ npm run release -- status --repository "$REPO" --commit "$COMMIT" --version "$VE
 # Repeat identical inputs with draft (plan), draft --execute, publish --execute.
 ```
 
+Run `build`, `package` and `verify` as plain `npm run release -- …`, without `-s` or `--silent`. Those flags add `npm_config_loglevel` to the npm environment, and the build-identity check hashes that environment, so `package` refuses a build made with them.
+
 `status`/`draft`/`publish` recompute `selectedTuple`: repository/version/tag/full commit, notes/public-body hashes, channels, build identities and exact assets (name/size/SHA-256). It is not stored/accepted as input or approval. macOS-only selects three assets; a release set selects its declared assets plus the set.
 
 Each scratch-backed invocation writes private `release-timing-<action>-<uuid>.json`: stages, UTC/monotonic durations, outcomes and error classes only. `incomplete` means killed/unknown effect. Record CI/waits/rework separately; timings are observations, not targets.
