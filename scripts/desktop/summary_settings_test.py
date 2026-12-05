@@ -26,11 +26,20 @@ class SummarySettingsTests(unittest.TestCase):
             self.assertEqual(value['chatCatalog'], settings.SUMMARY_CATALOG)
             self.assertEqual(value['fields']['SUMMARY_ENABLED'], 'false')
             self.assertEqual(value['fields']['SUMMARY_MODEL'], 'gpt-6-luna')
-            self.assertEqual(len(settings.preserved_fields(run)), 14)
-            for key, value in settings.preserved_fields(run).items():
-                self.assertEqual(
-                    value, json.loads((root / 'config/settings-v3.json').read_text())['fields'][key]
-                )
+            preserved = settings.preserved_fields(run)
+            self.assertEqual(
+                set(preserved),
+                {
+                    'AI_PROVIDER',
+                    'AI_MODEL',
+                    'DEEPSEEK_MODEL',
+                    'OPENROUTER_MODEL',
+                    'OLLAMA_MODEL',
+                    'SUMMARY_CONTRACT_VERSION',
+                },
+            )
+            for key, field_value in preserved.items():
+                self.assertEqual(field_value, value['fields'][key])
             for descriptor in [
                 {},
                 {'historySetup': 'create-new'},

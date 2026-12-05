@@ -161,7 +161,6 @@ beforeEach(() => {
   vi.stubEnv("CHATGPT_CONNECTIONS", JSON.stringify(connections));
   vi.stubEnv("SUMMARY_MODEL", encodeSummarySelection(entry));
   vi.stubEnv("SUMMARY_ENABLED", "false");
-  vi.stubEnv("MEMORY_ENABLED", "false");
   initializeChatgptOwner({ version: 1, port: 17777, capability, connections });
   vi.stubGlobal(
     "fetch",

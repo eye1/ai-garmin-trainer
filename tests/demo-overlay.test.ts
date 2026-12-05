@@ -542,26 +542,11 @@ describe("overlay refusals name the overlay file and field", () => {
     ).toMatch(/does not exist/);
   });
 
-  it("refuses an item that breaks a cross-check, naming the overlay item", () => {
-    const file = overlay({
-      ...base,
-      memory: {
-        orphan: {
-          kind: "temporary",
-          text: "x",
-          source: "mock",
-          sourceConversation: "nope",
-          createdAt: { dayOffset: -1 },
-        },
-      },
-    });
-    const error = refusal(() =>
-      loadDataset(repository, "outbeat-demo", ANCHOR, readOverlays([{ file }])),
-    );
-    expect(error).toMatchObject({
-      file,
-      field: "memory.orphan.sourceConversation",
-    });
+  it("refuses the retired memory overlay key and names the file", () => {
+    const file = overlay({ ...base, memory: {} });
+    const error = refusal(() => readOverlays([{ file }]));
+    expect(error.file).toBe(file);
+    expect(error.message).toMatch(/unknown key "memory"/);
   });
 });
 

@@ -25,7 +25,6 @@ const REQUIREMENT_QUERIES: Record<string, string> = {
   kpis: "select count(*) as n from weekly_kpi",
   generalPlan: "select count(*) as n from training_plan",
   conversations: "select count(*) as n from conversation",
-  memory: "select count(*) as n from semantic_memory",
   summary:
     "select count(*) as n from summary_state where published_at is not null",
 };

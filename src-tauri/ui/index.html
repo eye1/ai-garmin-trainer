@@ -171,8 +171,8 @@
               <div id="catalog-openai-rows"></div>
               <div id="catalog-openai-config"></div>
               <p class="helper">
-                One key for OpenAI chat and independently configured
-                embeddings/extraction.
+                One key for OpenAI chat and, if selected, memory and chat
+                titles.
               </p>
             </section>
             <section
@@ -194,8 +194,8 @@
               <div id="catalog-deepseek-rows"></div>
               <div id="catalog-deepseek-config"></div>
               <p class="helper">
-                One key for DeepSeek chat and independently configured
-                extraction.
+                One key for DeepSeek chat and, if selected, memory and chat
+                titles.
               </p>
             </section>
             <section
@@ -220,9 +220,8 @@
                 <div id="catalog-ollama-config"></div>
               </details>
               <p class="helper">
-                Optional: only selected Ollama chat needs its separately managed
-                daemon/model. Cloud chat does not require Ollama; embeddings
-                stay independent.
+                Optional: Ollama chat needs a separately managed local daemon
+                and model. Cloud chat does not require Ollama.
               </p>
             </section>
             <section
@@ -414,8 +413,8 @@
             Finish validates local configuration and private keys, not remote
             funding, model availability, Garmin key validity or network access.
             No automatic provider call, Garmin sync or fallback. Only selected
-            Ollama chat or enabled Ollama embeddings require its separately
-            managed daemon/model; nothing is installed or started.
+            Ollama chat needs its separately managed daemon and model; nothing
+            is installed or started.
           </p>
           <p>
             Cancellation retains any database or settings already committed.

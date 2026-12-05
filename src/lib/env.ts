@@ -78,18 +78,6 @@ const optionalEnvSchema = z.object({
       "Summary character limit must be 1000–20000.",
     )
     .default("6000"),
-  MEMORY_ENABLED: z.string().default("false"),
-  MEMORY_EMBEDDING_PROVIDER: z
-    .enum(["openai", "deterministic", "ollama"])
-    .default("openai"),
-  MEMORY_EMBEDDING_MODEL: z.string().default("text-embedding-3-small"),
-  MEMORY_EMBEDDING_BASE_URL: z.string().optional(),
-  MEMORY_EMBEDDING_DIMS: z.string().default("1536"),
-  MEMORY_TIMEOUT_MS: z.string().default("8000"),
-  MEMORY_EXTRACTION_MODE: z
-    .enum(["llm", "deterministic", "off"])
-    .default("llm"),
-  MEMORY_EXTRACTION_TIMEOUT_MS: z.string().default("3000"),
   LLM_DEBUG_TRACES: z.string().default("false"),
 });
 
@@ -136,7 +124,6 @@ type ConfigurationCell = {
   scope: AsyncLocalStorage<AppEnv>;
   boot?: string;
   base?: AppEnv;
-  extractionProvider?: "openai" | "deepseek" | null;
   active?: LiveConfiguration;
 };
 function configurationCell(): ConfigurationCell {
@@ -154,14 +141,6 @@ export function initializeLiveConfiguration(boot: string): void {
   const base = Object.freeze(optionalEnvSchema.parse(process.env));
   cell.boot = boot;
   cell.base = base;
-  cell.extractionProvider =
-    base.AI_PROVIDER === "openai" || base.AI_PROVIDER === "deepseek"
-      ? base.AI_PROVIDER
-      : hasConfiguredSecret(base.DEEPSEEK_API_KEY)
-        ? "deepseek"
-        : hasConfiguredSecret(base.OPENAI_API_KEY)
-          ? "openai"
-          : null;
   cell.active = {
     env: base,
     generation: 0,
@@ -233,13 +212,6 @@ export function applyChatgptConnections(input: unknown): void {
       CHATGPT_CONNECTIONS: JSON.stringify(connections),
     }),
   };
-}
-export function extractionConfiguration(env: AppEnv): AppEnv | null {
-  const cell = configurationCell();
-  if (!cell.boot) return env;
-  return cell.extractionProvider
-    ? { ...env, AI_PROVIDER: cell.extractionProvider }
-    : null;
 }
 export function applyLiveConfiguration(input: unknown) {
   const cell = configurationCell();

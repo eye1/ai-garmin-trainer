@@ -17,7 +17,7 @@ pub const SLOTS: [&str; 4] = [
     "OPENROUTER_API_KEY",
     "ANTHROPIC_API_KEY",
 ];
-pub const RETIRED_FIELDS: [&str; 6] = [
+const RETIRED_GARMIN_FIELDS: [&str; 6] = [
     "GARMIN_MCP_TOKEN_DIR",
     "GARMIN_MCP_COMMAND",
     "GARMIN_FIT_BASELINE_COMMAND",
@@ -25,6 +25,34 @@ pub const RETIRED_FIELDS: [&str; 6] = [
     "GARMIN_FIT_DISTANCE_COMMAND",
     "GARMIN_FIT_ALTITUDE_COMMAND",
 ];
+const RETIRED_MEMORY_FIELDS: [&str; 8] = [
+    "MEMORY_ENABLED",
+    "MEMORY_EMBEDDING_PROVIDER",
+    "MEMORY_EMBEDDING_MODEL",
+    "MEMORY_EMBEDDING_BASE_URL",
+    "MEMORY_EMBEDDING_DIMS",
+    "MEMORY_TIMEOUT_MS",
+    "MEMORY_EXTRACTION_MODE",
+    "MEMORY_EXTRACTION_TIMEOUT_MS",
+];
+fn retired_field(key: &str) -> bool {
+    RETIRED_GARMIN_FIELDS.contains(&key) || RETIRED_MEMORY_FIELDS.contains(&key)
+}
+fn refuse_retired_edits(fields: &BTreeMap<String, String>) -> Result<(), &'static str> {
+    if fields
+        .keys()
+        .any(|key| RETIRED_GARMIN_FIELDS.contains(&key.as_str()))
+    {
+        return Err("Retired Garmin connector settings cannot be edited.");
+    }
+    if fields
+        .keys()
+        .any(|key| RETIRED_MEMORY_FIELDS.contains(&key.as_str()))
+    {
+        return Err("Retired memory settings cannot be edited.");
+    }
+    Ok(())
+}
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SelectionCompatibility {
@@ -190,7 +218,7 @@ fn decode(bytes: &[u8]) -> Result<Settings, &'static str> {
         (!catalog
             .iter()
             .any(|field| field["key"].as_str() == Some(key))
-            && !RETIRED_FIELDS.contains(&key.as_str()))
+            && !retired_field(key))
             || value.len() > 2048
             || value.chars().any(char::is_control)
     }) {
@@ -320,7 +348,11 @@ pub fn snapshot(path: &Path, running: bool) -> Result<Snapshot, &'static str> {
             })
             .collect(),
         garmin: garmin_status(&settings),
-        fields: settings.fields,
+        fields: settings
+            .fields
+            .into_iter()
+            .filter(|(key, _)| !RETIRED_MEMORY_FIELDS.contains(&key.as_str()))
+            .collect(),
         saved,
         running,
         storage: if !saved {
@@ -422,6 +454,7 @@ pub fn save_new(path: &Path, input: SaveInput) -> Result<String, &'static str> {
 fn save_inner(path: &Path, input: SaveInput, fresh: bool) -> Result<SavedCommit, &'static str> {
     check_revision(path, &input.expected_revision)?;
     input.chat_catalog.validate()?;
+    refuse_retired_edits(&input.fields)?;
     let exists =
         !matches!(fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
     if fresh && exists {
@@ -474,16 +507,9 @@ fn save_inner(path: &Path, input: SaveInput, fresh: bool) -> Result<SavedCommit,
     let previous_fields = next.fields.clone();
     let previous_garmin = garmin_fingerprint(next.garmin_api_key.as_deref());
     next.version = 3;
-    if input
-        .fields
-        .keys()
-        .any(|key| RETIRED_FIELDS.contains(&key.as_str()))
-    {
-        return Err("Retired Garmin connector settings cannot be edited.");
-    }
     let retained: Vec<(String, String)> = previous_fields
         .iter()
-        .filter(|(key, _)| RETIRED_FIELDS.contains(&key.as_str()))
+        .filter(|(key, _)| retired_field(key))
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
     next.fields = input.fields;
@@ -529,6 +555,7 @@ pub fn adoption(
 ) -> Result<(Settings, Vec<u8>), &'static str> {
     check_revision(path, &input.expected_revision)?;
     input.chat_catalog.validate()?;
+    refuse_retired_edits(&input.fields)?;
     let original = private_store::read(path)?;
     let old = decode(&original)?;
     if old.version != 1 {
@@ -548,6 +575,11 @@ pub fn adoption(
         }),
         garmin_api_key: None,
     };
+    next.fields.extend(
+        old.fields
+            .into_iter()
+            .filter(|(key, _)| RETIRED_MEMORY_FIELDS.contains(&key.as_str())),
+    );
     for (slot, account) in old.keys {
         if matches!(input.keys.get(&slot), None | Some(KeyUpdate::Unchanged)) {
             if !read_legacy {
@@ -583,7 +615,7 @@ fn frame(settings: &Settings) -> Result<Vec<u8>, &'static str> {
     let fields: BTreeMap<&String, &String> = settings
         .fields
         .iter()
-        .filter(|(key, _)| !RETIRED_FIELDS.contains(&key.as_str()))
+        .filter(|(key, _)| !retired_field(key))
         .collect();
     let value = if let Some(catalog) = &settings.chat_catalog {
         catalog.validate()?;
@@ -610,6 +642,7 @@ pub fn adoption_frame(settings: &Settings) -> Result<Vec<u8>, &'static str> {
     frame(settings)
 }
 pub fn preview(input: &SaveInput) -> Result<Vec<u8>, &'static str> {
+    refuse_retired_edits(&input.fields)?;
     let mut next = Settings {
         version: 3,
         fields: input.fields.clone(),
@@ -1146,9 +1179,9 @@ mod tests {
     fn confirmed_save_carries_private_delta_only_internally_and_refuses_stale_commit() {
         let root = root();
         let path = selected(&root);
-        let before = BTreeMap::from([("MEMORY_EMBEDDING_DIMS".into(), "1536".into())]);
+        let before = BTreeMap::from([("SUMMARY_CHAR_LIMIT".into(), "6000".into())]);
         save_new(&path, input(&path, before.clone(), replacement())).unwrap();
-        let after = BTreeMap::from([("MEMORY_EMBEDDING_DIMS".into(), "2048".into())]);
+        let after = BTreeMap::from([("SUMMARY_CHAR_LIMIT".into(), "7000".into())]);
         let stale = input(&path, before.clone(), BTreeMap::new());
         let committed =
             save_confirmed(&path, input(&path, after.clone(), BTreeMap::new())).unwrap();
@@ -1164,7 +1197,7 @@ mod tests {
         assert_eq!(result.as_object().unwrap().len(), 3);
         assert_eq!(result["restartRequired"], true);
         assert!(result["warning"].is_null());
-        assert!(!result.to_string().contains("2048"));
+        assert!(!result.to_string().contains("7000"));
         assert!(!result.to_string().contains("synthetic-provider-secret"));
         assert!(save_confirmed(&path, stale).is_err());
         assert_eq!(load(&path).unwrap().fields, after);
@@ -1299,10 +1332,8 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
     #[test]
-    fn memory_off_on_retains_complete_custom_configuration_and_private_key() {
-        let root = root();
-        let path = selected(&root);
-        let mut fields = BTreeMap::from([
+    fn retired_memory_settings_stay_private_and_unchanged() {
+        let fields = BTreeMap::from([
             ("MEMORY_ENABLED".into(), "true".into()),
             ("MEMORY_EMBEDDING_PROVIDER".into(), "ollama".into()),
             ("MEMORY_EMBEDDING_MODEL".into(), "custom-embedding".into()),
@@ -1315,25 +1346,88 @@ mod tests {
             ("MEMORY_EXTRACTION_MODE".into(), "off".into()),
             ("MEMORY_EXTRACTION_TIMEOUT_MS".into(), "5432".into()),
         ]);
-        save_new(&path, input(&path, fields.clone(), replacement())).unwrap();
-        for enabled in ["false", "true"] {
-            fields.insert("MEMORY_ENABLED".into(), enabled.into());
-            save(
-                &path,
-                input(
-                    &path,
-                    fields.clone(),
-                    BTreeMap::from([("OPENAI_API_KEY".into(), KeyUpdate::Unchanged)]),
-                ),
-            )
-            .unwrap();
+        assert_eq!(fields.len(), RETIRED_MEMORY_FIELDS.len());
+        for (version, storage) in [(2, "catalog-migration-required"), (3, "private-file")] {
+            let root = root();
+            let path = root.join(format!("settings-v{version}.json"));
+            let original = Settings {
+                version,
+                fields: fields.clone(),
+                chat_catalog: (version == 3).then(Catalog::default),
+                ..Default::default()
+            };
+            private_store::publish(&path, &encode(&original).unwrap(), None).unwrap();
             assert_eq!(load(&path).unwrap().fields, fields);
-            assert_eq!(snapshot(&path, true).unwrap().fields, fields);
-            assert_eq!(
-                load(&path).unwrap().keys["OPENAI_API_KEY"],
-                "synthetic-provider-secret"
-            );
+            let view = snapshot(&path, true).unwrap();
+            assert_eq!(view.storage, storage);
+            assert_eq!(view.garmin, "not configured");
+            assert!(view.fields.is_empty());
+            let frame: serde_json::Value =
+                serde_json::from_slice(&activation(&path).unwrap()).unwrap();
+            assert_eq!(frame["fields"], serde_json::json!({}));
+            let bytes = private_store::read(&path).unwrap();
+            for key in RETIRED_MEMORY_FIELDS {
+                let requested = input(
+                    &path,
+                    BTreeMap::from([(key.into(), "different".into())]),
+                    BTreeMap::new(),
+                );
+                assert_eq!(
+                    preview(&requested).unwrap_err(),
+                    "Retired memory settings cannot be edited."
+                );
+                assert_eq!(
+                    save(&path, requested).unwrap_err(),
+                    "Retired memory settings cannot be edited."
+                );
+            }
+            assert_eq!(private_store::read(&path).unwrap(), bytes);
+            save(&path, input(&path, BTreeMap::new(), replacement())).unwrap();
+            let active = selected(&root);
+            assert_eq!(load(&active).unwrap().fields, fields);
+            let frame: serde_json::Value =
+                serde_json::from_slice(&activation(&active).unwrap()).unwrap();
+            assert_eq!(frame["fields"], serde_json::json!({}));
+            if version == 2 {
+                assert_eq!(private_store::read(&path).unwrap(), bytes);
+            }
+            fs::remove_dir_all(root).unwrap();
         }
+        let root = root();
+        let legacy = root.join("settings-v1.json");
+        let original = Settings {
+            version: 1,
+            fields: fields.clone(),
+            ..Default::default()
+        };
+        let bytes = encode(&original).unwrap();
+        private_store::publish(&legacy, &bytes, None).unwrap();
+        let secrets = Fake {
+            calls: Cell::new(0),
+            deny: true,
+            deny_after: 0,
+        };
+        assert!(adoption(
+            &legacy,
+            input(&legacy, fields.clone(), replacement()),
+            false,
+            &secrets
+        )
+        .is_err());
+        let (next, prior) = adoption(
+            &legacy,
+            input(&legacy, BTreeMap::new(), replacement()),
+            false,
+            &secrets,
+        )
+        .unwrap();
+        let frame: serde_json::Value =
+            serde_json::from_slice(&adoption_frame(&next).unwrap()).unwrap();
+        assert_eq!(frame["fields"], serde_json::json!({}));
+        commit_adoption(&legacy, &next, &prior).unwrap();
+        assert_eq!(private_store::read(&legacy).unwrap(), bytes);
+        assert_eq!(load(&selected(&root)).unwrap().fields, fields);
+        assert_eq!(secrets.calls.get(), 0);
         fs::remove_dir_all(root).unwrap();
     }
     #[test]
@@ -1493,7 +1587,6 @@ mod tests {
             ("AI_PROVIDER".into(), "openai".into()),
             ("AI_MODEL".into(), "custom-retained-model".into()),
             ("GARMIN_HISTORY_START_DATE".into(), "2024-01-01".into()),
-            ("MEMORY_ENABLED".into(), "false".into()),
         ]);
         let fields = validate(&resources, &fields).unwrap();
         let path = root.join("settings-v1.json");

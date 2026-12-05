@@ -328,9 +328,9 @@ mod tests {
                 "edit/revert {key}"
             );
         }
-        let active = BTreeMap::from([("MEMORY_ENABLED".into(), "false".into())]);
-        let prior_pending = BTreeMap::from([("MEMORY_ENABLED".into(), "true".into())]);
-        let mixed = BTreeMap::from([("MEMORY_EMBEDDING_DIMS".into(), "2048".into())]);
+        let active = BTreeMap::from([("SUMMARY_ENABLED".into(), "false".into())]);
+        let prior_pending = BTreeMap::from([("SUMMARY_ENABLED".into(), "true".into())]);
+        let mixed = BTreeMap::from([("SUMMARY_CHAR_LIMIT".into(), "7000".into())]);
         assert!(restart_delta(&prior_pending, &mixed, Some(&active)));
         let live = BTreeMap::from([
             ("OPENAI_API_KEY".into(), "not-an-inventory-field".into()),
@@ -344,7 +344,7 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         drop(listener);
         let mut live = LiveSettings::new(
-            BTreeMap::from([("MEMORY_ENABLED".into(), "false".into())]),
+            BTreeMap::from([("SUMMARY_ENABLED".into(), "false".into())]),
             None,
         );
         let mut settings = Settings {
@@ -356,11 +356,11 @@ mod tests {
         assert!(!live.pending_restart(&settings));
         settings
             .fields
-            .insert("MEMORY_EMBEDDING_BASE_URL".into(), String::new());
+            .insert("OLLAMA_BASE_URL".into(), String::new());
         assert!(!live.pending_restart(&settings));
         settings
             .fields
-            .insert("MEMORY_ENABLED".into(), "true".into());
+            .insert("SUMMARY_ENABLED".into(), "true".into());
         assert!(live.pending_restart(&settings));
         assert!(matches!(
             live.apply(port, "owned-boot", &settings, "1-2-3"),

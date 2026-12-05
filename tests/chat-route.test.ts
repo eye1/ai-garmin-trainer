@@ -535,14 +535,6 @@ let messages: Array<{
   grounding: Record<string, unknown> | null;
   createdAt: Date;
 }> = [];
-let retrievedMemories: Array<{
-  id: string;
-  kind: "saved_preference";
-  text: string;
-  conversationId?: string;
-}> = [];
-let memoryAddShouldFail = false;
-
 vi.mock("ai", async (importOriginal) => ({
   ...(await importOriginal<typeof import("ai")>()),
   generateText,
@@ -814,15 +806,6 @@ vi.mock("@/lib/db/training-plan-repository", () => ({
   },
 }));
 
-vi.mock("@/lib/memory/composition", () => ({
-  trainerMemoryStore: () => ({
-    search: vi.fn(async () => retrievedMemories),
-    addCompletedTurn: vi.fn(async () => {
-      if (memoryAddShouldFail) throw new Error("memory embedding failed");
-    }),
-  }),
-}));
-
 async function postChat(message: string, conversationId?: string) {
   vi.resetModules();
   const { POST } = await import("../src/app/api/chat/route");
@@ -876,8 +859,6 @@ async function postChatStream(message: string, conversationId?: string) {
 describe("chat route LLM tool orchestration", () => {
   beforeEach(() => {
     messages = [];
-    retrievedMemories = [];
-    memoryAddShouldFail = false;
     selectedProvider = "deepseek";
     delete process.env.LLM_DEBUG_TRACES;
     generateText.mockReset().mockImplementation(generateResponse);
@@ -1385,21 +1366,11 @@ describe("chat route LLM tool orchestration", () => {
     expect(payload.memoryProposal).toMatchObject({ status: "none" });
     expect(getDatabase).not.toHaveBeenCalled();
     const firstCall = generateText.mock.calls[0][0] as { system: string };
-    expect(firstCall.system).toContain("Retrieved semantic memories");
+    expect(firstCall.system).not.toMatch(
+      /Retrieved semantic|Legacy confirmed memories/,
+    );
     expect(firstCall.system).toContain("Evidence-based coaching principles");
     expect(firstCall.system).toContain("Hiking specialization");
-    expect(firstCall.system).toContain(
-      "No relevant semantic memories retrieved",
-    );
-  });
-
-  it("keeps chat available when post-answer semantic memory ingestion fails", async () => {
-    memoryAddShouldFail = true;
-
-    const payload = await postChat("Tell me about my latest activity");
-
-    expect(payload.assistant.content).toContain("latest-999");
-    expect(payload.toolEvidence?.tool).toBe("runReadOnlySql");
   });
 
   it("uses earlier same-chat turns beyond the retired six-message window when budget allows", async () => {
@@ -1428,23 +1399,14 @@ describe("chat route LLM tool orchestration", () => {
     expect(payload.historyLimit).toBe(40);
   });
 
-  it("keeps new-chat transcripts separate and never injects inactive semantic records", async () => {
+  it("keeps new-chat transcripts separate", async () => {
     await postChat("Old transcript phrase should stay in default only");
-    retrievedMemories = [
-      {
-        id: "memory-active",
-        kind: "saved_preference",
-        text: "Prefers morning hikes.",
-        conversationId: "default",
-      },
-    ];
     generateText.mockClear();
 
     await postChat("How should I train tomorrow?", "local-new-chat-test");
 
     const firstCall = generateText.mock.calls[0][0] as { system: string };
     expect(firstCall.system).not.toContain("Old transcript phrase");
-    expect(firstCall.system).not.toContain("Prefers morning hikes");
   });
 
   it("answers what-went-wrong from previous failed grounding without new tools", async () => {

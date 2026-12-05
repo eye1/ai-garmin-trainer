@@ -154,7 +154,6 @@ export function createSchemas(mode: DateMode, anchorDay: string) {
           "kpis",
           "generalPlan",
           "conversations",
-          "memory",
           "summary",
           "profile",
         ]),
@@ -485,21 +484,6 @@ export function createSchemas(mode: DateMode, anchorDay: string) {
       .max(500),
   });
 
-  const memory = file({
-    id: slug,
-    kind: z.enum([
-      "conversation",
-      "saved_preference",
-      "correction",
-      "temporary",
-    ]),
-    text: text(700),
-    source: text(80),
-    sourceConversation: slug.optional(),
-    createdAt: when,
-    expiresAt: when.optional(),
-  });
-
   const summary = file({
     text: text(6000),
     publishedAt: when,
@@ -515,7 +499,6 @@ export function createSchemas(mode: DateMode, anchorDay: string) {
     generalPlan,
     weeklyPlan,
     conversation,
-    memory,
     summary,
   };
 }
@@ -529,7 +512,6 @@ export type HealthDayFixture = z.infer<Schemas["healthDay"]>;
 export type GeneralPlanFixture = z.infer<Schemas["generalPlan"]>;
 export type WeeklyPlanFixture = z.infer<Schemas["weeklyPlan"]>;
 export type ConversationFixture = z.infer<Schemas["conversation"]>;
-export type MemoryFixture = z.infer<Schemas["memory"]>;
 export type SummaryFixture = z.infer<Schemas["summary"]>;
 
 const delay = z.number().int().min(0).max(30_000);

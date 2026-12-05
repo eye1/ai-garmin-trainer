@@ -91,7 +91,6 @@ class OwnershipTests(unittest.TestCase):
             saved = json.loads((run.root / 'config/settings-v2.json').read_text())
             verify_keys(saved['keys'])
             self.assertEqual(saved['fields']['AI_PROVIDER'], 'ollama')
-            self.assertEqual(saved['fields']['MEMORY_ENABLED'], 'false')
             self.assertEqual(run.launches, 0)
 
     def test_settings_grouped_save_receipt_accepts_only_exact_synthetic_catalog(self):

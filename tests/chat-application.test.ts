@@ -14,13 +14,6 @@ const conversation = {
   createdAt: now,
   updatedAt: now,
 };
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
 function turnFixture() {
   const order: string[] = [];
   const messages: StoredChatMessage[] = [];
@@ -220,7 +213,6 @@ function contextFixture() {
       order.push("details");
       return [];
     }),
-    searchMemories: vi.fn(async () => []),
     listRecentActivities: () => {
       order.push("activities");
       return [];
@@ -254,15 +246,8 @@ function contextFixture() {
 }
 
 describe("context factory", () => {
-  it("rebuilds date/profile/transcript and deleted memory without changing trusted policy", async () => {
+  it("rebuilds date and Profile without changing trusted policy", () => {
     const { ports } = contextFixture();
-    vi.mocked(ports.searchMemories).mockResolvedValueOnce([
-      {
-        id: "m",
-        kind: "saved_preference",
-        text: "synthetic remembered preference",
-      },
-    ]);
     ports.now = () => new Date("2026-10-21T23:59:59Z");
     let goals: string[] = [];
     ports.getTrainerProfile = () => ({
@@ -272,45 +257,28 @@ describe("context factory", () => {
       constraints: [],
     });
     const context = createChatContext(ports);
-    const before = await context("hello", [], "c");
+    const before = context([]);
     ports.now = () => new Date("2026-10-22T00:00:01Z");
     goals = ["synthetic revised goal"];
-    const after = await context("changed request", [], "c");
+    const after = context([]);
     if (typeof before === "string" || typeof after === "string")
       throw new Error("missing explicit policy/context boundary");
     expect(after.policy).toBe(before.policy);
     expect(before.context).toContain("2026-10-21T23:59:59.000Z");
     expect(after.context).toContain("2026-10-22T00:00:01.000Z");
-    expect(before.context).toContain("synthetic remembered preference");
-    expect(after.context).not.toContain("synthetic remembered preference");
     expect(after.context).toContain("synthetic revised goal");
     expect(after.policy).not.toContain("synthetic revised goal");
     expect(after.policy).toContain("Deleted, expired, disabled");
-    expect(ports.searchMemories).toHaveBeenCalledTimes(2);
   });
-  it("keeps bounded retrieval and post-await read/clock order with request-time context", async () => {
+  it("reads bounded detail, local context and clock on demand", () => {
     const { ports, order } = contextFixture();
-    const gate = deferred();
-    vi.mocked(ports.searchMemories).mockImplementationOnce(async () => {
-      order.push("search");
-      await gate.promise;
-      return [{ id: "m", text: "remembered", kind: "saved_preference" }];
-    });
     const context = createChatContext(ports);
     expect(order).toEqual([]);
-    const result = context("hello", [], "c");
-    expect(order).toEqual(["counts", "details", "search"]);
-    expect(ports.searchMemories).toHaveBeenCalledWith("hello", "c", 8);
+    const result = context([]);
     expect(ports.listActivityDetailAvailability).toHaveBeenCalledWith(12);
-    gate.resolve();
-    expect(await result).toHaveProperty(
-      "context",
-      expect.stringContaining("remembered"),
-    );
     expect(order).toEqual([
       "counts",
       "details",
-      "search",
       "activities",
       "health",
       "profile",
@@ -319,29 +287,21 @@ describe("context factory", () => {
       "plan",
       "clock",
     ]);
-    const second = await context("hello", [], "c");
-    expect(second).toHaveProperty(
+    expect(result).toHaveProperty(
       "context",
       expect.stringContaining(now.toISOString()),
     );
-    expect(second).toHaveProperty(
+    expect(result).toHaveProperty(
       "context",
       expect.stringContaining("3 activities, 4 daily health records"),
     );
   });
-  it("falls back on memory rejection but propagates local read failures", async () => {
+  it("propagates local read failures", () => {
     const { ports } = contextFixture();
-    vi.mocked(ports.searchMemories).mockRejectedValueOnce(new Error("offline"));
-    expect(await createChatContext(ports)("hello", [], "c")).toHaveProperty(
-      "context",
-      expect.stringContaining("No relevant semantic memories retrieved"),
-    );
     ports.listRecentActivities = () => {
       throw new Error("storage failed");
     };
-    await expect(createChatContext(ports)("hello", [], "c")).rejects.toThrow(
-      "storage failed",
-    );
+    expect(() => createChatContext(ports)([])).toThrow("storage failed");
   });
 });
 

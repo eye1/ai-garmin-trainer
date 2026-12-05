@@ -434,7 +434,6 @@ class InstalledRun(Run):
                 'fields': {
                     'DATABASE_PATH': str(self.database),
                     'AI_PROVIDER': 'ollama',
-                    'MEMORY_ENABLED': 'false',
                 },
             },
         )

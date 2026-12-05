@@ -4,7 +4,6 @@ import type {
   GarminBodyMetricsDto,
   NormalizedActivity,
 } from "../garmin/types";
-import type { RetrievedMemory } from "../memory/types";
 import type { TrainerRecoveryDay } from "../local-data/grounding-contracts";
 import type { TrainingPlanStatus } from "../training-plan/contracts";
 import { trainingPlanReviewTiming } from "../training-plan/policy";
@@ -62,9 +61,7 @@ export function formatActiveChatTranscript(
 }
 
 import type { TrainerProfile } from "../profile/contracts";
-import type { TrainerMemory } from "../memory/legacy-contracts";
 export type { TrainerProfile } from "../profile/contracts";
-export type { TrainerMemory } from "../memory/legacy-contracts";
 
 function padDatePart(value: number): string {
   return String(value).padStart(2, "0");
@@ -183,8 +180,6 @@ export function buildTrainerContext(input: {
   profile: TrainerProfile;
   athleteBaseline?: GarminAthleteBaselineDto | null;
   bodyMetrics?: GarminBodyMetricsDto | null;
-  learnedMemories?: TrainerMemory[];
-  retrievedMemories?: RetrievedMemory[];
   trainingPlan?: TrainingPlanContext;
   currentDate?: Date;
   recentMessages: string[];
@@ -224,33 +219,11 @@ export function buildTrainerContext(input: {
       : `; Garmin sleep score ${h.sleepScore ?? "n/a"}/100; extra-group coverage not_imported_or_backfilled`;
     return `${h.date}: sleep ${h.sleepMinutes ?? "n/a"}m, RHR ${h.restingHeartRate ?? "n/a"}, HRV nightly ${h.hrvMs ?? "n/a"} ms/status ${h.hrvStatus ?? "n/a"}, stress ${h.stressAvg ?? "n/a"}, steps ${h.steps ?? "n/a"}, calories ${h.calories ?? "n/a"}, body battery average ${h.bodyBatteryAvg ?? "n/a"}, availability ${h.availability}${extra}`;
   });
-  const retrievedMemories = (input.retrievedMemories ?? [])
-    .slice(0, 8)
-    .map((item) => {
-      const source = item.conversationId
-        ? `conversation ${item.conversationId}`
-        : "cross-conversation";
-      const score =
-        typeof item.score === "number" ? ` score ${item.score.toFixed(2)}` : "";
-      return `${item.kind} from ${source}${score}: ${compactText(item.text, 260)}`;
-    });
-  const legacyMemories = (input.learnedMemories ?? [])
-    .slice(0, 8)
-    .map((item) => {
-      const expiry = item.expiresAt
-        ? ` expires ${item.expiresAt.toISOString().slice(0, 10)}`
-        : item.reconfirmAfter
-          ? ` reconfirm after ${item.reconfirmAfter.toISOString().slice(0, 10)}`
-          : " durable until changed";
-      return `${item.category}: ${compactText(item.value, 220)} (${item.provenanceText};${expiry})`;
-    });
   return [
     input.currentDate ? formatCurrentDateContext(input.currentDate) : null,
     `Explicit Profile goals: ${input.profile.goals.join(", ") || "not set"}`,
     `Explicit Profile sports: ${input.profile.sports.join(", ") || "not set"}`,
     `Explicit Profile constraints: ${input.profile.constraints.join(", ") || "not set"}`,
-    `Retrieved semantic memories (concise user-derived cross-session context; lower authority than current user correction, active chat transcript, Profile, and Garmin/tool evidence):\n${retrievedMemories.join("\n") || "No relevant semantic memories retrieved"}`,
-    `Legacy confirmed memories pending semantic migration:\n${legacyMemories.join("\n") || "None"}`,
     formatAthleteBaseline(input.athleteBaseline),
     formatBodyMetrics(input.bodyMetrics),
     formatTrainingPlan(input.trainingPlan),

@@ -185,9 +185,7 @@ export function createChatTurns(ports: ChatTurnPorts) {
     let system: Awaited<ReturnType<typeof buildSystemContext>>;
     try {
       system = await buildSystemContext(
-        input.latestMessage,
         replay ? [] : [...input.previousMessages, input.userRecord],
-        input.conversationId,
       );
     } catch (error) {
       throw new ChatPreparationFailure("Read local chat context", error);

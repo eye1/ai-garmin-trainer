@@ -352,14 +352,12 @@ describe("trusted local desktop settings UI", () => {
     const dialog = document.getElementById(
       "restart-required",
     ) as HTMLDialogElement;
-    fireEvent.input(input("MEMORY_EMBEDDING_DIMS"), {
-      target: { value: "2048" },
+    fireEvent.input(input("SUMMARY_CHAR_LIMIT"), {
+      target: { value: "7000" },
     });
     expect(dialog.open).toBe(false);
     fireEvent.click(input("cancel"));
-    await waitFor(() =>
-      expect(input("MEMORY_EMBEDDING_DIMS").value).toBe("1536"),
-    );
+    await waitFor(() => expect(input("SUMMARY_CHAR_LIMIT").value).toBe("6000"));
     fireEvent.submit(document.getElementById("settings")!);
     await waitFor(() => expect(input("save").disabled).toBe(false));
     expect(dialog.open).toBe(false);
@@ -1153,16 +1151,18 @@ describe("trusted local desktop settings UI", () => {
       catalog.entries.every((entry: object) => !("displayName" in entry)),
     ).toBe(true);
   });
-  it("removes the blanket notice and scopes optional Ollama to its selected features", () => {
+  it("mentions optional Ollama only for chat in Settings and review", () => {
     expect(document.querySelector("main")?.textContent).not.toContain(
       "External uv/uvx, Python",
     );
     expect(document.getElementById("catalog-ollama")?.textContent).toContain(
       "Cloud chat does not require Ollama",
     );
-    expect(document.getElementById("review")?.textContent).toContain(
-      "enabled Ollama embeddings",
-    );
+    const reviewCopy = document
+      .getElementById("review")
+      ?.textContent?.replace(/\s+/g, " ");
+    expect(reviewCopy).toContain("Only selected Ollama chat needs");
+    expect(reviewCopy).not.toMatch(/embedding|extraction/i);
   });
   it("continues without Garmin while retaining provider draft and starting no login", async () => {
     await firstRun();
@@ -1250,33 +1250,18 @@ describe("trusted local desktop settings UI", () => {
       false,
     );
   });
-  it("shows shared summary/title controls and preserves inactive legacy controls without using them", () => {
+  it("shows shared summary/title controls without legacy technical editors", () => {
+    expect(document.querySelectorAll('[id^="MEMORY_"]')).toHaveLength(0);
     expect(input("SUMMARY_ENABLED").closest("#memory-control")).not.toBeNull();
     expect(input("SUMMARY_MODEL").closest("label")?.hidden).toBe(false);
     expect(input("SUMMARY_MODEL").closest("label")?.textContent).toContain(
       "Memory and automatic chat-title model",
     );
     expect(input("SUMMARY_CONTRACT_VERSION").value).toBe("2");
-    for (const field of fields.filter((field) =>
-      field.key.startsWith("MEMORY_"),
-    ))
-      expect(input(field.key).closest("label")?.hidden).toBe(true);
     expect(
       input("SUMMARY_ENABLED").querySelector('option[value="true"]')
         ?.textContent,
     ).toBe("On");
-    expect(
-      input("MEMORY_EMBEDDING_PROVIDER").closest("#preserved-fields[hidden]"),
-    ).not.toBeNull();
-    for (const key of [
-      "MEMORY_EMBEDDING_DIMS",
-      "MEMORY_TIMEOUT_MS",
-      "MEMORY_EXTRACTION_TIMEOUT_MS",
-      ...fields.filter((f) => f.key.endsWith("_COMMAND")).map((f) => f.key),
-    ])
-      expect(
-        input(key).closest("#preserved-fields[hidden][inert]"),
-      ).not.toBeNull();
     for (const id of [
       "advanced-settings",
       "memory-configuration",
@@ -1320,24 +1305,14 @@ describe("trusted local desktop settings UI", () => {
     async (action) => {
       if (action === "legacy") await legacySettings();
       const custom = {
-        MEMORY_ENABLED: "false",
-        MEMORY_EMBEDDING_PROVIDER: "ollama",
-        MEMORY_EMBEDDING_MODEL: "custom-embedding",
-        MEMORY_EMBEDDING_BASE_URL: "http://127.0.0.1:11435",
-        MEMORY_EMBEDDING_DIMS: "768",
-        MEMORY_TIMEOUT_MS: "15432",
-        MEMORY_EXTRACTION_MODE: "off",
-        MEMORY_EXTRACTION_TIMEOUT_MS: "5432",
-        ...Object.fromEntries(
-          fields
-            .filter((f) => f.key.endsWith("_COMMAND"))
-            .map((f) => [f.key, `/private/synthetic-tools/${f.key}`]),
-        ),
+        AI_MODEL: "saved-openai-model",
+        OLLAMA_BASE_URL: "http://127.0.0.1:11435/v1",
+        SUMMARY_CHAR_LIMIT: "6500",
       };
       for (const [key, value] of Object.entries(custom))
         input(key).value = value;
-      input("MEMORY_EMBEDDING_MODEL").disabled = true;
-      fireEvent.change(input("MEMORY_ENABLED"));
+      input("AI_MODEL").disabled = true;
+      fireEvent.change(input("SUMMARY_ENABLED"));
       let captured: unknown;
       const original = invoke.getMockImplementation()!;
       invoke.mockImplementation(async (command, args) => {
@@ -1362,13 +1337,11 @@ describe("trusted local desktop settings UI", () => {
       expect(
         Object.keys((captured as { input: { fields: object } }).input.fields),
       ).toHaveLength(fields.length);
-      await waitFor(() =>
-        expect(input("MEMORY_EMBEDDING_MODEL").disabled).toBe(false),
-      );
+      await waitFor(() => expect(input("AI_MODEL").disabled).toBe(false));
     },
   );
   it("preserves explicit invalid hidden values for native validation without exposing technical editors", async () => {
-    input("MEMORY_EMBEDDING_MODEL").value = "";
+    input("AI_MODEL").value = "";
     let captured: unknown;
     const original = invoke.getMockImplementation()!;
     invoke.mockImplementation(async (command, args) => {
@@ -1379,13 +1352,11 @@ describe("trusted local desktop settings UI", () => {
     fireEvent.submit(document.getElementById("settings")!);
     await waitFor(() =>
       expect(captured).toMatchObject({
-        input: { fields: { MEMORY_EMBEDDING_MODEL: "" } },
+        input: { fields: { AI_MODEL: "" } },
       }),
     );
-    fireEvent.invalid(input("MEMORY_TIMEOUT_MS"));
-    expect(
-      input("MEMORY_TIMEOUT_MS").closest("[hidden][inert]"),
-    ).not.toBeNull();
+    fireEvent.invalid(input("AI_MODEL"));
+    expect(input("AI_MODEL").closest("[hidden][inert]")).not.toBeNull();
     expect(document.getElementById("advanced-settings")).toBeNull();
   });
   it("retains non-secret failed-write drafts but cancel restores persisted custom values without another write", async () => {
@@ -1402,31 +1373,29 @@ describe("trusted local desktop settings UI", () => {
           ...result,
           fields: {
             ...result.fields,
-            MEMORY_EMBEDDING_MODEL: "persisted-custom",
-            MEMORY_TIMEOUT_MS: "15432",
+            AI_MODEL: "persisted-custom",
+            SUMMARY_CHAR_LIMIT: "6500",
           },
         };
       return result;
     });
-    input("MEMORY_EMBEDDING_MODEL").value = "draft-custom";
-    input("MEMORY_TIMEOUT_MS").value = "23456";
+    input("AI_MODEL").value = "draft-custom";
+    input("SUMMARY_CHAR_LIMIT").value = "7000";
     fireEvent.submit(document.getElementById("settings")!);
     await waitFor(() =>
       expect(document.getElementById("status")?.textContent).toContain(
         "Non-secret draft retained",
       ),
     );
-    expect(input("MEMORY_EMBEDDING_MODEL").value).toBe("draft-custom");
-    expect(input("MEMORY_TIMEOUT_MS").value).toBe("23456");
-    expect(
-      input("MEMORY_EMBEDDING_MODEL").closest("[hidden][inert]"),
-    ).not.toBeNull();
+    expect(input("AI_MODEL").value).toBe("draft-custom");
+    expect(input("SUMMARY_CHAR_LIMIT").value).toBe("7000");
+    expect(input("AI_MODEL").closest("[hidden][inert]")).not.toBeNull();
     expect(document.getElementById("memory-configuration")).toBeNull();
     fireEvent.click(document.getElementById("cancel")!);
     await waitFor(() =>
-      expect(input("MEMORY_EMBEDDING_MODEL").value).toBe("persisted-custom"),
+      expect(input("AI_MODEL").value).toBe("persisted-custom"),
     );
-    expect(input("MEMORY_TIMEOUT_MS").value).toBe("15432");
+    expect(input("SUMMARY_CHAR_LIMIT").value).toBe("6500");
     expect(writes).toBe(1);
   });
   it("distinguishes unsaved memory drafts from saved startup settings without claiming running enablement", async () => {
@@ -1564,8 +1533,8 @@ describe("trusted local desktop settings UI", () => {
   it("keeps Memory/custom maintenance draft through first-run navigation and Finish", async () => {
     await firstRun();
     review();
-    input("MEMORY_ENABLED").value = "true";
-    input("MEMORY_EMBEDDING_MODEL").value = "custom-first-run";
+    input("SUMMARY_ENABLED").value = "true";
+    input("AI_MODEL").value = "custom-first-run";
     fireEvent.click(document.getElementById("back")!);
     fireEvent.click(document.getElementById("next")!);
     let captured: unknown;
@@ -1583,8 +1552,8 @@ describe("trusted local desktop settings UI", () => {
         input: {
           settings: {
             fields: {
-              MEMORY_ENABLED: "true",
-              MEMORY_EMBEDDING_MODEL: "custom-first-run",
+              SUMMARY_ENABLED: "true",
+              AI_MODEL: "custom-first-run",
             },
           },
         },
@@ -1595,7 +1564,7 @@ describe("trusted local desktop settings UI", () => {
         "precommit failure",
       ),
     );
-    expect(input("MEMORY_EMBEDDING_MODEL").value).toBe("custom-first-run");
+    expect(input("AI_MODEL").value).toBe("custom-first-run");
   });
   it("serializes duplicate Finish, allows exact cancellation and exposes committed-state retry", async () => {
     await firstRun();
@@ -1776,12 +1745,12 @@ describe("trusted local desktop settings UI", () => {
       expect(document.getElementById("save-warning")?.textContent).toBe("");
     });
     it("closes after a successful Cancel without a modal", async () => {
-      fireEvent.input(input("MEMORY_EMBEDDING_DIMS"), {
-        target: { value: "2048" },
+      fireEvent.input(input("SUMMARY_CHAR_LIMIT"), {
+        target: { value: "7000" },
       });
       fireEvent.click(input("cancel"));
       await waitFor(() => expect(closes()).toBe(1));
-      expect(input("MEMORY_EMBEDDING_DIMS").value).toBe("1536");
+      expect(input("SUMMARY_CHAR_LIMIT").value).toBe("6000");
       expect(dialog().open).toBe(false);
       expect(document.getElementById("status")?.textContent).toContain(
         "Edits cancelled.",

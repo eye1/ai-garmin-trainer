@@ -29,7 +29,3 @@ No one-click export exists. Manual stopped-app SQLite copies may contain private
 ## Diagnostics and support artifact rules
 
 Use `npm run doctor` or `npm run doctor -- --json`; review even redacted output. Never publish private env/settings/credentials, raw API/SQLite/SQL/math evidence, unreviewed payloads, GPS, prompts/chat logs, shell history or secret-bearing images. Keep path-bearing maintenance output private.
-
-## Dependency evidence
-
-`npm run deps:evidence -- --output <path>` records bounded Node counts/lock hash and Garmin/FIT/no-external-tools facts; `--audit` adds npm findings. It is not a Node/Rust/vendor security or legal conclusion. Retain findings, distinguish development-only/shipped exposure and apply [release review](release.md#release-cut-runbook). Evidence grants no beta or redistribution authority.

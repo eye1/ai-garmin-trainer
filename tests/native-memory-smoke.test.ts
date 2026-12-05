@@ -434,7 +434,7 @@ it("admits only fixed presentation snapshots, blocks all Memory POSTs locally an
     (await command({ type: "memory", action: "fixture-populated" })).ok,
   ).toBe(false);
 });
-function MemoryFixtureHarness() {
+function SummaryFixtureHarness() {
   const [, setStatus] = React.useState<Status>({ kind: "ok", message: "" });
   const feature = useMemoryFeature({ setStatus });
   const { loadMemories } = feature;
@@ -474,7 +474,7 @@ it.each([
     const aside = document.querySelector("aside")!;
     aside.replaceChildren();
     await act(async () => {
-      render(React.createElement(MemoryFixtureHarness), { container: aside });
+      render(React.createElement(SummaryFixtureHarness), { container: aside });
     });
     expect(
       screen.getByText(/Recent conversation updates pending/),
@@ -537,7 +537,7 @@ it("binds the finite progressive response sequence to actual production hook obs
   const aside = document.querySelector("aside")!;
   aside.replaceChildren();
   await act(async () => {
-    render(React.createElement(MemoryFixtureHarness), { container: aside });
+    render(React.createElement(SummaryFixtureHarness), { container: aside });
   });
   fireEvent.click(
     screen.getByRole("button", { name: /Update from chat history/ }),

@@ -33,7 +33,6 @@ const overlaySchema = z.strictObject({
   health: items.optional(),
   weekly: items.optional(),
   conversations: items.optional(),
-  memory: items.optional(),
   generate: z
     .strictObject({
       activities: z.array(activityGeneratorSchema).max(20).optional(),
@@ -149,7 +148,6 @@ export type RawDataset = {
   health: Map<string, Entry>;
   weekly: Map<string, Entry>;
   conversations: Map<string, Entry>;
-  memory: Map<string, Entry>;
 };
 
 export const EMPTY_DATASET: Raw = {
@@ -232,8 +230,7 @@ function dateKey(
 }
 
 type Section = {
-  name:
-    "activities" | "streams" | "health" | "weekly" | "conversations" | "memory";
+  name: "activities" | "streams" | "health" | "weekly" | "conversations";
   resolve: (
     key: string,
     fail: (message: string) => never,
@@ -269,7 +266,6 @@ function sections(context: DateContext): Section[] {
     dated("health", "day"),
     dated("weekly", "week"),
     idSection("conversations", "id"),
-    idSection("memory", "id"),
   ];
 }
 

@@ -59,9 +59,6 @@ def preserved_fields(run):
             'AI_PROVIDER': 'ollama',
             'AI_MODEL': 'synthetic-preserved-openai',
             'DEEPSEEK_MODEL': 'synthetic-preserved-deepseek',
-            'MEMORY_EMBEDDING_DIMS': '768',
-            'MEMORY_TIMEOUT_MS': '15432',
-            'MEMORY_EXTRACTION_TIMEOUT_MS': '5432',
         }
     )
     return values
@@ -78,7 +75,6 @@ def prepare_settings(run):
             'fields': {
                 **preserved_fields(run),
                 'DATABASE_PATH': str(run.database),
-                'MEMORY_ENABLED': 'false',
                 'SUMMARY_ENABLED': 'false',
                 'SUMMARY_MODEL': 'gpt-6-luna',
                 'SUMMARY_CHAR_LIMIT': '6000',

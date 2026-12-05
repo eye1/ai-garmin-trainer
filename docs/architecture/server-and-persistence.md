@@ -21,7 +21,7 @@ Storage adapters use the shared lazy SQLite connection in `db/connection.ts`, wh
 - `conversation-history`: admission/completion journals, segments/CAS, integrity/privacy and durable local-compaction spend. Generation holds no transaction. [Conversation history](../conversation-history.md) owns migration and compatibility.
 - `conversation-lifecycle`: one atomic deletion—messages, soft deletion of semantic rows matching conversation ID **and** conversation kind, then conversation—even for a missing target. Chat application selects fallback. Saved/non-conversation memory is outside this scope.
 - `training-plan-repository`: singleton SQL/ISO conversion; feature rules own normalization/review/guarded edits.
-- `profile-repository` and `memory/sqlite-storage`: Profile and preserved semantic storage; no retired proposal/confirmation writer facade.
+- `profile-repository`: Profile persistence; no retired proposal/confirmation writer facade.
 - `local-data-lifecycle`: exact bulk scopes and rollback; [local-data](analytics-and-local-data.md#local-data-application-and-adapters) owns their exclusions.
 - Garmin data has separate owners for activities, detail writes and coverage, activity read models, daily health, athlete baseline and body metrics. `sync-state-repository` owns checkpoints and run records; `import-summary-repository` assembles counts and coverage. Local-data policy interprets selected rows.
 - `app-metadata-repository` owns shared key/value persistence. Model selection initializes `ai.chat_model.choice` once from prior intent while preserving original preference bytes.

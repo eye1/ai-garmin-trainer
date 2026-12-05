@@ -89,7 +89,6 @@ export const capabilityOwners = {
         "Runs trainer generation through the SDK.",
       "lib/ai/provider-tool-definitions.ts":
         "Maps trainer tool contracts to SDK definitions.",
-      "lib/memory/extraction-adapter.ts": "Runs memory extraction generation.",
       "lib/memory/summary-provider.ts": "Runs typed memory summary generation.",
     },
   },
@@ -133,7 +132,6 @@ export const capabilityOwners = {
         "Supplies the default transport behind conversation request guards.",
       "lib/chat/title-adapter.ts": "Binds transport for title generation.",
       "lib/garmin/connection.ts": "Binds the official Garmin transport.",
-      "lib/memory/embedding-adapter.ts": "Sends guarded embedding requests.",
       "lib/memory/summary-composition.ts":
         "Binds transport for the composed summary feature.",
       "lib/memory/summary-provider.ts":
@@ -152,8 +150,6 @@ export const capabilityOwners = {
       "lib/garmin/composition.ts": "Selects desktop Garmin startup behavior.",
       "lib/local-data/activity-image-renderer.ts":
         "Locates Windows system fonts.",
-      "lib/memory/extraction-adapter.ts":
-        "Reads extraction mode and deadline overrides.",
     },
   },
 };

@@ -26,13 +26,13 @@ Swift observer samples frontmost PID/pointer every 10ms and refuses commands if 
 
 `smoke:settings --scratch … --input-file <authored-selection>` is **debug existing-installation**. `--resources-ready` requires exact matching resources. It uses local setup WKWebView/native completion, not trainer Settings/auth permission. Finite controls take no caller values/selectors/scripts/paths/invoke/readback. Garmin key changes, adoption, pickers and first-run Finish refuse; Connect only opens an empty field.
 
-Baseline Save allows exact keyless copied DB/Ollama/disabled-memory/history/catalog presets. Live catalog/shared keys acknowledge without backend restart; all other settings wait for explicit quit/reopen. Native validators remain authoritative.
+Baseline Save allows exact keyless copied DB, Ollama chat, summary, history and catalog presets. Live catalog/shared keys acknowledge without backend restart; all other settings wait for explicit quit/reopen. Native validators remain authoritative.
 
 ### Grouped catalog and provider fields
 
 Catalog exercise uses eight authored rows, two/provider, through real ID-only add/edit/remove. Preserve UUID/order, archived v2/named-v3 bytes and invisible legacy names; new rows have no aliases/defaults. Empty-catalog exercise clears rows without reassigning remembered Trainer choice. Verify literal provider/model labels, live/restart persistence, unavailable old choice and no fallback.
 
-Capture provider sections at 1000×1000/420×1000 by real scrolling, no reflow: eight populated images plus two empty Ollama. Reveal only exact synthetic IDs/static controls/empty-key state; unknown content/overflow refuses and masks restore with 5s expiry.
+Capture provider sections at 1000×1000/420×1000 by real scrolling, no reflow: eight populated images plus two empty Ollama. Ollama captures open Chat connection for the fixed default loopback endpoint and restore its previous state; custom endpoints refuse. Reveal only exact synthetic IDs/static controls/empty-key state; unknown content/overflow refuses and masks restore with 5s expiry.
 
 `--provider-fields` uses only fixed fake OpenAI/DeepSeek values, absent OpenRouter and disabled cloud use. It replaces one slot, clears another and abandons an absent-slot draft. Cancel writes nothing. A same-byte revision change must reject stale Save without v3 publication; explicit fresh re-entry then verifies replacement/removal and restart. Masks show metadata/empty inputs/pending status, **never saved keys in DOM**. Actual private-slot/adoption/trusted-input proof remains separate.
 
@@ -50,7 +50,7 @@ Nine images: initial/retained-choice/new-choice/post-add at both widths plus nar
 
 ### Finite live-settings evidence
 
-`--live-settings` permits only fixed synthetic catalog/key changes, clear/empty operations and restart dimension 2048↔1536. Save preserves explicit Trainer intent. Restart/warning modal tests OK/Escape/Tab/focus return plus Cancel/revert/stale/repeat/restore negatives; while open, other actions refuse. A completed ordinary Save, dismissed notice or Cancel hides Settings: the runner observes `windowVisible: false`, then reopens through the menu's `show()`; a refused Save must stay visible. `stopBackend` can dispose only the exact admitted debug service, never caller PIDs/listeners/ordinary/normal targets. Actual restart requires settlement/fresh admission.
+`--live-settings` permits only fixed synthetic catalog/key changes, clear/empty operations and startup-only generated summary target 6000↔7000. Save preserves explicit Trainer intent. Restart/warning modal tests OK/Escape/Tab/focus return plus Cancel/revert/stale/repeat/restore negatives; while open, other actions refuse. A completed ordinary Save, dismissed notice or Cancel hides Settings: the runner observes `windowVisible: false`, then reopens through the menu's `show()`; a refused Save must stay visible. `stopBackend` can dispose only the exact admitted debug service, never caller PIDs/listeners/ordinary/normal targets. Actual restart requires settlement/fresh admission.
 
 Prove live eligibility/choice stability/deleted-choice unavailability/empty catalog and native/backend PID/origin/DB continuity separately from pending-restart feedback. Capture modal and exact Applied state only; private/vendor/unknown text or rendered mask leaks refuse.
 

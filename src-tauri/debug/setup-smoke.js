@@ -360,6 +360,7 @@
   let restoreTimer;
   let scrollPosition;
   let privacyOpen;
+  let connectionDisclosure;
   function style(el, key, value) {
     if (!styles.has(el)) styles.set(el, el.style.cssText);
     el.style.setProperty(key, value, "important");
@@ -370,6 +371,10 @@
     styles.clear();
     if (privacyOpen !== undefined) byId("garmin-privacy").open = privacyOpen;
     privacyOpen = undefined;
+    if (connectionDisclosure) {
+      connectionDisclosure.element.open = connectionDisclosure.open;
+      connectionDisclosure = undefined;
+    }
     if (scrollPosition) window.scrollTo(...scrollPosition);
     scrollPosition = null;
   }
@@ -414,7 +419,36 @@
         throw Error("Unexpected row content");
       reveal.push(...labels, model(row), ...buttons);
     }
-    if (provider !== "ollama") {
+    if (provider === "ollama") {
+      const endpoint = byId("OLLAMA_BASE_URL");
+      const label = endpoint?.parentElement;
+      const config = byId("catalog-ollama-config");
+      const details = config?.parentElement;
+      const summary = details?.firstElementChild;
+      const helper = root.querySelector("p.helper");
+      if (
+        details?.tagName !== "DETAILS" ||
+        details.childElementCount !== 2 ||
+        summary?.tagName !== "SUMMARY" ||
+        summary.childElementCount !== 0 ||
+        summary.textContent !== "Chat connection" ||
+        config.childElementCount !== 1 ||
+        config.firstElementChild !== label ||
+        label?.tagName !== "LABEL" ||
+        label.childElementCount !== 1 ||
+        label.textContent !== "Local Ollama chat endpoint" ||
+        endpoint.type !== "text" ||
+        endpoint.value !== "http://127.0.0.1:11434/v1" ||
+        !helper ||
+        helper.childElementCount !== 0 ||
+        helper.textContent.replace(/\s+/g, " ").trim() !==
+          "Optional: Ollama chat needs a separately managed local daemon and model. Cloud chat does not require Ollama."
+      )
+        throw Error("Unexpected chat connection content");
+      connectionDisclosure = { element: details, open: details.open };
+      details.open = true;
+      reveal.push(summary, label, endpoint, helper);
+    } else {
       const slot = `${provider.toUpperCase()}_API_KEY`;
       const input = byId(slot),
         state = byId(`${slot}-status`),
@@ -676,11 +710,11 @@
         el.click();
       } else if (["restartChange", "restartRestore"].includes(action)) {
         if (byId("save").disabled) throw Error("Settings busy");
-        const dimensions = byId("MEMORY_EMBEDDING_DIMS");
-        if (!["1536", "2048"].includes(dimensions?.value))
-          throw Error("Not fixed dimensions");
-        dimensions.value = action === "restartChange" ? "2048" : "1536";
-        dimensions.dispatchEvent(new Event("input", { bubbles: true }));
+        const target = byId("SUMMARY_CHAR_LIMIT");
+        if (!["6000", "7000"].includes(target?.value))
+          throw Error("Not fixed summary target");
+        target.value = action === "restartChange" ? "7000" : "6000";
+        target.dispatchEvent(new Event("input", { bubbles: true }));
       } else if (
         ["restartDismiss", "restartEscape", "restartTab"].includes(action)
       ) {
@@ -792,7 +826,10 @@
           change(openai.querySelector("input"), "Synthetic/Live:one");
           change(byId("entry_legacy_ollama-modelId"), "Synthetic/Local:two");
         } else if (action === "liveRotate") {
-          change(byId("MEMORY_EMBEDDING_DIMS"), "2048");
+          const target = byId("SUMMARY_CHAR_LIMIT");
+          if (!["6000", "7000"].includes(target?.value))
+            throw Error("Not fixed summary target");
+          change(target, "7000");
         } else {
           const remove = (row) => {
             const button = row.querySelector('button[aria-label^="Remove"]');

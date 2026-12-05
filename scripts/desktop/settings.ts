@@ -147,26 +147,7 @@ export function validateSettings(
     throw new Error(
       "History date must be a calendar date no later than today.",
     );
-  if (
-    strings.MEMORY_ENABLED &&
-    !["true", "false"].includes(strings.MEMORY_ENABLED)
-  )
-    throw new Error("Invalid memory switch.");
-  for (const [key, min, max] of [
-    ["MEMORY_EMBEDDING_DIMS", 8, 65536],
-    ["MEMORY_TIMEOUT_MS", 1, 300000],
-    ["MEMORY_EXTRACTION_TIMEOUT_MS", 1, 300000],
-  ] as const) {
-    const value = env[key];
-    if (!/^\d+$/.test(value) || Number(value) < min || Number(value) > max)
-      throw new Error("Invalid memory dimension or timeout.");
-  }
   endpoint(env.OLLAMA_BASE_URL, true);
-  if (env.MEMORY_EMBEDDING_BASE_URL)
-    endpoint(
-      env.MEMORY_EMBEDDING_BASE_URL,
-      env.MEMORY_EMBEDDING_PROVIDER === "ollama",
-    );
   for (const field of fields) {
     const value = strings[field.key];
     if (field.key.endsWith("_MODEL") && value !== undefined && !value.trim())

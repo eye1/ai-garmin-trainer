@@ -70,11 +70,10 @@ npm run doctor -- --json
 npm run db:status -- --json
 npm run validate:ci
 npm run eval:reliability
-npm run deps:evidence -- --output ./tmp/dependency-evidence.json
 npm run build
 ```
 
-Doctor/status/dependency reports need review before sharing. They prove local configuration/version/schema, not remote readiness; doctor reads no Garmin key/calls no service. Exclude credentials/provider URLs/prompts/GPS/raw data/vectors/env values.
+Doctor and database status reports need review before sharing. They report local configuration/version/schema, not remote readiness. Doctor reads no Garmin key and only probes the model for explicitly configured local Ollama chat. Exclude credentials/provider URLs/prompts/GPS/raw data/env values.
 
 #### Vitest timeouts
 

@@ -405,7 +405,7 @@ it("reads only ten legacy dates with independent recovery coverage and composes 
     stress: { status: "not_imported_or_backfilled" },
   });
   const { createChatContext } = await import("../src/lib/chat/context");
-  const prompt = await createChatContext({
+  const prompt = createChatContext({
     ...local,
     getTrainerProfile: () => ({
       goals: [],
@@ -414,9 +414,8 @@ it("reads only ten legacy dates with independent recovery coverage and composes 
       constraints: [],
     }),
     trainingPlanStatus: () => undefined,
-    searchMemories: async () => [],
     now: () => new Date("2026-09-12T12:00:00Z"),
-  })("How should I train today?", [], "authored");
+  })([]);
   expect(prompt).toHaveProperty(
     "context",
     expect.stringContaining("sleep score 82/100 qualifier GOOD"),

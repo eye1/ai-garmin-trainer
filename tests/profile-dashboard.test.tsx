@@ -687,21 +687,6 @@ describe("TrainerDashboard Profile hydration", () => {
         });
       }
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory")
-        return jsonResponse({
-          health: {
-            enabled: false,
-            ready: false,
-            status: "disabled",
-            detail: "Memory disabled.",
-            provider: "app-sqlite-vector",
-            vectorProvider: "sqlite",
-            userDisabled: false,
-          },
-          memories: [],
-          enabled: false,
-          ready: false,
-        });
       return jsonResponse({ ok: true });
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -745,7 +730,6 @@ describe("TrainerDashboard Profile hydration", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory") return jsonResponse({ memories: [] });
       if (url.startsWith("/api/chat") && init?.method === "POST") {
         return stream.response;
       }
@@ -881,7 +865,6 @@ describe("TrainerDashboard Profile hydration", () => {
           if (url === "/api/conversations/selection")
             return selectionResponse(init);
           if (url === "/api/profile") return jsonResponse(profile([]));
-          if (url === "/api/memory") return jsonResponse({ memories: [] });
           if (url.startsWith("/api/chat") && init?.method === "POST")
             return stream.response;
           if (
@@ -995,7 +978,6 @@ describe("TrainerDashboard Profile hydration", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory") return jsonResponse({ memories: [] });
       if (url.startsWith("/api/chat") && init?.method === "POST") {
         return jsonResponse({
           conversationId: "default",
@@ -1049,7 +1031,6 @@ describe("TrainerDashboard Profile hydration", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory") return jsonResponse({ memories: [] });
       if (url.startsWith("/api/chat") && init?.method === "POST") {
         return syncStreamResponse([
           {
@@ -1114,7 +1095,6 @@ describe("TrainerDashboard Profile hydration", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory") return jsonResponse({ memories: [] });
       if (url === "/api/model-settings")
         return jsonResponse({
           version: 3,
@@ -1193,7 +1173,6 @@ describe("TrainerDashboard Profile hydration", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory") return jsonResponse({ memories: [] });
       if (url === "/api/chat" && init?.method === "POST") {
         return jsonResponse({
           ...emptyChat,
@@ -5641,8 +5620,6 @@ describe("TrainerDashboard memory and new chat", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory")
-        return jsonResponse({ memories: [], pending: [], confirmed: [] });
       if (url === "/api/conversations") return jsonResponse({ conversations });
       if (url === "/api/conversations/default" && init?.method === "PATCH") {
         patchBody = JSON.parse(String(init.body));
@@ -5725,8 +5702,6 @@ describe("TrainerDashboard memory and new chat", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory")
-        return jsonResponse({ memories: [], pending: [], confirmed: [] });
       if (url === "/api/conversations") return jsonResponse({ conversations });
       if (
         url === "/api/conversations/previous-chat" &&
@@ -5822,8 +5797,6 @@ describe("TrainerDashboard memory and new chat", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory")
-        return jsonResponse({ memories: [], pending: [], confirmed: [] });
       if (url === "/api/conversations")
         return jsonResponse({
           conversations: [
@@ -5910,8 +5883,6 @@ describe("TrainerDashboard memory and new chat", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory")
-        return jsonResponse({ memories: [], pending: [], confirmed: [] });
       if (url === "/api/conversations") return jsonResponse({ conversations });
       if (
         url === "/api/conversations/previous-chat" &&
@@ -6003,8 +5974,6 @@ describe("TrainerDashboard memory and new chat", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory")
-        return jsonResponse({ memories: [], pending: [], confirmed: [] });
       if (url === "/api/conversations")
         return jsonResponse({
           conversations: [
@@ -6086,8 +6055,6 @@ describe("TrainerDashboard memory and new chat", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory")
-        return jsonResponse({ memories: [], pending: [], confirmed: [] });
       if (url === "/api/conversations")
         return jsonResponse({
           conversations: [
@@ -6158,8 +6125,6 @@ describe("TrainerDashboard memory and new chat", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory")
-        return jsonResponse({ memories: [], pending: [], confirmed: [] });
       if (url === "/api/conversations") return jsonResponse({ conversations });
       if (url === "/api/conversations/default" && init?.method === "DELETE") {
         conversations = conversations.filter((item) => item.id !== "default");
@@ -6238,8 +6203,6 @@ describe("TrainerDashboard memory and new chat", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory")
-        return jsonResponse({ memories: [], pending: [], confirmed: [] });
       if (url === "/api/conversations")
         return jsonResponse({
           conversations: [
@@ -6336,21 +6299,6 @@ describe("TrainerDashboard memory and new chat", () => {
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
       if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/memory")
-        return jsonResponse({
-          health: {
-            enabled: false,
-            ready: false,
-            status: "disabled",
-            detail: "Memory disabled.",
-            provider: "app-sqlite-vector",
-            vectorProvider: "sqlite",
-            userDisabled: false,
-          },
-          memories: [],
-          enabled: false,
-          ready: false,
-        });
       if (url.startsWith("/api/chat") && init?.method === "POST") {
         postedBody = JSON.parse(String(init.body));
         return jsonResponse({

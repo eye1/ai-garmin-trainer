@@ -1,5 +1,4 @@
 import type { buildTrainerContext } from "@/lib/ai/context";
-import type { RetrievedMemory } from "@/lib/memory/types";
 
 type ContextInput = Parameters<typeof buildTrainerContext>[0];
 
@@ -27,11 +26,6 @@ export type ChatContextPorts = {
     hasHeartRate: boolean;
     hasElevation: boolean;
   }>;
-  searchMemories(
-    query: string,
-    conversationId: string,
-    limit: number,
-  ): Promise<RetrievedMemory[]>;
   listRecentActivities(): ContextInput["activities"];
   listTrainerRecoveryPreview(): ContextInput["health"];
   getTrainerProfile(): ContextInput["profile"];
