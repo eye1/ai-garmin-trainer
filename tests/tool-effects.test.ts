@@ -41,12 +41,6 @@ const members: Record<Parameters<typeof hasToolEffect>[1], TrainerToolName[]> =
       "refreshKpiMeasurements",
     ],
     connectorAction: ["runGarminSync", "forceRefreshActivityDetail"],
-    reportsInterruptionAction: [
-      "saveTrainingPlan",
-      "saveWeeklyDocuments",
-      "runGarminSync",
-      "forceRefreshActivityDetail",
-    ],
   };
 
 describe("trainer tool effects", () => {

@@ -8,23 +8,17 @@ type ToolEffect =
   | "invalidatesWeeklyEvidence"
   | "localAction"
   | "refreshesWeeklyView"
-  | "connectorAction"
-  | "reportsInterruptionAction";
+  | "connectorAction";
 
 const toolEffects: Readonly<Record<TrainerToolName, readonly ToolEffect[]>> = {
   runGarminSync: [
     "invalidatesWeeklyEvidence",
     "localAction",
     "connectorAction",
-    "reportsInterruptionAction",
   ],
   getSyncStatus: [],
   verifyActivityReference: [],
-  forceRefreshActivityDetail: [
-    "localAction",
-    "connectorAction",
-    "reportsInterruptionAction",
-  ],
+  forceRefreshActivityDetail: ["localAction", "connectorAction"],
   getActivityDetailAvailability: [],
   getActivityDetailSlice: [],
   getActivityDashboard: [],
@@ -33,11 +27,7 @@ const toolEffects: Readonly<Record<TrainerToolName, readonly ToolEffect[]>> = {
   runMathAnalysis: [],
   analyzeActivityTerrain: [],
   getTrainingPlan: [],
-  saveTrainingPlan: [
-    "planningSave",
-    "localAction",
-    "reportsInterruptionAction",
-  ],
+  saveTrainingPlan: ["planningSave", "localAction"],
   getWeeklyPlan: [],
   saveWeeklyDocuments: [
     "planningSave",
@@ -47,7 +37,6 @@ const toolEffects: Readonly<Record<TrainerToolName, readonly ToolEffect[]>> = {
     "invalidatesWeeklyEvidence",
     "localAction",
     "refreshesWeeklyView",
-    "reportsInterruptionAction",
   ],
   getWeeklyKpis: [],
   saveWeeklyKpis: [

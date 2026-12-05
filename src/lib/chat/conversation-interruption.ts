@@ -26,7 +26,7 @@ export function conversationInterruption(
         .filter(
           (step) =>
             step.status === "succeeded" &&
-            hasToolEffect(step.tool, "reportsInterruptionAction"),
+            hasToolEffect(step.tool, "localAction"),
         )
         .map((step) => step.tool),
     ]),
