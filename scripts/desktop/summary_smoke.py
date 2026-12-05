@@ -70,11 +70,6 @@ def prepare_summary(run):
         'SUMMARY_MODEL': 'gpt-6-luna',
         'SUMMARY_CHAR_LIMIT': '6000',
         'SUMMARY_CONTRACT_VERSION': '2',
-        'MEMORY_ENABLED': 'true',
-        'MEMORY_EMBEDDING_PROVIDER': 'ollama',
-        'MEMORY_EMBEDDING_MODEL': 'nomic-embed-text',
-        'MEMORY_EMBEDDING_BASE_URL': 'http://127.0.0.1:1',
-        'MEMORY_EMBEDDING_DIMS': '768',
     }
     private_json(
         run.root / 'config/settings-v3.json',
@@ -779,7 +774,6 @@ def scenario(run, presentation_families=None, *, native_copy=False):
             'source': run.config['source'],
             'sharedSummaryTitleSelection': True,
             'scheduledMissingKeyObserved': True,
-            'inactiveLegacyEnabledWithoutEmbeddingKeyOrDaemonControl': True,
             'backlogAndFailureSurviveRestart': True,
             'noBlindReplay': True,
             'authoredDiagnosticReopenAndExplicitRetry': True,

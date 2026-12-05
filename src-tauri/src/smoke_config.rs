@@ -99,7 +99,6 @@ impl Config {
                     .into_owned(),
             ),
             ("AI_PROVIDER".into(), "ollama".into()),
-            ("MEMORY_ENABLED".into(), "false".into()),
         ]);
         if !baseline
             .iter()
@@ -120,7 +119,7 @@ impl Config {
                     && fs::read_to_string(marker).ok().as_deref() == Some(self.run_id.as_str());
             }
             #[cfg(debug_assertions)]
-            if key == "MEMORY_EMBEDDING_DIMS" && value == "2048" {
+            if key == "SUMMARY_CHAR_LIMIT" && value == "7000" {
                 return true;
             }
             if let Some(expected) = baseline.get(key) {
@@ -381,7 +380,7 @@ mod tests {
             &root.join("trainer.sqlite"),
             b"DB preflight remains the real backend owner",
         );
-        let mut settings = serde_json::json!({"version":2,"keys":{},"fields":{"DATABASE_PATH":root.join("trainer.sqlite"),"AI_PROVIDER":"ollama","MEMORY_ENABLED":"false"}});
+        let mut settings = serde_json::json!({"version":2,"keys":{},"fields":{"DATABASE_PATH":root.join("trainer.sqlite"),"AI_PROVIDER":"ollama"}});
         write(&config.settings(), settings.to_string().as_bytes());
         assert!(config.validate().is_ok());
         #[cfg(debug_assertions)]
@@ -494,9 +493,6 @@ mod tests {
         write(&config.settings(), settings.to_string().as_bytes());
         assert!(!config.accepts_save(&input));
         input.keys.clear();
-        input
-            .fields
-            .insert("MEMORY_EMBEDDING_BASE_URL".into(), String::new());
         assert!(config.accepts_save(&input));
         for (key, value) in [
             ("GARMIN_MCP_TOKEN_DIR", ""),
@@ -575,13 +571,13 @@ mod tests {
             }
             assert!(config.accepts_save(&live));
             live.fields
-                .insert("MEMORY_EMBEDDING_DIMS".into(), "2048".into());
+                .insert("SUMMARY_CHAR_LIMIT".into(), "7000".into());
             assert!(config.accepts_save(&live));
             live.fields
-                .insert("MEMORY_EMBEDDING_DIMS".into(), "2049".into());
+                .insert("SUMMARY_CHAR_LIMIT".into(), "7001".into());
             assert!(!config.accepts_save(&live));
             live.fields
-                .insert("MEMORY_EMBEDDING_DIMS".into(), "2048".into());
+                .insert("SUMMARY_CHAR_LIMIT".into(), "7000".into());
             live.keys.insert(
                 "OPENAI_API_KEY".into(),
                 crate::settings::KeyUpdate::Replace {

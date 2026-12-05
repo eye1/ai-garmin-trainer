@@ -175,7 +175,7 @@ describe("desktop editable settings", () => {
         expect(field.default).toBe((env as Record<string, unknown>)[field.key]);
     }
     expect(result.AI_MODEL).toBe(env.AI_MODEL);
-    expect(result.MEMORY_EMBEDDING_DIMS).toBe(env.MEMORY_EMBEDDING_DIMS);
+    expect(result.SUMMARY_CHAR_LIMIT).toBe(env.SUMMARY_CHAR_LIMIT);
     expect(result.DATABASE_PATH).toBe(base.fields.DATABASE_PATH);
     for (const excluded of [
       ...SECRET_SLOTS,
@@ -208,13 +208,7 @@ describe("desktop editable settings", () => {
       { AI_MODEL: " " },
       { GARMIN_HISTORY_START_DATE: "2025-02-30" },
       { GARMIN_HISTORY_START_DATE: "9999-01-01" },
-      { MEMORY_ENABLED: "yes" },
-      { MEMORY_EMBEDDING_DIMS: "8garbage" },
-      { MEMORY_TIMEOUT_MS: "0" },
-      { MEMORY_EXTRACTION_TIMEOUT_MS: "9999999" },
       { OLLAMA_BASE_URL: "https://remote.example/v1" },
-      { MEMORY_EMBEDDING_BASE_URL: "https://user:secret@example.com/v1" },
-      { MEMORY_EMBEDDING_BASE_URL: "https://example.com/v1?key=secret" },
       { AI_MODEL: "bad\nmodel" },
     ])
       expect(() => validateSettings({ ...base.fields, ...change })).toThrow();
@@ -251,7 +245,7 @@ describe("desktop editable settings", () => {
       }),
     ).toThrow();
   });
-  it("validates private activation v2 without inventing a default or requiring a chat key; preserves inactive legacy embedding fields without requiring their key", () => {
+  it("validates private activation v2 without inventing a default or requiring a chat key; preserves the startup summary choice without requiring a chat key", () => {
     const base = baseline();
     const frame = {
       version: 2,
@@ -284,10 +278,9 @@ describe("desktop editable settings", () => {
         ...frame,
         fields: {
           ...base.fields,
-          MEMORY_ENABLED: "true",
-          MEMORY_EMBEDDING_PROVIDER: "openai",
+          SUMMARY_ENABLED: "true",
         },
-      }).MEMORY_ENABLED,
+      }).SUMMARY_ENABLED,
     ).toBe("true");
     for (const bad of [
       { ...frame, version: 3 },

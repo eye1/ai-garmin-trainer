@@ -34,7 +34,7 @@ class SummarySmokeTests(unittest.TestCase):
         (root / 'config').mkdir()
         base = {
             'version': 2,
-            'fields': {'DATABASE_PATH': str(root / 'trainer.sqlite'), 'MEMORY_ENABLED': 'false'},
+            'fields': {'DATABASE_PATH': str(root / 'trainer.sqlite')},
             'keys': {},
         }
         (root / 'config/settings-v2.json').write_text(json.dumps(base))
@@ -57,9 +57,6 @@ class SummarySmokeTests(unittest.TestCase):
             self.assertEqual(value['fields']['SUMMARY_MODEL'], 'gpt-6-luna')
             self.assertEqual(value['fields']['SUMMARY_ENABLED'], 'true')
             self.assertEqual(value['fields']['SUMMARY_CONTRACT_VERSION'], '2')
-            self.assertEqual(value['fields']['MEMORY_ENABLED'], 'true')
-            self.assertEqual(value['fields']['MEMORY_EMBEDDING_PROVIDER'], 'ollama')
-            self.assertEqual(value['fields']['MEMORY_EMBEDDING_BASE_URL'], 'http://127.0.0.1:1')
             self.assertEqual(value['chatCatalog']['entries'], [])
             self.assertEqual(before, (root / 'config/settings-v2.json').read_bytes())
             self.assertEqual(invoke.call_args.kwargs['timeout'], 30)

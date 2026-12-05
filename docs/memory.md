@@ -47,7 +47,7 @@ Provider failure details starts collapsed and exposes validated categories/stage
 
 ## Preserved legacy records and explicit historical transition
 
-Legacy facts/vectors/markers/settings/receipts remain inactive, not automatically migrated/re-embedded/exported. No archive/technical/per-chat-snapshot dashboard. [Reviewed compatibility import](cross-chat-summary.md#explicit-historical-transition) owns bounds, original dates and unknown-effect handling; availability is not consent.
+Legacy facts, vectors, markers and receipts stay inactive and are not automatically migrated, re-embedded or exported. The legacy embedding and extraction fields are gone from Settings; saved values stay in the private settings file. No archive/technical/per-chat-snapshot dashboard. [Reviewed compatibility import](cross-chat-summary.md#explicit-historical-transition) owns bounds, original dates and unknown-effect handling; availability is not consent.
 
 ### Rebuild from chat history
 

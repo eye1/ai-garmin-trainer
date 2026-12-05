@@ -62,7 +62,6 @@ beforeEach(async () => {
         fields: {
           DATABASE_PATH: "/private/run/trainer.sqlite",
           AI_PROVIDER: "ollama",
-          MEMORY_ENABLED: "false",
           GARMIN_HISTORY_START_DATE: "2024-01-01",
         },
         keys: {
@@ -509,7 +508,7 @@ it.each(["liveCatalog", "liveRotate", "liveClear", "liveEmpty"])(
       expect(document.getElementById("catalog-default")).toBeNull();
     }
     if (action === "liveRotate")
-      expect(payload.fields.MEMORY_EMBEDDING_DIMS).toBe("2048");
+      expect(payload.fields.SUMMARY_CHAR_LIMIT).toBe("7000");
     for (const slot of [
       "OPENAI_API_KEY",
       "DEEPSEEK_API_KEY",
@@ -571,9 +570,8 @@ it.each(["restartDismiss", "restartEscape"])(
   async (action) => {
     expect(controller.__trainerSetupSmoke("restartChange").ok).toBe(true);
     expect(
-      (document.getElementById("MEMORY_EMBEDDING_DIMS") as HTMLInputElement)
-        .value,
-    ).toBe("2048");
+      (document.getElementById("SUMMARY_CHAR_LIMIT") as HTMLInputElement).value,
+    ).toBe("7000");
     expect(controller.__trainerSetupSmoke("restartRestore").ok).toBe(true);
     await openRestart();
     expect(controller.__trainerSetupSmoke("restartTab").restartFocused).toBe(
@@ -1100,8 +1098,19 @@ it("exercises real grouped controls and masks only canonical synthetic provider 
   const values = Array.from(
     document.querySelectorAll<HTMLInputElement>(".catalog-row input"),
   ).map((el) => [el.id, el.value]);
+  const connection = document.querySelector<HTMLDetailsElement>(
+    "#catalog-ollama details",
+  )!;
+  const endpoint = document.getElementById(
+    "OLLAMA_BASE_URL",
+  ) as HTMLInputElement;
+  expect(connection.open).toBe(false);
   for (const provider of ["Openai", "Deepseek", "Ollama", "Openrouter"]) {
     expect(controller.__trainerSetupSmoke(`capture${provider}`).ok).toBe(true);
+    expect(connection.open).toBe(provider === "Ollama");
+    expect(getComputedStyle(endpoint).visibility).toBe(
+      provider === "Ollama" ? "visible" : "hidden",
+    );
     expect(
       getComputedStyle(document.getElementById("DATABASE_PATH")!).visibility,
     ).toBe("hidden");
@@ -1115,6 +1124,12 @@ it("exercises real grouped controls and masks only canonical synthetic provider 
     ).not.toBe("fixed");
     controller.__trainerSetupSmokeRestore();
   }
+  expect(connection.open).toBe(false);
+  endpoint.value = "http://127.0.0.1:11435/private-sentinel";
+  const refused = controller.__trainerSetupSmoke("captureOllama");
+  expect(refused.ok).toBe(false);
+  expect(JSON.stringify(refused)).not.toContain("private-sentinel");
+  expect(connection.open).toBe(false);
   expect(
     Array.from(
       document.querySelectorAll<HTMLInputElement>(".catalog-row input"),

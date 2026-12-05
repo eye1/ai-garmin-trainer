@@ -17,7 +17,7 @@ No env-file/old-pointer import. Invalid/unsupported saved state is not blank-ins
 
 Add/remove literal Model IDs grouped by ChatGPT subscription, OpenAI API, DeepSeek, Ollama, OpenRouter and Anthropic API. Keys shared per provider, valid old aliases hidden/preserved. No default/first-option/fallback; explicit Trainer choice even with one eligible entry. [Runtime](local-runtime.md#runtime-trainer-model-preference) owns compatibility.
 
-[ChatGPT](chatgpt.md) uses native browser authorization, retained-versus-new connection and independent credential/catalog commits, not API/Codex keys. Ollama daemon/models stay operator-managed with Advanced loopback endpoint. [OpenRouter](local-runtime.md#opt-in-openrouter-chat) is explicit opt-in with privacy/reliability limits. [Anthropic API](local-runtime.md#anthropic-api-console-key-and-plan-credits) takes a Claude Console key. Catalog edits keep key controls mounted; old extraction/embedding/executable values remain hidden/inert, not normal technical editors.
+[ChatGPT](chatgpt.md) uses native browser authorization, retained-versus-new connection and independent credential/catalog commits, not API/Codex keys. Ollama daemon/models stay operator-managed with a loopback endpoint under **Chat connection**. [OpenRouter](local-runtime.md#opt-in-openrouter-chat) is explicit opt-in with privacy/reliability limits. [Anthropic API](local-runtime.md#anthropic-api-console-key-and-plan-credits) takes a Claude Console key. Catalog edits keep key controls mounted.
 
 ### Save and activation
 
@@ -43,7 +43,7 @@ Profile & data owns Profile/imported facts/debug/deletion; Sync owns verificatio
 
 Defaults: Remember across chats **Off**, independent memory/title model **Unselected**, advisory generated target **6000** characters (1000–20000). Preferences are separate; target is not maximum. Save then reopen. Native On does not undo immediate Trainer Disable; Summary Off does not disable titles. Selected model may receive context; smaller is often sufficient.
 
-[Memory](memory.md) owns controls, [summary](cross-chat-summary.md) protocol/privacy/usage. Ordinary memory needs no embeddings/vectors; legacy records/settings stay preserved, not automatically exported. Ollama chat remains independent.
+[Memory](memory.md) owns controls, [summary](cross-chat-summary.md) protocol/privacy/usage. Legacy embedding and extraction fields are no longer in Settings. Existing saved values stay in the private settings file. Ollama chat remains independent.
 
 Local persistence and memory failures identify the operation and safe cause. The local process log can include structured codes and validation rules; it does not include saved data, credentials, or arbitrary upstream error text. On an uncertain outcome, reload saved state rather than repeating the action blindly.
 

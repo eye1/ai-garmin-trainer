@@ -56,7 +56,7 @@ class Run:
                 json.dumps(
                     {
                         'keys': keys,
-                        'fields': {'MEMORY_EMBEDDING_DIMS': '2048'},
+                        'fields': {'SUMMARY_CHAR_LIMIT': '7000'},
                         'chatCatalog': {
                             'defaultEntryId': None,
                             'entries': self.metadata(self)['options'],

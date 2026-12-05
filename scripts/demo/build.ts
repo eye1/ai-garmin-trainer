@@ -56,10 +56,6 @@ export function demoSettings(
       AI_PROVIDER: "ollama",
       OLLAMA_MODEL: modelId,
       OLLAMA_BASE_URL: replayBaseUrl,
-      MEMORY_ENABLED: "true",
-      MEMORY_EMBEDDING_PROVIDER: "deterministic",
-      MEMORY_EMBEDDING_DIMS: "64",
-      MEMORY_EXTRACTION_MODE: "off",
       SUMMARY_ENABLED: "true",
       SUMMARY_MODEL: JSON.stringify({
         version: 1,

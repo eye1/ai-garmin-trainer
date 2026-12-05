@@ -355,6 +355,13 @@ it("refuses technical UI regressions rather than masking them as proof of remova
   );
   expect(window.__trainerHistorySetup("captureSummaryWide").ok).toBe(false);
   injected.remove();
+  const hidden = document.getElementById("AI_MODEL")!;
+  hidden.id = "MEMORY_RETIRED_SAMPLE";
+  expect(window.__trainerHistorySetup("observe").technicalControlsAbsent).toBe(
+    false,
+  );
+  expect(window.__trainerHistorySetup("captureSummaryWide").ok).toBe(false);
+  hidden.id = "AI_MODEL";
   vi.useFakeTimers();
   expect(window.__trainerHistorySetup("captureSummaryWide").ok).toBe(true);
   expect(

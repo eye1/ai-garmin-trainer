@@ -799,7 +799,7 @@ seed=subprocess.run([str(repo/'node_modules/.bin/tsx.cmd'),str(repo/'scripts/des
 assert seed.returncode==0 and seed.stdout.startswith(b'SQLite format 3\0')
 state.write_file(root/'trainer.sqlite',seed.stdout)
 with contextlib.closing(readonly(root/'trainer.sqlite')) as database: fingerprint(database)
-private_json(root/'config/settings-v2.json',{'version':2,'keys':{},'fields':{'DATABASE_PATH':str(root/'trainer.sqlite'),'AI_PROVIDER':'ollama','MEMORY_ENABLED':'false'}})
+private_json(root/'config/settings-v2.json',{'version':2,'keys':{},'fields':{'DATABASE_PATH':str(root/'trainer.sqlite'),'AI_PROVIDER':'ollama'}})
 state.write_file(root/'launch.json',json.dumps({'schemaVersion':2,'runId':identity,'root':str(root),'sourceFingerprint':'a'*64,'buildSourceFingerprint':'d'*64,'buildContext':'e'*64,'artifactInventoryHash':'b'*64,'controlPort':23567,'capability':'c'*64}).encode())
 shutil.copytree(Path(sys.argv[2]),root/'portable resources')
 pin=state.PinnedRoot(root)
@@ -1170,7 +1170,6 @@ pin.close()
                 "DATABASE_PATH".into(),
                 root.join("trainer.sqlite").to_string_lossy().into_owned(),
             ),
-            ("MEMORY_ENABLED".into(), "false".into()),
             ("SUMMARY_ENABLED".into(), "false".into()),
             ("SUMMARY_MODEL".into(), "unselected".into()),
             ("SUMMARY_CHAR_LIMIT".into(), "6000".into()),
@@ -1236,7 +1235,6 @@ pin.close()
             ("SUMMARY_MODEL", "other-model"),
             ("SUMMARY_CHAR_LIMIT", "1000"),
             ("SUMMARY_ENABLED", "unexpected"),
-            ("MEMORY_ENABLED", "true"),
             ("AI_MODEL", "other-model"),
         ] {
             let previous = input.fields.insert(key.into(), value.into());

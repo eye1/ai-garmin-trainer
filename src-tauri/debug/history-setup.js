@@ -143,6 +143,14 @@
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
   };
+  const preservedFieldIds = [
+    "AI_MODEL",
+    "AI_PROVIDER",
+    "DEEPSEEK_MODEL",
+    "OLLAMA_MODEL",
+    "OPENROUTER_MODEL",
+    "SUMMARY_CONTRACT_VERSION",
+  ];
   const technicalControlsAbsent = () =>
     [
       "advanced-settings",
@@ -154,11 +162,15 @@
       "memory-active",
       "memory-check",
     ].every((id) => !byId(id)) &&
-    [
-      ...document.querySelectorAll(
+    !document.querySelector('[id^="MEMORY_"]') &&
+    Array.from(
+      document.querySelectorAll(
         "#preserved-fields input, #preserved-fields select",
       ),
-    ].length === 14 &&
+      (element) => element.id,
+    )
+      .sort()
+      .join(",") === preservedFieldIds.join(",") &&
     byId("preserved-fields")?.matches("[hidden][inert]") === true;
   const summarySection = () => {
     if (!visible(byId("memory-section"))) throw Error("Unavailable Memory");

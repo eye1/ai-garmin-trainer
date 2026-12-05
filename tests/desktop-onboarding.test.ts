@@ -78,7 +78,7 @@ describe("fresh-only desktop initialization", () => {
           secrets: {},
         },
         "new",
-      ).MEMORY_ENABLED,
-    ).toBe("false");
+      ).AI_PROVIDER,
+    ).toBe("ollama");
   });
 });

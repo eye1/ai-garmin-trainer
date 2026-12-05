@@ -944,7 +944,7 @@
       },
     };
   }
-  function resetMemoryFixture() {
+  function resetSummaryFixture() {
     clearTimeout(memoryFixtureExpiry);
     if (originalMemoryFetch) globalThis.fetch = originalMemoryFetch;
     originalMemoryFetch = undefined;
@@ -955,7 +955,7 @@
     progressiveAdvanced = progressiveConnection = false;
     progressiveStable = true;
   }
-  function selectMemoryFixture(action) {
+  function selectSummaryFixture(action) {
     if (!originalMemoryFetch) {
       originalMemoryFetch = globalThis.fetch;
       globalThis.fetch = (input, init) => {
@@ -1088,7 +1088,7 @@
       includeLegacy: false,
     };
     clearTimeout(memoryFixtureExpiry);
-    memoryFixtureExpiry = setTimeout(resetMemoryFixture, 120000);
+    memoryFixtureExpiry = setTimeout(resetSummaryFixture, 120000);
   }
   function memoryPanel() {
     return document.querySelector(
@@ -1367,8 +1367,8 @@
       if (command.action.startsWith("fixture-")) {
         if (before.editing || before.confirmationVisible)
           throw Error("Settle editor/confirmation before fixture selection");
-        if (command.action === "fixture-reset") resetMemoryFixture();
-        else selectMemoryFixture(command.action);
+        if (command.action === "fixture-reset") resetSummaryFixture();
+        else selectSummaryFixture(command.action);
         const refresh = [...panel.querySelectorAll("button")].find((button) =>
           ["Refresh", "Retry loading", "Retry connection"].includes(
             name(button),
@@ -1414,7 +1414,7 @@
       )
         throw Error("Presentation-only action refused");
       else if (command.action === "close") {
-        resetMemoryFixture();
+        resetSummaryFixture();
         target("Close memory").click();
       } else if (command.action === "rebuild-preflight") {
         memoryStage = "history-navigation";

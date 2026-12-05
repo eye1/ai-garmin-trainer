@@ -1162,21 +1162,10 @@ function createField(field) {
       option.textContent =
         {
           GARMIN_AUTO_SYNC: { true: "On", false: "Off" },
-          MEMORY_ENABLED: { true: "On", false: "Off" },
           SUMMARY_ENABLED: { true: "On", false: "Off" },
           SUMMARY_MODEL: {
             unselected: "Unselected",
             "gpt-6-luna": "OpenAI · gpt-6-luna",
-          },
-          MEMORY_EMBEDDING_PROVIDER: {
-            openai: "OpenAI-compatible",
-            ollama: "Local Ollama",
-            deterministic: "Deterministic (test only)",
-          },
-          MEMORY_EXTRACTION_MODE: {
-            llm: "Cloud AI with rule-based fallback",
-            deterministic: "Local rules only",
-            off: "Off — no new ingestion",
           },
         }[field.key]?.[value] ?? value;
       input.append(option);
@@ -1192,18 +1181,8 @@ function createField(field) {
     }
     if (field.type === "number") {
       input.required = true;
-      input.min =
-        field.key === "SUMMARY_CHAR_LIMIT"
-          ? "1000"
-          : field.key === "MEMORY_EMBEDDING_DIMS"
-            ? "8"
-            : "1";
-      input.max =
-        field.key === "SUMMARY_CHAR_LIMIT"
-          ? "20000"
-          : field.key === "MEMORY_EMBEDDING_DIMS"
-            ? "65536"
-            : "300000";
+      input.min = "1000";
+      input.max = "20000";
       input.step = "1";
     }
     if (field.key.endsWith("_MODEL")) input.required = true;

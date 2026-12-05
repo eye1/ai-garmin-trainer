@@ -264,7 +264,6 @@ export function seed(
     validateSettings({
       DATABASE_PATH: path,
       AI_PROVIDER: "ollama",
-      MEMORY_ENABLED: "false",
     });
   } finally {
     db.close();

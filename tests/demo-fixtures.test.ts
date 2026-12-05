@@ -159,9 +159,6 @@ describe("demo dataset builder", () => {
     expect(settings.fields).toMatchObject({
       DATABASE_PATH: result.database,
       AI_PROVIDER: "ollama",
-      MEMORY_ENABLED: "true",
-      MEMORY_EMBEDDING_PROVIDER: "deterministic",
-      MEMORY_EXTRACTION_MODE: "off",
     });
     expect(settings.fields.OLLAMA_BASE_URL).toMatch(
       /^http:\/\/127\.0\.0\.1:\d+\/v1$/,

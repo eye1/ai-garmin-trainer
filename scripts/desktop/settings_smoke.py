@@ -288,7 +288,7 @@ def live_scenario(run, captures, fixture=None):
             if action == 'liveRotate':
                 if (
                     not observed['pendingRestart']
-                    or saved['fields']['MEMORY_EMBEDDING_DIMS'] != '2048'
+                    or saved['fields']['SUMMARY_CHAR_LIMIT'] != '7000'
                 ):
                     raise ValueError('Mixed restart-only settings feedback missing')
                 model_settings(run, 'entry_legacy_openai', write=True)
