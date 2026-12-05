@@ -27,6 +27,18 @@ Discovery reads the [catalog](smoke-commands.md), never prepares/builds/launches
 3. Synthetic default needs no personal-input approval. History/Settings selection: `npm run smoke:prepare -- --scratch "$scratch"`; stdout object with `prepared` → `<prepared>/selection.json` (disposition is separate). Never discover normal DB/settings/env/keys/tokens; private routes require current exact [grant/provenance](smoke-inputs.md).
 4. `npm ci` when needed; ordinary: `npm run desktop:build` (full unsigned ARM64). Debug builds/verifies host/resources; `--resources-ready` mismatch refuses. Existing output is not identity. Settle any cold `npm run knip` (it writes Jiti config cache under `node_modules/.cache/jiti`) before `desktop:build`; Vitest's temporary ESLint probes use reserved Git-ignored names, so they do not affect ordinary source identity. Do not overlap full validation with the ordinary build: type generation and Next build can share output. Only ordinary runner has narrow driver reuse; others need exact full source. [Build identity](smoke/ownership.md#ordinary-build-identity-and-current-driver-reuse).
 
+For ordinary smoke on macOS, run this from the task checkout after tool setup and dependency install. The subshell keeps the build and smoke in the same shell context, including PATH exports and nesting:
+
+```bash
+(
+  cd -P . &&
+    scratch="$(pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create)" &&
+    npm run desktop:build &&
+    npm run smoke:ordinary -- --scratch "$scratch" \
+      --bundle "$PWD/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Outbeat.app"
+)
+```
+
 ## Run and judge
 
 - Ordinary defaults full/two-instance **behavior**, with no successful-run PNGs until explicitly selected. Use `--plan-only` to inspect finite image opportunities, then `--capture KEY=REASON` and `--image-basis` for actual changed visual invariants/adjacent risks; [image selection](smoke/ownership.md#full-baseline-and-captures) owns syntax, omissions and compatibility. Nonvisual work records justified Screenshot N/A plus actual behavioral results; zero images is never a visual pass. Feature scope requires reviewed impact/basis and named groups. Shared native/controller/admission/config/DB/process/identity/mask/UI or uncertainty needs **full plus affected features**; saved task obligations remain. [Selection contract](smoke/ownership.md#risk-selected-ordinary-feature-smoke).

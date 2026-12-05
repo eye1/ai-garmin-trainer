@@ -22,9 +22,14 @@ from smoke_build import build_inputs, preparation_lock
 VERSION = 2
 MODE = 'ordinary-release/v2'
 NPM_LAUNCH_HINT = (
-    ' Only npm_config_* or PATH differs, which matches a launch outside npm run: start through'
-    ' plain npm run with the matching entry (for the ordinary smoke, npm run smoke:ordinary -- ...)'
+    '. Only npm_config_* settings (and possibly PATH) differ: start through plain npm run'
+    ' with the matching entry (for the ordinary smoke, npm run smoke:ordinary -- ...)'
     ' on the existing build; this is not a rebuild.'
+)
+PATH_ONLY_HINT = (
+    '. Only PATH differs: use the same shell context as the build, including PATH exports and'
+    ' shell nesting, then rerun plain npm run smoke:ordinary -- ... on the existing build;'
+    ' this is not a rebuild.'
 )
 EXTERNAL = frozenset(
     [
@@ -249,26 +254,26 @@ def environment_difference(original, current):
     )
 
 
-def npm_launch_only(value, current):
-    """True when the only context difference is npm_config_* or PATH variables.
-
-    That is the signature of a launch outside `npm run`, which changes no build input.
-    """
+def environment_recovery_hint(value, current):
+    """Offer specific recovery only for known PATH and npm configuration differences."""
     original = value.get('buildContextComponents')
     if not isinstance(original, dict) or original.keys() != current['components'].keys():
-        return False
+        return ''
     changed = [
         name for name in current['components'] if original[name] != current['components'][name]
     ]
     if changed != ['environment']:
-        return False
+        return ''
     groups = environment_changes(original['environment'], current['components']['environment'])
     if groups is None:
-        return False
-    names = set().union(*groups.values())
-    return bool(names) and all(
-        name.upper() == 'PATH' or name.upper().startswith('NPM_CONFIG_') for name in names
-    )
+        return ''
+    names = {name.upper() for group in groups.values() for name in group}
+    if names == {'PATH'}:
+        return PATH_ONLY_HINT
+    npm_names = names - {'PATH'}
+    if npm_names and all(name.startswith('NPM_CONFIG_') for name in npm_names):
+        return NPM_LAUNCH_HINT
+    return ''
 
 
 def context_difference(value, current):
@@ -339,7 +344,7 @@ def verify_ordinary(repo, bundle, source, inventory, workspace=None):
             'Never rebind provenance or rebuild a remotely selected candidate'
         )
     if value['buildContext'] != context:
-        hint = NPM_LAUNCH_HINT if npm_launch_only(value, captured_context) else ''
+        hint = environment_recovery_hint(value, captured_context)
         raise ValueError(
             'Ordinary build inputs/context mismatch: '
             + context_difference(value, captured_context)
