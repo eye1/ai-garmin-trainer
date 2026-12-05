@@ -21,13 +21,15 @@ release_note_required: true
 - Operator-facing summary of the change.
 ```
 
-| Field                   | Value                                                                 |
-| ----------------------- | --------------------------------------------------------------------- |
-| `task`                  | `T` plus four digits, matching the filename                           |
-| `pr`                    | `pending` until known, then the PR number; `none` when there is no PR |
-| `category`              | `Added`, `Changed`, `Fixed`, `Removed`, `Security` or `Internal`      |
-| `release_note_required` | `true` for a published note, `false` for a no-note marker             |
-| `reason`                | Only on `false`: why no note is required                              |
+| Field                   | Value                                                            |
+| ----------------------- | ---------------------------------------------------------------- |
+| `task`                  | `T` plus four digits, matching the filename                      |
+| `pr`                    | `pending`, `none` (no PR), or a positive PR number               |
+| `category`              | `Added`, `Changed`, `Fixed`, `Removed`, `Security` or `Internal` |
+| `release_note_required` | `true` for a published note, `false` for a no-note marker        |
+| `reason`                | Only on `false`: why no note is required                         |
+
+You can leave `pr: pending` through merge. If the number is useful, include it in a push you already need to make; do not make a separate push just to add it. The squash-merge title records the PR number (`(#NNN)`).
 
 Every field is one `key: value` line; unknown and duplicate fields are refused. A required fragment must have a body, which is copied verbatim under its category. Write one bullet with the outcome for the operator, plus at most two short sub-bullets for a required action (such as a migration or recovery step) or a limitation. Leave the implementation story to the PR, and keep task IDs out of the bullet text. Mention a migration or recovery step when there is one.
 
