@@ -7,7 +7,7 @@ import type {
 } from "./debug-types";
 export type { LlmDebugProviderCall, LlmDebugTrace } from "./debug-types";
 import { safeFailureDiagnostic } from "./provider-errors";
-import { isMutationTool } from "./tool-step-diagnostics";
+import { hasToolEffect } from "./tool-effects";
 
 const LLM_DEBUG_TRACE_CAPS = {
   string: 1200,
@@ -37,7 +37,9 @@ type DebuggableToolStep = Pick<
 };
 
 function failedMutation(step: DebuggableToolStep): boolean {
-  return step.status !== "succeeded" && isMutationTool(step.tool);
+  return (
+    step.status !== "succeeded" && hasToolEffect(step.tool, "planningSave")
+  );
 }
 
 function compactString(value: string, max: number): BoundedResult {
@@ -112,14 +114,7 @@ export function debugProviderCall(input: {
     const bounded = boundedDebugValue(
       call.toolName === "completeTrainerTurn"
         ? { historicalResponseContent: "omitted" }
-        : [
-              "saveTrainingPlan",
-              "saveWeeklyDocuments",
-              "saveWeeklyKpis",
-              "saveKpiRecipes",
-              "proposeWeeklyDocuments",
-              "applyWeeklyProposal",
-            ].includes(call.toolName)
+        : hasToolEffect(call.toolName, "planningSave")
           ? { documentContent: "omitted" }
           : call.input,
     );
@@ -174,8 +169,6 @@ export function buildLlmDebugTrace(input: {
       "saveKpiRecipes",
       "refreshKpiMeasurements",
       "saveWeeklyDocuments",
-      "proposeWeeklyDocuments",
-      "applyWeeklyProposal",
     ].includes(step.tool),
   );
   const documentContext = weeklyTurn || input.planningPreloaded;
@@ -228,7 +221,6 @@ export function buildLlmDebugTrace(input: {
               "getWeeklyPlan",
               "getWeeklyKpis",
               "getKpiProgress",
-              "proposeWeeklyDocuments",
             ].includes(step.tool)
           ? { documentContent: "omitted; see compact step summary" }
           : step.result,

@@ -6,9 +6,9 @@ import {
   type PlanningPreload,
 } from "./planning-preload";
 import type { KpiLookupRecovery, KpiRead } from "../weekly/kpi-contracts";
+import { conversationInterruption } from "../chat/conversation-interruption";
 import {
   ConversationCapacityError,
-  conversationInterruption,
   type ConversationRequest,
 } from "../chat/conversation-replay";
 import {
@@ -30,6 +30,7 @@ import {
   groundingForSteps,
   renderToolSteps,
 } from "./tool-evidence";
+import { hasToolEffect } from "./tool-effects";
 import { selectSafeToolCalls } from "./tool-selection";
 import {
   failedStep,
@@ -210,14 +211,9 @@ function synthesisEvidenceForSteps(steps: TrainerToolStep[]): string {
     .map((step) => {
       if (planningReadInvalidated(step, steps))
         return `Evidence step ${step.index}: ${step.tool} is historical and invalidated by a later mutation attempt; read again before treating it as current.`;
-      if (
-        step.status === "succeeded" &&
-        ["saveWeeklyDocuments", "saveWeeklyKpis", "saveKpiRecipes"].includes(
-          step.tool,
-        )
-      )
+      if (step.status === "succeeded" && hasToolEffect(step.tool, "weeklySave"))
         return `Evidence step ${step.index}: ${step.tool} succeeded. ${JSON.stringify(step.result)}`;
-      if (WEEKLY_SAVE_GROUP.includes(step.tool) && step.status !== "succeeded")
+      if (hasToolEffect(step.tool, "weeklySave") && step.status !== "succeeded")
         return `Evidence step ${step.index}: ${step.tool} ${step.status} (${step.reason ?? "unknown"}${step.detail ? ` — ${describeDetail(step.detail)}` : ""}). ${step.status === "rejected" ? "Nothing was saved." : "It may or may not have been saved."} ${step.summary}`;
       if (
         step.tool === "getWeeklyKpis" &&
@@ -380,7 +376,7 @@ function genericToolLimitationText(steps: TrainerToolStep[]): string | null {
     };
     return `This plan save was rejected. ${reasons[failed.reason ?? ""] ?? "The proposed save did not meet the supported plan-edit requirements. Read the current plan and check the requested changes before retrying."} The rejected save did not change the plan.`;
   }
-  if (WEEKLY_SAVE_GROUP.includes(failed.tool))
+  if (hasToolEffect(failed.tool, "weeklySave"))
     return weeklySaveLimitationText(failed, steps);
   const reason = failed.reason ? ` Reason: ${failed.reason}.` : "";
   const detail = failed.detail ? ` (${describeDetail(failed.detail)})` : "";
@@ -388,7 +384,7 @@ function genericToolLimitationText(steps: TrainerToolStep[]): string | null {
 }
 
 function unrecoveredWeeklySave(steps: TrainerToolStep[]) {
-  const saves = steps.filter((step) => WEEKLY_SAVE_GROUP.includes(step.tool));
+  const saves = steps.filter((step) => hasToolEffect(step.tool, "weeklySave"));
   const last = saves.at(-1);
   return last &&
     last.status !== "succeeded" &&
@@ -460,13 +456,7 @@ function toolFailureLimitationText(steps: TrainerToolStep[]): string {
 function savedPlanningResultText(steps: TrainerToolStep[]): string {
   const saved = steps.filter(
     (step) =>
-      step.status === "succeeded" &&
-      [
-        "saveTrainingPlan",
-        "saveWeeklyDocuments",
-        "saveWeeklyKpis",
-        "saveKpiRecipes",
-      ].includes(step.tool),
+      step.status === "succeeded" && hasToolEffect(step.tool, "planningSave"),
   );
   return saved.length
     ? ` Already saved: ${saved.map((step) => `${step.tool}: ${step.summary}`).join("; ")}. These successful writes remain saved; separate operations are not atomic together.`
@@ -582,19 +572,13 @@ export async function orchestrateTrainerChat(
   }
 }
 
-const WEEKLY_SAVE_GROUP: readonly string[] = [
-  "saveWeeklyDocuments",
-  "saveWeeklyKpis",
-  "saveKpiRecipes",
-];
-
 function priorSaveBlocks(steps: TrainerToolStep[], tool: string): boolean {
   if (tool === "saveTrainingPlan")
     return steps.some((step) => step.tool === "saveTrainingPlan");
-  const prior = steps.filter((step) => WEEKLY_SAVE_GROUP.includes(step.tool));
+  const prior = steps.filter((step) => hasToolEffect(step.tool, "weeklySave"));
   if (!prior.length) return false;
   const weeklyRetry =
-    (tool === "saveWeeklyKpis" || tool === "saveWeeklyDocuments") &&
+    hasToolEffect(tool, "correctableWeeklySave") &&
     prior.length === 1 &&
     isCorrectableWeeklyRejection(prior[0]);
   return !weeklyRetry;
@@ -687,15 +671,7 @@ async function orchestrateTurn(
       .filter(
         (step) =>
           step.status === "succeeded" &&
-          [
-            "saveTrainingPlan",
-            "saveWeeklyDocuments",
-            "saveWeeklyKpis",
-            "saveKpiRecipes",
-            "refreshKpiMeasurements",
-            "runGarminSync",
-            "forceRefreshActivityDetail",
-          ].includes(step.tool),
+          hasToolEffect(step.tool, "localAction"),
       )
       .map((step) => step.tool);
     const fallback =
@@ -953,12 +929,7 @@ async function orchestrateTurn(
         break;
       }
       if (
-        [
-          "saveTrainingPlan",
-          "saveWeeklyDocuments",
-          "saveWeeklyKpis",
-          "saveKpiRecipes",
-        ].includes(accepted.toolName) &&
+        hasToolEffect(accepted.toolName, "planningSave") &&
         priorSaveBlocks(steps, accepted.toolName)
       ) {
         const allSteps = [
@@ -1052,7 +1023,7 @@ async function orchestrateTurn(
       if (step.status !== "succeeded") {
         if (
           isCorrectableWeeklyRejection(step) &&
-          steps.filter((value) => WEEKLY_SAVE_GROUP.includes(value.tool))
+          steps.filter((value) => hasToolEffect(value.tool, "weeklySave"))
             .length === 1
         ) {
           skippedForTurnBudget = 0;

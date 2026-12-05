@@ -2,6 +2,7 @@ import {
   validProgressCounters,
   type TrainerProgress,
 } from "@/lib/ai/trainer-progress";
+import { hasToolEffect } from "@/lib/ai/tool-effects";
 import type { Dispatch, SetStateAction } from "react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
@@ -771,13 +772,8 @@ export function useChatFeature({
           loadWeekly &&
           event.assistantMessage.grounding?.toolSteps?.some(
             (step) =>
-              [
-                "saveWeeklyDocuments",
-                "saveWeeklyKpis",
-                "saveKpiRecipes",
-                "refreshKpiMeasurements",
-                "applyWeeklyProposal",
-              ].includes(step.tool) && step.status === "succeeded",
+              step.status === "succeeded" &&
+              hasToolEffect(step.tool, "refreshesWeeklyView"),
           )
         )
           runInBackground(loadWeekly());
@@ -838,13 +834,8 @@ export function useChatFeature({
           loadWeekly &&
           payload.toolEvidence?.toolSteps?.some(
             (step) =>
-              [
-                "saveWeeklyDocuments",
-                "saveWeeklyKpis",
-                "saveKpiRecipes",
-                "refreshKpiMeasurements",
-                "applyWeeklyProposal",
-              ].includes(step.tool) && step.status === "succeeded",
+              step.status === "succeeded" &&
+              hasToolEffect(step.tool, "refreshesWeeklyView"),
           )
         )
           runInBackground(loadWeekly());

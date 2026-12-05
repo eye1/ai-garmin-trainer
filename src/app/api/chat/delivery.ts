@@ -20,7 +20,7 @@ import { generateChatTurn, completeChatTurn } from "@/lib/chat/composition";
 import {
   ConversationInterruptionError,
   conversationInterruption,
-} from "@/lib/chat/conversation-replay";
+} from "@/lib/chat/conversation-interruption";
 
 import {
   LocalFailure,

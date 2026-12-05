@@ -14,6 +14,7 @@ const groups = [
       "provider-errors",
       "reliability-fixtures",
       "tool-contracts",
+      "tool-effects",
       "tool-error-detail",
       "tool-evidence",
       "tool-execution-context",
@@ -95,6 +96,7 @@ const groups = [
     [
       "contracts",
       "context-ports",
+      "conversation-interruption",
       "conversation-policy",
       "title-privacy",
       "conversation-replay",

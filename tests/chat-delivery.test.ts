@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ChatTurnAnswer, PreparedChatTurn } from "@/lib/chat/turn";
 import type { StoredChatMessage } from "@/lib/chat/contracts";
+import { conversationInterruption } from "@/lib/chat/conversation-interruption";
 
 const f = vi.hoisted(() => ({
   generate: vi.fn(),
@@ -15,7 +16,11 @@ vi.mock("@/lib/chat/context", () => ({
   activeTranscriptContext: (messages: StoredChatMessage[]) =>
     messages.map((m) => m.content),
 }));
-import { jsonResponse, streamingResponse } from "@/app/api/chat/delivery";
+import {
+  jsonResponse,
+  safeChatFailureMessage,
+  streamingResponse,
+} from "@/app/api/chat/delivery";
 
 const userRecord: StoredChatMessage = {
   id: "u",
@@ -58,6 +63,33 @@ beforeEach(() => {
     f.order.push("complete");
     return { assistantRecord, messages: [userRecord, assistantRecord] };
   });
+});
+
+it("reports completed weekly saves and measurement refreshes after interruption", () => {
+  const earlier = conversationInterruption(
+    new Error("conversation_context_invalidated"),
+    [{ tool: "runGarminSync", status: "succeeded" }],
+  );
+  const error = conversationInterruption(earlier, [
+    { tool: "runGarminSync", status: "succeeded" },
+    { tool: "saveWeeklyKpis", status: "succeeded" },
+    { tool: "saveKpiRecipes", status: "succeeded" },
+    { tool: "refreshKpiMeasurements", status: "succeeded" },
+    { tool: "refreshKpiMeasurements", status: "succeeded" },
+    { tool: "saveWeeklyDocuments", status: "rejected" },
+    { tool: "getWeeklyKpis", status: "succeeded" },
+  ]);
+  expect(error).toMatchObject({
+    completedActions: [
+      "runGarminSync",
+      "saveWeeklyKpis",
+      "saveKpiRecipes",
+      "refreshKpiMeasurements",
+    ],
+  });
+  expect(safeChatFailureMessage(error)).toContain(
+    "Completed actions before interruption: runGarminSync, saveWeeklyKpis, saveKpiRecipes, refreshKpiMeasurements.",
+  );
 });
 
 it("emits all final deltas before requesting completion and done after completion", async () => {

@@ -11,6 +11,7 @@ import type { TrainerToolExecutionInput } from "./tool-execution-input";
 import type { TrainerToolStep } from "./tool-types";
 import type { TrainerToolPorts } from "./tool-ports";
 import { describeDetail, exceptionDetail } from "./tool-error-detail";
+import { hasToolEffect } from "./tool-effects";
 
 export async function executeTrainerTool(
   input: TrainerToolExecutionInput,
@@ -100,15 +101,9 @@ export async function executeTrainerTool(
   } catch (error) {
     const detail = exceptionDetail(
       error,
-      input.toolName === "runGarminSync" ||
-        input.toolName === "forceRefreshActivityDetail",
+      hasToolEffect(input.toolName, "connectorAction"),
     );
-    const mutating = [
-      "saveWeeklyDocuments",
-      "saveWeeklyKpis",
-      "saveKpiRecipes",
-      "saveTrainingPlan",
-    ].includes(input.toolName);
+    const mutating = hasToolEffect(input.toolName, "planningSave");
     return {
       index: input.index,
       tool: input.toolName,

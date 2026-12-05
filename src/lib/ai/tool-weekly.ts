@@ -9,8 +9,7 @@ import {
   isDomainRejection,
   rejectionDetail,
 } from "./tool-error-detail";
-
-const MUTATING_WEEKLY_TOOLS = ["saveWeeklyKpis", "saveWeeklyDocuments"];
+import { hasToolEffect } from "./tool-effects";
 
 const KPI_PROGRESS_TOOL_MAX_WEEKS = 12;
 export function executeWeeklyTool(
@@ -115,7 +114,7 @@ function weeklyFailureStep(
   input: TrainerToolExecutionInput,
   error: unknown,
 ): TrainerToolStep {
-  const mutation = MUTATING_WEEKLY_TOOLS.includes(input.toolName);
+  const mutation = hasToolEffect(input.toolName, "correctableWeeklySave");
   if (isDomainRejection(error)) {
     const detail = rejectionDetail(error);
     return {

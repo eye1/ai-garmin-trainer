@@ -7,6 +7,7 @@ import type { WeeklyRead, WeeklyTurn } from "../weekly/contracts";
 import type { KpiRead } from "../weekly/kpi-contracts";
 import type { TrainerToolStep } from "./tool-types";
 import { isCorrectableWeeklyRejection } from "./tool-step-diagnostics";
+import { hasToolEffect } from "./tool-effects";
 import type {
   PlanningPreload,
   PlanningWeek,
@@ -67,13 +68,7 @@ export function readPlanningPreload(
 
 export function invalidatesWeeklyEvidence(step: TrainerToolStep): boolean {
   if (isCorrectableWeeklyRejection(step)) return false;
-  return [
-    "saveWeeklyDocuments",
-    "saveWeeklyKpis",
-    "saveKpiRecipes",
-    "refreshKpiMeasurements",
-    "runGarminSync",
-  ].includes(step.tool);
+  return hasToolEffect(step.tool, "invalidatesWeeklyEvidence");
 }
 
 function supersedesWeek(
