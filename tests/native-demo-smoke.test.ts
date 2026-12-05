@@ -31,7 +31,7 @@ function load(options: { demo?: boolean; ordinary?: boolean } = {}) {
   document.body.innerHTML = `<section aria-label="AI trainer dashboard" data-renderer-ready="true">
     <div class="weekly-plan-panel">
       <nav class="weekly-tabs">
-        ${["Current week", "Next week", "General Plan", "Progress", "History"]
+        ${["Current week", "Next week", "General Plan", "Charts", "History"]
           .map(
             (tab) =>
               `<button type="button" aria-pressed="false">${tab}</button>`,

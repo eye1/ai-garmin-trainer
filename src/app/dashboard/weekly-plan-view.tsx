@@ -57,7 +57,7 @@ export function WeeklyPlanView({
             ["current", "Current week"],
             ["upcoming", "Next week"],
             ["general", "General Plan"],
-            ["progress", "Progress"],
+            ["progress", "Charts"],
             ["history", "History"],
           ] as const
         )

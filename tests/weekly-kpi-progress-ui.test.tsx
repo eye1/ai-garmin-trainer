@@ -352,7 +352,7 @@ it("immediately reloads all charts, keeps the select while loading and ignores s
     }),
   );
   render(<ProgressView />);
-  fireEvent.click(screen.getByRole("button", { name: "Progress" }));
+  fireEvent.click(screen.getByRole("button", { name: "Charts" }));
   expect(pending[0]).toMatchObject({
     from: "2026-09-07",
     through: "2026-11-09",
@@ -414,7 +414,7 @@ it("immediately reloads all charts, keeps the select while loading and ignores s
   fireEvent.click(screen.getByRole("button", { name: "Current week" }));
   await screen.findByText(/No goals saved for this plan/);
   vi.setSystemTime(new Date("2026-11-18T12:00:00Z"));
-  fireEvent.click(screen.getByRole("button", { name: "Progress" }));
+  fireEvent.click(screen.getByRole("button", { name: "Charts" }));
   expect(pending[4]).toMatchObject({
     from: "2025-11-10",
     through: "2026-11-16",
@@ -446,7 +446,7 @@ it("keeps the chosen period and failure-only retry after a failed reload", async
     }),
   );
   render(<ProgressView />);
-  fireEvent.click(screen.getByRole("button", { name: "Progress" }));
+  fireEvent.click(screen.getByRole("button", { name: "Charts" }));
   await screen.findByRole("alert");
   fireEvent.change(screen.getByRole("combobox", { name: "Period" }), {
     target: { value: "6m" },

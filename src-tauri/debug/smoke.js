@@ -4286,7 +4286,7 @@
     if (["current", "progress", "next"].includes(command.action)) {
       const label = {
         current: "Current week",
-        progress: "Progress",
+        progress: "Charts",
         next: "Next week",
       }[command.action];
       const buttons = [
@@ -4492,6 +4492,7 @@
       "Next week",
       "General Plan",
       "Progress",
+      "Charts",
       "History",
       "Back to chat",
       "Plan",
@@ -5084,7 +5085,7 @@
     next: "Next week",
     general: "General Plan",
     history: "History",
-    progress: "Progress",
+    progress: "Charts",
   };
   const demoRegions = {
     chat: ".transcript",
@@ -5334,7 +5335,7 @@
             demoUnique(demoRegions.health),
           );
         } else {
-          demoClick(target("Progress", ".weekly-tabs button"));
+          demoClick(target("Charts", ".weekly-tabs button"));
         }
         break;
       case "panel-state": {
