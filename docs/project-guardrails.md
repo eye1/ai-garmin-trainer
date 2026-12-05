@@ -47,6 +47,12 @@ Resolution follows aliases, extensions/indexes and canonical identities. Imports
 
 This is not package-internal, arbitrary alias or object/prototype/callback capability-flow analysis, a filesystem sandbox, or proof of privacy/coaching semantics. Review aliased loaders and passed capabilities. Feature-specific dependency suites additionally check type-inclusive inner closures; [SQL](architecture/analytics-and-local-data.md) and [AI](architecture/ai-and-chat.md) map their runtime/adapter tests.
 
+### Capability owners
+
+The [`capabilityOwners` table](../scripts/architecture-policy.mjs) lists which files can import capability packages at runtime or use `process.env` anywhere in `src`, and which backend files (`lib/` and `app/api/`) can reference the global `fetch`. Type-only imports and lexical shadows do not count as capability uses. Existing layer, client, storage and math restrictions still apply to owners.
+
+A `capability-owner` violation names the file, line and owner for a direct use. Call the owner's port instead or have the new owner and its reason reviewed in the table. Remove entries when the owning use disappears. The check does not trace capabilities passed through aliases or objects.
+
 ### Feature/layer ownership (runtime and erased contracts)
 
 `scripts/backend-roles.mjs` explicitly classifies every backend file as domain, application, adapter, composition or delivery, with separate presentation ownership. Unreachable/unclassified source fails too; folders outside lib/api are no escape. New files require reviewed ownership, not suppression. Operational scripts remain outer entrypoints with lint/Knip/type/test coverage.

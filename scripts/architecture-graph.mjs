@@ -8,6 +8,7 @@ import {
   serverOwner,
   mathRoot,
   ambientCapabilities,
+  capabilityOwners,
   moduleVisitors,
 } from "./architecture-policy.mjs";
 
@@ -16,13 +17,40 @@ import {
   allowedLayers,
   allowedExternalDependency,
   presentationModules,
+  isBackendFile,
 } from "./backend-roles.mjs";
 
 const codeExtension = /\.(?:[cm]?[jt]sx?)$/;
 const linter = new Linter();
+const ownerTablePath = "scripts/architecture-policy.mjs";
+const ownerGuide = "docs/project-guardrails.md#capability-owners";
 
-function collect(text, filename) {
-  const result = { client: false, imports: [], capabilities: [], errors: [] };
+function collectGlobalUses(scope, policies) {
+  const references = [
+    ...scope.through,
+    ...scope.variables.flatMap(({ defs, references }) =>
+      defs.length ? [] : references,
+    ),
+  ];
+  const uses = [];
+  for (const { identifier, isValueReference } of references) {
+    if (!isValueReference || identifier.parent.type === "TSTypeQuery") continue;
+    for (const [capability, { globalReference }] of policies) {
+      if (globalReference(identifier))
+        uses.push({ capability, line: identifier.loc.start.line });
+    }
+  }
+  return uses;
+}
+
+function collect(text, filename, globalPolicies) {
+  const result = {
+    client: false,
+    imports: [],
+    capabilities: [],
+    globalUses: [],
+    errors: [],
+  };
   const messages = linter.verify(
     text,
     [
@@ -42,6 +70,12 @@ function collect(text, filename) {
                     Program(node) {
                       result.client = node.body.some(
                         (item) => item.directive === "use client",
+                      );
+                    },
+                    "Program:exit"(node) {
+                      result.globalUses = collectGlobalUses(
+                        context.sourceCode.getScope(node),
+                        globalPolicies,
                       );
                     },
                     ...moduleVisitors(
@@ -81,7 +115,54 @@ function collect(text, filename) {
   return result;
 }
 
-export function checkArchitecture(root, roles = backendRoles) {
+function reportCapabilityOwners(graph, label, policies, report) {
+  for (const [
+    capability,
+    { packagePattern, backendOnly, owners },
+  ] of policies) {
+    const ownerFiles = Object.keys(owners);
+    const unused = new Set(ownerFiles);
+    for (const [file, node] of graph) {
+      const name = label(file);
+      if (backendOnly && !isBackendFile(name)) continue;
+      const uses = packagePattern
+        ? node.edges.filter(
+            ({ kind, specifier }) =>
+              kind === "external" && packagePattern.test(specifier),
+          )
+        : node.globalUses.filter((use) => use.capability === capability);
+      for (const { line, specifier } of uses) {
+        if (Object.hasOwn(owners, name)) {
+          unused.delete(name);
+          continue;
+        }
+        const use = packagePattern
+          ? `runtime import of ${specifier}`
+          : `global ${capability} use`;
+        const ownership = ownerFiles.length
+          ? `is owned by ${ownerFiles.join(", ")}; call the owner's port instead, or`
+          : "has no owners;";
+        report(
+          "capability-owner",
+          [`${name}:${line}`],
+          `${use} ${ownership} add this file to capabilityOwners in ${ownerTablePath} with a reviewed reason (${ownerGuide})`,
+        );
+      }
+    }
+    for (const name of unused)
+      report(
+        "capability-owner",
+        [name],
+        `stale owner for ${capability}: file is missing or no longer uses this capability; remove its entry from capabilityOwners in ${ownerTablePath} (${ownerGuide})`,
+      );
+  }
+}
+
+export function checkArchitecture(
+  root,
+  roles = backendRoles,
+  ownerPolicy = capabilityOwners,
+) {
   root = fs.realpathSync(root);
   const src = path.join(root, "src");
   const configPath = path.join(root, "tsconfig.json");
@@ -116,11 +197,15 @@ export function checkArchitecture(root, roles = backendRoles) {
     .map((file) => fs.realpathSync(file))
     .sort();
   const graph = new Map();
+  const policies = Object.entries(ownerPolicy);
+  const globalPolicies = policies.filter(
+    ([, policy]) => policy.globalReference,
+  );
   const diagnostics = new Set();
   const report = (category, witness, detail) =>
     diagnostics.add(`${category}: ${witness.join(" -> ")}: ${detail}`);
   for (const file of files) {
-    const node = collect(fs.readFileSync(file, "utf8"), file);
+    const node = collect(fs.readFileSync(file, "utf8"), file, globalPolicies);
     graph.set(file, node);
     for (const error of node.errors)
       report("analysis", [`${label(file)}:${error.line}`], error.message);
@@ -164,6 +249,7 @@ export function checkArchitecture(root, roles = backendRoles) {
     });
     node.edges = node.ownershipEdges.filter((edge) => edge.runtime);
   }
+  reportCapabilityOwners(graph, label, policies, report);
 
   for (const [file] of graph) {
     const name = label(file);

@@ -16,6 +16,148 @@ export const ambientCapabilities = [
   "Function",
 ];
 
+function propertyName(node) {
+  const key = node.type === "MemberExpression" ? node.property : node.key;
+  if (!node.computed && key.type === "Identifier") return key.name;
+  if (key.type === "Literal") return key.value;
+}
+
+function globalFetch(identifier) {
+  const { name, parent } = identifier;
+  if (name === "fetch") return true;
+  return (
+    (name === "globalThis" || name === "global") &&
+    parent.type === "MemberExpression" &&
+    parent.object === identifier &&
+    propertyName(parent) === "fetch"
+  );
+}
+
+function processEnvironment(identifier) {
+  if (identifier.name !== "process") return false;
+  const { parent } = identifier;
+  if (parent.type === "MemberExpression")
+    return parent.object === identifier && propertyName(parent) === "env";
+  const pattern =
+    parent.type === "VariableDeclarator" && parent.init === identifier
+      ? parent.id
+      : parent.type === "AssignmentExpression" && parent.right === identifier
+        ? parent.left
+        : null;
+  return (
+    pattern?.type === "ObjectPattern" &&
+    pattern.properties.some(
+      (property) =>
+        property.type === "Property" && propertyName(property) === "env",
+    )
+  );
+}
+
+export const capabilityOwners = {
+  "better-sqlite3": {
+    packagePattern: /^better-sqlite3$/,
+    owners: {
+      "lib/db/connection.ts": "Opens the shared application database.",
+      "lib/db/desktop-preflight.ts":
+        "Checks a prospective desktop database before adoption.",
+      "lib/diagnostics/doctor.ts": "Probes database health during maintenance.",
+      "lib/ai/analytics/sqlite-execution.ts":
+        "Opens the bounded analytics reader.",
+      "lib/ai/analytics/recipe-execution.ts":
+        "Prepares SQLite for isolated recipe execution.",
+    },
+  },
+  "drizzle-orm": {
+    packagePattern: /^drizzle-orm(?:\/|$)/,
+    owners: { "lib/db/schema.ts": "Declares the SQLite tables and columns." },
+  },
+  "@ai-sdk/*": {
+    packagePattern: /^@ai-sdk\//,
+    owners: {
+      "lib/ai/providers.ts": "Creates the selected model provider.",
+      "lib/ai/chatgpt-transport.ts":
+        "Binds the ChatGPT subscription transport to the SDK.",
+    },
+  },
+  ai: {
+    packagePattern: /^ai$/,
+    owners: {
+      "lib/ai/chatgpt-generation.ts": "Runs subscription streaming generation.",
+      "lib/ai/chatgpt-transport.ts":
+        "Handles SDK errors at the subscription transport boundary.",
+      "lib/ai/provider-generation.ts":
+        "Runs trainer generation through the SDK.",
+      "lib/ai/provider-tool-definitions.ts":
+        "Maps trainer tool contracts to SDK definitions.",
+      "lib/memory/extraction-adapter.ts": "Runs memory extraction generation.",
+      "lib/memory/summary-provider.ts": "Runs typed memory summary generation.",
+    },
+  },
+  "fit-file-parser": {
+    packagePattern: /^fit-file-parser$/,
+    owners: {
+      "lib/garmin/official-fit.ts": "Decodes official Garmin FIT bytes.",
+    },
+  },
+  "@resvg/resvg-wasm": {
+    packagePattern: /^@resvg\/resvg-wasm$/,
+    owners: {
+      "lib/local-data/activity-image-renderer.ts":
+        "Rasterizes activity images.",
+    },
+  },
+  child_process: {
+    packagePattern: /^(?:node:)?child_process$/,
+    owners: {
+      "lib/db/writer-ownership.ts": "Checks for competing database writers.",
+      "lib/diagnostics/doctor.ts": "Runs local maintenance probes.",
+      "lib/ai/analytics/recipe-execution.ts":
+        "Launches the isolated analytics recipe process.",
+    },
+  },
+  "raw network": {
+    packagePattern: /^(?:(?:node:)?(?:http|https|http2|net|tls|dgram)|undici)$/,
+    owners: {
+      "lib/ai/chatgpt-connection.ts":
+        "Handles the loopback subscription authorization callback.",
+    },
+  },
+  fetch: {
+    globalReference: globalFetch,
+    backendOnly: true,
+    owners: {
+      "lib/ai/providers.ts": "Binds the default provider transport.",
+      "lib/ai/chatgpt-transport.ts":
+        "Sends requests to the ChatGPT subscription service.",
+      "lib/ai/conversation-transport.ts":
+        "Supplies the default transport behind conversation request guards.",
+      "lib/chat/title-adapter.ts": "Binds transport for title generation.",
+      "lib/garmin/connection.ts": "Binds the official Garmin transport.",
+      "lib/memory/embedding-adapter.ts": "Sends guarded embedding requests.",
+      "lib/memory/summary-composition.ts":
+        "Binds transport for the composed summary feature.",
+      "lib/memory/summary-provider.ts":
+        "Provides the default memory summary transport.",
+    },
+  },
+  "process.env": {
+    globalReference: processEnvironment,
+    owners: {
+      "lib/env.ts": "Loads and validates runtime configuration.",
+      "lib/db/connection.ts": "Honors desktop database startup mode.",
+      "lib/diagnostics/doctor.ts":
+        "Inspects the maintenance command environment.",
+      "lib/diagnostics/failure-log.ts":
+        "Resolves the optional diagnostics directory.",
+      "lib/garmin/composition.ts": "Selects desktop Garmin startup behavior.",
+      "lib/local-data/activity-image-renderer.ts":
+        "Locates Windows system fonts.",
+      "lib/memory/extraction-adapter.ts":
+        "Reads extraction mode and deadline overrides.",
+    },
+  },
+};
+
 function runtimeImport(node) {
   if (node.importKind === "type" || node.exportKind === "type") return false;
   return !(
