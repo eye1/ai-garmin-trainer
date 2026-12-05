@@ -450,7 +450,7 @@ describe("actual SQLite completion journal, segments and privacy", () => {
         (message) => message.content === prepared.latestMessage,
       ),
     ).toBe(false);
-    expect(build).toHaveBeenCalledWith(prepared.latestMessage, [], "M01-long");
+    expect(build).toHaveBeenCalledExactlyOnceWith([]);
     const completed = await app.completeChatTurn(prepared, answer);
     expect(completed.assistantRecord.content).toBe(answer.text);
     expect(

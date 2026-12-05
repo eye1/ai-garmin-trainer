@@ -8,8 +8,6 @@ Part of [architecture](../architecture.md). This page owns component boundaries,
 
 `model-settings/summary-selection` decodes the independent summary/title choice; `memory/summary-configuration` captures model/catalog/connection/keys without Trainer preferences or fallback. Chat owns replay/compaction and sealed consumers, not another global producer. Null or explicit legacy/unavailable state is valid.
 
-`api/memory → composition → management/application` keeps legacy semantic stores management-internal, not ordinary-chat retrieval/ingestion. `MemoryPorts` supplies synchronous storage, embedding/extraction, identity, clock and secret-free snapshots. Pure policy imports no SQL/env/HTTP/SDK/composition, including types. SQLite owns serialization/upserts/expiry and the 200-row candidate cap; adapters own transport/timeouts/normalization/identities and tool-disabled legacy generation. Key changes rotate the lazy store without changing in-flight snapshots; settings write before reset/reload. Health never migrates. Lazy legacy migration marks completion only after all rows, retains earlier writes on failure and never retries automatically.
-
 `profile/application` normalizes through synchronous storage; repository owns serialization/read-after-write. Retired proposal/confirm/reject/forget facades stay retired, with legacy rows/vectors/markers preserved. HTTP retains malformed-body/status behavior without a new catch. [Conversation titles](backend-roles.md#conversation-titles-and-selection) are independent of summary On/Off and Trainer choice.
 
 ## Weekly plans and reviews

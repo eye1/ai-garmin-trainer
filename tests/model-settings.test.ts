@@ -282,29 +282,22 @@ it.each([
   ).toBe(false);
 });
 
-it("persists current choice on reopen, isolates DBs and preserves original preference bytes/independent extraction", async () => {
+it("persists current choice on reopen, isolates DBs and preserves original preference bytes", async () => {
   const root = mkdtempSync(join(tmpdir(), "trainer-choice-"));
   vi.stubEnv("DATABASE_PATH", join(root, "a.sqlite"));
   vi.stubEnv("OPENAI_API_KEY", "sentinel-private-secret");
   vi.stubEnv("AI_PROVIDER", "openai");
-  vi.stubEnv("AI_MODEL", "independent-extractor");
   vi.stubEnv("CHAT_MODEL_CATALOG", JSON.stringify(config().catalog));
   const repo = await import("@/lib/db/app-metadata-repository");
   repo.setAppMetadata("ai.chat_model", "original-private-unresolved");
   repo.setAppMetadata("ai.chat_model.v2", "");
   const { modelSettings, selectedTrainerModel } =
     await import("@/lib/model-settings/composition");
-  const ai = await import("@/lib/ai/providers");
-  const extraction = ai.selectedMemoryExtractionModel();
   expect(modelSettings.selection().id).toBe("entry_local");
   modelSettings.save({ modelId: "entry_openai" });
   expect(selectedTrainerModel()).toMatchObject({
     provider: "openai",
     modelName: "gpt-6-luna",
-  });
-  expect(ai.selectedMemoryExtractionModel()).toMatchObject({
-    provider: extraction?.provider,
-    modelName: extraction?.modelName,
   });
   expect(repo.getAppMetadata("ai.chat_model")).toBe(
     "original-private-unresolved",

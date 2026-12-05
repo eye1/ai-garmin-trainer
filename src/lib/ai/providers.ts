@@ -11,7 +11,6 @@ import type { ReplayMessage } from "../chat/conversation-replay";
 import {
   configuredSecret,
   chatgptAdmissionCurrent,
-  extractionConfiguration,
   getOptionalEnv,
   hasConfiguredSecret,
   type AppEnv,
@@ -437,30 +436,4 @@ export function selectedModel(
   }
 
   return selectedCloudModel(env, status, assertCurrent, transport);
-}
-
-export function memoryExtractionSelection(env: AppEnv = getOptionalEnv()) {
-  const active = extractionConfiguration(env);
-  const extractionEnv: AppEnv =
-    active && ["ollama", "openrouter", "anthropic"].includes(active.AI_PROVIDER)
-      ? { ...active, AI_PROVIDER: "auto" }
-      : (active ?? {
-          ...env,
-          OPENAI_API_KEY: undefined,
-          DEEPSEEK_API_KEY: undefined,
-        });
-  return cloudProviderStatus(extractionEnv);
-}
-
-export function selectedMemoryExtractionModel(): SelectedAiModel | null {
-  const env = extractionConfiguration(getOptionalEnv());
-  if (!env) return null;
-  const extractionEnv: AppEnv = ["ollama", "openrouter", "anthropic"].includes(
-    env.AI_PROVIDER,
-  )
-    ? { ...env, AI_PROVIDER: "auto" }
-    : env;
-  const status = memoryExtractionSelection(env);
-  if (!status.selected) return null;
-  return selectedCloudModel(extractionEnv, status);
 }

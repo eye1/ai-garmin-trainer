@@ -356,49 +356,6 @@ describe("desktop editable settings", () => {
       }),
     ).toThrow();
   });
-  it.each(["auto", "openai", "deepseek", "ollama", "openrouter"] as const)(
-    "catalog changes never retarget extraction/title legacy policy %s",
-    async (provider) => {
-      const adapters = await import("../src/lib/ai/providers");
-      for (const [openai, deepseek] of [
-        [true, true],
-        [true, false],
-        [false, true],
-        [false, false],
-      ]) {
-        const prior = { ...process.env };
-        try {
-          process.env.AI_PROVIDER = provider;
-          process.env.AI_MODEL = "independent-openai";
-          process.env.DEEPSEEK_MODEL = "independent-deepseek";
-          process.env.OPENAI_API_KEY = openai
-            ? "synthetic-key"
-            : "placeholder-key";
-          process.env.DEEPSEEK_API_KEY = deepseek
-            ? "synthetic-key"
-            : "placeholder-key";
-          const before = adapters.selectedMemoryExtractionModel();
-          process.env.CHAT_MODEL_CATALOG = JSON.stringify({
-            version: 1,
-            entries: [
-              {
-                id: "entry_changed",
-                provider: "openrouter",
-                modelId: "different",
-              },
-            ],
-            defaultEntryId: "entry_changed",
-          });
-          const after = adapters.selectedMemoryExtractionModel();
-          expect(after?.provider).toBe(before?.provider);
-          expect(after?.modelName).toBe(before?.modelName);
-          if (before) expect(["openai", "deepseek"]).toContain(before.provider);
-        } finally {
-          process.env = prior;
-        }
-      }
-    },
-  );
   it("isolates Keychain to explicit read-only adoption and preserves private DTO/IPC boundaries", () => {
     const main = readFileSync("src-tauri/src/main.rs", "utf8");
     expect(main.match(/&keychain::Keychain/g)).toHaveLength(1);

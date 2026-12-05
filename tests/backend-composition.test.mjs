@@ -16,7 +16,6 @@ const routes = {
   "conversations/[conversationId]/title/route": "chat/composition",
   "delete/route": "local-data/composition",
   "health-dashboard/route": "local-data/composition",
-  "memory/route": "memory/composition",
   "cross-chat-summary/route": "memory/summary-composition",
   "model-settings/route": "model-settings/composition",
   "profile/route": "profile/composition",
@@ -76,9 +75,6 @@ it("constructs every production route/factory without opening DB, reading env, s
     vi.spyOn(env, "isLlmDebugTraceEnabled").mockImplementation(forbidden),
     vi.spyOn(storage, "getDatabase").mockImplementation(forbidden),
     vi.spyOn(providers, "selectedModel").mockImplementation(forbidden),
-    vi
-      .spyOn(providers, "selectedMemoryExtractionModel")
-      .mockImplementation(forbidden),
     vi.spyOn(connection, "garminApiKey").mockImplementation(forbidden),
     vi.spyOn(connection, "garminTransport").mockImplementation(forbidden),
   ];
@@ -94,7 +90,6 @@ it("constructs every production route/factory without opening DB, reading env, s
     import("../src/app/api/conversations/[conversationId]/route"),
     import("../src/app/api/delete/route"),
     import("../src/app/api/health-dashboard/route"),
-    import("../src/app/api/memory/route"),
     import("../src/app/api/cross-chat-summary/route"),
     import("../src/app/api/model-settings/route"),
     import("../src/app/api/profile/route"),

@@ -94,8 +94,6 @@ async function setup() {
           constraints: [],
           preferences: {},
         });
-      if (url === "/api/memory")
-        return json({ memories: [], pending: [], confirmed: [] });
       return json({ ok: true });
     },
   );

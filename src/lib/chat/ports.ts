@@ -69,10 +69,8 @@ export type ChatTurnPorts = {
   }): StoredChatMessage;
   selectGeneration(assertCurrent?: () => void): ChatGenerator;
   buildSystemContext(
-    message: string,
     history: StoredChatMessage[],
-    conversationId: string,
-  ): Promise<TrainerSystemPrompt>;
+  ): TrainerSystemPrompt | Promise<TrainerSystemPrompt>;
   fallbackDebugTrace(input: {
     userRequest: string;
     finalAnswer: string;

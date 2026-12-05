@@ -5,7 +5,6 @@ import {
 } from "@/lib/ai/context";
 import type { StoredChatMessage } from "./contracts";
 import type { ChatContextPorts } from "./context-ports";
-import type { RetrievedMemory } from "@/lib/memory/types";
 import type { TrainerSystemPrompt } from "@/lib/ai/trainer-instructions";
 
 const GROUNDING_POLICY =
@@ -30,11 +29,9 @@ export function createChatContext(ports: ChatContextPorts) {
     listTrainerRecoveryPreview,
     trainingPlanStatus,
   } = ports;
-  return async function buildSystemContext(
-    latestMessage: string,
+  return function buildSystemContext(
     recentMessages: StoredChatMessage[],
-    conversationId: string,
-  ): Promise<TrainerSystemPrompt> {
+  ): TrainerSystemPrompt {
     const counts = dataCounts();
     const detailAvailability = listActivityDetailAvailability(12)
       .map(
@@ -43,23 +40,12 @@ export function createChatContext(ports: ChatContextPorts) {
       )
       .join("\n");
     const coverage = counts.detailCoverage;
-    let retrievedMemories: RetrievedMemory[];
-    try {
-      retrievedMemories = await ports.searchMemories(
-        latestMessage,
-        conversationId,
-        8,
-      );
-    } catch {
-      retrievedMemories = [];
-    }
     const context = `${buildTrainerContext({
       activities: listRecentActivities(),
       health: listTrainerRecoveryPreview(),
       profile: getTrainerProfile(),
       athleteBaseline: getGarminAthleteBaseline(),
       bodyMetrics: getGarminBodyMetrics(),
-      retrievedMemories,
       trainingPlan: trainingPlanStatus(),
       currentDate: ports.now(),
       recentMessages: activeTranscriptContext(recentMessages),

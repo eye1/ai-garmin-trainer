@@ -8,12 +8,7 @@ import {
   runIntegrityCheck,
 } from "../db/migrations";
 import { aiProviderStatus, isLoopbackAiBaseUrl } from "../ai/providers";
-import { getOptionalEnv, hasConfiguredSecret } from "../env";
-import {
-  isLoopbackUrl,
-  OLLAMA_DEFAULT_BASE_URL,
-  OLLAMA_DEFAULT_EMBEDDING_MODEL,
-} from "../memory/config";
+import { getOptionalEnv } from "../env";
 import { redactDiagnosticValue } from "./redaction";
 
 type DoctorStatus = "pass" | "warn" | "fail";
@@ -77,105 +72,11 @@ type OllamaProbe = {
   remediation?: string;
 };
 
-function configuredOllamaModel(model: string): string {
-  return model === "text-embedding-3-small"
-    ? OLLAMA_DEFAULT_EMBEDDING_MODEL
-    : model;
-}
-
-function ollamaEndpoint(baseUrl: string): string {
-  return `${baseUrl.replace(/\/+$/, "")}/api/embed`;
-}
-
 function ollamaChatEndpoint(baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
 }
 
-function probeOllamaEmbedding(
-  baseUrl: string,
-  model: string,
-  timeoutMs: string,
-): OllamaProbe {
-  if (!isLoopbackUrl(baseUrl))
-    return {
-      ok: false,
-      className: "memory.ollama_non_loopback",
-      message:
-        "Ollama memory embeddings are configured with a non-loopback base URL; value content is not printed.",
-      remediation:
-        "Set MEMORY_EMBEDDING_BASE_URL=http://127.0.0.1:11434 or leave it unset for the local default.",
-    };
-  const timeoutSeconds = Math.max(
-    1,
-    Math.ceil(Number.parseInt(timeoutMs, 10) / 1000) || 8,
-  ).toString();
-  try {
-    const output = execFileSync(
-      "curl",
-      [
-        "-sS",
-        "--max-time",
-        timeoutSeconds,
-        "-X",
-        "POST",
-        ollamaEndpoint(baseUrl),
-        "-H",
-        "content-type: application/json",
-        "--data",
-        JSON.stringify({ model, input: "memory readiness probe" }),
-      ],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-    );
-    const parsed = JSON.parse(output) as {
-      embeddings?: unknown[];
-      embedding?: unknown;
-      error?: unknown;
-    };
-    const vector = parsed.embeddings?.[0] ?? parsed.embedding;
-    if (
-      Array.isArray(vector) &&
-      vector.length > 0 &&
-      vector.every(
-        (value) => typeof value === "number" && Number.isFinite(value),
-      )
-    )
-      return {
-        ok: true,
-        className: "memory.ollama_ready",
-        message: `Ollama embedding model ${model} returned a valid local vector; vector content is not printed.`,
-      };
-    const error = typeof parsed.error === "string" ? parsed.error : "";
-    if (error.toLowerCase().includes("not found"))
-      return {
-        ok: false,
-        className: "memory.ollama_model_missing",
-        message: `Ollama embedding model ${model} is not available locally.`,
-        remediation: `Run ollama pull ${model}, then rerun npm run doctor.`,
-      };
-    return {
-      ok: false,
-      className: "memory.ollama_invalid_embedding",
-      message: `Ollama embedding model ${model} did not return a valid embedding vector; vector content is not printed.`,
-      remediation:
-        "Confirm the configured model supports embeddings, or set MEMORY_EMBEDDING_MODEL=nomic-embed-text.",
-    };
-  } catch {
-    return {
-      ok: false,
-      className: "memory.ollama_unavailable",
-      message:
-        "Ollama embedding probe could not reach the local daemon or timed out.",
-      remediation:
-        "Start Ollama on the local machine, verify http://127.0.0.1:11434 is reachable, and rerun npm run doctor.",
-    };
-  }
-}
-
-function probeOllamaChat(
-  baseUrl: string,
-  model: string,
-  timeoutMs: string,
-): OllamaProbe {
+function probeOllamaChat(baseUrl: string, model: string): OllamaProbe {
   if (!isLoopbackAiBaseUrl(baseUrl))
     return {
       ok: false,
@@ -185,17 +86,13 @@ function probeOllamaChat(
       remediation:
         "Set OLLAMA_BASE_URL=http://127.0.0.1:11434/v1 or leave it unset for the local default.",
     };
-  const timeoutSeconds = Math.max(
-    1,
-    Math.ceil(Number.parseInt(timeoutMs, 10) / 1000) || 8,
-  ).toString();
   try {
     const output = execFileSync(
       "curl",
       [
         "-sS",
         "--max-time",
-        timeoutSeconds,
+        "8",
         "-X",
         "POST",
         ollamaChatEndpoint(baseUrl),
@@ -386,11 +283,7 @@ export function runDoctor(
   }
 
   if (provider.selected === "ollama") {
-    const probe = probeOllamaChat(
-      env.OLLAMA_BASE_URL,
-      env.OLLAMA_MODEL,
-      env.MEMORY_TIMEOUT_MS,
-    );
+    const probe = probeOllamaChat(env.OLLAMA_BASE_URL, env.OLLAMA_MODEL);
     check(
       checks,
       probe.ok ? "pass" : "fail",
@@ -400,58 +293,6 @@ export function runDoctor(
       probe.remediation,
     );
   }
-
-  const memoryEnabled = ["1", "true", "yes", "on"].includes(
-    env.MEMORY_ENABLED.toLowerCase(),
-  );
-  const memoryEmbeddingModel =
-    env.MEMORY_EMBEDDING_PROVIDER === "ollama"
-      ? configuredOllamaModel(env.MEMORY_EMBEDDING_MODEL)
-      : env.MEMORY_EMBEDDING_MODEL;
-  const memoryEmbeddingConfigured =
-    env.MEMORY_EMBEDDING_PROVIDER === "deterministic" ||
-    (env.MEMORY_EMBEDDING_PROVIDER === "openai" &&
-      hasConfiguredSecret(env.OPENAI_API_KEY)) ||
-    env.MEMORY_EMBEDDING_PROVIDER === "ollama";
-  if (memoryEnabled && env.MEMORY_EMBEDDING_PROVIDER === "ollama") {
-    const probe = probeOllamaEmbedding(
-      env.MEMORY_EMBEDDING_BASE_URL?.trim() || OLLAMA_DEFAULT_BASE_URL,
-      memoryEmbeddingModel,
-      env.MEMORY_TIMEOUT_MS,
-    );
-    check(
-      checks,
-      probe.ok ? "pass" : "fail",
-      "memory.embedding",
-      probe.className,
-      probe.message,
-      probe.remediation,
-    );
-  } else {
-    check(
-      checks,
-      !memoryEnabled || memoryEmbeddingConfigured ? "pass" : "fail",
-      "memory.embedding",
-      !memoryEnabled || memoryEmbeddingConfigured
-        ? "memory.embedding_configured_or_disabled"
-        : "memory.embedding_missing_openai_key",
-      memoryEnabled
-        ? `Embedded SQLite memory embedding provider ${env.MEMORY_EMBEDDING_PROVIDER}/${memoryEmbeddingModel} ${memoryEmbeddingConfigured ? "is configured" : "is missing a valid OpenAI key or deterministic mode"}; key value is not printed.`
-        : "Embedded SQLite memory is disabled; embedding key is not required.",
-      !memoryEnabled || memoryEmbeddingConfigured
-        ? undefined
-        : "Set a valid OPENAI_API_KEY, MEMORY_EMBEDDING_PROVIDER=ollama with a local embedding model, or MEMORY_EMBEDDING_PROVIDER=deterministic before enabling memory; DeepSeek chat does not imply embeddings.",
-    );
-  }
-  check(
-    checks,
-    "pass",
-    "memory.vector",
-    "memory.sqlite_embedded",
-    memoryEnabled
-      ? "Semantic memory vectors persist in the app-owned SQLite database; no hosted/vector sidecar service is configured."
-      : "Semantic memory is disabled; embedded SQLite vector storage will be used when enabled.",
-  );
 
   check(
     checks,
@@ -512,20 +353,6 @@ export function runDoctor(
       openrouterKeyPresent: provider.openrouterKeyConfigured,
       anthropicKeyPresent: provider.anthropicKeyConfigured,
       ollamaBaseUrlLoopback: provider.ollamaBaseUrlLoopback,
-    },
-    memory: {
-      enabled: memoryEnabled,
-      provider: "app-sqlite-vector",
-      vectorProvider: "sqlite",
-      embeddingProvider: env.MEMORY_EMBEDDING_PROVIDER,
-      embeddingConfigured: memoryEmbeddingConfigured,
-      embeddingModel: memoryEmbeddingModel,
-      ollamaBaseUrlLoopback:
-        env.MEMORY_EMBEDDING_PROVIDER === "ollama"
-          ? isLoopbackUrl(
-              env.MEMORY_EMBEDDING_BASE_URL?.trim() || OLLAMA_DEFAULT_BASE_URL,
-            )
-          : undefined,
     },
   }) as Record<string, unknown>;
 

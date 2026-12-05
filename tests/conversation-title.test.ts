@@ -3,16 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const f = vi.hoisted(() => ({ generate: vi.fn(), select: vi.fn() }));
+const f = vi.hoisted(() => ({ generate: vi.fn() }));
 vi.mock("ai", async (importOriginal) => ({
   ...(await importOriginal<typeof import("ai")>()),
   generateText: f.generate,
 }));
-vi.mock("@/lib/ai/providers", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/ai/providers")>()),
-  selectedMemoryExtractionModel: f.select,
-}));
-
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
@@ -36,14 +31,11 @@ afterEach(() => {
 
 describe("first title provider adapter", () => {
   it("uses shared explicit summary selection and bounded first prompt even with summary Off", async () => {
-    vi.stubEnv("MEMORY_ENABLED", "false");
-    vi.stubEnv("MEMORY_EXTRACTION_MODE", "off");
     const { generateConversationTitle } =
       await import("@/lib/chat/title-adapter");
     expect(await generateConversationTitle("x".repeat(3000))).toBe(
       "Načrt teka",
     );
-    expect(f.select).not.toHaveBeenCalled();
     const options = f.generate.mock.calls[0][0];
     expect(options).toMatchObject({
       model: expect.objectContaining({ modelId: "gpt-6-luna" }),

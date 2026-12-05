@@ -65,8 +65,6 @@ const allowed = new Set([
   "model-settings/summary-selection.ts",
   "model-settings/catalog.ts",
   "model-settings/contracts.ts",
-  "memory/filters.ts",
-  "memory/types.ts",
   "garmin/detail-types.ts",
   "garmin/failure.ts",
   "garmin/import-contracts.ts",

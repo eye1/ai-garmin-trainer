@@ -50,7 +50,6 @@ const buildSystemContext = createChatContext({
   listTrainerRecoveryPreview,
   trainingPlanStatus,
   now: () => new Date(),
-  searchMemories: async () => [],
 });
 
 const turns = createChatTurns({

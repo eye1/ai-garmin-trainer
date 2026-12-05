@@ -104,8 +104,6 @@ async function setup(stream: boolean, waitForReply = true) {
           constraints: [],
           preferences: {},
         });
-      if (url === "/api/memory")
-        return json({ memories: [], pending: [], confirmed: [] });
       return json({ ok: true });
     },
   );

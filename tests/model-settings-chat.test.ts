@@ -147,14 +147,13 @@ it("initializes a late-read explicit choice only from frozen startup compatibili
   (await import("@/lib/db/connection")).getDatabase().close();
 });
 
-it("retains the admitted live revision for generation and delayed titles without constructing legacy memory", async () => {
+it("retains the admitted live revision for generation and delayed titles", async () => {
   vi.stubEnv(
     "DATABASE_PATH",
     join(mkdtempSync(join(tmpdir(), "live-parent-")), "trainer.sqlite"),
   );
   vi.stubEnv("OPENAI_API_KEY", "synthetic-parent-old-key");
   vi.stubEnv("AI_PROVIDER", "openai");
-  vi.stubEnv("MEMORY_ENABLED", "false");
   const firstCatalog = {
     version: 1,
     entries: [{ id: "entry_first", provider: "openai", modelId: "Old/Exact" }],
@@ -165,13 +164,6 @@ it("retains the admitted live revision for generation and delayed titles without
   const boot = "12345678-1234-1234-1234-123456789abc";
   env.initializeLiveConfiguration(boot);
   const old = env.getOptionalEnv();
-  const memory = await import("@/lib/memory/application");
-  const originalStore = memory.createMemoryStore;
-  const captured: string[] = [];
-  vi.spyOn(memory, "createMemoryStore").mockImplementation((ports) => {
-    captured.push(env.getOptionalEnv().OPENAI_API_KEY ?? "absent");
-    return originalStore(ports);
-  });
   const title = await import("@/lib/chat/title-adapter");
   vi.spyOn(title, "generateConversationTitle").mockImplementation(async () => {
     expect(env.getOptionalEnv()).toBe(old);
@@ -224,7 +216,6 @@ it("retains the admitted live revision for generation and delayed titles without
   await chat.completeChatTurn(prepared, answer);
   await chat.completeConversationTitle(prepared);
   expect(generate).toHaveBeenCalledOnce();
-  expect(captured).toEqual([]);
   expect(title.generateConversationTitle).toHaveBeenCalledOnce();
   expect(env.getOptionalEnv().OPENAI_API_KEY).toBe("synthetic-parent-new-key");
   (await import("@/lib/db/connection")).getDatabase().close();

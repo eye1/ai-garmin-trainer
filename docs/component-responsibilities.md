@@ -58,7 +58,7 @@ Bounded source-separated context under [coaching/source-precedence rules](coachi
 
 ### `src/lib/memory`
 
-[Personalization](architecture/personalization-and-plans.md) owns adapters; [memory](memory.md) and [summary](cross-chat-summary.md) own lifecycle and privacy. Conversation continuity stays chat-owned.
+Cross-chat summary application, policy, lifetime and provider wiring follow [personalization](architecture/personalization-and-plans.md). [Memory](memory.md) and [summary](cross-chat-summary.md) own lifecycle and privacy. Conversation continuity stays chat-owned.
 
 ### `src/lib/diagnostics`
 

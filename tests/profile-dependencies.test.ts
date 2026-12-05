@@ -13,18 +13,7 @@ const options = ts.parseJsonConfigFileContent(
   ts.sys,
   root,
 ).options;
-const allowed = new Set([
-  "memory/application.ts",
-  "memory/ports.ts",
-  "memory/types.ts",
-  "memory/filters.ts",
-  "memory/retrieval-policy.ts",
-  "memory/extraction-policy.ts",
-  "memory/management.ts",
-  "memory/legacy-contracts.ts",
-  "profile/application.ts",
-  "profile/contracts.ts",
-]);
+const allowed = new Set(["profile/application.ts", "profile/contracts.ts"]);
 
 function check(
   file: string,
@@ -33,7 +22,7 @@ function check(
 ) {
   const label = path.relative(path.join(root, "src/lib"), file);
   if (!allowed.has(label))
-    throw new Error(`outer personalization dependency: ${label}`);
+    throw new Error(`outer Profile dependency: ${label}`);
   if (seen.has(file)) return;
   seen.add(file);
   const source = ts.createSourceFile(
@@ -95,22 +84,16 @@ function check(
   visit(source);
 }
 
-const application = path.join(root, "src/lib/memory/application.ts");
-it("keeps personalization applications and all erased contracts independent of storage, environment and providers", () => {
-  for (const file of [
-    "memory/application",
-    "memory/management",
-    "memory/extraction-policy",
-    "profile/application",
-  ])
-    check(path.join(root, `src/lib/${file}.ts`));
+const application = path.join(root, "src/lib/profile/application.ts");
+it("keeps Profile application and its erased contracts independent of storage, environment and providers", () => {
+  check(application);
 });
 it.each([
-  'import type { MemoryRuntimeConfig } from "./config";',
+  'import type { AppEnv } from "../env";',
   'export type { SyncRunOptions } from "../db/sync-state-repository";',
   'type Store = import("../db/activity-repository");',
-  'import { activeMemoryStatus } from "./composition";',
-  'import { createEmbedding } from "./embedding-adapter";',
+  'import { localProfile } from "./composition";',
+  'import { getTrainerProfile } from "../db/profile-repository";',
   'import type { NextRequest } from "next/server";',
   'import type { LanguageModel } from "ai";',
   'const io = import("node:fs");',
@@ -123,7 +106,7 @@ it.each([
   "rejects outer/ambient capabilities including erased dependencies: %s",
   (source) => {
     expect(() =>
-      check(application, new Map([["memory/application.ts", source]])),
+      check(application, new Map([["profile/application.ts", source]])),
     ).toThrow();
   },
 );
@@ -131,7 +114,9 @@ it("follows transitive type-only dependencies in policy helpers", () => {
   expect(() =>
     check(
       application,
-      new Map([["memory/filters.ts", 'import type { AppEnv } from "../env";']]),
+      new Map([
+        ["profile/contracts.ts", 'import type { AppEnv } from "../env";'],
+      ]),
     ),
-  ).toThrow("outer personalization dependency");
+  ).toThrow("outer Profile dependency");
 });

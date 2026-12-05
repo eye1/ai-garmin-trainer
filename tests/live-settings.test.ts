@@ -8,7 +8,6 @@ import {
   liveConfigurationStatus,
   withConfiguration,
 } from "../src/lib/env";
-import { memoryExtractionSelection } from "../src/lib/ai/providers";
 import { serveLiveSettings } from "../scripts/desktop/live-settings";
 
 it("keeps the finite Python provider aligned with ordinary text semantics", () => {
@@ -56,8 +55,7 @@ beforeEach(() => {
   vi.stubEnv("OPENAI_API_KEY", "synthetic-old-openai");
   vi.stubEnv("DEEPSEEK_API_KEY", "synthetic-old-deepseek");
   vi.stubEnv("OPENROUTER_API_KEY", "synthetic-old-router");
-  vi.stubEnv("MEMORY_ENABLED", "false");
-  vi.stubEnv("MEMORY_EMBEDDING_MODEL", "startup-model");
+  vi.stubEnv("SUMMARY_CHAR_LIMIT", "6500");
   initializeLiveConfiguration(boot);
 });
 afterEach(() => {
@@ -81,7 +79,7 @@ it("atomically replaces the complete live projection without merging absent keys
   expect(next.OPENROUTER_API_KEY).toBeUndefined();
   expect(old.DEEPSEEK_API_KEY).toBe("synthetic-old-deepseek");
   expect(Object.isFrozen(next)).toBe(true);
-  expect(next.MEMORY_EMBEDDING_MODEL).toBe("startup-model");
+  expect(next.SUMMARY_CHAR_LIMIT).toBe("6500");
   expect(process.env.OPENAI_API_KEY).toBe("synthetic-old-openai");
   applyLiveConfiguration({
     ...frame(2, {}),
@@ -117,7 +115,7 @@ it("is idempotent only for the exact generation/revision/projection and never re
     { ...frame(2), revision: "9-9" },
     frame(2, {}),
     { ...frame(3), boot: "wrong" },
-    { ...frame(3), fields: { MEMORY_ENABLED: "true" } },
+    { ...frame(3), fields: { SUMMARY_CHAR_LIMIT: "7000" } },
   ]) {
     expect(() => applyLiveConfiguration(invalid)).toThrow();
     expect(getOptionalEnv()).toBe(active);
@@ -157,19 +155,6 @@ it("retains captured credentials through awaits, nested work and delayed parent 
   applyLiveConfiguration(frame(2, {}));
   expect(delayed().DEEPSEEK_API_KEY).toBe("synthetic-old-deepseek");
   expect(getOptionalEnv().DEEPSEEK_API_KEY).toBeUndefined();
-});
-it("pins extraction/title provider topology across key rotation/clear without alternate-cloud substitution", () => {
-  expect(memoryExtractionSelection().selected).toBe("deepseek");
-  applyLiveConfiguration(frame());
-  expect(memoryExtractionSelection().selected).toBeNull();
-  applyLiveConfiguration(
-    frame(2, {
-      DEEPSEEK_API_KEY: "synthetic-next-deepseek",
-      OPENAI_API_KEY: "synthetic-next-openai",
-    }),
-  );
-  expect(memoryExtractionSelection().selected).toBe("deepseek");
-  expect(memoryExtractionSelection().modelName).toBe("deepseek-flash");
 });
 it("uses the actual fixed authenticated HTTP boundary with closed safe ack/status and denied browser/wrong-boot inputs", async () => {
   const server = createServer((request, response) => {

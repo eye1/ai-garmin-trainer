@@ -30,8 +30,6 @@ const f = vi.hoisted(() => ({
     availableSets: [],
   })),
   bindWeekly: vi.fn(),
-  search: vi.fn(),
-  memory: vi.fn(),
   counts: vi.fn(),
   details: vi.fn(),
   orchestrate:
@@ -119,9 +117,6 @@ vi.mock("@/lib/training-plan/composition", () => ({
     f.order.push("plan");
     return null;
   },
-}));
-vi.mock("@/lib/memory/composition", () => ({
-  trainerMemoryStore: () => ({ search: f.search, addCompletedTurn: f.memory }),
 }));
 vi.mock("@/lib/db/conversation-lifecycle", () => ({
   clearConversationHistory: vi.fn(),
@@ -293,16 +288,9 @@ beforeEach(() => {
     };
   });
   f.details.mockReturnValue([]);
-  f.search.mockImplementation(async () => {
-    f.order.push("search");
-    return [];
-  });
   f.context.mockImplementation(() => {
     f.order.push("context");
     return "bounded context";
-  });
-  f.memory.mockImplementation(async () => {
-    f.order.push("memory");
   });
   f.orchestrate.mockImplementation(async (input) => {
     f.order.push("generate");
@@ -358,13 +346,11 @@ describe("chat application production wiring", () => {
     expect(f.weeklyRead).toHaveBeenCalledTimes(4);
   });
 
-  it("imports composition without selecting providers, reading storage or initializing memory", async () => {
+  it("imports composition without selecting providers or reading storage", async () => {
     await import("@/lib/chat/composition");
     await import("@/lib/chat/conversation-composition");
     expect(f.order).toEqual([]);
     expect(f.selected).not.toHaveBeenCalled();
-    expect(f.search).not.toHaveBeenCalled();
-    expect(f.memory).not.toHaveBeenCalled();
     expect(f.counts).not.toHaveBeenCalled();
   });
   it("loads bounded context and generates without completion, then commits once", async () => {
@@ -384,7 +370,6 @@ describe("chat application production wiring", () => {
     });
     expect(progress).toHaveBeenCalledWith("Working", counters);
     expect(f.messages.map((m) => m.role)).toEqual(["user"]);
-    expect(f.memory).not.toHaveBeenCalled();
     expect(f.orchestrate).toHaveBeenCalledWith(
       expect.objectContaining({
         userRequest: "hello",
@@ -400,10 +385,8 @@ describe("chat application production wiring", () => {
       expect.objectContaining({
         recentMessages: ["user: hello"],
         currentDate: expect.any(Date),
-        retrievedMemories: [],
       }),
     );
-    f.memory.mockRejectedValueOnce(new Error("memory offline"));
     const completed = await completeChatTurn(turn, answer);
     expect(completed.assistantRecord).toBe(f.messages[1]);
     expect(completed.messages).toEqual(f.messages);
@@ -458,7 +441,6 @@ describe("chat application production wiring", () => {
       generateChatTurn(turn, { debugTraceEnabled: false }),
     ).rejects.toThrow("generation failed");
     expect(f.messages).toHaveLength(1);
-    expect(f.memory).not.toHaveBeenCalled();
   });
 });
 
@@ -499,11 +481,9 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
     expect(f.afterCallbacks).toHaveLength(0);
   });
 
-  it("reads fresh context without invoking a never-settling semantic retriever", async () => {
-    f.search.mockImplementationOnce(() => new Promise<never>(() => {}));
+  it("reads fresh local context", async () => {
     const response = await post({ message: "hello" });
     expect(response.status).toBe(200);
-    expect(f.search).not.toHaveBeenCalled();
     expect(f.order.slice(5, 11)).toEqual([
       "activities",
       "health",
@@ -518,7 +498,6 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
     async (stream) => {
       const response = await post({ message: "hello", stream });
       expect(response.status).toBe(200);
-      expect(f.search).not.toHaveBeenCalled();
       expect(f.details).toHaveBeenCalledWith(12);
       const payload = stream ? await events(response) : await response.json();
       expect(f.order).toEqual([
@@ -539,7 +518,6 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
         "history:40",
       ]);
       expect(f.messages).toHaveLength(2);
-      expect(f.memory).not.toHaveBeenCalled();
       if (stream) {
         expect(response.headers.get("content-type")).toBe(
           "application/x-ndjson; charset=utf-8",
@@ -598,13 +576,11 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
       const response = await post({ message: "why?", stream });
       const payload = stream ? await events(response) : await response.json();
       expect(f.selected).toHaveBeenCalledOnce();
-      expect(f.search).not.toHaveBeenCalled();
       expect(f.orchestrate).toHaveBeenCalledOnce();
       expect(
         f.orchestrate.mock.calls[0][0].turnContext?.previousFailures?.[0],
       ).toMatchObject({ reason: "multiple_tool_calls" });
       expect(f.messages.at(-1)?.content).toBe(result().text);
-      expect(f.memory).not.toHaveBeenCalled();
       if (stream) {
         expect((payload as Event[]).some((e) => e.type === "metadata")).toBe(
           true,
@@ -642,23 +618,6 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
         ).toBe(true);
         expect(payload.toolEvidence).toEqual(result().grounding);
       }
-    },
-  );
-
-  it.each([false, true])(
-    "tolerates memory search/ingestion failure: stream=%s",
-    async (stream) => {
-      f.search.mockRejectedValueOnce(new Error("search failed"));
-      f.memory.mockRejectedValueOnce(new Error("memory failed"));
-      const response = await post({ message: "hello", stream });
-      const payload = stream ? await events(response) : await response.json();
-      expect(f.context).toHaveBeenCalledWith(
-        expect.objectContaining({ retrievedMemories: [] }),
-      );
-      expect(f.messages).toHaveLength(2);
-      expect(
-        stream ? (payload as Event[]).at(-1)?.type : payload.assistant.content,
-      ).toBe(stream ? "done" : result().text);
     },
   );
 
@@ -705,7 +664,6 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
           expect(await response.json()).toEqual({ error: expected });
         }
         expect(f.messages.map((m) => m.role)).toEqual(["user"]);
-        expect(f.memory).not.toHaveBeenCalled();
       }
     },
   );
@@ -772,7 +730,6 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
     });
     expect(f.orchestrate).toHaveBeenCalledOnce();
     expect(f.messages.map((m) => m.role)).toEqual(["user"]);
-    expect(f.memory).not.toHaveBeenCalled();
   });
 
   it.each([1, 3])(
@@ -795,7 +752,6 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
         expect(list.filter((e) => e.type === "delta")).toHaveLength(stopAt);
         expect(list.at(-1)).toMatchObject({ type: "error", code: "aborted" });
         expect(f.messages.map((m) => m.role)).toEqual(["user"]);
-        expect(f.memory).not.toHaveBeenCalled();
       } finally {
         spy.mockRestore();
       }
@@ -821,15 +777,12 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
   });
 
   it.each([false, true])(
-    "delivers without invoking never-settling legacy ingestion: stream=%s",
+    "delivers the persisted turn: stream=%s",
     async (stream) => {
-      f.memory.mockImplementationOnce(() => new Promise<never>(() => {}));
       const response = await post({ message: "hello", stream });
       if (stream) expect((await events(response)).at(-1)?.type).toBe("done");
       else expect(await response.json()).toHaveProperty("assistant");
       expect(f.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
-      expect(f.memory).not.toHaveBeenCalled();
-      expect(f.search).not.toHaveBeenCalled();
       expect(f.order.at(-1)).toBe("history:40");
     },
   );

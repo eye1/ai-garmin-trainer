@@ -1,9 +1,19 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runDoctor } from "../src/lib/diagnostics/doctor";
 import { redactDiagnosticValue } from "../src/lib/diagnostics/redaction";
+
+const curl = vi.hoisted(() => vi.fn());
+vi.mock("node:child_process", async (original) => {
+  const actual = await original<typeof import("node:child_process")>();
+  return {
+    ...actual,
+    execFileSync: (...args: Parameters<typeof actual.execFileSync>) =>
+      args[0] === "curl" ? curl(...args) : actual.execFileSync(...args),
+  };
+});
 
 const baseEnv = {
   NEXT_PUBLIC_APP_URL: "http://localhost:3000",
@@ -64,15 +74,12 @@ describe("source-beta doctor and redaction", () => {
     );
   });
 
-  it("reports DeepSeek-first provider selection and OpenAI memory embedding readiness without retired keys", () => {
+  it("reports DeepSeek-first selection without embedding diagnostics", () => {
     const report = runDoctor({
       ...baseEnv,
       AI_PROVIDER: "auto",
       DEEPSEEK_API_KEY: "ds-live-doctor-key",
       OPENAI_API_KEY: "replace-with-openai-key",
-      MEMORY_ENABLED: "true",
-      MEMORY_EMBEDDING_PROVIDER: "openai",
-      MEMORY_EMBEDDING_API_KEY: "sk-retired-memory-key",
     });
     const providerFacts = report.facts.provider as {
       selected: string;
@@ -80,9 +87,6 @@ describe("source-beta doctor and redaction", () => {
       deepseekKeyPresent: boolean;
       openaiKeyPresent: boolean;
     };
-    const memoryCheck = report.checks.find(
-      (item) => item.id === "memory.embedding",
-    );
     const text = JSON.stringify(report);
 
     expect(providerFacts).toMatchObject({
@@ -91,12 +95,40 @@ describe("source-beta doctor and redaction", () => {
       deepseekKeyPresent: true,
       openaiKeyPresent: false,
     });
-    expect(memoryCheck).toMatchObject({
-      status: "fail",
-      className: "memory.embedding_missing_openai_key",
+    expect(report.facts).not.toHaveProperty("memory");
+    expect(report.checks.some((check) => check.id.startsWith("memory."))).toBe(
+      false,
+    );
+    expect(text).not.toContain("ds-live-doctor-key");
+  });
+
+  it("probes only local chat when Ollama is selected", () => {
+    curl.mockClear();
+    curl.mockReturnValueOnce(
+      '{"choices":[{"message":{"content":"private probe output"}}]}',
+    );
+    const report = runDoctor({
+      ...baseEnv,
+      AI_PROVIDER: "ollama",
+      OLLAMA_MODEL: "local-chat",
     });
-    expect(text).not.toContain("sk-retired-memory-key");
-    expect(text).not.toContain("MEMORY_EMBEDDING_API_KEY");
+    expect(curl).toHaveBeenCalledOnce();
+    expect(curl).toHaveBeenCalledWith(
+      "curl",
+      expect.arrayContaining([
+        "--max-time",
+        "8",
+        "http://127.0.0.1:11434/v1/chat/completions",
+      ]),
+      expect.any(Object),
+    );
+    expect(report.checks).toContainEqual(
+      expect.objectContaining({
+        id: "provider.ollama_chat",
+        status: "pass",
+      }),
+    );
+    expect(JSON.stringify(report)).not.toContain("private probe output");
   });
 
   it("reports OpenRouter configuration without treating it as remote readiness or exposing its key", () => {
@@ -184,34 +216,6 @@ describe("source-beta doctor and redaction", () => {
     });
     expect(providerFacts).toMatchObject({
       selected: "none",
-      ollamaBaseUrlLoopback: false,
-    });
-    expect(JSON.stringify(report)).not.toContain("https://example.com:11434");
-  });
-
-  it("fails closed for non-loopback Ollama memory embedding URLs", () => {
-    const report = runDoctor({
-      ...baseEnv,
-      MEMORY_ENABLED: "true",
-      MEMORY_EMBEDDING_PROVIDER: "ollama",
-      MEMORY_EMBEDDING_BASE_URL: "https://example.com:11434",
-    });
-    const memoryCheck = report.checks.find(
-      (item) => item.id === "memory.embedding",
-    );
-    const memoryFacts = report.facts.memory as {
-      embeddingProvider: string;
-      embeddingConfigured: boolean;
-      ollamaBaseUrlLoopback: boolean;
-    };
-
-    expect(memoryCheck).toMatchObject({
-      status: "fail",
-      className: "memory.ollama_non_loopback",
-    });
-    expect(memoryFacts).toMatchObject({
-      embeddingProvider: "ollama",
-      embeddingConfigured: true,
       ollamaBaseUrlLoopback: false,
     });
     expect(JSON.stringify(report)).not.toContain("https://example.com:11434");
