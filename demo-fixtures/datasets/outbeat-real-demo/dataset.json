@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "outbeat-real-demo",
-  "description": "Sanitized real activities (routes, streams, snowboard days) with matching health and sleep, imported read-only and approved by the operator. Plans, profile, memory and chats are authored and fictional.",
+  "description": "Sanitized real activities (routes, streams, snowboard days) with matching health and sleep, imported read-only and approved by the operator. Plans, profile, summary and chats are authored and fictional.",
   "dates": "relative",
   "timeZone": "UTC",
   "model": {
@@ -22,7 +22,6 @@
     "kpis",
     "generalPlan",
     "conversations",
-    "memory",
     "summary"
   ]
 }

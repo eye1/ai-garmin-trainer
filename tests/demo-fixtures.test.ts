@@ -187,6 +187,9 @@ describe("demo dataset builder", () => {
         .prepare("select published_at from summary_state where id = 1")
         .get() as { published_at: number | null };
       expect(state.published_at).not.toBeNull();
+      expect(
+        db.prepare("select count(*) as n from semantic_memory").get(),
+      ).toEqual({ n: 0 });
     } finally {
       db.close();
     }
@@ -344,14 +347,6 @@ describe("fixture refusals name the file and the field", () => {
       /denylist/,
     ],
     [
-      "a dangling memory source",
-      "memory/knee-poles.json",
-      (f) => (f.sourceConversation = "missing-chat"),
-      "memory/knee-poles.json",
-      "sourceConversation",
-      /dangling reference/,
-    ],
-    [
       "an invalid time zone",
       "dataset.json",
       (f) => (f.timeZone = "Mars/Olympus"),
@@ -465,7 +460,7 @@ describe("fixture refusals name the file and the field", () => {
 describe("committed demo dataset", () => {
   it("covers every declared screen and keeps streams within the cap", () => {
     const loaded = loadDataset(repository, DATASET, "2026-11-30");
-    expect(loaded.dataset.requires.length).toBeGreaterThanOrEqual(15);
+    expect(loaded.dataset.requires).toHaveLength(14);
     for (const activity of loaded.activities)
       if (activity.stream)
         expect(activity.stream.rows.length).toBeLessThanOrEqual(

@@ -412,7 +412,6 @@ export function insertDataset(
 
     insertWeekly(db, loaded);
     insertConversations(db, loaded);
-    insertMemory(db, loaded);
     insertSummary(db, loaded);
   });
   insertAll();
@@ -497,34 +496,6 @@ function insertConversations(db: Database.Database, loaded: LoadedDataset) {
         turn.content,
         turn.at,
       );
-  }
-}
-
-const embeddingModel = "demo-fixture";
-function insertMemory(db: Database.Database, loaded: LoadedDataset) {
-  const insert = db.prepare(
-    `insert into semantic_memory (id, user_id, kind, text, status, embedding_json, embedding_model,
-       source_conversation_id, source_message_ids_json, source, created_at, updated_at, expires_at)
-     values (?, 'local-default', ?, ?, 'active', ?, ?, ?, '[]', ?, ?, ?, ?)`,
-  );
-  for (const item of loaded.memories) {
-    const digest = createHash("sha256").update(item.text).digest();
-    const vector = Array.from(
-      digest.subarray(0, 8),
-      (byte) => (byte + 1) / 256,
-    );
-    insert.run(
-      item.id,
-      item.kind,
-      item.text,
-      JSON.stringify(vector),
-      embeddingModel,
-      item.sourceConversation ?? null,
-      item.source,
-      item.createdAt,
-      item.createdAt,
-      item.expiresAt ?? null,
-    );
   }
 }
 

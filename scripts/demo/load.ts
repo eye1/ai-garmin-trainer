@@ -12,7 +12,6 @@ import {
   type Dataset,
   type GeneralPlanFixture,
   type HealthDayFixture,
-  type MemoryFixture,
   type Profile,
   type StreamFixture,
   type SummaryFixture,
@@ -58,7 +57,6 @@ export type LoadedDataset = {
   generalPlan: GeneralPlanFixture | null;
   weeklyPlans: WeeklyPlanFixture[];
   conversations: ConversationFixture[];
-  memories: MemoryFixture[];
   summary: SummaryFixture | null;
   files: string[];
   overlays: OverlayRecord[];
@@ -190,7 +188,6 @@ function readRaw(
     activities: each("activities", byStem),
     health: each("health", (item) => recordKey(item.raw, "day", context)),
     conversations: each("conversations", byStem),
-    memory: each("memory", byStem),
     weekly: each("weekly", (item) => recordKey(item.raw, "week", context)),
   };
   return data;
@@ -380,7 +377,6 @@ export function loadDataset(
         health: new Map(),
         weekly: new Map(),
         conversations: new Map(),
-        memory: new Map(),
       }
     : readRaw(root, shown, context, files);
   if (!emptyBase) {
@@ -492,23 +488,6 @@ export function loadDataset(
       fail(item, "id", "must equal the file name");
     return value;
   });
-  const memories = [...data.memory].map(([key, item]) => {
-    const value = validate(schemas.memory, item);
-    if (value.id !== key || !stemMatches(item, value.id))
-      fail(item, "id", "must equal the file name");
-    if (
-      value.sourceConversation &&
-      !conversations.some((c) => c.id === value.sourceConversation)
-    )
-      fail(
-        item,
-        "sourceConversation",
-        item.stem === undefined
-          ? `dangling reference: no conversation "${value.sourceConversation}"`
-          : `dangling reference: no conversations/${value.sourceConversation}.json`,
-      );
-    return value;
-  });
   const weeklyPlans = [...data.weekly.values()].map((item) =>
     validate(schemas.weeklyPlan, item),
   );
@@ -537,7 +516,6 @@ export function loadDataset(
     generalPlan: optional(schemas.generalPlan, data.generalPlan),
     weeklyPlans: weeklyPlans.sort((a, b) => a.week.localeCompare(b.week)),
     conversations,
-    memories,
     summary: optional(schemas.summary, data.summary),
     files,
     overlays: overlayRecords(overlays),

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "outbeat-demo",
-  "description": "Fictional athlete with hiking, running, cycling and a resort snowboard day, health and sleep, three weekly plans with KPIs, chats, memory and a summary. Entirely invented; safe to publish.",
+  "description": "Fictional athlete with hiking, running, cycling and a resort snowboard day, health and sleep, three weekly plans with KPIs, chats and a summary. Entirely invented; safe to publish.",
   "dates": "relative",
   "timeZone": "UTC",
   "model": {
@@ -22,7 +22,6 @@
     "kpis",
     "generalPlan",
     "conversations",
-    "memory",
     "summary"
   ]
 }
