@@ -1647,22 +1647,6 @@ def composer_scenario():
     )
 
 
-def densify_scenario():
-    return Scenario(
-        'summary-densify',
-        densify_composition,
-        'summary',
-        (
-            'independent closed/wide entry',
-            'Densify ready/review/accepted/no-reduction/busy',
-            'actual inspection restored and sheet closed',
-        ),
-        'wide+narrow fixed presentation only; no engine progression or mutation persistence',
-        (str(REPO / 'scripts/desktop/summary_smoke.py'),),
-        capture_points('summary-densify'),
-    )
-
-
 def feature_scenarios(run, args, plan, perform):
     if args.summary_engine:
         from summary_smoke import scenario, presentation_scenario
@@ -1679,9 +1663,12 @@ def feature_scenarios(run, args, plan, perform):
 
             perform('summary-lifecycle', lifecycle)
         for family in plan['summaryFamilies']:
-            perform(
-                'summary-' + family, lambda family=family: presentation_scenario(run, (family,))
-            )
+            if family == 'densify':
+                perform('summary-densify', lambda: densify_composition(run))
+            else:
+                perform(
+                    'summary-' + family, lambda family=family: presentation_scenario(run, (family,))
+                )
     if args.composer_footer or args.model_eligibility:
         perform(
             'model-eligibility' if args.model_eligibility else 'composer',
