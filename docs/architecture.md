@@ -4,7 +4,7 @@ The supported product is a macOS ARM64 Tauri app with a private single-user loop
 
 ## Desktop runtime boundary
 
-Native `src-tauri/src/{main,supervisor,settings,private_store,keychain,chatgpt,onboarding}.rs` owns private settings, explicit adoption, backend/window identity and process lifetime. `scripts/desktop/{assemble.mjs,settings.ts,config.ts,http-policy.ts,runtime.ts}` owns locked resources, validation and private activation. The existing Next custom-server API preserves routes, NDJSON and `after()`; desktop is not a second domain backend.
+Native `src-tauri/src/{main,supervisor,settings,private_store,chatgpt,onboarding}.rs` owns private settings, first-run setup, backend/window identity and process lifetime. `scripts/desktop/{assemble.mjs,settings.ts,config.ts,http-policy.ts,runtime.ts}` owns locked resources, validation and private activation. The existing Next custom-server API preserves routes, NDJSON and `after()`; desktop is not a second domain backend.
 
 [Desktop](desktop.md) owns private-file permissions, original preservation, activation/live projection, explicit reopen, leases, initialization, recovery and schema compatibility. [Garmin connection](garmin-auth.md) and [ChatGPT](chatgpt.md) own credentials; the renderer never receives them. Desktop never loads user env files; CLI env loading stays separate. Native owns only its process group, not external Ollama/listeners; immutable bundle resources are separate from selected private state.
 

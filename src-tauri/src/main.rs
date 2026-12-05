@@ -12,7 +12,6 @@ mod dev_bridge;
 #[cfg(any(debug_assertions, not(feature = "release-probe")))]
 mod history_setup;
 mod isolated_run;
-mod keychain;
 mod live_settings;
 mod memory_status;
 mod onboarding;
@@ -771,55 +770,6 @@ async fn save_settings(
     .map_err(str::to_owned)
 }
 #[tauri::command]
-async fn adopt_provider_settings(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
-    input: settings::SaveInput,
-    read_legacy: bool,
-) -> Result<String, String> {
-    private_setup_only(&window)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let runtime = app.state::<Runtime>();
-        let _setup = runtime
-            .onboarding
-            .try_lock()
-            .map_err(|_| "Setup operation active.")?;
-        let _write = runtime
-            .settings_write
-            .try_lock()
-            .map_err(|_| "Settings operation active.")?;
-        if runtime.quitting.load(Ordering::SeqCst) {
-            return Err("App is quitting.");
-        }
-        let path = settings_path(&app)?;
-        let fields = settings::validate(&resources(&app)?, &input.fields)?;
-        let (next, original) = settings::adoption(
-            &path,
-            settings::SaveInput { fields, ..input },
-            read_legacy,
-            &keychain::Keychain,
-        )?;
-        let mut frame = settings::adoption_frame(&next)?;
-        let result = onboarding::bundled(
-            &resources(&app)?,
-            "--validate-existing-activation",
-            &mut frame,
-            128 * 1024,
-            &runtime.onboarding_cancel,
-            &runtime.quitting,
-        );
-        frame.fill(0);
-        result?;
-        if runtime.quitting.load(Ordering::SeqCst) {
-            return Err("Adoption cancelled before commit; originals unchanged.");
-        }
-        settings::commit_adoption(&path, &next, &original)
-    })
-    .await
-    .map_err(|_| "Adoption outcome unknown; reload saved state before retry.".to_owned())?
-    .map_err(str::to_owned)
-}
-#[tauri::command]
 fn read_onboarding(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
@@ -1045,7 +995,6 @@ fn main() {
         choose_path,
         open_garmin_key_page,
         reveal_diagnostics,
-        adopt_provider_settings,
         read_memory_status,
         chatgpt_connections,
         chatgpt_connect,
@@ -1068,7 +1017,6 @@ fn main() {
         choose_path,
         open_garmin_key_page,
         reveal_diagnostics,
-        adopt_provider_settings,
         read_memory_status,
         chatgpt_connections,
         chatgpt_connect,
@@ -1181,7 +1129,12 @@ fn main() {
                                     eprintln!("Isolated runtime startup refused: {message}");
                                 }
                                 status(&handle, message);
-                                if handle.try_state::<std::sync::Arc<isolated_run::Admission>>().is_some() { stop_runtime(&handle); handle.exit(1); }
+                                if let Some(run) = handle.try_state::<std::sync::Arc<isolated_run::Admission>>() {
+                                    if !run.refusal_only() || message != settings::UNSUPPORTED_V1 {
+                                        stop_runtime(&handle);
+                                        handle.exit(1);
+                                    }
+                                }
                             }
                         }
                     }

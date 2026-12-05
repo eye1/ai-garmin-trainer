@@ -63,6 +63,15 @@ impl Config {
             .unwrap_or(true)
     }
     pub(crate) fn permits(&self, command: &Command) -> bool {
+        if self.ordinary.as_ref().is_some_and(|run| run.refusal_only()) {
+            use crate::history_setup::Action;
+            return matches!(
+                command,
+                Command::HistorySettings {
+                    action: Action::Open | Action::Observe | Action::Capture
+                }
+            );
+        }
         match command {
             Command::Capture {} => self.ordinary.is_none(),
             Command::Demo { .. } => {

@@ -43,6 +43,36 @@
     },
     true,
   );
+  function refusedV1() {
+    const status = byId("status");
+    return (
+      visible(status) &&
+      status.childElementCount === 0 &&
+      status.textContent ===
+        "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert." &&
+      byId("settings")?.hidden === true &&
+      byId("save")?.disabled === true &&
+      !visible(byId("wizard"))
+    );
+  }
+  function captureV1Refusal() {
+    const heading = document.querySelector("main > h1");
+    if (heading?.childElementCount !== 0 || heading.textContent !== "Settings")
+      throw Error("Unknown Settings heading");
+    restore();
+    scroll = window.scrollY;
+    const reveal = new Set([heading, byId("status")]);
+    globalThis.__trainerCaptureMask.revealPath(reveal, {
+      mark: (el) => reveal.add(el),
+    });
+    for (const el of document.body.querySelectorAll("*"))
+      if (el instanceof HTMLElement)
+        style(el, "visibility", reveal.has(el) ? "visible" : "hidden");
+    globalThis.__trainerCaptureMask.assertNoRenderedLeak((el) =>
+      reveal.has(el),
+    );
+    timer = setTimeout(restore, 10000);
+  }
   function observe() {
     const date = byId("GARMIN_HISTORY_START_DATE");
     const status = byId("status")?.textContent ?? "";
@@ -95,9 +125,9 @@
       documentVisible: document.visibilityState === "visible",
       formConnected: byId("settings")?.isConnected === true,
       saveRejected: status.includes("Non-secret draft retained;"),
-      settingsUnavailable: status.startsWith(
-        "Saved settings are invalid or inaccessible.",
-      ),
+      settingsUnavailable:
+        refusedV1() ||
+        status.startsWith("Saved settings are invalid or inaccessible."),
       commandPermissionDenied: status.includes("not allowed"),
       commandArgumentsInvalid: status.startsWith("invalid args"),
       savedForNextLaunch: [
@@ -257,6 +287,10 @@
   globalThis.__trainerHistorySetup = (action) => {
     try {
       if (action === "observe") return observe();
+      if (action === "capture" && refusedV1()) {
+        captureV1Refusal();
+        return observe();
+      }
       if (!observe().ready) throw Error("Not ready");
       if (byId("restart-required")?.open && action !== "dismissRestart")
         throw Error("Dismiss restart notice first");

@@ -10,6 +10,7 @@ use std::{
 };
 pub const CONTRACT: &str = "trainer-ordinary-isolated/v2";
 const DENIED: &str = "Isolated ordinary-run admission refused; no normal-state fallback.";
+const V1_FIXTURE: &[u8] = br#"{"version":1,"fields":{},"keys":{}}"#;
 fn refusal(stage: &'static str) -> &'static str {
     #[cfg(windows)]
     eprintln!("Isolated admission refused at {stage}");
@@ -32,6 +33,7 @@ const DIRECTORIES: [&str; 7] = [
 pub enum HistorySetup {
     CreateNew,
     UseExisting,
+    RefuseV1,
 }
 
 #[derive(Deserialize)]
@@ -68,6 +70,7 @@ pub struct Admission {
     database: std::sync::Mutex<Option<FileId>>,
     descriptor_capture: private_store::Capture,
     owner_capture: private_store::Capture,
+    v1_capture: Option<private_store::Capture>,
 }
 
 fn hex(value: &str) -> bool {
@@ -96,6 +99,11 @@ pub fn intent(args: &[std::ffi::OsString]) -> Result<Option<PathBuf>, &'static s
 
 impl Descriptor {
     fn validate(&self, path: &Path) -> Result<(), &'static str> {
+        if matches!(self.history_setup, Some(HistorySetup::RefuseV1))
+            && (!cfg!(target_os = "macos") || self.garmin_fixture.is_some())
+        {
+            return Err(DENIED);
+        }
         if self.demo_replay_port.is_some_and(|port| {
             port < 1024
                 || port == self.control_port
@@ -408,6 +416,20 @@ impl Admission {
         } else {
             Some(database_identity(&database_path).map_err(|_| refusal("database-file"))?)
         };
+        let v1_capture = if matches!(descriptor.history_setup, Some(HistorySetup::RefuseV1)) {
+            let config = descriptor.root.join("config");
+            let fixture = config.join("settings-v1.json");
+            if settings::selected(&config) != fixture {
+                return Err(DENIED);
+            }
+            let captured = private_store::capture(&fixture)?;
+            if captured.1 != V1_FIXTURE {
+                return Err(DENIED);
+            }
+            Some(captured)
+        } else {
+            None
+        };
         artifact(&descriptor).map_err(|_| refusal("artifact"))?;
         let admission = Self {
             descriptor,
@@ -416,6 +438,7 @@ impl Admission {
             database: std::sync::Mutex::new(database),
             descriptor_capture,
             owner_capture,
+            v1_capture,
         };
         admission
             .verify_settings()
@@ -447,6 +470,7 @@ impl Admission {
     }
     pub fn accepts_history_settings(&self, input: &settings::SaveInput) -> bool {
         if self.descriptor.history_setup.is_none()
+            || self.refusal_only()
             || self.confine(&input.fields).is_err()
             || !matches!(input.garmin_key, settings::KeyUpdate::Unchanged)
             || !input
@@ -589,6 +613,9 @@ impl Admission {
             )
         ) && self.accepts_history_settings(&input.settings)
     }
+    pub fn refusal_only(&self) -> bool {
+        self.v1_capture.is_some()
+    }
     pub fn settings(&self) -> PathBuf {
         settings::selected(&self.descriptor.root.join("config"))
     }
@@ -624,6 +651,12 @@ impl Admission {
         {
             return Err(refusal("state-binding"));
         }
+        if let Some(expected) = &self.v1_capture {
+            let path = self.descriptor.root.join("config/settings-v1.json");
+            if self.settings() != path || &private_store::capture(&path)? != expected {
+                return Err(DENIED);
+            }
+        }
         for sidecar in ["trainer.sqlite-wal", "trainer.sqlite-shm"] {
             let path = self.descriptor.root.join(sidecar);
             match private_fs::path_meta(&path) {
@@ -645,7 +678,21 @@ impl Admission {
     }
     pub fn provider_activation(&self, path: &Path) -> Result<Vec<u8>, &'static str> {
         self.verify_settings()?;
-        let frame = settings::activation(path)?;
+        if self.refusal_only() && path != self.settings() {
+            return Err(DENIED);
+        }
+        let activation = settings::activation(path);
+        if self.refusal_only() {
+            return match activation {
+                Err(settings::UNSUPPORTED_V1) => Err(settings::UNSUPPORTED_V1),
+                Ok(mut bytes) => {
+                    bytes.fill(0);
+                    Err(DENIED)
+                }
+                Err(_) => Err(DENIED),
+            };
+        }
+        let frame = activation?;
         let Some(fixture) = &self.descriptor.garmin_fixture else {
             return Ok(frame);
         };
@@ -660,8 +707,9 @@ impl Admission {
     }
     pub fn verify_settings(&self) -> Result<(), &'static str> {
         self.verify()?;
-        if self.descriptor.history_setup.is_some()
-            && Self::missing_settings_at(&self.descriptor.root)
+        if self.refusal_only()
+            || (self.descriptor.history_setup.is_some()
+                && Self::missing_settings_at(&self.descriptor.root))
         {
             return Ok(());
         }
@@ -1406,6 +1454,85 @@ pin.close()
         make_private(&legacy);
         assert!(Admission::admit(&path, |_| Ok(())).is_err());
         assert!(legacy.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn refusal_scope_pins_only_the_authored_v1_and_grants_no_mutation() {
+        let (root, path) = fixture();
+        let v2 = root.join("config/settings-v2.json");
+        let legacy = root.join("config/settings-v1.json");
+        fs::remove_file(&v2).unwrap();
+        fs::write(&legacy, V1_FIXTURE).unwrap();
+        make_private(&legacy);
+        assert!(Admission::admit(&path, |_| Ok(())).is_err());
+
+        let mut descriptor: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        descriptor["historySetup"] = serde_json::json!("refuse-v1");
+        fs::write(&path, serde_json::to_vec(&descriptor).unwrap()).unwrap();
+        fs::write(
+            &legacy,
+            br#"{"version":1,"fields":{},"keys":{"OPENAI_API_KEY":"other"}}"#,
+        )
+        .unwrap();
+        assert!(Admission::admit(&path, |_| Ok(())).is_err());
+        fs::write(&legacy, V1_FIXTURE).unwrap();
+        let run = std::sync::Arc::new(Admission::admit(&path, |_| Ok(())).unwrap());
+        assert_eq!(run.settings(), legacy);
+        assert_eq!(
+            run.provider_activation(&legacy).err(),
+            Some(settings::UNSUPPORTED_V1)
+        );
+        assert!(!crate::onboarding::State::new(&run.settings(), root.clone()).eligible);
+        let config = crate::dev_bridge::Config {
+            run_id: run.descriptor.run_id.clone(),
+            token: run.descriptor.capability.clone(),
+            root: root.clone(),
+            source: run.descriptor.source_fingerprint.clone(),
+            port: run.descriptor.control_port,
+            ordinary: Some(run.clone()),
+        };
+        for (command, allowed) in [
+            (
+                serde_json::json!({"type":"historySettings","action":"open"}),
+                true,
+            ),
+            (
+                serde_json::json!({"type":"historySettings","action":"observe"}),
+                true,
+            ),
+            (
+                serde_json::json!({"type":"historySettings","action":"capture"}),
+                true,
+            ),
+            (
+                serde_json::json!({"type":"historySettings","action":"save"}),
+                false,
+            ),
+            (
+                serde_json::json!({"type":"historySettings","action":"finish"}),
+                false,
+            ),
+            (serde_json::json!({"type":"sync","action":"observe"}), false),
+            (serde_json::json!({"type":"presentNaming"}), false),
+        ] {
+            assert_eq!(
+                config.permits(&serde_json::from_value(command).unwrap()),
+                allowed
+            );
+        }
+        fs::write(&v2, V1_FIXTURE).unwrap();
+        make_private(&v2);
+        assert!(run.verify().is_err());
+        fs::remove_file(&v2).unwrap();
+        assert!(run.verify().is_ok());
+        fs::write(&v2, V1_FIXTURE).unwrap();
+        make_private(&v2);
+        fs::rename(&v2, &legacy).unwrap();
+        assert!(run.verify().is_err());
+        drop(config);
+        drop(run);
         fs::remove_dir_all(root).unwrap();
     }
     #[test]

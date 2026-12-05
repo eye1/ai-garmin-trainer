@@ -47,12 +47,11 @@ Nightly macOS runs 02:17UTC or manual main. Linux metadata gate allocates macOS 
 
 Gate bounds history to 20 runs×20 jobs,10s/1MiB API responses and exact job identities; missing/malformed/denied history fails before allocation. Only gate has Actions-read, all Contents-read. Native checkout must match gate SHA despite main movement. ARM64 macos-15 verifies actual Darwin/arm64.
 
-Full validation/reliability uses one Next build, assembly, locked warnings-denied all-target Clippy/native tests and one synthetic Goals Save/restart. No optimized package/full navigation/parallel/images/release/services/Keychain/dialog proof. Reproduce on dedicated ARM64 worktree, same inputs:
+Full validation uses one Next build, assembly, locked warnings-denied all-target Clippy/native tests and one synthetic Goals Save/restart. No optimized package/full navigation/parallel/images/release/services/Keychain/dialog proof. Reproduce on dedicated ARM64 worktree, same inputs:
 
 ```bash
 npm ci
 CI=true npm run validate
-npm run eval:reliability
 npm run desktop:assemble
 npm run lint:rust
 rustup run 1.98.0 npm run desktop:test:native
@@ -69,7 +68,6 @@ Use focused affected tests early; load-sensitive failures need affected file the
 npm run doctor -- --json
 npm run db:status -- --json
 npm run validate:ci
-npm run eval:reliability
 npm run build
 ```
 
