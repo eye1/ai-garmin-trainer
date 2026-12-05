@@ -197,9 +197,10 @@ class OrdinaryIdentityTests(unittest.TestCase):
         self.assertIn('unknown', identity.context_difference(value, {'components': {}}))
         with patch('ordinary_identity.provenance', return_value=value):
             self.verify()
-            with patch.dict(os.environ, {'RUSTFLAGS': 'changed'}):
-                with self.assertRaisesRegex(ValueError, 'mismatch: unknown'):
+            with self.environment(npm_config_loglevel='silent'):
+                with self.assertRaisesRegex(ValueError, 'mismatch: unknown') as error:
                     self.verify()
+            self.assertNotIn('npm run smoke:ordinary', str(error.exception))
         self.assertEqual(len(self.calls), 2)
 
     def test_environment_difference_names_added_removed_and_changed_variables_only(self):
@@ -239,15 +240,31 @@ class OrdinaryIdentityTests(unittest.TestCase):
                     os.environ[name] = value
             yield
 
-    def test_npm_only_environment_difference_hints_npm_run_without_rebuild(self):
+    def test_path_only_environment_difference_hints_matching_build_shell_without_rebuild(self):
+        self.build()
+        with self.environment(PATH=os.environ['PATH'] + ':/private-extra-bin'):
+            with self.assertRaisesRegex(ValueError, r'environment \(changed: PATH\)') as error:
+                self.verify()
+        message = str(error.exception)
+        self.assertIn('same shell context as the build', message)
+        self.assertIn('PATH exports and shell nesting', message)
+        self.assertIn('plain npm run smoke:ordinary', message)
+        self.assertIn('on the existing build', message)
+        self.assertNotIn('outside npm run', message)
+        self.assertNotIn('npm_config_', message)
+        self.assertNotIn('private-extra-bin', message)
+        self.verify()
+        self.assertEqual(len(self.calls), 2)
+
+    def test_npm_config_with_or_without_path_hints_plain_npm_run_without_rebuild(self):
         base = {'npm_config_cache': 'private-cache-value'}
         with self.environment(**base):
             self.build()
         path = os.environ['PATH'] + ':/private-extra-bin'
         changes = [
             ('removed: npm_config_cache', {'npm_config_cache': None}),
-            ('changed: PATH', {'PATH': path}),
             ('added: npm_config_registry', {'npm_config_registry': 'https://private.example'}),
+            ('removed: npm_config_cache; changed: PATH', {'npm_config_cache': None, 'PATH': path}),
         ]
         for label, change in changes:
             with self.subTest(label), self.environment(**{**base, **change}):
@@ -255,8 +272,11 @@ class OrdinaryIdentityTests(unittest.TestCase):
                     ValueError, 'environment \\(' + re.escape(label) + '\\)'
                 ) as error:
                     self.verify()
+                self.assertIn('Only npm_config_* settings', str(error.exception))
+                self.assertIn('plain npm run', str(error.exception))
                 self.assertIn('npm run smoke:ordinary', str(error.exception))
                 self.assertIn('not a rebuild', str(error.exception))
+                self.assertNotIn('same shell context', str(error.exception))
                 for private in ['private-cache-value', 'private-extra-bin', 'private.example']:
                     self.assertNotIn(private, str(error.exception))
 
