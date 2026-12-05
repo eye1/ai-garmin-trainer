@@ -26,7 +26,7 @@ Bounded source-separated context under [coaching/source-precedence rules](coachi
 
 ### `src/lib/ai/orchestrator.ts`
 
-[AI orchestration](architecture/ai-and-chat.md#ai-application-and-providertool-adapters) owns sequential tool admission, attempt budgets, evidence and synthesis.
+[AI orchestration](architecture/ai-and-chat.md#ai-application-and-providertool-adapters) owns sequential tool admission, attempt budgets and synthesis control. `turn-evidence.ts` renders evidence, `turn-fallback-text.ts` renders fallback text, and `planning-snapshots.ts` builds the batch snapshots.
 
 ### `src/lib/ai/tool-selection.ts`
 

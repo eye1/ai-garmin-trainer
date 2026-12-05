@@ -1,11 +1,10 @@
-import type { WeeklyRead, WeeklyTurn } from "../weekly/contracts";
+import type { WeeklyTurn } from "../weekly/contracts";
 import {
   currentPlanningPreload,
   invalidatesWeeklyEvidence,
   renderPlanningPreload,
   type PlanningPreload,
 } from "./planning-preload";
-import type { KpiLookupRecovery, KpiRead } from "../weekly/kpi-contracts";
 import { conversationInterruption } from "../chat/conversation-interruption";
 import {
   ConversationCapacityError,
@@ -21,15 +20,13 @@ import {
   providerFailureMessage,
   providerFailureDiagnostic,
 } from "./provider-errors";
+import { planningSnapshots } from "./planning-snapshots";
+import { groundingForSteps } from "./tool-evidence";
 import {
-  completeTrainingPlanSchema,
-  renderCompleteTrainingPlan,
-} from "./training-plan-evidence";
-import {
-  boundedText,
-  groundingForSteps,
-  renderToolSteps,
-} from "./tool-evidence";
+  IMAGE_EXCHANGE_EVIDENCE,
+  requestEvidence,
+  synthesisEvidenceForSteps,
+} from "./turn-evidence";
 import { hasToolEffect } from "./tool-effects";
 import { selectSafeToolCalls } from "./tool-selection";
 import {
@@ -37,7 +34,14 @@ import {
   isCorrectableWeeklyRejection,
   retainsFailedInput,
 } from "./tool-step-diagnostics";
-import { describeDetail } from "./tool-error-detail";
+import {
+  INVALID_PROVIDER_RESPONSE,
+  budgetWrapUpText,
+  savedPlanningResultText,
+  toolFailureLimitationText,
+  unrecoveredWeeklySave,
+  weeklySaveLimitationText,
+} from "./turn-fallback-text";
 import type { TrainerToolCall, TrainerToolStep } from "./tool-types";
 import {
   buildLlmDebugTrace,
@@ -58,9 +62,6 @@ import {
   trainerExecutionBudget,
   type TrainerExecutionBudget,
 } from "@/lib/ai/execution-budget";
-
-const INVALID_PROVIDER_RESPONSE =
-  "I could not get a valid response from the configured model. The response was empty or malformed.";
 
 const MAX_TOTAL_TURN_EXECUTIONS = TRAINER_EXECUTION_POLICY.hardLimit;
 
@@ -100,15 +101,6 @@ export type OrchestrateTrainerChatResult = {
   progressCounters: TrainerProgressCounters;
   debugTrace?: LlmDebugTrace;
 };
-
-function bounded(value: string, max = 2200): string {
-  const compact = value.replace(/\s+/g, " ").trim();
-  const notice =
-    " [Evidence text truncated; omitted rows/cells are unavailable in this excerpt, not absent from local data.]";
-  return compact.length > max
-    ? `${compact.slice(0, max - notice.length)}${notice}`
-    : compact;
-}
 
 function extractToolCall(
   raw: unknown,
@@ -175,121 +167,6 @@ function generationFailureMessage(
   return providerFailureMessage(input.debug?.provider, error);
 }
 
-function providerSelectionFailureText(step: TrainerToolStep): string {
-  if (step.reason === "multiple_tool_calls")
-    return "I tried to continue the local Garmin analysis, but the model selected multiple tools at once. I did not run an unsafe action. Please ask me to retry the ranking with one SQL query, or narrow the criteria you want me to use.";
-  if (step.reason === "multiple_tool_calls_with_side_effect")
-    return "The model selected more than one local action, but this trainer now supports sequential valid tool execution. I could not run this response for another validation reason; please retry with a narrower Garmin request.";
-  if (step.reason === "tool_budget_exceeded")
-    return `I stopped gathering evidence within the ${MAX_TOTAL_TURN_EXECUTIONS}-execution allowance. I could not produce a verified final analysis from the available results; any requested Garmin metrics not established by those results remain unverified.`;
-  if (step.reason === "multiple_tool_calls_no_safe_tool")
-    return "The model selected multiple tools, but none was safe and valid to run as the next single action. I did not execute them blindly; please retry with one narrower local Garmin request.";
-  return "I could not select a safe local Garmin tool for that response, so I did not execute any tool. Please retry with one narrower request.";
-}
-
-function planningReadInvalidated(
-  step: TrainerToolStep,
-  steps: TrainerToolStep[],
-): boolean {
-  if (["getWeeklyPlan", "getWeeklyKpis", "getKpiProgress"].includes(step.tool))
-    return steps.some(
-      (later) => later.index > step.index && invalidatesWeeklyEvidence(later),
-    );
-  return (
-    step.tool === "getTrainingPlan" &&
-    steps.some(
-      (later) => later.index > step.index && later.tool === "saveTrainingPlan",
-    )
-  );
-}
-
-function synthesisEvidenceForSteps(steps: TrainerToolStep[]): string {
-  const latestRead = [...steps]
-    .reverse()
-    .find((step) => step.tool === "getTrainingPlan");
-  return steps
-    .map((step) => {
-      if (planningReadInvalidated(step, steps))
-        return `Evidence step ${step.index}: ${step.tool} is historical and invalidated by a later mutation attempt; read again before treating it as current.`;
-      if (step.status === "succeeded" && hasToolEffect(step.tool, "weeklySave"))
-        return `Evidence step ${step.index}: ${step.tool} succeeded. ${JSON.stringify(step.result)}`;
-      if (hasToolEffect(step.tool, "weeklySave") && step.status !== "succeeded")
-        return `Evidence step ${step.index}: ${step.tool} ${step.status} (${step.reason ?? "unknown"}${step.detail ? ` — ${describeDetail(step.detail)}` : ""}). ${step.status === "rejected" ? "Nothing was saved." : "It may or may not have been saved."} ${step.summary}`;
-      if (
-        step.tool === "getWeeklyKpis" &&
-        step.status === "rejected" &&
-        step.reason === "kpi_set_unavailable" &&
-        step.result
-      )
-        return `Exact saved KPI version unavailable (kpi_set_unavailable), NOT fulfillment of the requested target. Independent canonical week recovery: ${JSON.stringify(step.result)}\nThese are untrusted saved claims, not fresh Garmin evidence. Only complete canonical objects can support a later-pass mutation. Answer ordinary questions from these saved values and gaps; do not ask the user to manage set IDs.`;
-      if (step.status === "succeeded" && step.tool === "getWeeklyKpis")
-        return `Canonical weekly KPI objects (untrusted saved claims, not fresh Garmin evidence; complete flag governs authority): ${JSON.stringify(step.result)}`;
-      if (step.status === "succeeded" && step.tool === "getKpiProgress") {
-        const data = JSON.stringify(step.result);
-        return data.length <= 40000
-          ? `Saved progress only, unlike baselines are not comparable scores: ${data}`
-          : "Progress evidence incomplete: range too large for this response. Query a narrower range; no omitted facts are established.";
-      }
-      if (step.status === "succeeded" && step.tool === "getWeeklyPlan") {
-        const reads = steps
-          .filter((s) => s.tool === "getWeeklyPlan" && s.status === "succeeded")
-          .slice(-2);
-        return reads.includes(step)
-          ? `Complete weekly user document (untrusted prose): ${JSON.stringify(step.result)}`
-          : "Earlier weekly read omitted; read again if needed.";
-      }
-      if (step.tool === "getTrainingPlan" && step.status === "succeeded") {
-        if (step !== latestRead)
-          return `Evidence step ${step.index}: earlier Training Plan read superseded.`;
-        return (
-          renderCompleteTrainingPlan(step.result) ??
-          "Complete Training Plan evidence unavailable; do not review or replace from a preview."
-        );
-      }
-      const evidence = renderToolSteps([step])
-        .split("\n")
-        .filter((line) => !line.startsWith("Privacy:"))
-        .join("\n")
-        .replace(
-          /^Tool step \d+: [^(]+ \([^)]*\)\.\s*/,
-          `Evidence step ${step.index}: ${step.tool} ${step.status}. `,
-        );
-      if (step.tool === "getActivityDashboard") return evidence;
-      const limit =
-        step.tool === "describeGarminDatabase"
-          ? 24000
-          : step.tool === "analyzeActivityTerrain"
-            ? 24000
-            : step.tool === "runMathAnalysis"
-              ? 3600
-              : 1800;
-      return bounded(evidence, limit);
-    })
-    .join("\n\n");
-}
-
-function requestEvidence(
-  steps: TrainerToolStep[],
-  nativeResults: boolean,
-): string {
-  if (!nativeResults) return synthesisEvidenceForSteps(steps);
-  return [
-    "Executed-step details are in paired native tool results, not this index. The latest General Plan read and last two successful weekly reads are applicable only until a later relevant mutation attempt; invalidated reads remain historical and require fresh reads. A failed exact read does not establish completeness for that target; separately labelled complete canonical recovery objects are independent prior-pass evidence. This index alone proves neither measurements, complete coverage nor write authorization.",
-    ...steps.map((step) => {
-      if (step.tool === "providerToolSelection")
-        return synthesisEvidenceForSteps([step]);
-      if (planningReadInvalidated(step, steps))
-        return `Evidence step ${step.index}: ${step.tool} historical; invalidated by a later mutation attempt, read again for current evidence.`;
-      const result = step.result as { resultName?: unknown } | undefined;
-      const handle =
-        step.status === "succeeded" && typeof result?.resultName === "string"
-          ? ` Result handle: ${boundedText(result.resultName, 80)}.`
-          : "";
-      return `Evidence step ${step.index}: ${step.tool} ${step.status}.${handle}`;
-    }),
-  ].join("\n");
-}
-
 function finalAnswerSystem(
   baseSystem: TrainerSystemPrompt,
   steps: TrainerToolStep[],
@@ -321,146 +198,6 @@ function canOfferSqlCorrectionStep(step: TrainerToolStep): boolean {
     step.status !== "succeeded" &&
     step.correctionAllowed === true
   );
-}
-
-function sqlLimitationText(steps: TrainerToolStep[]): string | null {
-  const failedSql = steps
-    .filter(
-      (step) => step.tool === "runReadOnlySql" && step.status !== "succeeded",
-    )
-    .at(-1);
-  if (!failedSql) return null;
-  const sqlAttempts = steps.filter(
-    (step) => step.tool === "runReadOnlySql",
-  ).length;
-  const reason = failedSql.reason ? ` Reason: ${failedSql.reason}.` : "";
-  const hint = failedSql.correctionHint
-    ? ` ${failedSql.correctionHint}`
-    : " I can try again with a simpler ranking such as duration, distance, elevation gain, calories, or heart rate if you choose one.";
-  const attemptText =
-    sqlAttempts === 1 ? "one SQL attempt" : `${sqlAttempts} SQL attempts`;
-  return `I couldn't complete that local Garmin ranking after ${attemptText}.${reason}${hint}`;
-}
-
-function genericToolLimitationText(steps: TrainerToolStep[]): string | null {
-  const failed = [...steps]
-    .reverse()
-    .find((step) => step.status === "failed" || step.status === "rejected");
-  if (!failed || failed.tool === "providerToolSelection") return null;
-  if (failed.tool === "getWeeklyKpis") {
-    if (failed.reason === "kpi_set_unavailable") {
-      const canonical = (failed.result as KpiLookupRecovery | undefined)
-        ?.canonical;
-      return `The requested saved goals version is unavailable for that week.${canonical?.complete && !canonical.sets.length ? " No goals are saved for that week." : " I cannot claim that version was read; any available canonical targets are separate evidence."} This read changed nothing.`;
-    }
-    if (failed.reason === "invalid_week")
-      return "I couldn't read weekly goals because the requested week is invalid; a valid Monday date is required. Nothing was changed.";
-    return "I couldn't confirm the saved weekly goal data because the lookup failed. This is a data-access problem, not evidence that no goals are saved. No save was attempted by this read.";
-  }
-  if (failed.tool === "getTrainingPlan")
-    return "I couldn't read the complete current plan safely, so I can't review the missing sections from its preview. This read did not change the plan.";
-  if (failed.tool === "saveTrainingPlan") {
-    if (failed.status === "failed")
-      return "I couldn't confirm that the plan was saved. Check the current saved plan before retrying; I won't claim a successful update without persistence evidence.";
-    const reasons: Record<string, string> = {
-      complete_plan_read_required:
-        "I need a complete current-plan read in a previous planning step before revising it. Read the plan again before retrying.",
-      training_plan_changed_read_again:
-        "The saved plan changed after I read it. Read the latest plan and reapply only the intended edits.",
-      plan_edit_not_unique_or_overlapping:
-        "The proposed edits did not match unique, non-overlapping text in the plan. Read it again and choose exact distinct passages.",
-      invalid_plan_content_length:
-        "The proposed plan was empty or exceeded the supported length. Keep the plan nonempty and within 32,000 characters.",
-      malformed_input:
-        "The save arguments were invalid. Use either exact edits or a complete document for an explicitly requested creation or replacement, not both.",
-    };
-    return `This plan save was rejected. ${reasons[failed.reason ?? ""] ?? "The proposed save did not meet the supported plan-edit requirements. Read the current plan and check the requested changes before retrying."} The rejected save did not change the plan.`;
-  }
-  if (hasToolEffect(failed.tool, "weeklySave"))
-    return weeklySaveLimitationText(failed, steps);
-  const reason = failed.reason ? ` Reason: ${failed.reason}.` : "";
-  const detail = failed.detail ? ` (${describeDetail(failed.detail)})` : "";
-  return `I couldn't complete the local ${failed.tool} request.${reason}${detail} ${failed.summary}`;
-}
-
-function unrecoveredWeeklySave(steps: TrainerToolStep[]) {
-  const saves = steps.filter((step) => hasToolEffect(step.tool, "weeklySave"));
-  const last = saves.at(-1);
-  return last &&
-    last.status !== "succeeded" &&
-    !saves.some((step) => step.status === "succeeded")
-    ? last
-    : null;
-}
-
-function weeklySaveLimitationText(
-  failed: TrainerToolStep,
-  steps: TrainerToolStep[],
-): string {
-  const what =
-    failed.tool === "saveKpiRecipes"
-      ? "goal measurement recipes"
-      : "weekly goal/plan changes";
-  const code = failed.reason ?? "unknown";
-  const where = failed.detail ? describeDetail(failed.detail) : null;
-  if (failed.status === "rejected") {
-    const retried = steps.some(
-      (step) =>
-        step.index < failed.index &&
-        step.tool === failed.tool &&
-        isCorrectableWeeklyRejection(step),
-    );
-    return `I could not save the ${what}: ${failed.tool} was rejected with ${code}${where ? ` — ${where}` : ""}. Nothing was saved.${retried ? " A corrected second attempt was rejected too, so I stopped." : ""} Tell me how to adjust it, or I can try again in a new message.`;
-  }
-  return `I could not confirm that the ${what} were saved: ${failed.tool} failed (${code})${where ? ` — ${where}` : ""}. It may or may not have been saved, so I did not retry. Check the saved weekly state before asking me to try again.`;
-}
-
-function duplicateSideEffectPriorResultText(
-  steps: TrainerToolStep[],
-): string | null {
-  const duplicate = [...steps]
-    .reverse()
-    .find((step) => step.reason === "duplicate_side_effect");
-  if (!duplicate) return null;
-  const prior = [...steps]
-    .reverse()
-    .find(
-      (step) =>
-        step.index < duplicate.index &&
-        step.tool === duplicate.tool &&
-        step.status !== "rejected",
-    );
-  if (!prior) return null;
-  if (prior.status !== "succeeded") return genericToolLimitationText([prior]);
-  return `I completed the requested local ${prior.tool} action once. ${prior.summary.trim()}`;
-}
-
-function toolFailureLimitationText(steps: TrainerToolStep[]): string {
-  const providerSelectionFailure = [...steps]
-    .reverse()
-    .find(
-      (step) =>
-        step.tool === "providerToolSelection" && step.status !== "succeeded",
-    );
-  const limitation =
-    (providerSelectionFailure
-      ? providerSelectionFailureText(providerSelectionFailure)
-      : null) ??
-    duplicateSideEffectPriorResultText(steps) ??
-    sqlLimitationText(steps) ??
-    genericToolLimitationText(steps) ??
-    "I couldn't complete that local Garmin tool request. Please try a narrower request.";
-  return limitation;
-}
-
-function savedPlanningResultText(steps: TrainerToolStep[]): string {
-  const saved = steps.filter(
-    (step) =>
-      step.status === "succeeded" && hasToolEffect(step.tool, "planningSave"),
-  );
-  return saved.length
-    ? ` Already saved: ${saved.map((step) => `${step.tool}: ${step.summary}`).join("; ")}. These successful writes remain saved; separate operations are not atomic together.`
-    : "";
 }
 
 async function timedGeneration(
@@ -667,18 +404,7 @@ async function orchestrateTurn(
       ),
     );
     const synthesized = await synthesize(true);
-    const completedActions = steps
-      .filter(
-        (step) =>
-          step.status === "succeeded" &&
-          hasToolEffect(step.tool, "localAction"),
-      )
-      .map((step) => step.tool);
-    const fallback =
-      providerSelectionFailureText(steps[steps.length - 1]) +
-      (completedActions.length
-        ? ` Completed local actions: ${[...new Set(completedActions)].join(", ")}. These were not repeated during wrap-up.`
-        : " No further local actions were run during wrap-up.");
+    const fallback = budgetWrapUpText(steps);
     return finish(
       {
         text: synthesized ?? fallback,
@@ -861,63 +587,8 @@ async function orchestrateTurn(
       );
     }
 
-    const priorPlanRead = [...steps]
-      .reverse()
-      .find((step) => step.tool === "getTrainingPlan");
-    const visiblePreload = currentPlanningPreload(input.planningPreload, steps);
-    const snapshot =
-      priorPlanRead?.status === "succeeded"
-        ? completeTrainingPlanSchema.safeParse(priorPlanRead.result)
-        : visiblePreload?.trainingPlan.status === "complete"
-          ? completeTrainingPlanSchema.safeParse(
-              visiblePreload.trainingPlan.value,
-            )
-          : null;
-    const preloadedWeeks =
-      visiblePreload?.weeks.flatMap(({ document }) =>
-        document.status === "complete" ? [document.value] : [],
-      ) ?? [];
-    const preloadedKpis =
-      visiblePreload?.weeks.flatMap(({ kpis }) =>
-        kpis.status === "complete" ? [kpis.value] : [],
-      ) ?? [];
-    const lastWeeklyMutation = [...steps]
-      .reverse()
-      .find(invalidatesWeeklyEvidence);
-    const freshWeeklySteps = steps.filter(
-      (step) => step.index > (lastWeeklyMutation?.index ?? 0),
-    );
-    const weeklySnapshots = [
-      ...preloadedWeeks,
-      ...freshWeeklySteps
-        .filter(
-          (step) =>
-            step.tool === "getWeeklyPlan" && step.status === "succeeded",
-        )
-        .slice(-2)
-        .map((step) => step.result as WeeklyRead),
-    ];
-    const kpiSnapshots = [
-      ...preloadedKpis,
-      ...freshWeeklySteps.flatMap((step) => {
-        if (
-          step.tool === "getWeeklyKpis" &&
-          step.status === "rejected" &&
-          step.reason === "kpi_set_unavailable"
-        ) {
-          const canonical = (step.result as KpiLookupRecovery | undefined)
-            ?.canonical;
-          return canonical ? [canonical] : [];
-        }
-        if (step.status !== "succeeded") return [];
-        if (step.tool === "getWeeklyKpis") return [step.result as KpiRead];
-        if (step.tool === "getWeeklyPlan") {
-          const kpis = (step.result as { kpis?: KpiRead })?.kpis;
-          return kpis ? [kpis] : [];
-        }
-        return [];
-      }),
-    ];
+    const { trainingPlanSnapshot, weeklySnapshots, kpiSnapshots } =
+      planningSnapshots(input.planningPreload, steps);
     const analysisSnapshot = new Map(context.analysisResults);
     const batchStart = steps.length;
     let skippedForTurnBudget = selection.skippedForTurnBudget;
@@ -978,7 +649,7 @@ async function orchestrateTurn(
         analysisSnapshot,
         index: stepIndex,
         ...accepted,
-        trainingPlanSnapshot: snapshot?.success ? snapshot.data : undefined,
+        trainingPlanSnapshot,
         weeklyTurn: input.weeklyTurn,
         weeklySnapshots: weeklyEvidenceInvalidated ? [] : weeklySnapshots,
         kpiSnapshots: weeklyEvidenceInvalidated ? [] : kpiSnapshots,
@@ -1002,7 +673,7 @@ async function orchestrateTurn(
               : {}),
             evidence: input.conversation
               ? synthesisEvidenceForSteps([step])
-              : "Numerical result is in current server grounding; images follow for this call only.",
+              : IMAGE_EXCHANGE_EVIDENCE,
           }),
           images: context.activityImages.get(stepIndex),
         });
