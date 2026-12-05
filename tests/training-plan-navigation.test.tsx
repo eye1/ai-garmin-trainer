@@ -517,7 +517,7 @@ it("hides Next week when the upcoming week has no saved plan, and when its check
     expect(screen.queryByRole("button", { name: "Next week" })).toBeNull();
     expect(screen.getByRole("button", { name: "Current week" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "History" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Progress" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Charts" })).toBeTruthy();
     view.unmount();
     cleanup();
   }
@@ -586,7 +586,7 @@ it("returns from empty Upcoming and Progress to the device-current week on expli
   await screen.findByText("Plan notes · Current saved plan");
   expect(screen.getByRole("heading", { name: "Current week" })).toBeTruthy();
   expect(requests.at(-1)).toContain("weekStart=2026-11-09");
-  fireEvent.click(screen.getByRole("button", { name: "Progress" }));
+  fireEvent.click(screen.getByRole("button", { name: "Charts" }));
   await screen.findByRole("heading", { name: "Weekly achievement" });
   fireEvent.click(screen.getByRole("button", { name: "Current week" }));
   await screen.findByText("Plan notes · Current saved plan");
