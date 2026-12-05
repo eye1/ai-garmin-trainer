@@ -6,12 +6,10 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TrainerDashboard } from "../src/app/trainer-dashboard";
 import { stubNativeDialog } from "./native-dialog-stub";
-import { integrationTimeoutMs } from "./test-timeouts";
 
 afterEach(() => {
   cleanup();
@@ -28,15 +26,15 @@ function json(body: unknown, pending = false) {
     },
   });
 }
-async function setup(stream: boolean, waitForReply = true) {
+async function setup(stream: boolean) {
   stubNativeDialog();
   let releaseReply!: () => void;
   const responseReady = new Promise<void>((resolve) => {
     releaseReply = resolve;
   });
-  if (waitForReply) releaseReply();
   let listReads = 0;
   let settled = false;
+  let serverStopped = false;
   const assistant = {
     id: "answer",
     role: "assistant",
@@ -60,6 +58,7 @@ async function setup(stream: boolean, waitForReply = true) {
         );
       if (url === "/api/conversations") {
         listReads++;
+        if (serverStopped) throw new Error("Server stopped");
         return json({
           conversations: [
             {
@@ -119,72 +118,79 @@ async function setup(stream: boolean, waitForReply = true) {
     target: { value: user.content },
   });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  if (waitForReply) {
-    await screen.findByText(assistant.content);
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Send" })).toBeTruthy(),
-    );
-  } else {
-    await screen.findByRole("button", { name: "Streaming…" });
-  }
+  await screen.findByRole("button", { name: "Streaming…" });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   return {
     view,
-    releaseReply,
+    finishReply: async () => {
+      await act(async () => releaseReply());
+    },
     listReads: () => listReads,
     settle: () => {
       settled = true;
     },
+    stopServer: () => {
+      serverStopped = true;
+    },
   };
+}
+
+async function advanceRefresh(ms: number) {
+  await act(async () => vi.advanceTimersByTimeAsync(ms));
 }
 
 it.each([false, true])(
   "reconciles a late title after answer completion without replacing transcript/selection (stream=%s)",
   async (stream) => {
     const app = await setup(stream);
+    await app.finishReply();
+    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
     app.settle();
-    await screen.findByRole("button", {
-      name: 'Conversation options for "Weekend trail plan"',
-    });
+    await advanceRefresh(250);
+    expect(
+      screen.getByRole("button", {
+        name: 'Conversation options for "Weekend trail plan"',
+      }),
+    ).toBeTruthy();
     expect(screen.getByText("A useful answer.")).toBeTruthy();
     expect(
       window.localStorage.getItem("trainer.activeConversationId") || "default",
     ).toBe("default");
     const reads = app.listReads();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await advanceRefresh(750);
     expect(app.listReads()).toBe(reads);
   },
 );
 
-it(
-  "bounds unresolved title refresh to four reads even after server shutdown",
-  async () => {
-    const app = await setup(false);
-    const reads = app.listReads();
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5500));
-    });
-    expect(app.listReads()).toBe(reads + 4);
-  },
-  integrationTimeoutMs,
-);
+it("bounds unresolved title refresh to four reads even after server shutdown", async () => {
+  const app = await setup(false);
+  await app.finishReply();
+  const reads = app.listReads();
+  for (const [index, delay] of [250, 750, 1500, 2500].entries()) {
+    await advanceRefresh(delay - 1);
+    expect(app.listReads()).toBe(reads + index);
+    await advanceRefresh(1);
+    expect(app.listReads()).toBe(reads + index + 1);
+  }
+  app.stopServer();
+  await advanceRefresh(5500);
+  expect(app.listReads()).toBe(reads + 4);
+});
 
 it("does not start a title refresh if the response arrives after unmount", async () => {
-  const app = await setup(false, false);
+  const app = await setup(false);
   app.view.unmount();
-  await act(async () => {
-    app.releaseReply();
-  });
+  await app.finishReply();
   const reads = app.listReads();
-  await new Promise((resolve) => setTimeout(resolve, 350));
+  await advanceRefresh(350);
   expect(app.listReads()).toBe(reads);
 });
 
 it("stops pending title refresh after unmount", async () => {
   const app = await setup(false);
+  await app.finishReply();
   const reads = app.listReads();
   app.view.unmount();
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 350));
-  });
+  await advanceRefresh(350);
   expect(app.listReads()).toBe(reads);
 });

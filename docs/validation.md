@@ -81,6 +81,8 @@ Unit tests keep Vitest's default 5 s test timeout and default hook timeout. Use 
 
 A test that makes thousands of SQLite commits against its temporary database calls `skipDiskSync()` from [`tests/skip-disk-sync.ts`](../tests/skip-disk-sync.ts) in `beforeEach` instead of lengthening its timeout: every commit otherwise waits for the disk, which is slow on shared runners. Durability across a crash is not what those tests prove.
 
+When elapsed wall time is not the behavior under test, await the observable condition or advance fake time across the boundaries the test proves. Check the expected result and the quiet period for work that must stop, and restore real timers after the test. For file or SQLite snapshot preservation, use `actual.equals(expected)` on Buffers to check every byte without a deep comparison.
+
 The 20 s integration limit leaves headroom over the slowest observed two-launch case (3.4 s locally, 7.7 s in hosted `Validate`) and the 16.4 s hosted whole-file upper bound for the cold guardrails hook. To revisit the limit, measure affected tests locally and on hosted `Validate` at normal concurrency, separate individual or hook timings from file totals, and change the shared constant rather than adding a local override.
 
 ## Individual snow split validation
