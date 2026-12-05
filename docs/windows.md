@@ -17,7 +17,7 @@ Windows 11 x64 is a supported platform. Every regular release ships an unsigned 
 - **Processes:** start suspended inside kill-on-close Job Objects. Quit drains via the liveness pipe then ends the owned tree; host death causes backend lease settlement and tree exit. Never stop by name, port or parent PID. Child PATH is the system directory; Garmin requires no external Python/uv/uvx.
 - **Writers:** canonical leases span aliases/case; an exclusive no-sharing probe refuses other open DB owners.
 - **ChatGPT:** a private pipe sends the official URL to native route validation and `ShellExecuteExW`. The app creates no shell/argument/env/file carrier, but Windows passes the URL on the default browser's own command line. Usage uses the same fixed opener.
-- **UI:** File → Settings/Exit; native WebView2 Ctrl+Z/Y/X/C/V/A, without a clipboard proxy. Activity images use installed Segoe UI/Consolas; missing fonts fail, never download/bundle. Legacy macOS Keychain adoption refuses with private re-entry guidance and preserved originals.
+- **UI:** File → Settings/Exit; native WebView2 Ctrl+Z/Y/X/C/V/A, without a clipboard proxy. Activity images use installed Segoe UI/Consolas; missing fonts fail, never download/bundle.
 
 ## Build from source (Windows x64 host)
 

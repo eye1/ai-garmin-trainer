@@ -349,20 +349,9 @@ describe("desktop editable settings", () => {
       }),
     ).toThrow();
   });
-  it("isolates Keychain to explicit read-only adoption and preserves private DTO/IPC boundaries", () => {
+  it("preserves private Settings and memory-status DTO/IPC boundaries", () => {
     const main = readFileSync("src-tauri/src/main.rs", "utf8");
-    expect(main.match(/&keychain::Keychain/g)).toHaveLength(1);
-    const adoption = main.slice(
-      main.indexOf("async fn adopt_provider_settings"),
-      main.indexOf("fn read_onboarding"),
-    );
-    expect(adoption).toContain("setup_only(&window)");
-    expect(adoption).toContain("&keychain::Keychain");
-    expect(adoption).toContain('"--validate-existing-activation"');
-    const legacy = readFileSync("src-tauri/src/keychain.rs", "utf8");
-    expect(legacy).not.toMatch(/SecKeychain(?:Add|ItemDelete)|fn present/);
     const setup = readFileSync("src-tauri/permissions/setup.toml", "utf8");
-    expect(setup).toContain('"adopt_provider_settings"');
     expect(setup).toContain('"read_memory_status"');
     const memoryRead = main.slice(
       main.indexOf("async fn read_memory_status"),
@@ -373,11 +362,10 @@ describe("desktop editable settings", () => {
       "runtime.service.try_lock()",
     );
     expect(memoryRead).not.toContain("settings_path");
-    expect(memoryRead).not.toContain("keychain");
     const settings = readFileSync("src-tauri/src/settings.rs", "utf8");
     const snapshot = settings.slice(
       settings.indexOf("pub struct Snapshot"),
-      settings.indexOf("const LEGACY"),
+      settings.indexOf("pub fn selected"),
     );
     expect(snapshot).not.toContain("Settings");
     expect(snapshot).not.toContain("secrets");
@@ -391,7 +379,6 @@ describe("desktop editable settings", () => {
     expect(guard).toContain("isolated_run::Admission");
     expect(guard).toContain("smoke_config::Config");
     for (const name of [
-      "adopt_provider_settings",
       "finish_onboarding",
       "choose_path",
       "open_garmin_key_page",

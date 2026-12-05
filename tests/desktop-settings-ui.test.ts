@@ -283,13 +283,9 @@ describe("trusted local desktop settings UI", () => {
       const status = document.getElementById("status")!;
       expect(within(main).getAllByRole("status")).toContain(status);
       expect(status.closest("[hidden], [aria-hidden='true']")).toBeNull();
-      const normalCopy = [status, document.getElementById("storage-status")!]
-        .map((element) => element.textContent)
-        .join(" ");
-      expect(normalCopy).not.toMatch(
+      expect(status.textContent).not.toMatch(
         /0700|0600|owner-private|plaintext file|same user|privileged|backups|env|exclusive|evaluation|disposable|unused destination/i,
       );
-      expect(document.getElementById("storage-status")?.textContent).toBe("");
       expect(document.getElementById("wizard")?.hidden).toBe(
         context !== "first run",
       );
@@ -434,7 +430,6 @@ describe("trusted local desktop settings UI", () => {
         "Live fields applied for subsequent operations",
       ),
     );
-    expect(document.getElementById("storage-status")?.textContent).toBe("");
     expect(document.getElementById("status")?.textContent).toContain(
       "pending explicit quit/reopen",
     );
@@ -444,7 +439,6 @@ describe("trusted local desktop settings UI", () => {
         "Edits cancelled.",
       ),
     );
-    expect(document.getElementById("storage-status")?.textContent).toBe("");
   });
   async function withGarmin(
     status: string,
@@ -976,108 +970,28 @@ describe("trusted local desktop settings UI", () => {
     );
     expect(invoke).not.toHaveBeenCalledWith("start_auth", expect.anything());
   });
-  async function legacySettings() {
+  it("shows v1 recovery without offering Save or fresh setup", async () => {
+    const refusal =
+      "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert.";
     const original = invoke.getMockImplementation()!;
     invoke.mockImplementation(async (command, args) => {
-      const result = await original(command, args);
-      if (command === "read_settings")
-        return {
-          ...result,
-          storage: "legacy-required",
-          running: false,
-          keys: {
-            OPENAI_API_KEY: "legacy — adoption or re-entry required",
-            DEEPSEEK_API_KEY: "not configured",
-            OPENROUTER_API_KEY: "legacy — adoption or re-entry required",
-          },
-        };
-      if (command === "adopt_provider_settings")
-        throw "Legacy access denied; privately re-enter all configured slots. Originals unchanged.";
-      return result;
+      if (command === "read_settings") throw refusal;
+      return original(command, args);
     });
+    invoke.mockClear();
     fireEvent.click(document.getElementById("cancel")!);
     await waitFor(() =>
-      expect(document.getElementById("migration")?.hidden).toBe(false),
+      expect(document.getElementById("status")?.textContent).toBe(refusal),
     );
-  }
-  it("preserves actionable legacy recovery and never auto-adopts settings or retries denial", async () => {
-    await legacySettings();
-    expect(document.body.textContent).not.toContain("without encryption");
-    expect(document.getElementById("storage-status")?.textContent).toBe(
-      "Storage: legacy settings preserved. Explicit adoption or private re-entry required.",
-    );
-    const recovery = within(document.getElementById("migration")!);
-    expect(
-      recovery.getByRole("heading", {
-        name: "Legacy settings need one-time adoption",
-      }),
-    ).toBeTruthy();
-    expect(
-      recovery.getByRole("button", {
-        name: "Adopt referenced Keychain keys once",
-      }),
-    ).toBeTruthy();
-    expect(
-      recovery.getByRole("button", {
-        name: "Save private re-entry without Keychain",
-      }),
-    ).toBeTruthy();
-    expect(document.getElementById("migration")?.textContent).toContain(
-      "Refusal never retries automatically",
-    );
-    expect(document.getElementById("save")?.hidden).toBe(true);
-    expect(
-      invoke.mock.calls.filter(
-        ([command]) => command === "adopt_provider_settings",
-      ),
-    ).toHaveLength(0);
-    fireEvent.click(document.getElementById("adopt-provider")!);
-    await waitFor(() =>
-      expect(document.getElementById("status")?.textContent).toContain(
-        "Legacy access denied",
-      ),
-    );
-    const calls = invoke.mock.calls.filter(
-      ([command]) => command === "adopt_provider_settings",
-    );
-    expect(calls).toHaveLength(1);
-    expect(calls[0][1]).toMatchObject({
-      readLegacy: true,
-      input: { keys: { OPENAI_API_KEY: { intent: "unchanged" } } },
-    });
-    expect(input("OPENAI_API_KEY").value).toBe("");
-  });
-  it("sends private re-entry without legacy access and clears transient values on refusal", async () => {
-    await legacySettings();
-    fireEvent.input(input("OPENAI_API_KEY"), {
-      target: { value: "synthetic-private-reentry" },
-    });
-    fireEvent.keyDown(input("OPENROUTER_API_KEY"), { key: "Delete" });
-    fireEvent.click(document.getElementById("reenter-provider")!);
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith(
-        "adopt_provider_settings",
-        expect.objectContaining({ readLegacy: false }),
-      ),
-    );
-    const call = invoke.mock.calls.find(
-      ([command]) => command === "adopt_provider_settings",
-    )!;
-    expect(call[1]).toMatchObject({
-      input: {
-        keys: {
-          OPENAI_API_KEY: {
-            intent: "replace",
-            value: "synthetic-private-reentry",
-          },
-          OPENROUTER_API_KEY: { intent: "clear" },
-        },
-      },
-    });
-    await waitFor(() => expect(input("OPENAI_API_KEY").value).toBe(""));
-    expect(document.body.textContent).not.toContain(
-      "synthetic-private-reentry",
-    );
+    listeners["desktop-status"]({ payload: "Starting owned local backend…" });
+    expect(document.getElementById("status")?.textContent).toBe(refusal);
+    expect(document.getElementById("wizard")?.hidden).toBe(true);
+    expect(document.getElementById("settings")?.hidden).toBe(true);
+    expect(input("save").disabled).toBe(true);
+    fireEvent.submit(document.getElementById("settings")!);
+    expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+      "read_settings",
+    ]);
   });
   it("cancel restores persisted fields without saving or initiating login", async () => {
     input("AI_MODEL").value = "unsaved-model";
@@ -1300,46 +1214,36 @@ describe("trusted local desktop settings UI", () => {
       invoke.mock.calls.some(([command]) => command === "read_memory_status"),
     ).toBe(false);
   });
-  it.each(["save", "legacy"])(
-    "preserves collapsed/off/disabled custom scalar values through %s without clearing keys",
-    async (action) => {
-      if (action === "legacy") await legacySettings();
-      const custom = {
-        AI_MODEL: "saved-openai-model",
-        OLLAMA_BASE_URL: "http://127.0.0.1:11435/v1",
-        SUMMARY_CHAR_LIMIT: "6500",
-      };
-      for (const [key, value] of Object.entries(custom))
-        input(key).value = value;
-      input("AI_MODEL").disabled = true;
-      fireEvent.change(input("SUMMARY_ENABLED"));
-      let captured: unknown;
-      const original = invoke.getMockImplementation()!;
-      invoke.mockImplementation(async (command, args) => {
-        if (
-          command ===
-          (action === "legacy" ? "adopt_provider_settings" : "save_settings")
-        )
-          captured = JSON.parse(JSON.stringify(args));
-        return original(command, args);
-      });
-      if (action === "legacy")
-        fireEvent.click(document.getElementById("reenter-provider")!);
-      else fireEvent.submit(document.getElementById("settings")!);
-      await waitFor(() =>
-        expect(captured).toMatchObject({
-          input: {
-            fields: custom,
-            keys: { OPENAI_API_KEY: { intent: "unchanged" } },
-          },
-        }),
-      );
-      expect(
-        Object.keys((captured as { input: { fields: object } }).input.fields),
-      ).toHaveLength(fields.length);
-      await waitFor(() => expect(input("AI_MODEL").disabled).toBe(false));
-    },
-  );
+  it("preserves collapsed/off/disabled custom scalar values through Save without clearing keys", async () => {
+    const custom = {
+      AI_MODEL: "saved-openai-model",
+      OLLAMA_BASE_URL: "http://127.0.0.1:11435/v1",
+      SUMMARY_CHAR_LIMIT: "6500",
+    };
+    for (const [key, value] of Object.entries(custom)) input(key).value = value;
+    input("AI_MODEL").disabled = true;
+    fireEvent.change(input("SUMMARY_ENABLED"));
+    let captured: unknown;
+    const original = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, args) => {
+      if (command === "save_settings")
+        captured = JSON.parse(JSON.stringify(args));
+      return original(command, args);
+    });
+    fireEvent.submit(document.getElementById("settings")!);
+    await waitFor(() =>
+      expect(captured).toMatchObject({
+        input: {
+          fields: custom,
+          keys: { OPENAI_API_KEY: { intent: "unchanged" } },
+        },
+      }),
+    );
+    expect(
+      Object.keys((captured as { input: { fields: object } }).input.fields),
+    ).toHaveLength(fields.length);
+    await waitFor(() => expect(input("AI_MODEL").disabled).toBe(false));
+  });
   it("preserves explicit invalid hidden values for native validation without exposing technical editors", async () => {
     input("AI_MODEL").value = "";
     let captured: unknown;

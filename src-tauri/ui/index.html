@@ -325,25 +325,6 @@
             </p>
           </details>
         </fieldset>
-        <section id="migration" hidden aria-labelledby="migration-heading">
-          <h2 id="migration-heading">Legacy settings need one-time adoption</h2>
-          <p>
-            Startup and ordinary reads never access Keychain. Choose adoption
-            below to read only the referenced provider items once; macOS may ask
-            permission. Refusal never retries automatically. Alternatively,
-            privately replace or explicitly clear every legacy configured slot
-            above, then choose re-entry. All configured slots must resolve
-            before publishing; partial retrieval is discarded. Originals remain
-            unchanged.
-          </p>
-          <button type="button" id="adopt-provider">
-            Adopt referenced Keychain keys once
-          </button>
-          <button type="button" id="reenter-provider">
-            Save private re-entry without Keychain
-          </button>
-        </section>
-        <p id="storage-status" role="status"></p>
         <fieldset id="memory-section" aria-describedby="memory-help">
           <legend>Memory</legend>
           <p id="memory-help">

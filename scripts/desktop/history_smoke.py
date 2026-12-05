@@ -13,6 +13,7 @@ import signal
 import sqlite3
 import smoke_resources as resources
 import time
+from types import SimpleNamespace
 import urllib.request
 import uuid
 from native_smoke import (
@@ -32,6 +33,8 @@ from history_fixture import AUTHORED_SUMMARY_IDS
 
 
 def setup_modes(args):
+    if args.refuse_v1:
+        return ['refuse-v1']
     return (
         ['use-existing']
         if args.dependency_guidance or args.synthetic_sync
@@ -521,6 +524,8 @@ class HistoryRun(OrdinaryRun):
         raise TimeoutError('History setup readiness assertion failed')
 
     def setup_start(self):
+        refusal = self.descriptor['historySetup'] == 'refuse-v1'
+        self.before_start()
         if self.child is not None or listening(self.config['port']):
             raise ValueError('Owned root/endpoint must be stopped')
         self.launches += 1
@@ -530,25 +535,80 @@ class HistoryRun(OrdinaryRun):
         while time.monotonic() < deadline:
             if self.child.poll() is not None:
                 raise RuntimeError(
-                    'Owned native exited during first-run admission; inspect private log'
+                    'Owned native exited during Settings admission; inspect private log'
                 )
             try:
                 identity = self.http('/identity')
             except (OSError, http.client.HTTPException):
                 time.sleep(0.1)
                 continue
-            if not self.accept_identity(identity) or identity['origin'] is not None:
-                raise ValueError('First-run native identity or missing-settings state refused')
+            if (
+                not self.accept_identity(identity)
+                or identity['origin'] is not None
+                or identity['backendPid'] is not None
+            ):
+                raise ValueError('Owned Settings identity or backend absence refused')
             self.wait_settings(
                 lambda value: value.get('windowReady') is True, 'owned local Settings document'
             )
             self.settings_action('open')
-            self.wait_settings(
-                lambda value: value['ready'] and value['dataStep'] and value['automaticHistory'],
-                'no-date first run',
-            )
+            if refusal:
+                self.wait_settings(
+                    lambda value: (
+                        value['windowVisible']
+                        and value['settingsUnavailable']
+                        and not any(
+                            value[key] for key in ('ready', 'dataStep', 'firstRun', 'reviewStep')
+                        )
+                    ),
+                    'v1 Settings refusal, no Save or first run',
+                )
+            else:
+                self.wait_settings(
+                    lambda value: (
+                        value['ready'] and value['dataStep'] and value['automaticHistory']
+                    ),
+                    'no-date first run',
+                )
             return
-        raise TimeoutError('First-run native identity deadline')
+        raise TimeoutError('Settings native identity deadline')
+
+    def v1_refusal(self):
+        if self.descriptor['historySetup'] != 'refuse-v1':
+            raise ValueError('Explicit refusal-only scope required')
+        config = _stopped_synthetic(self) / 'config'
+        fixture = config / 'settings-v1.json'
+        data = b'{"version":1,"fields":{},"keys":{}}'
+        with open(
+            fixture,
+            'xb',
+            opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW, 0o600),
+        ) as output:
+            output.write(data)
+        before = fixture.lstat()
+        self.setup_start()
+        capture = self.settings_action('capture')
+        identity = self.http('/identity')
+        if not self.accept_identity(identity) or any(
+            identity[key] is not None for key in ('origin', 'backendPid')
+        ):
+            raise ValueError('Backend unexpectedly present in refusal-only scope')
+        self.stop()
+        after = fixture.lstat()
+        if (
+            (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)
+            or fixture.read_bytes() != data
+            or list(config.iterdir()) != [fixture]
+        ):
+            raise ValueError('Unsupported Settings file was changed, replaced or shadowed')
+        return {
+            'scenario': 'v1-refusal',
+            'noBackendOrFirstRun': True,
+            'originalSettingsUnchanged': True,
+            'settingsSha256': hashlib.sha256(data).hexdigest(),
+            'boot': self.boot,
+            **capture,
+        }
 
     def wait_backend(self):
         deadline = time.monotonic() + 100
@@ -1672,8 +1732,7 @@ def main():
     )
     parser.add_argument(
         '--input-file',
-        required=True,
-        help='Owner-private database-only selection.json from smoke:prepare; no token discovery',
+        help='Owner-private database-only selection.json from smoke:prepare; required except --refuse-v1',
     )
     parser.add_argument(
         '--bundle',
@@ -1710,7 +1769,18 @@ def main():
         action='store_true',
         help='macOS: launch the owned app where executing Python/uv/uvx/pip is denied (synthetic scopes only)',
     )
+    parser.add_argument(
+        '--refuse-v1',
+        action='store_true',
+        help='Only authored keyless v1 Settings recovery, with one masked image and no input file',
+    )
     args = parser.parse_args()
+    if args.refuse_v1 and any(
+        (args.input_file, args.release_record, args.dependency_guidance, args.synthetic_sync)
+    ):
+        parser.error('--refuse-v1 uses only its own authored input and the ordinary bundle')
+    if not args.refuse_v1 and not args.input_file:
+        parser.error('--input-file is required outside --refuse-v1')
     if args.dependency_guidance and args.synthetic_sync:
         parser.error('Dependency evidence is synthetic-only and cannot combine execution scopes')
     if args.snow_hr_no_sync_captures and not args.synthetic_sync:
@@ -1721,19 +1791,37 @@ def main():
         parser.error('--no-external-tools applies only to the synthetic Sync scopes')
     os.umask(0o077)
     scratch = private_directory(resources.configure(canonical(args.scratch)))
-    selection = canonical(args.input_file)
-    info = selection.stat()
-    if (
-        info.st_mode & 0o777 != 0o600
-        or info.st_nlink != 1
-        or info.st_uid != os.getuid()
-        or info.st_size > 8192
-    ):
-        raise ValueError('Private bounded database selection required')
-    value = json.loads(selection.read_text())
-    if set(value) != {'database'}:
-        raise ValueError('Explicit database-only input required')
-    database = canonical(value['database'])
+    if args.refuse_v1:
+        from smoke_input import prepare
+
+        task_id = Path(os.environ.get('PIVAN_TASK_PATH', 'local')).name.split('-')[0]
+        prepared = prepare(
+            scratch,
+            SimpleNamespace(
+                task_id=task_id,
+                input_file=None,
+                grant_file=None,
+                provenance_file=None,
+                anchor=None,
+            ),
+            'native',
+        )
+        prepared.verify_current()
+        database = prepared.database
+    else:
+        selection = canonical(args.input_file)
+        info = selection.stat()
+        if (
+            info.st_mode & 0o777 != 0o600
+            or info.st_nlink != 1
+            or info.st_uid != os.getuid()
+            or info.st_size > 8192
+        ):
+            raise ValueError('Private bounded database selection required')
+        value = json.loads(selection.read_text())
+        if set(value) != {'database'}:
+            raise ValueError('Explicit database-only input required')
+        database = canonical(value['database'])
     bundle = canonical(args.bundle)
     source = source_identity()
     with candidate_preparation(REPO, bundle, source, scratch, args.release_record) as (
@@ -1799,6 +1887,9 @@ def history_scenario(
             )
             runs.append(run)
             run.observer = observer
+            if mode == 'refuse-v1':
+                receipt['captures'].append(run.v1_refusal())
+                continue
             receipt['captures'].extend(run.onboarding())
             if mode == 'create-new':
                 resources.file_created(run.database)
@@ -1806,7 +1897,9 @@ def history_scenario(
                 receipt['captures'].append(run.optional_limit())
             run.stop()
         run = runs[-1]
-        if args.dependency_guidance:
+        if args.refuse_v1:
+            receipt['realGarmin'] = 'not exercised: refusal-only Settings scope'
+        elif args.dependency_guidance:
             prepare_synthetic_history(run)
             run.dependency_guidance()
             receipt['dependencyGuidance'] = (

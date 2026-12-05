@@ -80,8 +80,6 @@ jobs:
           cargo --version
       - name: Full quality and production backend (one build)
         run: CI=true npm run validate
-      - name: Deterministic coaching reliability
-        run: npm run eval:reliability
       - name: Assemble already-built backend and lint native
         run: |
           npm run desktop:assemble
@@ -108,4 +106,4 @@ jobs:
         env:
           JOB_RESULT: ${{ job.status }}
         run: |
-          printf '### Native nightly: %s\n\nSource: `%s`\n\nmacOS ARM64; full deterministic/static/build, reliability, resource ABI, locked all-targets Clippy (warnings denied)/Rust tests, one synthetic Profile save/restart. A failed/cancelled job does not certify these stages. No provider/Garmin/Keychain, capture, full parallel suite or release certification. Job-local state expires with runner; no uploads or build/app-state caches.\n' "$JOB_RESULT" "$TESTED_SOURCE" >> "$GITHUB_STEP_SUMMARY"
+          printf '### Native nightly: %s\n\nSource: `%s`\n\nmacOS ARM64; full deterministic/static/build, resource ABI, locked all-targets Clippy (warnings denied)/Rust tests, one synthetic Profile save/restart. A failed/cancelled job does not certify these stages. No provider/Garmin/Keychain, capture, full parallel suite or release certification. Job-local state expires with runner; no uploads or build/app-state caches.\n' "$JOB_RESULT" "$TESTED_SOURCE" >> "$GITHUB_STEP_SUMMARY"

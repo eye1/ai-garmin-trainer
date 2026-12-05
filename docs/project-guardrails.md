@@ -87,7 +87,7 @@ Fix findings in code. Retain existing narrow allows; new allows require a genuin
 
 `scripts/python-quality-requirements.txt` pins Ruff **0.17.5** and Vulture **2.16** for local/CI/nightly. Wrong/missing tools fail. Tracked-file format/lint covers all Python, including tests/runners; product bundles none. Ruff uses Python 3.12, single quotes, 100 columns and explicit F/E4/E7/E9 rules; no extra families/typechecking are claimed.
 
-Vulture scans non-test tracked Python at confidence 60; tests supply neither definitions nor usage. Its analysis-only dynamic model names standard HTTP/thread callbacks/attributes and the documented external `densify_scenario` entrypoint, with reasons, and never executes. Name matching proves no reachability/absence of dead code.
+Vulture scans non-test tracked Python at confidence 60; tests supply neither definitions nor usage. Its analysis-only dynamic model names standard HTTP/thread callbacks and attributes and never executes. Name matching proves no reachability/absence of dead code.
 
 Trace qualified/dynamic access and side effects before deleting. Use the same narrow dynamic-contract rules as Knip; never retain test-only code as public. Only line-level `# noqa: E402` with a reason after deliberate sys.path setup is allowed. Mechanical formatting stays separate from hand fixes and uses AST comparison ignoring only docstring whitespace.
 
