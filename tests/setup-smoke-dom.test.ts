@@ -441,12 +441,9 @@ it("drives only actual Connect/Back/cancel/Save controls without entering a key"
   expect(commands).toContain("save_settings");
   expect(
     commands.some((name) =>
-      [
-        "open_garmin_key_page",
-        "choose_path",
-        "finish_onboarding",
-        "adopt_provider_settings",
-      ].includes(name),
+      ["open_garmin_key_page", "choose_path", "finish_onboarding"].includes(
+        name,
+      ),
     ),
   ).toBe(false);
 });

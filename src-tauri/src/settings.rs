@@ -1,6 +1,5 @@
 use crate::{
     chat_catalog::{self, Catalog},
-    keychain::Secrets,
     private_store,
 };
 use serde::{Deserialize, Serialize};
@@ -17,6 +16,7 @@ pub const SLOTS: [&str; 4] = [
     "OPENROUTER_API_KEY",
     "ANTHROPIC_API_KEY",
 ];
+pub const UNSUPPORTED_V1: &str = "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert.";
 const RETIRED_GARMIN_FIELDS: [&str; 6] = [
     "GARMIN_MCP_TOKEN_DIR",
     "GARMIN_MCP_COMMAND",
@@ -119,7 +119,6 @@ pub struct Snapshot {
     pub revision: String,
     pub activation: String,
 }
-const LEGACY: &str = "Legacy provider settings require explicit adoption or private re-entry in Desktop Settings. No automatic Keychain access.";
 pub fn selected(directory: &Path) -> PathBuf {
     for name in ["settings-v3.json", "settings-v2.json", "settings-v1.json"] {
         let path = directory.join(name);
@@ -211,6 +210,15 @@ fn apply_garmin(next: &mut Settings, update: KeyUpdate) -> Result<(), &'static s
 fn decode(bytes: &[u8]) -> Result<Settings, &'static str> {
     let settings: Settings = serde_json::from_slice(bytes)
         .map_err(|_| "Private settings invalid; preserve originals and use a compatible build.")?;
+    match settings.version {
+        2 | 3 => (),
+        1 => return Err(UNSUPPORTED_V1),
+        _ => {
+            return Err(
+                "Settings version unsupported; preserve originals and use a compatible build.",
+            )
+        }
+    }
     let catalog: Vec<serde_json::Value> =
         serde_json::from_str(include_str!("../ui/settings-fields.json"))
             .map_err(|_| "Settings catalog unavailable.")?;
@@ -262,20 +270,12 @@ fn decode(bytes: &[u8]) -> Result<Settings, &'static str> {
     {
         return Err("Saved Garmin key unsupported; preserve settings and use a compatible build.");
     }
-    if ![1, 2, 3].contains(&settings.version)
-        || settings.keys.iter().any(|(slot, value)| {
-            !SLOTS.contains(&slot.as_str())
-                || if settings.version == 1 {
-                    !value
-                        .strip_prefix(&format!("{slot}/"))
-                        .map(|id| uuid::Uuid::parse_str(id).is_ok())
-                        .unwrap_or(false)
-                } else {
-                    !valid_secret(value)
-                }
-        })
+    if settings
+        .keys
+        .iter()
+        .any(|(slot, value)| !SLOTS.contains(&slot.as_str()) || !valid_secret(value))
     {
-        return Err("Settings version or provider slots unsupported; preserve originals.");
+        return Err("Settings provider slots unsupported; preserve originals.");
     }
     Ok(settings)
 }
@@ -336,11 +336,7 @@ pub fn snapshot(path: &Path, running: bool) -> Result<Snapshot, &'static str> {
                 (
                     slot.to_string(),
                     if settings.keys.contains_key(*slot) {
-                        if settings.version == 1 {
-                            "legacy — adoption or re-entry required"
-                        } else {
-                            "configured"
-                        }
+                        "configured"
                     } else {
                         "not configured"
                     },
@@ -357,8 +353,6 @@ pub fn snapshot(path: &Path, running: bool) -> Result<Snapshot, &'static str> {
         running,
         storage: if !saved {
             "new-private-file"
-        } else if settings.version == 1 {
-            "legacy-required"
         } else if settings.version == 2 {
             "catalog-migration-required"
         } else {
@@ -473,9 +467,6 @@ fn save_inner(path: &Path, input: SaveInput, fresh: bool) -> Result<SavedCommit,
             ..Default::default()
         }
     };
-    if next.version == 1 {
-        return Err(LEGACY);
-    }
     let migrating = exists && next.version == 2;
     if next.selection_compatibility.is_none() {
         if exists && next.version == 3 {
@@ -547,70 +538,6 @@ fn save_inner(path: &Path, input: SaveInput, fresh: bool) -> Result<SavedCommit,
         durable,
     })
 }
-pub fn adoption(
-    path: &Path,
-    input: SaveInput,
-    read_legacy: bool,
-    secrets: &impl Secrets,
-) -> Result<(Settings, Vec<u8>), &'static str> {
-    check_revision(path, &input.expected_revision)?;
-    input.chat_catalog.validate()?;
-    refuse_retired_edits(&input.fields)?;
-    let original = private_store::read(path)?;
-    let old = decode(&original)?;
-    if old.version != 1 {
-        return Err("Already file-backed; reload settings. Adoption was not repeated.");
-    }
-    let mut next = Settings {
-        version: 3,
-        fields: input.fields,
-        keys: BTreeMap::new(),
-        chat_catalog: Some(Catalog {
-            default_entry_id: None,
-            ..input.chat_catalog
-        }),
-        selection_compatibility: Some(SelectionCompatibility {
-            database: old.fields.get("DATABASE_PATH").cloned(),
-            catalog: chat_catalog::legacy(&old.fields, &old.keys),
-        }),
-        garmin_api_key: None,
-    };
-    next.fields.extend(
-        old.fields
-            .into_iter()
-            .filter(|(key, _)| RETIRED_MEMORY_FIELDS.contains(&key.as_str())),
-    );
-    for (slot, account) in old.keys {
-        if matches!(input.keys.get(&slot), None | Some(KeyUpdate::Unchanged)) {
-            if !read_legacy {
-                return Err("Re-entry required: replace or explicitly clear every legacy configured slot; originals unchanged.");
-            }
-            let value = secrets.get(&account).map_err(|_| "Legacy access denied, locked or missing. Nothing published; privately re-enter all configured slots or explicitly retry adoption. Originals unchanged.")?;
-            if !valid_secret(&value) {
-                return Err(
-                    "Legacy value invalid. Nothing published; privately re-enter configured slots.",
-                );
-            }
-            next.keys.insert(slot, value);
-        }
-    }
-    apply(&mut next, input.keys)?;
-    apply_garmin(&mut next, input.garmin_key)?;
-    encode(&next)?;
-    Ok((next, original))
-}
-pub fn commit_adoption(
-    path: &Path,
-    next: &Settings,
-    original: &[u8],
-) -> Result<String, &'static str> {
-    if next.version != 3 || private_store::read(path)? != original {
-        return Err("Legacy settings changed; reload before adoption. Originals preserved.");
-    }
-    let target = path.with_file_name("settings-v3.json");
-    let durable = private_store::publish(&target, &encode(next)?, None)?;
-    Ok(format!("Private file adoption committed; legacy settings and Keychain items preserved. Quit and reopen explicitly.{}", if durable { "" } else { " Verification/directory durability uncertain; reconcile saved state before retry." }))
-}
 fn frame(settings: &Settings) -> Result<Vec<u8>, &'static str> {
     let fields: BTreeMap<&String, &String> = settings
         .fields
@@ -637,9 +564,6 @@ fn frame(settings: &Settings) -> Result<Vec<u8>, &'static str> {
     }
     bytes.push(b'\n');
     Ok(bytes)
-}
-pub fn adoption_frame(settings: &Settings) -> Result<Vec<u8>, &'static str> {
-    frame(settings)
 }
 pub fn preview(input: &SaveInput) -> Result<Vec<u8>, &'static str> {
     refuse_retired_edits(&input.fields)?;
@@ -670,11 +594,7 @@ pub fn preview(input: &SaveInput) -> Result<Vec<u8>, &'static str> {
     frame(&next)
 }
 pub fn activation(path: &Path) -> Result<Vec<u8>, &'static str> {
-    let settings = load(path)?;
-    if settings.version == 1 {
-        return Err(LEGACY);
-    }
-    frame(&settings)
+    frame(&load(path)?)
 }
 
 #[cfg(any(windows, test))]
@@ -905,11 +825,10 @@ pub fn validate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
     #[test]
     fn auto_sync_legacy_absence_and_explicit_off_roundtrip_but_invalid_refuses() {
         let mut settings = Settings {
-            version: 1,
+            version: 2,
             ..Default::default()
         };
         assert!(!decode(&serde_json::to_vec(&settings).unwrap())
@@ -978,21 +897,6 @@ mod tests {
             Some(("NODE_TYPE_ERROR", "unavailable"))
         );
         assert!(validation_loader_diagnostic(b"private-path-key").is_none());
-    }
-    struct Fake {
-        calls: Cell<usize>,
-        deny: bool,
-        deny_after: usize,
-    }
-    impl Secrets for Fake {
-        fn get(&self, _: &str) -> Result<String, &'static str> {
-            self.calls.set(self.calls.get() + 1);
-            if self.deny && self.calls.get() >= self.deny_after {
-                Err("denied")
-            } else {
-                Ok("synthetic-provider-secret".into())
-            }
-        }
     }
     fn root() -> PathBuf {
         crate::private_fs::testing::private_root("trainer-settings")
@@ -1393,42 +1297,6 @@ mod tests {
             }
             fs::remove_dir_all(root).unwrap();
         }
-        let root = root();
-        let legacy = root.join("settings-v1.json");
-        let original = Settings {
-            version: 1,
-            fields: fields.clone(),
-            ..Default::default()
-        };
-        let bytes = encode(&original).unwrap();
-        private_store::publish(&legacy, &bytes, None).unwrap();
-        let secrets = Fake {
-            calls: Cell::new(0),
-            deny: true,
-            deny_after: 0,
-        };
-        assert!(adoption(
-            &legacy,
-            input(&legacy, fields.clone(), replacement()),
-            false,
-            &secrets
-        )
-        .is_err());
-        let (next, prior) = adoption(
-            &legacy,
-            input(&legacy, BTreeMap::new(), replacement()),
-            false,
-            &secrets,
-        )
-        .unwrap();
-        let frame: serde_json::Value =
-            serde_json::from_slice(&adoption_frame(&next).unwrap()).unwrap();
-        assert_eq!(frame["fields"], serde_json::json!({}));
-        commit_adoption(&legacy, &next, &prior).unwrap();
-        assert_eq!(private_store::read(&legacy).unwrap(), bytes);
-        assert_eq!(load(&selected(&root)).unwrap().fields, fields);
-        assert_eq!(secrets.calls.get(), 0);
-        fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn saved_files_without_the_anthropic_slot_load_and_accept_it_later() {
@@ -1453,124 +1321,47 @@ mod tests {
         assert!(encode(&next).is_ok());
         fs::remove_dir_all(root).unwrap();
     }
-    const LEGACY_SLOTS: [&str; 3] = ["OPENAI_API_KEY", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY"];
     #[test]
-    fn adoption_is_explicit_complete_preserves_original_and_never_repeats_reads() {
-        let root = root();
-        let path = root.join("settings-v1.json");
-        let legacy = Settings {
-            version: 1,
-            fields: BTreeMap::from([("AI_MODEL".into(), "custom-model".into())]),
-            chat_catalog: None,
-            selection_compatibility: None,
-            keys: LEGACY_SLOTS
-                .iter()
-                .map(|s| (s.to_string(), format!("{s}/{}", uuid::Uuid::new_v4())))
-                .collect(),
-            garmin_api_key: None,
-        };
-        private_store::publish(&path, &encode(&legacy).unwrap(), None).unwrap();
-        let original = private_store::read(&path).unwrap();
-        let fake = Fake {
-            calls: Cell::new(0),
-            deny: false,
-            deny_after: 1,
-        };
-        for _ in 0..3 {
-            snapshot(&path, false).unwrap();
-            assert!(activation(&path).is_err());
+    fn v1_settings_refuse_reads_and_writes_without_enabling_first_run() {
+        let refusal = "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert.";
+        for keys in [
+            serde_json::json!({}),
+            serde_json::json!({"OPENAI_API_KEY":"OPENAI_API_KEY/00000000-0000-4000-8000-000000000001"}),
+        ] {
+            let root = root();
+            let path = root.join("settings-v1.json");
+            let bytes = serde_json::to_vec(&serde_json::json!({
+                "version": 1,
+                "fields": {"MEMORY_ENABLED": "true"},
+                "keys": keys
+            }))
+            .unwrap();
+            private_store::publish(&path, &bytes, None).unwrap();
+            let active = selected(&root);
+            assert_eq!(active, path);
+            assert!(!crate::onboarding::State::new(&active, root.clone()).eligible);
+            assert_eq!(load(&active).err(), Some(refusal));
+            assert_eq!(snapshot(&active, false).err(), Some(refusal));
+            assert_eq!(activation(&active).err(), Some(refusal));
+            let request = || SaveInput {
+                fields: BTreeMap::new(),
+                keys: replacement(),
+                chat_catalog: Catalog::default(),
+                expected_revision: revision(&path).unwrap(),
+                garmin_key: KeyUpdate::Unchanged,
+            };
+            assert_eq!(save(&active, request()).err(), Some(refusal));
+            assert_eq!(
+                save_new(&active, request()).err(),
+                Some("Existing settings preserved; this is not a blank installation.")
+            );
+            assert_eq!(private_store::read(&path).unwrap(), bytes);
+            assert!(!root.join("settings-v3.json").exists());
+            fs::remove_dir_all(root).unwrap();
         }
-        assert!(save(&path, input(&path, legacy.fields.clone(), replacement())).is_err());
-        assert_eq!(fake.calls.get(), 0);
-        assert!(adoption(
-            &path,
-            input(&path, legacy.fields.clone(), replacement()),
-            false,
-            &fake
-        )
-        .is_err());
-        assert_eq!(fake.calls.get(), 0);
-        let (next, prior) = adoption(
-            &path,
-            input(&path, legacy.fields.clone(), BTreeMap::new()),
-            true,
-            &fake,
-        )
-        .unwrap();
-        assert_eq!(fake.calls.get(), 3);
-        assert_eq!(next.keys.len(), 3);
-        assert_eq!(next.fields, legacy.fields);
-        commit_adoption(&path, &next, &prior).unwrap();
-        assert_eq!(private_store::read(&path).unwrap(), original);
-        let active = selected(&root);
-        assert_eq!(active.file_name().unwrap(), "settings-v3.json");
-        for _ in 0..3 {
-            snapshot(&active, false).unwrap();
-            activation(&active).unwrap();
-        }
-        assert!(adoption(
-            &active,
-            input(&active, BTreeMap::new(), BTreeMap::new()),
-            true,
-            &fake
-        )
-        .is_err());
-        assert!(commit_adoption(&path, &next, &prior).is_err());
-        assert_eq!(fake.calls.get(), 3);
-        fs::write(&active, b"corrupt").unwrap();
-        assert_eq!(selected(&root), active);
-        assert!(activation(&active).is_err());
-        fs::remove_dir_all(root).unwrap();
     }
     #[test]
-    fn denied_adoption_publishes_nothing_and_reentry_never_reads_legacy() {
-        let root = root();
-        let path = root.join("settings-v1.json");
-        let legacy = Settings {
-            version: 1,
-            fields: BTreeMap::new(),
-            chat_catalog: None,
-            selection_compatibility: None,
-            keys: LEGACY_SLOTS
-                .iter()
-                .map(|s| (s.to_string(), format!("{s}/{}", uuid::Uuid::new_v4())))
-                .collect(),
-            garmin_api_key: None,
-        };
-        private_store::publish(&path, &encode(&legacy).unwrap(), None).unwrap();
-        let fake = Fake {
-            calls: Cell::new(0),
-            deny: true,
-            deny_after: 2,
-        };
-        assert!(adoption(
-            &path,
-            input(&path, BTreeMap::new(), BTreeMap::new()),
-            true,
-            &fake
-        )
-        .is_err());
-        assert!(!root.join("settings-v3.json").exists());
-        assert_eq!(fake.calls.get(), 2);
-        let keys = SLOTS
-            .iter()
-            .map(|s| {
-                (
-                    s.to_string(),
-                    KeyUpdate::Replace {
-                        value: "private-reentry-value".into(),
-                    },
-                )
-            })
-            .collect();
-        let (next, prior) =
-            adoption(&path, input(&path, BTreeMap::new(), keys), false, &fake).unwrap();
-        commit_adoption(&path, &next, &prior).unwrap();
-        assert_eq!(fake.calls.get(), 2);
-        fs::remove_dir_all(root).unwrap();
-    }
-    #[test]
-    fn packaged_validation_and_onboarding_identity_accept_complete_private_adoption() {
+    fn packaged_validation_and_onboarding_identity_accept_v2_and_migrated_v3() {
         use std::sync::atomic::AtomicBool;
         let root = root();
         let database = root.join("populated-compatible.sqlite");
@@ -1579,88 +1370,53 @@ mod tests {
         let quitting = AtomicBool::new(false);
         crate::onboarding::initialize(&resources, &database, &root, &mut None, &cancel, &quitting)
             .unwrap();
-        let fields = BTreeMap::from([
-            (
-                "DATABASE_PATH".into(),
-                database.to_string_lossy().into_owned(),
-            ),
-            ("AI_PROVIDER".into(), "openai".into()),
-            ("AI_MODEL".into(), "custom-retained-model".into()),
-            ("GARMIN_HISTORY_START_DATE".into(), "2024-01-01".into()),
-        ]);
-        let fields = validate(&resources, &fields).unwrap();
-        let path = root.join("settings-v1.json");
-        let legacy = Settings {
-            version: 1,
-            fields: fields.clone(),
-            chat_catalog: None,
-            selection_compatibility: None,
-            keys: LEGACY_SLOTS
-                .iter()
-                .map(|s| (s.to_string(), format!("{s}/{}", uuid::Uuid::new_v4())))
-                .collect(),
-            garmin_api_key: None,
-        };
-        private_store::publish(&path, &encode(&legacy).unwrap(), None).unwrap();
-        let fake = Fake {
-            calls: Cell::new(0),
-            deny: false,
-            deny_after: 1,
-        };
-        let (next, prior) = adoption(
-            &path,
-            input(&path, fields.clone(), BTreeMap::new()),
-            true,
-            &fake,
-        )
-        .unwrap();
-        let mut frame = adoption_frame(&next).unwrap();
-        crate::onboarding::bundled(
+        let fields = validate(
             &resources,
-            "--validate-existing-activation",
-            &mut frame,
-            128 * 1024,
-            &cancel,
-            &quitting,
+            &BTreeMap::from([
+                (
+                    "DATABASE_PATH".into(),
+                    database.to_string_lossy().into_owned(),
+                ),
+                ("AI_PROVIDER".into(), "openai".into()),
+                ("AI_MODEL".into(), "custom-retained-model".into()),
+                ("GARMIN_HISTORY_START_DATE".into(), "2024-01-01".into()),
+            ]),
         )
         .unwrap();
-        frame.fill(0);
-        commit_adoption(&path, &next, &prior).unwrap();
+        let path = root.join("settings-v2.json");
+        let mut v2 = Settings {
+            version: 2,
+            fields: fields.clone(),
+            ..Default::default()
+        };
+        let validate_frame = |mut bytes: Vec<u8>| {
+            let result = crate::onboarding::bundled(
+                &resources,
+                "--validate-existing-activation",
+                &mut bytes,
+                128 * 1024,
+                &cancel,
+                &quitting,
+            );
+            bytes.fill(0);
+            result
+        };
+        assert!(validate_frame(frame(&v2).unwrap()).is_err());
+        apply(&mut v2, replacement()).unwrap();
+        let original = encode(&v2).unwrap();
+        private_store::publish(&path, &original, None).unwrap();
+        let active = activation(&path).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&active).unwrap();
+        assert_eq!(json["version"], 1);
+        validate_frame(active).unwrap();
+        save(&path, input(&path, fields.clone(), BTreeMap::new())).unwrap();
         let active = selected(&root);
+        assert_eq!(active, root.join("settings-v3.json"));
         let identity = crate::onboarding::OwnedSettings::capture(&active).unwrap();
         identity.verify(&active).unwrap();
         assert_eq!(load(&active).unwrap().fields, fields);
-        assert_eq!(private_store::read(&path).unwrap(), prior);
-        let mut frame = activation(&active).unwrap();
-        crate::onboarding::bundled(
-            &resources,
-            "--validate-existing-activation",
-            &mut frame,
-            128 * 1024,
-            &cancel,
-            &quitting,
-        )
-        .unwrap();
-        frame.fill(0);
-        let no_keys = Settings {
-            version: 2,
-            fields,
-            keys: BTreeMap::new(),
-            chat_catalog: None,
-            selection_compatibility: None,
-            garmin_api_key: None,
-        };
-        let mut invalid = adoption_frame(&no_keys).unwrap();
-        assert!(crate::onboarding::bundled(
-            &resources,
-            "--validate-existing-activation",
-            &mut invalid,
-            128 * 1024,
-            &cancel,
-            &quitting
-        )
-        .is_err());
-        assert_eq!(fake.calls.get(), 3);
+        assert_eq!(private_store::read(&path).unwrap(), original);
+        validate_frame(activation(&active).unwrap()).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
     #[test]

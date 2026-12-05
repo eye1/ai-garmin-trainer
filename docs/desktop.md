@@ -66,21 +66,15 @@ No backend/busy/refusal means saved/not-applied; deadline/disconnect means saved
 
 Restart notice requires confirmed durable commit and a field changed by this Save still differing from effective startup. Default-equivalent/repeated/live-only Saves with old pending state, or restoration to active values, do not prompt. Unknown commit/projection/failed reload suppresses notice but retains warnings. One notice dialog shows restart copy, a native `warning` (fixed allowlisted sentences, also kept in the status text) or both; it focuses OK, traps Tab, dismisses via OK/Escape, restores focus and never restarts. Dismissing it, or a clean ordinary Save or successful Cancel, closes Settings through `settings_close`: setup-only, hide-only, sharing the window-close cleanup, refused (Settings stays open) when Trainer is absent and never quitting. Close/reload clears a stale notice without closing. First-run Finish keeps separate same-session behavior and never closes.
 
-### Legacy settings and Keychain
+### Older settings files
 
-Presence precedence is v3→v2→v1 even if unreadable/corrupt/aliased; unknown versions refuse downgrade/overwrite. Explicit v2 Save exclusively publishes v3 and preserves v2 forever. Startup compatibility is readonly: explicit provider intent survives missing keys; legacy auto captures determinable DeepSeek-first/OpenAI intent, not ongoing fallback. Empty catalog permits offline views with chat unselected; inactive embeddings need no service.
+Selection checks for v3, then v2, then v1, even if the file is unreadable, corrupt or aliased. Startup uses v2 read-only: explicit provider intent survives missing keys; the old auto setting captures determinable DeepSeek-first/OpenAI intent without ongoing fallback. An explicit Save exclusively publishes v3 and preserves the v2 file; an interrupted commit is reconciled, not retried blindly. Intervening edits require reloading the form.
 
-V1 startup validates fields/SLOT-UUID references without Keychain access and opens migration-required setup, not blank authority. Ordinary startup/menu/Save/Finish never query Keychain, even metadata.
-
-**Adopt referenced Keychain keys once** reads only referenced accounts in the fixed provider-v1 service. Respect OS denial; never automate/bypass. Serialize with Save/Finish/activation, resolve every unchanged slot, validate complete frame and exclusively publish v3. Optional slots must resolve or be explicitly replaced/cleared; partial retrieval is discarded without auto-retry.
-
-After denial/locked/missing values, privately replace/clear **every configured legacy slot**, then **Save private re-entry without Keychain**; keyless v1 uses this action too. No legacy reads. Both preserve v1 and all Keychain items indefinitely, with no cleanup/enumeration/env import/cloud probe/background adoption.
-
-Rename is commit/selection point. Cancel before it preserves legacy authority; interruption afterward reconciles v3 without rereading Keychain. Postrename sync/verification failure is committed/durability-uncertain, not rollback/retry permission. Whole-form revisions compare file identity/mtime/ctime/size under serialization; any intervening edit requires reload. Never overwrite existing v3 or force fallback.
+Settings-file v1 is refused and left unchanged, never treated as a fresh install. To convert it, first open it with a compatible build at version 0.2.0 or earlier.
 
 ### Key intent and choice compatibility
 
-Reads expose slot status, never keys. Fixed mask means presence, not a DOM secret/sentinel. Untouched/focus stays unchanged; typing/paste replaces; Backspace/Delete saved presence or emptying replacement clears. Absent-slot draft emptied stays unchanged. Save/Finish/adoption/re-entry share these intents. Submit/error/cancel/close clear drafts without deletion; retry needs fresh entry. Failed metadata refresh disables editing/writes.
+Reads expose slot status, never keys. Fixed mask means presence, not a DOM secret/sentinel. Untouched/focus stays unchanged; typing/paste replaces; Backspace/Delete saved presence or emptying replacement clears. Absent-slot draft emptied stays unchanged. Save and Finish share these intents. Submit/error/cancel/close clear drafts without deletion; retry needs fresh entry. Failed metadata refresh disables editing/writes.
 
 Before replacing old catalog inputs, preserve private immutable `selectionCompatibility:{database,catalog}`. First old-v3 overwrite exclusively archives exact bytes in `settings-v3-before-single-choice.json`; v1/v2 remain. Clear defaults, never reassign on deletion. Compatibility stays renderer-private and seeds only its matching DB once, never newly selected DB. Archive conflict/uncertainty refuses. Older incompatible builds must not write current state; source revert is not cutover authority.
 
@@ -130,6 +124,6 @@ npm run desktop:build
 npm run desktop:test:native
 ```
 
-Native tests need assembled resources. Actual ordinary smoke uses outside-checkout bundles/populated copies and affected setup/adoption/Save/restart/commit-uncertainty/saved-feature scenarios. Real keys need separate authority/operator entry; unavailable proof stays explicit. Keep inspected captures local.
+Native tests need assembled resources. Actual ordinary smoke uses outside-checkout bundles/populated copies and affected setup/Save/restart/commit-uncertainty/saved-feature scenarios. Real keys need separate authority/operator entry; unavailable proof stays explicit. Keep inspected captures local.
 
 On failure inspect version/privacy/explicit paths, readonly integrity/schema and exact owners; rebuild bad resources/ABI on ARM64. Source diagnostics never read native settings/Keychain. Do not share credentials/private paths/raw logs. Recovery needs compatible state/backups, not browser fallback/reset/env import/automatic downgrade.

@@ -658,19 +658,54 @@ class HistorySmokeContracts(unittest.TestCase):
         from history_smoke import setup_modes
 
         for flags, expected in [
-            ((False, False), ['create-new', 'use-existing']),
-            ((True, False), ['use-existing']),
-            ((False, True), ['use-existing']),
+            ((False, False, False), ['create-new', 'use-existing']),
+            ((True, False, False), ['use-existing']),
+            ((False, True, False), ['use-existing']),
+            ((False, False, True), ['refuse-v1']),
         ]:
             self.assertEqual(
                 setup_modes(
                     SimpleNamespace(
                         dependency_guidance=flags[0],
                         synthetic_sync=flags[1],
+                        refuse_v1=flags[2],
                     )
                 ),
                 expected,
             )
+
+    def test_v1_refusal_requires_preserved_bytes_and_no_shadow_settings(self):
+        from unittest.mock import Mock, patch
+
+        for mutation in ('none', 'replace-bytes', 'shadow'):
+            with self.subTest(mutation=mutation):
+                run = HistoryRun.__new__(HistoryRun)
+                run.root = self.destination / mutation
+                config = run.root / 'config'
+                config.mkdir(parents=True)
+                run.descriptor = {'historySetup': 'refuse-v1'}
+                run.setup_start = Mock()
+                run.settings_action = Mock(return_value={'capture': 'one-image'})
+                run.http = Mock(return_value={'origin': None, 'backendPid': None})
+                run.accept_identity = Mock(return_value=True)
+                run.boot = 'boot'
+
+                def stop():
+                    if mutation == 'replace-bytes':
+                        (config / 'settings-v1.json').write_bytes(b'changed')
+                    if mutation == 'shadow':
+                        (config / 'settings-v3.json').touch()
+
+                run.stop = Mock(side_effect=stop)
+                with patch('history_smoke._stopped_synthetic', return_value=run.root):
+                    if mutation == 'none':
+                        self.assertTrue(run.v1_refusal()['originalSettingsUnchanged'])
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'changed, replaced or shadowed'):
+                            run.v1_refusal()
+                run.setup_start.assert_called_once_with()
+                run.settings_action.assert_called_once_with('capture')
+                run.stop.assert_called_once_with()
 
     def test_latest_only_checks_checkpoint_identity_and_never_retries_a_mutation(self):
         from types import SimpleNamespace

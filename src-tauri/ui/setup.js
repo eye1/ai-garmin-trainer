@@ -15,7 +15,8 @@ let firstRun = false;
 let step = 0;
 let busy = false;
 let unknownOutcome = false;
-let legacyRequired = false;
+const v1Refusal =
+  "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert.";
 let catalog = { version: 1, entries: [], defaultEntryId: null };
 let savedChatgptEntries = [];
 let loadedRevision = null;
@@ -94,11 +95,9 @@ function renderKey(slot) {
       ? "Replacement pending Save"
       : state.intent === "clear"
         ? "Removal pending Save"
-        : state.legacy
-          ? "Legacy key — adoption or re-entry required"
-          : state.present
-            ? "Configured — saved key hidden"
-            : "Not configured";
+        : state.present
+          ? "Configured — saved key hidden"
+          : "Not configured";
 }
 function resetGarminKey(status) {
   keyStates.set(GARMIN_SLOT, {
@@ -106,7 +105,6 @@ function resetGarminKey(status) {
       status,
     ),
     present: status === "configured",
-    legacy: false,
     intent: "unchanged",
     replacement: "",
   });
@@ -135,15 +133,8 @@ function resetKeys(metadata) {
   for (const slot of slots) {
     const presence = metadata?.[slot];
     keyStates.set(slot, {
-      available: [
-        "configured",
-        "not configured",
-        "legacy — adoption or re-entry required",
-      ].includes(presence),
-      present:
-        presence === "configured" ||
-        presence === "legacy — adoption or re-entry required",
-      legacy: presence === "legacy — adoption or re-entry required",
+      available: ["configured", "not configured"].includes(presence),
+      present: presence === "configured",
       intent: "unchanged",
       replacement: "",
     });
@@ -983,8 +974,7 @@ function renderStep() {
   byId("review").hidden = !wizard || step !== 3;
   byId("back").hidden = !wizard || step === 0 || committed;
   byId("next").hidden = !wizard || step === 3 || committed;
-  byId("save").hidden = legacyRequired || (wizard && step !== 3);
-  byId("migration").hidden = !legacyRequired;
+  byId("save").hidden = wizard && step !== 3;
   byId("save").textContent = wizard
     ? onboarding?.settingsCommitted
       ? "Retry opening saved Trainer"
@@ -1053,7 +1043,10 @@ function setBusy(value) {
     "#settings input, #settings select, #settings button",
   ))
     if (element.id !== "cancel")
-      element.disabled = value || (committed && element.id !== "save");
+      element.disabled =
+        value ||
+        (committed && element.id !== "save") ||
+        (element.id === "save" && loadedRevision === null);
   for (const slot of slots) renderKey(slot);
   renderKey(GARMIN_SLOT);
   for (const add of document.querySelectorAll(".catalog-add"))
@@ -1089,10 +1082,7 @@ async function refresh() {
     await refreshChatgpt();
     renderCatalog();
     onboarding = await invoke("read_onboarding");
-    legacyRequired = saved.storage === "legacy-required";
-    byId("storage-status").textContent = legacyRequired
-      ? "Storage: legacy settings preserved. Explicit adoption or private re-entry required."
-      : "";
+    byId("settings").hidden = false;
     firstRun = Boolean(onboarding?.eligible && !saved.running);
     garminStatus = saved.garmin;
     for (const field of fields) {
@@ -1128,10 +1118,8 @@ async function refresh() {
     if (firstRun && !saved.saved) {
       byId("DATABASE_PATH").value = onboarding.database;
     }
-    byId("catalog-migration").hidden = ![
-      "catalog-migration-required",
-      "legacy-required",
-    ].includes(saved.storage);
+    byId("catalog-migration").hidden =
+      saved.storage !== "catalog-migration-required";
     renderStep();
     renderConnection();
     status.textContent = firstRun
@@ -1141,12 +1129,20 @@ async function refresh() {
         : "Existing installation recovery: settings are inaccessible or unsupported. Preserve them and reopen with a compatible build; no blank-install overwrite.";
     showChatgptWelcome();
     return true;
-  } catch {
+  } catch (error) {
     loadedRevision = null;
+    byId("save").disabled = true;
     resetKeys(null);
     resetGarminKey(null);
-    status.textContent =
-      "Saved settings are invalid or inaccessible. Check private settings permissions/version; no env fallback or key readback. Original data is unchanged.";
+    if (error === v1Refusal) {
+      firstRun = false;
+      byId("wizard").hidden = true;
+      byId("settings").hidden = true;
+      status.textContent = v1Refusal;
+    } else {
+      status.textContent =
+        "Saved settings are invalid or inaccessible. Check private settings permissions/version; no env fallback or key readback. Original data is unchanged.";
+    }
     return false;
   }
 }
@@ -1292,7 +1288,7 @@ async function initialize() {
   await refresh();
   setBusy(false);
   await window.__TAURI__.event.listen("desktop-status", (event) => {
-    status.textContent = event.payload;
+    if (!byId("settings").hidden) status.textContent = event.payload;
   });
   await window.__TAURI__.event.listen("desktop-settings-closed", () => {
     settingsEpoch++;
@@ -1307,59 +1303,13 @@ async function initialize() {
     renderConnection();
   });
   const message = await invoke("setup_status");
-  if (message) status.textContent = message;
-}
-async function adoptProviders(readLegacy) {
-  if (busy || !legacyRequired || loadedRevision === null) return;
-  setBusy(true);
-  const values = fieldValues();
-  const catalogDraft = structuredClone(catalog);
-  const keys = takeKeyUpdates();
-  const garminKey = takeGarminKeyUpdate();
-  status.textContent = readLegacy
-    ? "Explicit adoption in progress; macOS may request access. No automatic retry."
-    : "Validating private re-entry; no Keychain access.";
-  try {
-    const message = await invoke("adopt_provider_settings", {
-      input: {
-        fields: values,
-        keys,
-        chatCatalog: catalog,
-        expectedRevision: loadedRevision,
-        garminKey,
-      },
-      readLegacy,
-    });
-    await refresh();
-    status.textContent = message;
-  } catch (error) {
-    unknownOutcome = !(await refresh());
-    catalog = catalogDraft;
-    renderCatalog();
-    retainDraft(values);
-    status.textContent =
-      (typeof error === "string"
-        ? error
-        : "Adoption outcome unknown; originals retained.") +
-      " Non-secret draft retained; review the reported configuration error. Keys were cleared from the form. " +
-      (unknownOutcome
-        ? "Reload failed: quit/reopen to reconcile before another write."
-        : "Saved metadata reloaded; no automatic retry.");
-  } finally {
-    for (const slot of slots) if (keys[slot].value) keys[slot].value = "";
-    if (garminKey.value) garminKey.value = "";
-    clearSecrets();
-    setBusy(unknownOutcome);
-  }
+  if (message && !byId("settings").hidden) status.textContent = message;
 }
 byId("history-limited").addEventListener("change", renderHistory);
 byId("settings").addEventListener("invalid", revealInvalid, true);
-byId("adopt-provider").addEventListener("click", () => adoptProviders(true));
-byId("reenter-provider").addEventListener("click", () => adoptProviders(false));
 byId("settings").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (busy || restartDialog.open || legacyRequired || loadedRevision === null)
-    return;
+  if (busy || restartDialog.open || loadedRevision === null) return;
   if (firstRun && step !== 3) return;
   const epoch = settingsEpoch;
   const ordinarySave = !firstRun;

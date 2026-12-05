@@ -47,6 +47,7 @@ async function setup(
   firstRun: boolean,
   historyLimit = "",
   summaryModel = "unselected",
+  settingsError?: string,
 ) {
   document.documentElement.innerHTML = readFileSync(
     "src-tauri/ui/index.html",
@@ -86,7 +87,8 @@ async function setup(
         };
       },
     ) => {
-      if (command === "read_settings")
+      if (command === "read_settings") {
+        if (settingsError) throw settingsError;
         return {
           revision: "test-revision",
           fields: saved ? savedFields : {},
@@ -100,6 +102,7 @@ async function setup(
           saved,
           running: saved,
         };
+      }
       if (command === "read_onboarding")
         return {
           id: "task-operation",
@@ -135,10 +138,41 @@ async function setup(
   window.eval(readFileSync("src-tauri/debug/capture-mask.js", "utf8"));
   window.eval(readFileSync("src-tauri/debug/history-setup.js", "utf8"));
   await waitFor(() =>
-    expect(window.__trainerHistorySetup("observe").ready).toBe(true),
+    expect(
+      window.__trainerHistorySetup("observe")[
+        settingsError ? "settingsUnavailable" : "ready"
+      ],
+    ).toBe(true),
   );
   return invoke;
 }
+it("captures only the fixed v1 refusal and restores the mask", async () => {
+  const refusal =
+    "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert.";
+  const invoke = await setup(false, "", "unselected", refusal);
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("setup_status", undefined),
+  );
+  invoke.mockClear();
+  expect(window.__trainerHistorySetup("observe")).toMatchObject({
+    firstRun: false,
+    ready: false,
+    settingsUnavailable: true,
+  });
+  for (const action of ["finish", "save", "createNew"])
+    expect(window.__trainerHistorySetup(action).ok).toBe(false);
+  expect(window.__trainerHistorySetup("capture").ok).toBe(true);
+  const status = document.getElementById("status")!;
+  const form = document.getElementById("settings")!;
+  expect(status.style.visibility).toBe("visible");
+  expect(form.style.visibility).toBe("hidden");
+  window.__trainerHistoryRestore();
+  expect(status.style.visibility).toBe("");
+  expect(form.style.visibility).toBe("");
+  status.textContent = "Unknown path-bearing error";
+  expect(window.__trainerHistorySetup("capture").ok).toBe(false);
+  expect(invoke).not.toHaveBeenCalled();
+});
 it("changes only auto-sync through finite native actions, saves Off and restores it on reopen", async () => {
   const invoke = await setup(false);
   expect(window.__trainerHistorySetup("observe").autoSyncOn).toBe(true);
@@ -208,9 +242,7 @@ it("changes only the three summary scalars through real form Save and masks ever
     if (!key.startsWith("SUMMARY_")) expect(sent[key]).toBe(value);
   expect(
     invoke.mock.calls.some(([command]) =>
-      ["start_auth", "adopt_provider_settings", "choose_path"].includes(
-        command,
-      ),
+      ["start_auth", "choose_path"].includes(command),
     ),
   ).toBe(false);
 });
@@ -430,9 +462,7 @@ it("drives genuine no-date first-run semantics through the real setup owner, wit
   );
   expect(
     invoke.mock.calls.some(([command]) =>
-      ["start_auth", "adopt_provider_settings", "choose_path"].includes(
-        command,
-      ),
+      ["start_auth", "choose_path"].includes(command),
     ),
   ).toBe(false);
 });

@@ -68,7 +68,7 @@ class OrdinaryRun(Run):
         self.prepared = False
         if enroll is not None:
             enroll(self)
-        if history_setup not in (None, 'create-new', 'use-existing'):
+        if history_setup not in (None, 'create-new', 'use-existing', 'refuse-v1'):
             raise ValueError('Finite history setup scope required')
         with (
             contextlib.nullcontext() if verified else preparation_lock(preparation_directory(REPO))
