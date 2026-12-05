@@ -62,7 +62,6 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "backfill:garmin-extra": "tsx scripts/backfill-garmin-extra.ts",
-    "eval:reliability": "tsx scripts/evaluate-coaching.ts",
     "validate": "node scripts/validate-stages.mjs validate",
     "validate:ci": "node scripts/validate-stages.mjs validate:ci",
     "knip": "knip && knip --production"

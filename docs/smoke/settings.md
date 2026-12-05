@@ -12,6 +12,10 @@ History tests Automatic, enabled-but-empty required date, and fixed 2024-01-01. 
 
 Capture scalar/bound drafts, summary guidance/state and history Off/required/fixed date at 1000×1000 and 420×1000. Hide paths/keys/unrelated status, validate direct ancestor text and restore viewport/styles. Inspect actual empty-date painting; do not infer an operator's historical date provenance from WebKit behavior. Proof is ordinary/keyless synthetic DOM, not primary/trusted Settings.
 
+## Ordinary v1 Settings refusal
+
+Run `npm run smoke:history -- --scratch "$scratch" --bundle "$bundle" --refuse-v1` on macOS, with no input file or release record. Only the exact authored keyless v1 document in the run’s pinned config can enter this mode. The normal startup attempt must refuse; the only controller actions are Open, Observe and masked Capture of Settings. There is no backend, Save, fresh setup or changed/added settings file. Inspect the one capture of the recovery guidance. This is an ordinary synthetic observation, not default singleton or operator-state evidence.
+
 ## Run the representative scenario
 
 `smoke:native --scratch …` is **debug-only**, authored by default. Requires pinned tools, npm ci and canonical owned 0700 scratch; no providers/tokens/Keychain/Ollama. Optional private input needs [current authority](../smoke-inputs.md).

@@ -12,7 +12,6 @@ const groups = [
       "orchestration-ports",
       "planning-preload-contracts",
       "provider-errors",
-      "reliability-fixtures",
       "tool-contracts",
       "tool-effects",
       "tool-error-detail",

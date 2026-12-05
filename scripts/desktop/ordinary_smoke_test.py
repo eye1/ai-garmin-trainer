@@ -1234,12 +1234,11 @@ class OrdinaryContracts(unittest.TestCase):
                     )
                 configure.assert_not_called()
                 prepare.assert_not_called()
-        from ordinary_smoke import densify_scenario
-
+        summary = replace(scenario, label='mixed-summary', configuration='summary')
         for scenarios, impact, full in (
             ((), 'local-feature', False),
             ((scenario, scenario), 'local-feature', False),
-            ((scenario, densify_scenario()), 'local-feature', False),
+            ((scenario, summary), 'local-feature', False),
             ((scenario,), 'shared', False),
             ((scenario,), 'unknown', False),
         ):
@@ -1354,10 +1353,26 @@ class OrdinaryContracts(unittest.TestCase):
             kill.assert_not_called()
 
     def test_callable_factories_share_migrated_helpers_without_lifecycle_duplication(self):
-        from ordinary_smoke import composer_scenario, densify_scenario, scenario_identity
+        from ordinary_smoke import (
+            Scenario,
+            capture_points,
+            composer_scenario,
+            densify_composition,
+            scenario_identity,
+        )
 
-        for factory in (composer_scenario, densify_scenario):
-            scenario_identity(factory())
+        scenario_identity(composer_scenario())
+        scenario_identity(
+            Scenario(
+                'summary-densify',
+                densify_composition,
+                'summary',
+                ('Densify review and accepted/no-reduction',),
+                'fixed presentation only',
+                (str(Path(__file__).with_name('summary_smoke.py').resolve()),),
+                capture_points('summary-densify'),
+            )
+        )
         args = self.selection_args(
             composer_footer=True,
             smoke_scope='feature',

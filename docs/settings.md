@@ -7,7 +7,7 @@ Native Settings is available from the app menu even without a backend. [Desktop]
 Blank installation: **Data → Provider → Connect Garmin or continue → Review**.
 
 1. Create new DB at unused private destination, or select compatible existing SQLite. Use canonical absolute paths/private parents. Existing data becomes writable: rehearse a WAL-consistent populated copy and follow [adoption](desktop.md#explicit-private-state-adoption) before primary cutover. Startup never creates/migrates existing selection.
-2. Add models/keys. Storage is owner-private **plaintext**, not encryption. Fixed key mask means presence, not saved value/length. Untouched keeps, typing replaces, Backspace/Delete on saved mask marks removal. [Legacy adoption/re-entry](desktop.md#legacy-settings-and-keychain) is explicit, never startup work.
+2. Add models/keys. Storage is owner-private **plaintext**, not encryption. Fixed key mask means presence, not saved value/length. Untouched keeps, typing replaces, Backspace/Delete on saved mask marks removal. See [older settings files](desktop.md#older-settings-files) for compatibility and recovery.
 3. Connect Garmin or continue without it; offline history/configured chat remains available.
 4. Finish validates local config and separately commits DB/settings before owned readiness. No remote probe/sign-in/Sync. Failure does not erase committed resources; Retry opens committed config, or after DB-only interruption select retained file as existing.
 
