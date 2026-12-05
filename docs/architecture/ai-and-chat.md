@@ -6,7 +6,9 @@ Part of [architecture](../architecture.md). Product reasoning/source policy belo
 
 `ai/orchestrator.ts` consumes plain `TrainerOrchestrationPorts` for generation and admitted tool execution. `ai/composition.ts` binds the selected provider through `provider-generation.ts`; `tool-composition.ts` binds feature capabilities. Inner policy has no SDK, storage, connector, environment or outer-composition dependency, including erased types.
 
-The loop owns raw-call parsing, sequential admission, prior-pass plan snapshots and **actual attempts**: hard limit 30 combined provider/tool calls, soft target 20, with one action-disabled synthesis reserve. Failures count; skipped-selection diagnostics do not. Each planning request counts itself before rendering remaining capacity. There are no successful-tool quotas. Recheck capacity before dispatch and never replay effects during wrap-up.
+`planning-snapshots.ts` assembles prior-pass plan, weekly and KPI snapshots once per selected batch. The loop retains in-batch invalidation. `turn-evidence.ts` renders planner and synthesis evidence, including native result carriers; `turn-fallback-text.ts` owns deterministic limitation, budget wrap-up and saved-write wording.
+
+The loop owns raw-call parsing, sequential admission and **actual attempts**: hard limit 30 combined provider/tool calls, soft target 20, with one action-disabled synthesis reserve. Failures count; skipped-selection diagnostics do not. Each planning request counts itself before rendering remaining capacity. There are no successful-tool quotas. Recheck capacity before dispatch and never replay effects during wrap-up.
 
 After a planner failure with executed evidence, the reserve may explain supported facts and gaps once. A first-call failure without evidence returns immediately. Missing, malformed, failed or timed-out synthesis falls back to bounded truthful prose without another call, preserving disclosure of successful writes. Planner SQL guidance avoids forbidden aliases (`total_training_load`, not `load`) without weakening admission or making safety rejections retryable.
 

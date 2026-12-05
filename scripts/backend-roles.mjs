@@ -25,6 +25,7 @@ const groups = [
       "trainer-instructions",
       "trainer-progress",
       "training-plan-evidence",
+      "turn-fallback-text",
     ],
   ],
   [
@@ -34,6 +35,7 @@ const groups = [
     [
       "orchestrator",
       "planning-preload",
+      "planning-snapshots",
       "tool-analytics",
       "tool-execution",
       "tool-local-data",
@@ -41,6 +43,7 @@ const groups = [
       "tool-ports",
       "tool-training-plan",
       "tool-weekly",
+      "turn-evidence",
     ],
   ],
   [
