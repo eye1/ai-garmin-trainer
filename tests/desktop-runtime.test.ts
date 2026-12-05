@@ -290,7 +290,7 @@ describe("desktop database admission", () => {
     db.close();
     const original = readFileSync(path);
     expect(() => assertDesktopDatabase(path)).toThrow(/schema/);
-    expect(readFileSync(path)).toEqual(original);
+    expect(readFileSync(path).equals(original)).toBe(true);
   });
   it("accepts a current-schema populated copy without changing bytes; refuses aliases", () => {
     const path = join(directory(), "copy.sqlite");
@@ -302,7 +302,7 @@ describe("desktop database admission", () => {
     db.close();
     const original = readFileSync(path);
     expect(() => assertDesktopDatabase(path)).not.toThrow();
-    expect(readFileSync(path)).toEqual(original);
+    expect(readFileSync(path).equals(original)).toBe(true);
     const alias = `${path}.alias`;
     symlinkSync(path, alias);
     expect(() => assertDesktopDatabase(alias)).toThrow();

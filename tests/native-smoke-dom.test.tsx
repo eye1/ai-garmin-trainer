@@ -2277,7 +2277,7 @@ it("limits Activity label selection and masks to exact authored data", async () 
   render(<Fixture />);
   expect(
     (
-      await command({
+      await commandWithoutSleeping({
         type: "captureView",
         view: "activityLabels",
         preset: "wide",
@@ -2285,14 +2285,24 @@ it("limits Activity label selection and masks to exact authored data", async () 
     ).result.ok,
   ).toBe(false);
   expect(
-    (await command({ type: "activityLabels", action: "strength" })).result
-      .ready,
+    (
+      await commandWithoutSleeping({
+        type: "activityLabels",
+        action: "strength",
+      })
+    ).result.ready,
   ).toBe(true);
   expect(
-    (await command({ type: "activityLabels", action: "list" })).result.ready,
+    (await commandWithoutSleeping({ type: "activityLabels", action: "list" }))
+      .result.ready,
   ).toBe(true);
   expect(
-    (await command({ type: "activityLabels", action: "collapse" })).result.ok,
+    (
+      await commandWithoutSleeping({
+        type: "activityLabels",
+        action: "collapse",
+      })
+    ).result.ok,
   ).toBe(true);
   expect(
     document
@@ -2300,16 +2310,32 @@ it("limits Activity label selection and masks to exact authored data", async () 
       ?.getAttribute("aria-expanded"),
   ).toBe("false");
   expect(
-    (await command({ type: "activityLabels", action: "collapse" })).result.ok,
+    (
+      await commandWithoutSleeping({
+        type: "activityLabels",
+        action: "collapse",
+      })
+    ).result.ok,
   ).toBe(true);
   expect(
-    (await command({ type: "activityLabels", action: "collapse" })).result.ok,
+    (
+      await commandWithoutSleeping({
+        type: "activityLabels",
+        action: "collapse",
+      })
+    ).result.ok,
   ).toBe(true);
   expect(
-    (await command({ type: "activityLabels", action: "observe" })).result.ready,
+    (
+      await commandWithoutSleeping({
+        type: "activityLabels",
+        action: "observe",
+      })
+    ).result.ready,
   ).toBe(false);
   expect(
-    (await command({ type: "activityLabels", action: "expand" })).result.ok,
+    (await commandWithoutSleeping({ type: "activityLabels", action: "expand" }))
+      .result.ok,
   ).toBe(true);
   expect(
     document
@@ -2318,7 +2344,7 @@ it("limits Activity label selection and masks to exact authored data", async () 
   ).toBe("true");
   expect(
     (
-      await command({
+      await commandWithoutSleeping({
         type: "captureView",
         view: "activityLabels",
         preset: "wide",
@@ -2333,13 +2359,14 @@ it("limits Activity label selection and masks to exact authored data", async () 
   smoke.__trainerSmokeRestore();
   expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
   expect(
-    (await command({ type: "activityLabels", action: "gravel" })).result.ready,
+    (await commandWithoutSleeping({ type: "activityLabels", action: "gravel" }))
+      .result.ready,
   ).toBe(true);
   const heading = screen.getByRole("heading", { level: 1 });
   heading.textContent = "Private Activity heading";
   expect(
     (
-      await command({
+      await commandWithoutSleeping({
         type: "captureView",
         view: "activityLabels",
         preset: "wide",
@@ -2351,7 +2378,7 @@ it("limits Activity label selection and masks to exact authored data", async () 
   small.textContent = "private activity text";
   expect(
     (
-      await command({
+      await commandWithoutSleeping({
         type: "captureView",
         view: "activityLabels",
         preset: "wide",
@@ -2363,10 +2390,15 @@ it("limits Activity label selection and masks to exact authored data", async () 
     { type: "activityLabels", action: "hiking", selector: "body" },
     { type: "activityLabels", action: "settings" },
   ])
-    expect((await command(invalid)).result.ok).toBe(false);
+    expect((await commandWithoutSleeping(invalid)).result.ok).toBe(false);
   delete smoke.__trainerOrdinaryIsolated;
   expect(
-    (await command({ type: "activityLabels", action: "observe" })).result.ok,
+    (
+      await commandWithoutSleeping({
+        type: "activityLabels",
+        action: "observe",
+      })
+    ).result.ok,
   ).toBe(false);
 });
 
@@ -2453,24 +2485,37 @@ it.each(["supported", "partial", "capped"])(
     }
     render(<Fixture />);
     expect(
-      (await command({ type: "captureView", view: "terrain", preset: "wide" }))
-        .result.ok,
+      (
+        await commandWithoutSleeping({
+          type: "captureView",
+          view: "terrain",
+          preset: "wide",
+        })
+      ).result.ok,
     ).toBe(false);
     expect(
-      (await command({ type: "terrain", action: variant })).result.ready,
+      (await commandWithoutSleeping({ type: "terrain", action: variant }))
+        .result.ready,
     ).toBe(true);
-    await command({ type: "terrain", action: "toggle" });
+    await commandWithoutSleeping({ type: "terrain", action: "toggle" });
     expect(
-      (await command({ type: "terrain", action: "observe" })).result,
+      (await commandWithoutSleeping({ type: "terrain", action: "observe" }))
+        .result,
     ).toMatchObject({ selected: true, highlighted: true, compact: true });
-    await command({ type: "terrain", action: "toggle" });
+    await commandWithoutSleeping({ type: "terrain", action: "toggle" });
     expect(
-      (await command({ type: "terrain", action: "observe" })).result.selected,
+      (await commandWithoutSleeping({ type: "terrain", action: "observe" }))
+        .result.selected,
     ).toBe(false);
-    await command({ type: "terrain", action: "start" });
+    await commandWithoutSleeping({ type: "terrain", action: "start" });
     expect(
-      (await command({ type: "captureView", view: "terrain", preset: "wide" }))
-        .result.ok,
+      (
+        await commandWithoutSleeping({
+          type: "captureView",
+          view: "terrain",
+          preset: "wide",
+        })
+      ).result.ok,
     ).toBe(true);
     const region = screen.getByRole("region", { name: "Terrain sections" });
     expect(region.querySelector("p")!.hasAttribute("data-smoke-reveal")).toBe(
@@ -2489,12 +2534,13 @@ it.each(["supported", "partial", "capped"])(
       measured.every((cell) => cell.hasAttribute("data-smoke-reveal")),
     ).toBe(true);
     expect(
-      (await command({ type: "terrain", action: "observe" })).result,
+      (await commandWithoutSleeping({ type: "terrain", action: "observe" }))
+        .result,
     ).toMatchObject({ gridValues: true, singleLine: true });
     vi.stubGlobal("innerWidth", 1024);
     expect(
       (
-        await command({
+        await commandWithoutSleeping({
           type: "captureView",
           view: "terrain",
           preset: "medium",
@@ -2507,14 +2553,23 @@ it.each(["supported", "partial", "capped"])(
     const originalDistance = distanceCell.textContent;
     distanceCell.textContent = "991.41 km";
     expect(
-      (await command({ type: "captureView", view: "terrain", preset: "wide" }))
-        .result.ok,
+      (
+        await commandWithoutSleeping({
+          type: "captureView",
+          view: "terrain",
+          preset: "wide",
+        })
+      ).result.ok,
     ).toBe(false);
     expect(document.querySelector("#trainer-smoke-sanitizer")).toBeNull();
     distanceCell.textContent = originalDistance;
     smoke.__trainerSmokeRestore();
     expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
-    await command({ type: "captureView", view: "terrain", preset: "wide" });
+    await commandWithoutSleeping({
+      type: "captureView",
+      view: "terrain",
+      preset: "wide",
+    });
     const tuning = { minimumSectionMeters: 650, gradeChangeSplitPct: 2.5 };
     if (variant === "partial") {
       const tuned = {
@@ -2534,16 +2589,18 @@ it.each(["supported", "partial", "capped"])(
         .mockResolvedValueOnce(Response.json(analysis));
       vi.stubGlobal("fetch", fetcher);
       expect(
-        (await command({ type: "terrain", action: "tune" })).result.ok,
+        (await commandWithoutSleeping({ type: "terrain", action: "tune" }))
+          .result.ok,
       ).toBe(true);
       await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
       expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual(tuning);
       expect(
-        (await command({ type: "terrain", action: "observe" })).result,
+        (await commandWithoutSleeping({ type: "terrain", action: "observe" }))
+          .result,
       ).toMatchObject({ tuned: true, tuningDefault: false, gridValues: false });
       expect(
         (
-          await command({
+          await commandWithoutSleeping({
             type: "captureView",
             view: "terrain",
             preset: "wide",
@@ -2559,29 +2616,39 @@ it.each(["supported", "partial", "capped"])(
           .hasAttribute("data-smoke-reveal"),
       ).toBe(false);
       expect(
-        (await command({ type: "terrain", action: "tune" })).result.ok,
+        (await commandWithoutSleeping({ type: "terrain", action: "tune" }))
+          .result.ok,
       ).toBe(false);
       expect(
-        (await command({ type: "terrain", action: "reset" })).result.ok,
+        (await commandWithoutSleeping({ type: "terrain", action: "reset" }))
+          .result.ok,
       ).toBe(true);
       expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({
         reset: true,
       });
       expect(
-        (await command({ type: "terrain", action: "observe" })).result,
+        (await commandWithoutSleeping({ type: "terrain", action: "observe" }))
+          .result,
       ).toMatchObject({ tuned: false, tuningDefault: true, gridValues: true });
       expect(
-        (await command({ type: "terrain", action: "reset" })).result.ok,
+        (await commandWithoutSleeping({ type: "terrain", action: "reset" }))
+          .result.ok,
       ).toBe(false);
     } else {
       expect(
-        (await command({ type: "terrain", action: "tune" })).result.ok,
+        (await commandWithoutSleeping({ type: "terrain", action: "tune" }))
+          .result.ok,
       ).toBe(false);
     }
     region.querySelector("p")!.textContent = "Private replaced copy";
     expect(
-      (await command({ type: "captureView", view: "terrain", preset: "wide" }))
-        .result.ok,
+      (
+        await commandWithoutSleeping({
+          type: "captureView",
+          view: "terrain",
+          preset: "wide",
+        })
+      ).result.ok,
     ).toBe(false);
     expect(document.querySelector("#trainer-smoke-sanitizer")).toBeNull();
     for (const value of [
@@ -2590,10 +2657,11 @@ it.each(["supported", "partial", "capped"])(
       { type: "terrain", action: "supported", id: "private" },
       { type: "terrain", action: "tune", value: 650 },
     ])
-      expect((await command(value)).result.ok).toBe(false);
+      expect((await commandWithoutSleeping(value)).result.ok).toBe(false);
     delete smoke.__trainerOrdinaryIsolated;
     expect(
-      (await command({ type: "terrain", action: "observe" })).result.ok,
+      (await commandWithoutSleeping({ type: "terrain", action: "observe" }))
+        .result.ok,
     ).toBe(false);
   },
 );

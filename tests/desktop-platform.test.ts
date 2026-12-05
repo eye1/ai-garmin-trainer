@@ -176,7 +176,7 @@ describe.runIf(windows)("Windows database writer admission", () => {
         /Exclusive database open failed \((EBUSY|EPERM|EACCES)\)\. Quit its owner/,
       );
       expect(() => readFileSync(`${path}.trainer-writer`)).toThrow();
-      expect(readFileSync(path)).toEqual(original);
+      expect(readFileSync(path).equals(original)).toBe(true);
     } finally {
       holder.kill();
       await new Promise((resolve) => holder.once("exit", resolve));
