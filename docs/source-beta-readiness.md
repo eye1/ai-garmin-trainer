@@ -22,9 +22,9 @@ Fresh Create and Finish, commit-aware retry, live catalog/key application versus
 
 No one-click export exists. Manual stopped-app SQLite copies may contain private/redacted raw records; exclude credentials, prompts, GPS and diagnostics from support artifacts. [Bulk deletion](architecture/analytics-and-local-data.md#local-data-application-and-adapters) owns exact chat/Profile/Garmin exclusions; [memory](memory.md) owns separate memory controls. Clear/replace Garmin keys in Settings, never scan old token stores. App removal preserves DBs/backups/versioned settings/Keychain/tools; no automatic state/worktree cleanup.
 
-## Memory and coaching reliability
+## Memory and coaching evidence
 
-[Memory](memory.md), [summary](cross-chat-summary.md) and [history](conversation-history.md) own current privacy/source precedence. Ordinary chat uses sealed memory/replay, not legacy vector retrieval/post-answer extraction. Profile is user data, Garmin is measured evidence, transcript/compact prose is untrusted continuity. `npm run eval:reliability` tests deterministic safety/evidence boundaries, not live coaching quality.
+[Memory](memory.md), [summary](cross-chat-summary.md) and [history](conversation-history.md) own current privacy/source precedence. Ordinary chat uses sealed memory/replay, not legacy vector retrieval/post-answer extraction. Profile is user data, Garmin is measured evidence, transcript/compact prose is untrusted continuity.
 
 ## Diagnostics and support artifact rules
 

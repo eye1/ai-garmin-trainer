@@ -126,7 +126,6 @@ Native stores this optional preference in private `trainer-window-v1.json` besid
 
 ```bash
 CI=true npm run validate
-npm run eval:reliability
 npm run desktop:build
 npm run desktop:test:native
 ```

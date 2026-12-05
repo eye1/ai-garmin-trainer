@@ -19,7 +19,6 @@
     "scripts/desktop/summary_seed.ts!",
     "scripts/desktop/windows_smoke_seed.ts!",
     "scripts/doctor.ts!",
-    "scripts/evaluate-coaching.ts!",
     "scripts/eslint-architecture.mjs!",
     "scripts/eslint-async.mjs!",
     "scripts/migrate.ts!",
