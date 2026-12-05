@@ -1,3 +1,4 @@
+import { hasToolEffect } from "./tool-effects";
 import type { TrainerToolStep, TrainerToolStepName } from "./tool-types";
 
 export function failedStep(
@@ -17,22 +18,13 @@ export function failedStep(
   };
 }
 
-const MUTATION_TOOLS: readonly string[] = [
-  "saveTrainingPlan",
-  "saveWeeklyDocuments",
-  "saveWeeklyKpis",
-  "saveKpiRecipes",
-];
-export function isMutationTool(tool: string): boolean {
-  return MUTATION_TOOLS.includes(tool);
-}
 export function retainsFailedInput(tool: string): boolean {
-  return isMutationTool(tool) && tool !== "saveTrainingPlan";
+  return hasToolEffect(tool, "retainsFailedInput");
 }
 
 export function isCorrectableWeeklyRejection(step: TrainerToolStep): boolean {
   return (
-    (step.tool === "saveWeeklyKpis" || step.tool === "saveWeeklyDocuments") &&
+    hasToolEffect(step.tool, "correctableWeeklySave") &&
     step.status === "rejected" &&
     step.correctionAllowed === true
   );

@@ -7,9 +7,9 @@ import type {
 } from "./contracts";
 import { compactConversation } from "./conversation-compaction";
 import { summaryPinInput } from "./summary-pin";
+import { conversationInterruption } from "./conversation-interruption";
 import {
   ConversationCapacityError,
-  conversationInterruption,
   CONTEXT_CAPACITY_MESSAGE,
   replayMessages,
   type ConversationAdmission,
