@@ -15,7 +15,7 @@ HTTP routes translate requests/results through feature composition; loopback bin
 
 ## Persistence owners
 
-`db/connection.ts` owns the single lazy SQLite connection, ordered migrations and compatibility DDL. Storage adapters use it directly. Composition binds named capabilities from their feature owners, not a shared storage namespace. Feature applications own policy through synchronous ports; storage owns SQL and row decoding, not prompts or provider calls.
+Storage adapters use the shared lazy SQLite connection in `db/connection.ts`, which applies ordered migrations and compatibility DDL. [Capability owners](../project-guardrails.md#capability-owners) lists approved direct driver users. Composition binds named capabilities from their feature owners, not a shared storage namespace. Feature applications own policy through synchronous ports; storage owns SQL and row decoding, not prompts or provider calls.
 
 - `conversation-repository`: messages/conversations, pagination, grounding and monotonic message timestamps.
 - `conversation-history`: admission/completion journals, segments/CAS, integrity/privacy and durable local-compaction spend. Generation holds no transaction. [Conversation history](../conversation-history.md) owns migration and compatibility.
