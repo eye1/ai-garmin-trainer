@@ -27,6 +27,10 @@ logs/
 *.log
 coverage/
 
+# Temporary on-disk fixtures from tests/guardrails.test.ts
+eslint-guardrail-probe.ts
+eslint-guardrail-probe.tsx
+
 # Build artifacts
 /.vite-cache/
 __pycache__/
