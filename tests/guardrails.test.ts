@@ -4,14 +4,19 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { integrationTimeoutMs } from "./test-timeouts";
 
+const clientFile = "src/app/eslint-guardrail-probe.tsx";
+const backendProbe = "src/lib/db/eslint-guardrail-probe.ts";
+const componentProbe = "src/components/eslint-guardrail-probe.tsx";
+const libraryProbe = "src/lib/eslint-guardrail-probe.ts";
+const testProbe = "tests/eslint-guardrail-probe.ts";
+const scriptProbe = "scripts/eslint-guardrail-probe.ts";
 const probeFiles = [
-  "src/app/guardrail-probe.tsx",
-  "src/lib/db/guardrail-probe.ts",
-  "src/app/api/example/route.ts",
-  "src/components/probe.tsx",
-  "src/lib/probe.ts",
-  "tests/probe.test.ts",
-  "scripts/probe.ts",
+  clientFile,
+  backendProbe,
+  componentProbe,
+  libraryProbe,
+  testProbe,
+  scriptProbe,
 ];
 for (const file of probeFiles) {
   mkdirSync(path.dirname(file), { recursive: true });
@@ -36,7 +41,6 @@ async function rules(code: string, filePath: string) {
   return result.messages.map((message) => message.ruleId);
 }
 
-const clientFile = "src/app/guardrail-probe.tsx";
 const storageFile = "src/lib/db/connection.ts";
 const mathFile = "src/lib/ai/math-analysis.ts";
 const boundary = "architecture/boundaries";
@@ -91,9 +95,9 @@ describe("direct architecture boundaries", () => {
         "src/app/api/summary/route.ts",
       ),
     ).not.toContain(boundary);
-    expect(
-      await rules(`"use client"; ${code}`, "src/components/probe.tsx"),
-    ).toContain(boundary);
+    expect(await rules(`"use client"; ${code}`, componentProbe)).toContain(
+      boundary,
+    );
   });
 
   it.each([
@@ -159,28 +163,25 @@ describe("feature ownership editor feedback", () => {
     );
   });
   it("requires a role for new backend helpers", async () => {
-    expect(
-      await rules("export {};", "src/lib/db/guardrail-probe.ts"),
-    ).toContain(boundary);
+    expect(await rules("export {};", backendProbe)).toContain(boundary);
   });
 });
 
 describe("typed async enforcement", () => {
   it("checks successive overlays with imported types under CI", async () => {
     expect(process.env.CI).toBe("true");
-    const file = "scripts/probe.ts";
     const importedPromise =
       'import { readFile } from "node:fs/promises"; readFile("not-executed.txt");';
     const handledPromise =
       'import { readFile } from "node:fs/promises"; export async function read() { return await readFile("not-executed.txt"); }';
     for (const code of [importedPromise, handledPromise, importedPromise]) {
-      const found = await rules(code, file);
+      const found = await rules(code, scriptProbe);
       if (code === handledPromise) expect(found).toEqual([]);
       else expect(found).toContain("@typescript-eslint/no-floating-promises");
     }
   });
 
-  it.each([clientFile, "tests/probe.test.ts", "scripts/probe.ts"])(
+  it.each([clientFile, testProbe, scriptProbe])(
     "uses real types in %s",
     async (file) => {
       for (const code of ["Promise.resolve(1);", "void Promise.resolve(1);"]) {
@@ -216,7 +217,7 @@ describe("typed async enforcement", () => {
     expect(
       await rules(
         "declare const work: PromiseLike<number>; export async function value() { return await work; }",
-        "scripts/probe.ts",
+        scriptProbe,
       ),
     ).toEqual([]);
   });
@@ -263,15 +264,15 @@ describe("blocking lint routing", () => {
     expect(
       await rules(
         "export function sign(value: number) { if (value > 0) return 1; else if (value > 0) return 2; return 0; }",
-        "src/lib/probe.ts",
+        libraryProbe,
       ),
     ).toContain("sonarjs/no-identical-conditions");
-    expect(
-      await rules("export const value: any = 1;", "tests/probe.test.ts"),
-    ).toContain("@typescript-eslint/no-explicit-any");
-    expect(
-      await rules("export const module = {};", "scripts/probe.ts"),
-    ).toContain("@next/next/no-assign-module-variable");
+    expect(await rules("export const value: any = 1;", testProbe)).toContain(
+      "@typescript-eslint/no-explicit-any",
+    );
+    expect(await rules("export const module = {};", scriptProbe)).toContain(
+      "@next/next/no-assign-module-variable",
+    );
     expect(
       await rules(
         'import { useState } from "react"; export function Probe({ enabled }: { enabled: boolean }) { if (enabled) useState(0); return null; }',
