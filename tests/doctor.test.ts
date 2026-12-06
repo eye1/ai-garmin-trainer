@@ -1,9 +1,8 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { runDoctor } from "../src/lib/diagnostics/doctor";
 import { redactDiagnosticValue } from "../src/lib/diagnostics/redaction";
+import { fileTempDirectory } from "./temp-directory";
 
 const curl = vi.hoisted(() => vi.fn());
 vi.mock("node:child_process", async (original) => {
@@ -17,10 +16,7 @@ vi.mock("node:child_process", async (original) => {
 
 const baseEnv = {
   NEXT_PUBLIC_APP_URL: "http://localhost:3000",
-  DATABASE_PATH: join(
-    mkdtempSync(join(tmpdir(), "doctor-db-")),
-    "trainer.sqlite",
-  ),
+  DATABASE_PATH: join(fileTempDirectory("doctor-db-"), "trainer.sqlite"),
   GARMIN_HISTORY_START_DATE: "2024-01-01",
   AI_PROVIDER: "openai",
   AI_MODEL: "gpt-4o-mini",

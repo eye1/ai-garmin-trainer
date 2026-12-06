@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import urllib.error
 import urllib.request
 from history_fixture import (
@@ -20,11 +21,14 @@ from history_fixture import (
 
 class AuthoredPersonalApiFixture(unittest.TestCase):
     def setUp(self):
+        latency = patch('history_fixture.LATENCY_SECONDS', 0)
+        latency.start()
+        self.addCleanup(latency.stop)
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name).resolve()
         self.root.chmod(0o700)
         self.capability = 'a' * 64
-        self.fixture = Fixture(self.root, self.capability).start()
+        self.fixture = Fixture(self.root, self.capability, poll_interval=0.01).start()
         self.origin = f'http://127.0.0.1:{self.fixture.port}'
 
     def tearDown(self):

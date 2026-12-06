@@ -1,7 +1,23 @@
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("../scripts/demo/load", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../scripts/demo/load")>();
+  const cache = new Map<string, ReturnType<typeof actual.loadDataset>>();
+  return {
+    ...actual,
+    loadDataset: (...args: Parameters<typeof actual.loadDataset>) => {
+      const [root, dataset, anchor, overlays] = args;
+      if (root !== resolve(import.meta.dirname, "..") || overlays?.length)
+        return actual.loadDataset(...args);
+      const key = JSON.stringify([dataset, anchor]);
+      if (!cache.has(key)) cache.set(key, actual.loadDataset(...args));
+      return cache.get(key)!;
+    },
+  };
+});
 import { loadScene } from "../scripts/demo/scene";
 
 const repo = resolve(import.meta.dirname, "..");

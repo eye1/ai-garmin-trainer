@@ -1,14 +1,8 @@
 import { execFileSync } from "node:child_process";
-import {
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 
 const repository = resolve(import.meta.dirname, "..");
 const git = (...args: string[]) =>
@@ -46,7 +40,7 @@ describe("demo fixtures never ship", () => {
   });
 
   it("omits the fixtures from `git archive` of a tree that really contains them", () => {
-    const folder = mkdtempSync(join(tmpdir(), "demo-archive-"));
+    const folder = testTempDirectory("demo-archive-");
     const env = { ...process.env, GIT_INDEX_FILE: join(folder, "index") };
     const options = {
       cwd: repository,

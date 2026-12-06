@@ -76,7 +76,17 @@ class InstallScriptTests(unittest.TestCase):
         tools.write_text(FAKE_TOOLS)
         for name in TOOLS:
             stub = bin_directory / name
-            stub.write_text(f'#!/bin/sh\nexec "$FAKE_PYTHON" "$FAKE_TOOLS" {name} "$@"\n')
+            if name in ('uname', 'sysctl', 'pgrep'):
+                action = {
+                    'uname': 'printf "%s\\n" "${FAKE_UNAME-Darwin}"',
+                    'sysctl': 'printf "%s\\n" "${FAKE_ARM64-1}"',
+                    'pgrep': 'test -e "$FAKE_STATE/running"',
+                }[name]
+                stub.write_text(
+                    f'#!/bin/sh\nprintf "%s %s\\n" "{name}" "$*" >> "$FAKE_STATE/calls.log"\n{action}\n'
+                )
+            else:
+                stub.write_text(f'#!/bin/sh\nexec "$FAKE_PYTHON" "$FAKE_TOOLS" {name} "$@"\n')
             stub.chmod(0o755)
         self.env = {
             'PATH': f'{bin_directory}:/usr/bin:/bin',

@@ -32,6 +32,14 @@ const emptyChat = {
   historyLimit: 12,
 };
 
+function chatControls() {
+  const chat = document.querySelector<HTMLElement>(
+    'section.trainer-card[aria-label="Trainer chat"]',
+  );
+  if (!chat) throw new Error("Trainer chat region not found");
+  return within(chat);
+}
+
 function jsonResponse(body: unknown, init?: ResponseInit) {
   return Promise.resolve(
     new Response(JSON.stringify(body), {
@@ -748,11 +756,14 @@ describe("TrainerDashboard Profile hydration", () => {
     });
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
-          .disabled,
+        (
+          chatControls().getByRole("button", {
+            name: "Send",
+          }) as HTMLButtonElement
+        ).disabled,
       ).toBe(false),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(chatControls().getByRole("button", { name: "Send" }));
 
     stream.push({
       type: "start",
@@ -881,11 +892,14 @@ describe("TrainerDashboard Profile hydration", () => {
       });
       await waitFor(() =>
         expect(
-          (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
-            .disabled,
+          (
+            chatControls().getByRole("button", {
+              name: "Send",
+            }) as HTMLButtonElement
+          ).disabled,
         ).toBe(false),
       );
-      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      fireEvent.click(chatControls().getByRole("button", { name: "Send" }));
       expect(await screen.findByTestId("pending-step-status")).toHaveProperty(
         "textContent",
         "Starting your request…",
@@ -944,11 +958,14 @@ describe("TrainerDashboard Profile hydration", () => {
       });
       await waitFor(() =>
         expect(
-          (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
-            .disabled,
+          (
+            chatControls().getByRole("button", {
+              name: "Send",
+            }) as HTMLButtonElement
+          ).disabled,
         ).toBe(false),
       );
-      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      fireEvent.click(chatControls().getByRole("button", { name: "Send" }));
       expect(await screen.findByTestId("pending-step-status")).toHaveProperty(
         "textContent",
         "Starting your request…",
@@ -1010,11 +1027,14 @@ describe("TrainerDashboard Profile hydration", () => {
     });
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
-          .disabled,
+        (
+          chatControls().getByRole("button", {
+            name: "Send",
+          }) as HTMLButtonElement
+        ).disabled,
       ).toBe(false),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(chatControls().getByRole("button", { name: "Send" }));
 
     expect(
       await screen.findByText("Use an easy aerobic effort tomorrow."),
@@ -1074,11 +1094,14 @@ describe("TrainerDashboard Profile hydration", () => {
     });
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
-          .disabled,
+        (
+          chatControls().getByRole("button", {
+            name: "Send",
+          }) as HTMLButtonElement
+        ).disabled,
       ).toBe(false),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(chatControls().getByRole("button", { name: "Send" }));
 
     expect(await screen.findByText("Keep tomorrow easy.")).toBeTruthy();
     expect(
@@ -1141,8 +1164,11 @@ describe("TrainerDashboard Profile hydration", () => {
     });
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
-          .disabled,
+        (
+          screen.getByRole("button", {
+            name: "Send",
+          }) as HTMLButtonElement
+        ).disabled,
       ).toBe(false),
     );
 
@@ -5839,11 +5865,14 @@ describe("TrainerDashboard memory and new chat", () => {
     });
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
-          .disabled,
+        (
+          chatControls().getByRole("button", {
+            name: "Send",
+          }) as HTMLButtonElement
+        ).disabled,
       ).toBe(false),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(chatControls().getByRole("button", { name: "Send" }));
 
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Streaming…" })).toBeTruthy(),
@@ -6244,11 +6273,14 @@ describe("TrainerDashboard memory and new chat", () => {
     });
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
-          .disabled,
+        (
+          chatControls().getByRole("button", {
+            name: "Send",
+          }) as HTMLButtonElement
+        ).disabled,
       ).toBe(false),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(chatControls().getByRole("button", { name: "Send" }));
     await openConversationMenu("Previous climb chat");
 
     await waitFor(() => {
@@ -6272,8 +6304,11 @@ describe("TrainerDashboard memory and new chat", () => {
     );
     await waitFor(() => {
       expect(
-        (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
-          .disabled,
+        (
+          chatControls().getByRole("button", {
+            name: "Send",
+          }) as HTMLButtonElement
+        ).disabled,
       ).toBe(true);
     });
   });
@@ -6350,11 +6385,14 @@ describe("TrainerDashboard memory and new chat", () => {
     });
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
-          .disabled,
+        (
+          chatControls().getByRole("button", {
+            name: "Send",
+          }) as HTMLButtonElement
+        ).disabled,
       ).toBe(false),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(chatControls().getByRole("button", { name: "Send" }));
 
     await waitFor(() => {
       expect(postedBody?.conversationId).toMatch(/^local-/);
@@ -6404,11 +6442,14 @@ describe("TrainerDashboard transcript scrolling", () => {
       });
       await waitFor(() =>
         expect(
-          (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
-            .disabled,
+          (
+            chatControls().getByRole("button", {
+              name: "Send",
+            }) as HTMLButtonElement
+          ).disabled,
         ).toBe(false),
       );
-      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      fireEvent.click(chatControls().getByRole("button", { name: "Send" }));
       await screen.findByText("Starting your request…");
 
       height = 450;
@@ -6461,7 +6502,7 @@ describe("TrainerDashboard transcript scrolling", () => {
       stream.close();
       if (intent === "error") {
         const retry = await screen.findByRole("button", { name: "Retry" });
-        const send = screen.getByRole("button", { name: "Send" });
+        const send = chatControls().getByRole("button", { name: "Send" });
         expect(retry.nextElementSibling).toBe(send.parentElement);
         expect(
           screen
@@ -6549,14 +6590,17 @@ describe("TrainerDashboard transcript scrolling", () => {
     });
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
-          .disabled,
+        (
+          chatControls().getByRole("button", {
+            name: "Send",
+          }) as HTMLButtonElement
+        ).disabled,
       ).toBe(false),
     );
     await screen.findByRole("option", {
       name: "ollama / synthetic/scroll",
     });
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(chatControls().getByRole("button", { name: "Send" }));
 
     expect(await screen.findByText("Take an easy aerobic day.")).toBeTruthy();
     await waitFor(() => expect(transcript.scrollTop).toBe(1000));
@@ -6861,7 +6905,7 @@ describe("TrainerDashboard Training Plan section", () => {
     expect(
       await screen.findByRole("heading", { name: "Summit base" }),
     ).toBeTruthy();
-    expect(screen.getByText("Week 1")).toBeTruthy();
+    expect(await screen.findByText("Week 1")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "bad" })).toBeNull();
     expect(screen.getByText("bad")).toBeTruthy();
 

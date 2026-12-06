@@ -1,7 +1,6 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 import type Database from "better-sqlite3";
 import { TrainerToolExecutionContext } from "../src/lib/ai/tool-execution-context";
 import { normalizeActivity } from "../src/lib/garmin/normalize";
@@ -10,9 +9,13 @@ import { normalizeDailyHealthRow as normalizeDailyHealth } from "./garmin-reader
 beforeEach(() => {
   vi.resetModules();
   process.env.DATABASE_PATH = join(
-    mkdtempSync(join(tmpdir(), "local-data-wiring-")),
+    testTempDirectory("local-data-wiring-"),
     "test.sqlite",
   );
+});
+afterEach(async () => {
+  const { getDatabase } = await import("../src/lib/db/connection");
+  getDatabase().close();
 });
 const garminTables = [
   "garmin_raw_payload",

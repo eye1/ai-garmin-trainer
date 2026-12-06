@@ -1,8 +1,8 @@
-import { copyFileSync, existsSync, mkdtempSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 import {
   currentSchemaVersion,
   LATEST_SCHEMA_VERSION,
@@ -263,28 +263,37 @@ describe("versioned SQLite migration foundation", () => {
   });
 
   it("supports backup-before-upgrade restore rehearsal on a disposable fixture", () => {
-    const dir = mkdtempSync(join(tmpdir(), "trainer-migration-"));
+    const dir = testTempDirectory("trainer-migration-");
     const dbPath = join(dir, "trainer.sqlite");
     const backupPath = join(dir, "trainer-backup.sqlite");
     const db = new Database(dbPath);
-    migrateDatabase(db);
-    db.prepare(
-      "insert into trainer_profile (id, goals_json, sports_json, preferences_json, constraints_json, updated_at) values ('default', '[\"base\"]', '[]', '{}', '[]', 1)",
-    ).run();
-    db.close();
+    try {
+      migrateDatabase(db);
+      db.prepare(
+        "insert into trainer_profile (id, goals_json, sports_json, preferences_json, constraints_json, updated_at) values ('default', '[\"base\"]', '[]', '{}', '[]', 1)",
+      ).run();
+    } finally {
+      db.close();
+    }
     copyFileSync(dbPath, backupPath);
     expect(existsSync(backupPath)).toBe(true);
     expect(statSync(backupPath).size).toBeGreaterThan(0);
 
     const upgraded = new Database(dbPath);
-    const result = migrateDatabase(upgraded);
-    expect(result.integrity).toBe("ok");
-    upgraded.close();
+    try {
+      const result = migrateDatabase(upgraded);
+      expect(result.integrity).toBe("ok");
+    } finally {
+      upgraded.close();
+    }
 
     copyFileSync(backupPath, dbPath);
     const restored = new Database(dbPath);
-    expect(runIntegrityCheck(restored)).toBe("ok");
-    expect(currentSchemaVersion(restored)).toBe(LATEST_SCHEMA_VERSION);
-    restored.close();
+    try {
+      expect(runIntegrityCheck(restored)).toBe("ok");
+      expect(currentSchemaVersion(restored)).toBe(LATEST_SCHEMA_VERSION);
+    } finally {
+      restored.close();
+    }
   });
 });

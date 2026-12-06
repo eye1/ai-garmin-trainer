@@ -1,16 +1,18 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 
 beforeEach(() => {
   vi.resetModules();
   process.env.DATABASE_PATH = join(
-    mkdtempSync(join(tmpdir(), "persistence-ownership-")),
+    testTempDirectory("persistence-ownership-"),
     "test.sqlite",
   );
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(async () => {
+  (await import("../src/lib/db/connection")).getDatabase().close();
+  vi.restoreAllMocks();
+});
 
 async function owners() {
   const remaining = await import("./storage-fixture");

@@ -1,14 +1,17 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 
 beforeEach(() => {
   vi.resetModules();
   process.env.DATABASE_PATH = join(
-    mkdtempSync(join(tmpdir(), "conversation-wiring-")),
+    testTempDirectory("conversation-wiring-"),
     "test.sqlite",
   );
+});
+afterEach(async () => {
+  const { getDatabase } = await import("../src/lib/db/connection");
+  getDatabase().close();
 });
 function request(body: string) {
   return new Request("http://localhost/api/conversations", {

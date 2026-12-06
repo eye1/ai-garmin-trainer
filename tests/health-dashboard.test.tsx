@@ -231,9 +231,10 @@ function renderDashboard(fetchMock: ReturnType<typeof vi.fn>) {
   return fetchMock;
 }
 
+const appStyles = readFileSync("src/app/style.css", "utf8");
 function appStyleRule(selector: string) {
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = readFileSync("src/app/style.css", "utf8").match(
+  const match = appStyles.match(
     new RegExp(`${escapedSelector}\\s*\\{([\\s\\S]*?)\\}`),
   );
   expect(match, `missing ${selector} rule`).toBeTruthy();
@@ -329,10 +330,13 @@ describe("TrainerDashboard Health dashboard", () => {
       setHealthRangeEnd: vi.fn(),
     };
     const { rerender } = render(<HealthView {...props} />);
+    const panel = screen.getByRole("region", { name: "Health" });
     for (const name of ["Daily", "Weekly", "Monthly"]) {
-      fireEvent.click(screen.getByRole("tab", { name }));
+      fireEvent.click(within(panel).getByRole("tab", { name }));
       expect(screen.getAllByText("Source: Garmin")).toHaveLength(1);
-      expect(screen.getByText("Source: Garmin").closest("footer")).toBeTruthy();
+      expect(
+        within(panel).getByText("Source: Garmin").closest("footer"),
+      ).toBeTruthy();
       expect(
         screen.getAllByRole("heading", { name: "Health", level: 1 }),
       ).toHaveLength(1);
@@ -957,9 +961,7 @@ describe("TrainerDashboard Health dashboard", () => {
     expect(appStyleRule(".health-daily-coverage ul")).toContain(
       "minmax(min(220px, 100%), 1fr)",
     );
-    expect(readFileSync("src/app/style.css", "utf8")).not.toContain(
-      ".health-daily-matrix",
-    );
+    expect(appStyles).not.toContain(".health-daily-matrix");
   });
 
   it("keeps weekly and monthly rollup chart CSS contained at responsive card widths", () => {

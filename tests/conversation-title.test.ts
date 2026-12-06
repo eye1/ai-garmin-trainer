@@ -1,7 +1,7 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 
 const f = vi.hoisted(() => ({ generate: vi.fn() }));
 vi.mock("ai", async (importOriginal) => ({
@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
   process.env.DATABASE_PATH = join(
-    mkdtempSync(join(tmpdir(), "trainer-title-")),
+    testTempDirectory("trainer-title-"),
     "test.sqlite",
   );
   vi.stubEnv("SUMMARY_MODEL", "gpt-6-luna");
@@ -24,7 +24,10 @@ beforeEach(() => {
     steps: [{ usage: { raw: { input_tokens: 100, output_tokens: 10 } } }],
   });
 });
-afterEach(() => {
+afterEach(async () => {
+  if (process.env.DATABASE_PATH && existsSync(process.env.DATABASE_PATH)) {
+    (await import("../src/lib/db/connection")).getDatabase().close();
+  }
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });
@@ -316,9 +319,8 @@ describe("title retry and failure diagnostics", () => {
 
   it("records each provider failure as allowlisted private JSONL without raw text", async () => {
     vi.useFakeTimers();
-    const { mkdtempSync, readFileSync, chmodSync, statSync } =
-      await import("node:fs");
-    const dir = mkdtempSync(join(tmpdir(), "trainer-diagnostics-"));
+    const { readFileSync, chmodSync, statSync } = await import("node:fs");
+    const dir = testTempDirectory("trainer-diagnostics-");
     chmodSync(dir, 0o700);
     vi.stubEnv("TRAINER_DIAGNOSTICS_DIR", dir);
     f.generate.mockRejectedValue(transient());

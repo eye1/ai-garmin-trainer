@@ -1,14 +1,17 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 
 beforeEach(() => {
   vi.resetModules();
   process.env.DATABASE_PATH = join(
-    mkdtempSync(join(tmpdir(), "trainer-sql-analysis-")),
+    testTempDirectory("trainer-sql-analysis-"),
     "test.sqlite",
   );
+});
+afterEach(async () => {
+  const { getDatabase } = await import("../src/lib/db/connection");
+  getDatabase().close();
 });
 
 async function seedActivities() {

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, expectTypeOf, it } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 import Database from "better-sqlite3";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWeekly } from "../src/lib/weekly/application";
 import type { WeeklyStore, WeeklyTurn } from "../src/lib/weekly/contracts";
@@ -156,10 +155,7 @@ const authoredAssessment = (setId = "new"): KpiAssessmentInput => ({
   ],
 });
 beforeEach(() => {
-  path = join(
-    mkdtempSync(join(tmpdir(), "weekly-kpi-test-")),
-    "authored.sqlite",
-  );
+  path = join(testTempDirectory("weekly-kpi-test-"), "authored.sqlite");
   db = new Database(path);
   migrateDatabase(db);
   current = true;

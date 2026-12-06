@@ -1,7 +1,11 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
+let databaseUsed = false;
+function databaseDirectory(prefix: string) {
+  databaseUsed = true;
+  return testTempDirectory(prefix);
+}
 const f = vi.hoisted(() => ({ context: vi.fn<() => Promise<string>>() }));
 vi.mock("@/lib/chat/context", () => ({ createChatContext: () => f.context }));
 vi.mock("@/lib/weekly/composition", () => ({
@@ -9,7 +13,12 @@ vi.mock("@/lib/weekly/composition", () => ({
   kpiMeasurements: {},
 }));
 
-afterEach(() => {
+afterEach(async () => {
+  if (databaseUsed) {
+    const db = (await import("@/lib/db/connection")).getDatabase();
+    if (db.open) db.close();
+    databaseUsed = false;
+  }
   delete (
     process as typeof process & { __trainerLiveConfigurationV1?: unknown }
   ).__trainerLiveConfigurationV1;
@@ -29,7 +38,7 @@ it.each([
     vi.resetModules();
     vi.stubEnv(
       "DATABASE_PATH",
-      join(mkdtempSync(join(tmpdir(), "model-turn-")), "trainer.sqlite"),
+      join(databaseDirectory("model-turn-"), "trainer.sqlite"),
     );
     vi.stubEnv("OPENAI_API_KEY", "sentinel-openai-secret");
     vi.stubEnv("DEEPSEEK_API_KEY", "sentinel-deepseek-secret");
@@ -100,7 +109,7 @@ it.each([
 it("initializes a late-read explicit choice only from frozen startup compatibility, not the live catalog", async () => {
   vi.stubEnv(
     "DATABASE_PATH",
-    join(mkdtempSync(join(tmpdir(), "live-choice-")), "trainer.sqlite"),
+    join(databaseDirectory("live-choice-"), "trainer.sqlite"),
   );
   vi.stubEnv("OPENAI_API_KEY", "synthetic-choice-key");
   const prior = {
@@ -150,7 +159,7 @@ it("initializes a late-read explicit choice only from frozen startup compatibili
 it("retains the admitted live revision for generation and delayed titles", async () => {
   vi.stubEnv(
     "DATABASE_PATH",
-    join(mkdtempSync(join(tmpdir(), "live-parent-")), "trainer.sqlite"),
+    join(databaseDirectory("live-parent-"), "trainer.sqlite"),
   );
   vi.stubEnv("OPENAI_API_KEY", "synthetic-parent-old-key");
   vi.stubEnv("AI_PROVIDER", "openai");

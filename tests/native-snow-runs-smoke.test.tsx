@@ -311,16 +311,25 @@ function Fixture({ paged = false }: { paged?: boolean }) {
   );
 }
 async function command(value: unknown) {
-  await act(async () => {
-    await (
-      window as unknown as { __trainerSmoke: (value: unknown) => Promise<void> }
-    ).__trainerSmoke({
-      requestId: "request",
-      expectedRunId: "run",
-      expectedBoot: "boot",
-      command: value,
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  try {
+    await act(async () => {
+      const pending = (
+        window as unknown as {
+          __trainerSmoke: (value: unknown) => Promise<void>;
+        }
+      ).__trainerSmoke({
+        requestId: "request",
+        expectedRunId: "run",
+        expectedBoot: "boot",
+        command: value,
+      });
+      await vi.advanceTimersByTimeAsync(400);
+      await pending;
     });
-  });
+  } finally {
+    vi.useRealTimers();
+  }
   return invoke.mock.calls.at(-1)![1].result;
 }
 beforeEach(() => {

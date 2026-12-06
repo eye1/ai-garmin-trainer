@@ -1,15 +1,14 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Database } from "better-sqlite3";
+import { testTempDirectory } from "./temp-directory";
 
 let db: Database | undefined;
 beforeEach(() => {
   vi.resetModules();
   vi.stubEnv(
     "DATABASE_PATH",
-    join(mkdtempSync(join(tmpdir(), "profile-wiring-")), "test.sqlite"),
+    join(testTempDirectory("profile-wiring-"), "test.sqlite"),
   );
 });
 afterEach(() => {

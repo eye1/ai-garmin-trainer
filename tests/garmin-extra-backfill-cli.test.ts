@@ -6,6 +6,7 @@ import Database from "better-sqlite3";
 import { afterEach, expect, it } from "vitest";
 import { migrateDatabase } from "../src/lib/db/migrations";
 import { acquireDatabaseWriter } from "../src/lib/db/writer-ownership";
+import { runBackfill } from "../scripts/backfill-garmin-extra";
 import { removeGarminExtraFixtureSchema } from "./conversation-migration-fixture";
 import {
   integrationChildTimeoutMs,
@@ -54,6 +55,18 @@ function cli(
     raw: `${result.stdout}${result.stderr}`,
   };
 }
+async function inProcess(
+  args: string[],
+  databasePath: string | undefined,
+  key = "synthetic-key",
+) {
+  const result = await runBackfill(args, databasePath, async () => key);
+  return {
+    ...result,
+    output: result.output as Record<string, unknown>,
+    raw: JSON.stringify(result.output),
+  };
+}
 function database(path: string, schema28 = false) {
   const db = new Database(path);
   migrateDatabase(db);
@@ -64,14 +77,14 @@ const bounds = ["--from", "2026-01-01", "--to", "2026-01-31"];
 
 it.each(["missing", "relative", "nonexistent"] as const)(
   "refuses a %s target before any read",
-  (kind) => {
+  async (kind) => {
     const target =
       kind === "missing"
         ? undefined
         : kind === "relative"
           ? "relative.sqlite"
           : join(directory(), "target.sqlite");
-    const refused = cli(bounds, target);
+    const refused = await inProcess(bounds, target);
     expect(refused.status).toBe(1);
     expect(refused.output).toMatchObject({ ok: false });
     expect(refused.output.error).toMatch(/canonical existing/);
@@ -81,13 +94,13 @@ it.each(["missing", "relative", "nonexistent"] as const)(
 
 it(
   "refuses an aliased target before any read",
-  () => {
+  async () => {
     const dir = directory();
     const target = join(dir, "target.sqlite");
     database(target, true);
     const alias = join(dir, "alias.sqlite");
     symlinkSync(target, alias);
-    const refused = cli(bounds, alias);
+    const refused = await inProcess(bounds, alias);
     expect(refused.status).toBe(1);
     expect(refused.output.error).toMatch(/canonical/);
   },
@@ -96,10 +109,10 @@ it(
 
 it(
   "refuses an unmigrated target before any read",
-  () => {
+  async () => {
     const target = join(directory(), "target.sqlite");
     database(target, true);
-    const refused = cli(bounds, target);
+    const refused = await inProcess(bounds, target);
     expect(refused.status).toBe(1);
     expect(refused.output.error).toMatch(/Explicit schema migration/);
   },
@@ -117,10 +130,10 @@ it.each([
   { name: "empty key", args: bounds, key: "", error: /empty/ },
 ])(
   "refuses $name before any read",
-  ({ args, key, error }) => {
+  async ({ args, key, error }) => {
     const target = join(directory(), "target.sqlite");
     database(target, true);
-    const refused = cli(args, target, key);
+    const refused = await inProcess(args, target, key);
     expect(refused.status).toBe(1);
     expect(refused.output.error).toMatch(error);
   },
@@ -129,7 +142,7 @@ it.each([
 
 it(
   "snow-only shares writer refusal and uses an independent zero-request checkpoint",
-  () => {
+  async () => {
     const dir = directory();
     const target = join(dir, "snow.sqlite");
     database(target);
@@ -141,7 +154,7 @@ it(
     } finally {
       release();
     }
-    const result = cli([...bounds, "--snow-only"], target);
+    const result = await inProcess([...bounds, "--snow-only"], target);
     expect(result.output).toMatchObject({
       ok: true,
       status: "completed",
@@ -159,7 +172,7 @@ it(
 
 it(
   "completes an empty stored range with zero requests and never prints the key",
-  () => {
+  async () => {
     const dir = directory();
     const target = join(dir, "target.sqlite");
     database(target);
@@ -176,7 +189,10 @@ it(
     });
     expect(run.raw).not.toContain("synthetic-secret-key-value");
     expect(run.raw).not.toContain(dir);
-    const invalid = cli(["--from", "2026-02-30", "--to", "2026-03-01"], target);
+    const invalid = await inProcess(
+      ["--from", "2026-02-30", "--to", "2026-03-01"],
+      target,
+    );
     expect(invalid.output).toMatchObject({
       status: "refused",
       reason: "invalid-bounds",

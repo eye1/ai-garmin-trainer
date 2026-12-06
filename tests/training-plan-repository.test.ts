@@ -1,16 +1,19 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 
 async function freshRepository() {
   vi.resetModules();
   process.env.DATABASE_PATH = join(
-    mkdtempSync(join(tmpdir(), "training-plan-repo-")),
+    testTempDirectory("training-plan-repo-"),
     "trainer.sqlite",
   );
   return import("../src/lib/training-plan/composition");
 }
+
+afterEach(async () => {
+  (await import("../src/lib/db/connection")).getDatabase().close();
+});
 
 describe("training plan repository", () => {
   beforeEach(() => {
