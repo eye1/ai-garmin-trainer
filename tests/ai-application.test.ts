@@ -1095,6 +1095,86 @@ describe("AI application through supplied capabilities (no infrastructure mocks)
     expect(JSON.stringify(result)).not.toContain("secret connector failure");
   });
 
+  it("allows exactly one corrected plan save after a correctable rejection, never a third", async () => {
+    const ports = capabilities();
+    const attempts: unknown[] = [];
+    ports.trainingPlan.readComplete = () => ({
+      plan: null,
+      stale: true,
+      staleAfterDays: 60,
+    });
+    ports.trainingPlan.saveGuarded = (args) => {
+      attempts.push(args);
+      return attempts.length === 1
+        ? { ok: false, reason: "plan_save_mode_ambiguous" }
+        : {
+            ok: true,
+            plan: {
+              title: "Plan",
+              contentMarkdown: "Corrected",
+              revisedAt: "2026-09-21T00:00:00Z",
+            },
+          };
+    };
+    const both = {
+      contentMarkdown: "Replacement",
+      edits: [{ oldText: "Beta", newText: "Updated" }],
+    };
+    const corrected = scripted(
+      [
+        call("saveTrainingPlan", both),
+        call("saveTrainingPlan", { contentMarkdown: "Corrected" }),
+        { text: "Saved your plan." },
+      ],
+      ports,
+    );
+    const result = await corrected.run();
+    expect(attempts).toHaveLength(2);
+    expect(result.toolSteps.map((step) => step.status)).toEqual([
+      "rejected",
+      "succeeded",
+    ]);
+    expect(result.toolSteps[0].correctionAllowed).toBe(true);
+    expect(result.text).toBe("Saved your plan.");
+
+    attempts.length = 0;
+    ports.trainingPlan.saveGuarded = (args) => {
+      attempts.push(args);
+      return { ok: false, reason: "plan_save_mode_ambiguous" };
+    };
+    const twice = scripted(
+      [
+        call("saveTrainingPlan", both),
+        call("saveTrainingPlan", both),
+        call("saveTrainingPlan", both),
+      ],
+      ports,
+    );
+    const stopped = await twice.run();
+    expect(attempts).toHaveLength(2);
+    expect(stopped.text).toContain("This plan save was rejected.");
+    expect(stopped.text).toContain("unclear which to apply");
+  });
+
+  it("does not offer a retry after a non-correctable plan rejection", async () => {
+    const ports = capabilities();
+    let attempts = 0;
+    ports.trainingPlan.saveGuarded = () => {
+      attempts++;
+      return { ok: false, reason: "complete_plan_read_required" };
+    };
+    const test = scripted(
+      [
+        call("saveTrainingPlan", { contentMarkdown: "x" }),
+        call("saveTrainingPlan", { contentMarkdown: "x" }),
+      ],
+      ports,
+    );
+    const result = await test.run();
+    expect(attempts).toBe(1);
+    expect(result.toolSteps[0].correctionAllowed).toBeUndefined();
+  });
+
   it.each([false, true])(
     "never replays an attempted plan side effect (planner failure: %s)",
     async (plannerFailure) => {

@@ -207,7 +207,7 @@ describe("complete current Training Plan", () => {
     },
   );
 
-  it("validates empty read input and mutually exclusive write payloads", () => {
+  it("validates empty read input and bounded write payloads", () => {
     expect(
       validateTrainerToolCall({ toolName: "getTrainingPlan", input: {} }).ok,
     ).toBe(true);
@@ -220,14 +220,17 @@ describe("complete current Training Plan", () => {
         validateTrainerToolCall({ toolName: "getTrainingPlan", input }).ok,
       ).toBe(false);
     for (const input of [
-      {},
-      { ...editArgs, contentMarkdown: "# Replacement" },
       { edits: [] },
       { contentMarkdown: "x".repeat(32001) },
+      { contentMarkdown: "# Plan", notes: "unknown field" },
     ])
       expect(
         validateTrainerToolCall({ toolName: "saveTrainingPlan", input }).ok,
       ).toBe(false);
+    for (const input of [{}, { ...editArgs, contentMarkdown: "# Replacement" }])
+      expect(
+        validateTrainerToolCall({ toolName: "saveTrainingPlan", input }).ok,
+      ).toBe(true);
   });
 
   it.each([
@@ -467,8 +470,8 @@ describe("complete current Training Plan", () => {
   it("explains malformed save arguments without echoing their contents", async () => {
     generateText.mockResolvedValueOnce(
       call("saveTrainingPlan", {
-        ...editArgs,
         contentMarkdown: "private malformed document",
+        notes: "unknown field",
       }),
     );
     const result = await run("Update the saved plan.");
@@ -477,6 +480,33 @@ describe("complete current Training Plan", () => {
     expect(result.text).toContain("did not change the plan");
     expect(result.text).not.toContain("private malformed document");
     expect(replaceTrainingPlan).not.toHaveBeenCalled();
+  });
+
+  it("corrects an ambiguous full-content-plus-edits save once and writes exactly once", async () => {
+    const before = { ...state.plan! };
+    generateText
+      .mockResolvedValueOnce(call("getTrainingPlan"))
+      .mockResolvedValueOnce(
+        call("saveTrainingPlan", {
+          ...editArgs,
+          contentMarkdown: "private regenerated document",
+        }),
+      )
+      .mockResolvedValueOnce(call("saveTrainingPlan", editArgs))
+      .mockResolvedValueOnce({ text: "Updated and saved the plan." });
+    const result = await run("Update and save three sessions.");
+    expect(result.toolSteps.map((step) => step.reason ?? step.status)).toEqual([
+      "succeeded",
+      "plan_save_mode_ambiguous",
+      "succeeded",
+    ]);
+    expect(replaceTrainingPlan).toHaveBeenCalledOnce();
+    expect(state.plan!.contentMarkdown).toBe(
+      before.contentMarkdown.replace("- Two sessions", "- Three sessions"),
+    );
+    expect(JSON.stringify(result.debugTrace)).not.toContain(
+      "private regenerated document",
+    );
   });
 
   it("reports uncertain persistence without claiming success or exposing the error", async () => {
