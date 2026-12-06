@@ -921,6 +921,9 @@ describe("native-installed rendered smoke boundary", () => {
                   Older history needs attention.
                 </span>
                 <span className="sync-next-target">Private cursor canary</span>
+                <span className="sync-history-boundary">
+                  Private date canary
+                </span>
               </p>
               <p className="sync-current-status">Latest refresh finished.</p>
               <p className="sync-counts">
@@ -953,6 +956,8 @@ describe("native-installed rendered smoke boundary", () => {
       getComputedStyle(screen.getByText("Private log canary")).visibility,
     ).toBe("hidden");
     smoke.__trainerSmokeRestore();
+    status.textContent =
+      "Recheck the last discovery window without losing imported data.";
     current.textContent = "Syncing…";
     const cue = document.createElement("span");
     cue.className = "sync-busy-cue";
@@ -963,6 +968,10 @@ describe("native-installed rendered smoke boundary", () => {
         .result.ok,
     ).toBe(true);
     expect(getComputedStyle(cue).visibility).toBe("visible");
+    expect(getComputedStyle(status).visibility).toBe("visible");
+    expect(
+      getComputedStyle(screen.getByText("Private date canary")).visibility,
+    ).toBe("hidden");
     smoke.__trainerSmokeRestore();
     current.lastChild!.textContent = "Fetching activity details…";
     const warning = document.createElement("p");

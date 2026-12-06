@@ -451,7 +451,7 @@ describe("official body, profile and discovery", () => {
     });
   });
 
-  it("builds a discovery hint only from a complete year of summaries", () => {
+  it("builds discovery hints from full, empty, or contiguous end-aligned windows", () => {
     const end = "2026-11-18";
     const full = Array.from({ length: 364 }, (_, i) => {
       const date = addDays(end, -363 + i);
@@ -461,14 +461,47 @@ describe("official body, profile and discovery", () => {
     expect(hint.positiveDates[0]).toBe(end);
     expect(hint.positiveDates).toHaveLength(64);
     expect(hint.weeksWithData).toBeGreaterThan(0);
-    expect(() =>
-      officialDiscoveryHint({ data: full.slice(1) }, end, 364),
-    ).toThrow(/truncated/);
-    expect(() => officialDiscoveryHint(null, end, 364)).toThrow(/null/);
-    expect(officialDiscoveryHint({ data: [] }, end, 364)).toMatchObject({
+    expect(hint.dataStartsAt).toBeUndefined();
+    expect(
+      officialDiscoveryHint({ data: full.slice(299).reverse() }, end, 364),
+    ).toEqual({ ...hint, dataStartsAt: addDays(end, -64) });
+    expect(
+      officialDiscoveryHint([summaryRow(end, undefined)], end, 364),
+    ).toEqual({
+      startDate: addDays(end, -363),
+      endDate: end,
+      dataStartsAt: end,
       positiveDates: [],
       weeksWithData: 0,
     });
+    expect(officialDiscoveryHint({ data: [] }, end, 364)).toEqual({
+      startDate: addDays(end, -363),
+      endDate: end,
+      positiveDates: [],
+      weeksWithData: 0,
+    });
+  });
+
+  it.each([
+    ["middle gap", ["2026-11-16", "2026-11-18"], /truncated/],
+    ["missing end", ["2026-11-16", "2026-11-17"], /truncated/],
+    ["out of range", ["2026-11-19"], /out-of-range/],
+    ["repeated date", ["2026-11-18", "2026-11-18"], /repeated/],
+  ] as const)("rejects discovery rows with %s", (_label, dates, error) => {
+    expect(() =>
+      officialDiscoveryHint(
+        dates.map((date) => summaryRow(date, undefined)),
+        "2026-11-18",
+        364,
+      ),
+    ).toThrow(error);
+  });
+
+  it("rejects null and unrecognized discovery replies", () => {
+    expect(() => officialDiscoveryHint(null, "2026-11-18", 364)).toThrow(
+      /null/,
+    );
+    expect(() => officialDiscoveryHint({}, "2026-11-18", 364)).toThrow(/list/);
   });
 
   it("refuses a discovery range beyond the documented 365-day limit before any request", async () => {

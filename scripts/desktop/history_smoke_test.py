@@ -7,6 +7,7 @@ from history_smoke import (
     HistoryRun,
     prepare_synthetic_history,
     prepare_connection_scenario,
+    prepare_truncated_discovery_failure,
 )
 from native_smoke import private_json
 
@@ -629,12 +630,18 @@ class HistorySmokeContracts(unittest.TestCase):
             binary='b',
             wait_sync=Mock(),
             settle_claim=Mock(),
+            fixture=SimpleNamespace(
+                discovery_windows=Mock(side_effect=[(), (('2025-10-12', '2026-10-10'),)])
+            ),
             latest_only=Mock(
                 side_effect=lambda: {'after': dict(state), 'historyBytesPreserved': True}
             ),
         )
         run.synthetic_sync_capture = lambda preset: HistoryRun.synthetic_sync_capture(run, preset)
-        with patch('history_smoke.prepare_automatic_history') as prepare:
+        with (
+            patch('history_smoke.prepare_automatic_history') as prepare,
+            patch('history_smoke.data_start', return_value='2026-08-27'),
+        ):
             result = HistoryRun.automatic_discovery(run)
         prepare.assert_called_once_with(run)
         self.assertEqual([op['action'] for op in result['operations']], ['discover', 'continue'])
@@ -650,6 +657,96 @@ class HistorySmokeContracts(unittest.TestCase):
             result['operations'][0]['after']['nextHealthDate'],
         )
         self.assertEqual(len(run.sync_captures), 10)
+
+    def test_recovery_seed_requires_a_stopped_owned_synthetic_boundary_and_preserves_cursors(self):
+        import contextlib
+        import sqlite3
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from history_fixture import SYNTHETIC_KEY
+
+        database = self.destination / 'trainer.sqlite'
+        (self.destination / 'config').mkdir(mode=0o700)
+        private_json(
+            self.destination / 'config/settings-v3.json',
+            {'keys': {}, 'fields': {}, 'garminApiKey': SYNTHETIC_KEY},
+        )
+        history = {'outcome': 'settled', 'limit': None, 'health': {'nextDate': '2026-08-26'}}
+        discovery = {
+            'limit': None,
+            'positiveDates': [],
+            'noDataBefore': '2026-08-27',
+            'oldestPositive': '2026-08-27',
+            'nextHintEnd': None,
+            'operation': {'phase': 'settled', 'outcome': 'settled', 'batches': 4},
+            'hint': {
+                'source': 'official_daily_summaries',
+                'startDate': '2025-10-12',
+                'endDate': '2026-10-10',
+            },
+        }
+        with contextlib.closing(sqlite3.connect(database)) as db, db:
+            db.execute('create table sync_checkpoint(key text primary key,value text)')
+            db.executemany(
+                'insert into sync_checkpoint values (?,?)',
+                [
+                    (key, json.dumps(value))
+                    for key, value in {
+                        'garmin_history_v1': history,
+                        'garmin_discovery_v1': discovery,
+                        'garmin_sync_v1': {'intent': 'latest', 'outcome': 'settled'},
+                        'unrelated': {'retained': True},
+                    }.items()
+                ],
+            )
+        database.chmod(0o600)
+        run = SimpleNamespace(
+            root=self.destination,
+            database=database,
+            child=None,
+            config={'port': 12345},
+            verify_settled=Mock(),
+            fixture=SimpleNamespace(root=self.destination),
+        )
+        before = database.read_bytes()
+        with (
+            patch('history_smoke.listening', return_value=False),
+            patch('history_smoke.data_start', return_value='2026-08-27'),
+        ):
+            run.child = object()
+            with self.assertRaisesRegex(ValueError, 'Stopped owned'):
+                prepare_truncated_discovery_failure(run)
+            run.child = None
+            run.fixture.root = self.root
+            with self.assertRaisesRegex(ValueError, 'synthetic copy'):
+                prepare_truncated_discovery_failure(run)
+            run.fixture.root = self.destination
+            self.assertEqual(database.read_bytes(), before)
+            self.assertEqual(prepare_truncated_discovery_failure(run), '2026-10-10')
+            authored = database.read_bytes()
+            with self.assertRaisesRegex(ValueError, 'Settled authored boundary'):
+                prepare_truncated_discovery_failure(run)
+            self.assertEqual(database.read_bytes(), authored)
+        with contextlib.closing(sqlite3.connect(database)) as db:
+            rows = {
+                key: json.loads(value) for key, value in db.execute('select * from sync_checkpoint')
+            }
+        self.assertEqual(
+            rows['garmin_history_v1'], {**history, 'outcome': 'failed', 'failureClass': 'protocol'}
+        )
+        saved = rows['garmin_discovery_v1']
+        self.assertEqual(saved['nextHintEnd'], '2026-10-10')
+        self.assertNotIn('noDataBefore', saved)
+        self.assertEqual(saved['operation']['batches'], 4)
+        self.assertEqual(saved['operation']['outcome'], 'failed')
+        self.assertIn(
+            'Discovery range was truncated; coverage is unknown.', saved['operation']['stopReason']
+        )
+        self.assertEqual(
+            rows['garmin_sync_v1'],
+            {'intent': 'history', 'outcome': 'failed', 'stopReason': 'protocol'},
+        )
+        self.assertEqual(rows['unrelated'], {'retained': True})
 
     def test_sync_scope_uses_populated_existing_setup_without_changing_default_wizard_coverage(
         self,

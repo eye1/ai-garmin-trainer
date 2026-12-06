@@ -11,6 +11,7 @@ from history_fixture import (
     TOKEN_PATH,
     Fixture,
     activity_ids,
+    data_start,
     fit_file,
     summary_row,
     zipped,
@@ -116,6 +117,25 @@ class AuthoredPersonalApiFixture(unittest.TestCase):
             bearer,
         )
         self.assertEqual(status, 400)
+
+    def test_summary_endpoint_omits_only_days_before_the_authored_start(self):
+        from datetime import date, timedelta
+
+        boundary = date.fromisoformat(data_start())
+        end = boundary + timedelta(days=20)
+        start = end - timedelta(days=363)
+        headers = {'Authorization': 'Bearer ' + self.token()}
+        status, body = self.request(
+            'GET',
+            f'/usersummary-service/v2/dailysummaries?startDate={start}&endDate={end}',
+            headers,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            [row['calendarDate'] for row in json.loads(body)['data']],
+            [(boundary + timedelta(days=i)).isoformat() for i in range(21)],
+        )
+        self.assertEqual(self.fixture.discovery_windows(), ((start.isoformat(), end.isoformat()),))
 
     def test_activity_files_are_authored_zip_fit_with_session_zones(self):
         archive = zipped(fit_file(1))

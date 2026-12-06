@@ -3,7 +3,10 @@ import {
   autoSyncAttempt,
   evaluateAutoSync,
 } from "../src/lib/garmin/auto-sync-policy";
-import { discoveryState } from "../src/lib/garmin/discovery-policy";
+import {
+  discoveryState,
+  TRUNCATED_DISCOVERY_DETAIL,
+} from "../src/lib/garmin/discovery-policy";
 import { historyState } from "../src/lib/garmin/history-policy";
 import {
   historicalAction,
@@ -174,6 +177,34 @@ describe("hourly current-scope admission", () => {
       expect(evaluateAutoSync(state)).toEqual(blocked);
     },
   );
+  it("waits for explicit Continue even if a truncated discovery failure is actionable", () => {
+    const state = completed();
+    state.history.outcome = "failed";
+    state.history.failureClass = "protocol";
+    const discovery = discoveryState(null, limit, limit);
+    discovery.operation = {
+      phase: "settled",
+      startedAt: success,
+      updatedAt: pauseAt,
+      attempts: 1,
+      batches: 0,
+      outcome: "failed",
+      stopReason: TRUNCATED_DISCOVERY_DETAIL,
+    };
+    state.sync.historical = historicalAction({
+      history: state.history,
+      discovery,
+      repairs: [],
+      exists: true,
+      limit,
+      active: false,
+    });
+    expect(state.sync.historical.action).toBe("continue");
+    expect(evaluateAutoSync({ ...state, discovery })).toEqual({
+      status: { state: "waiting", reason: "history-recovery" },
+      attempt: null,
+    });
+  });
   it.each(["running", "failed", "cancelled", "budget-limited"] as const)(
     "never retries a %s latest operation",
     (outcome) => {

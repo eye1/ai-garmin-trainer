@@ -1,6 +1,10 @@
 import type { DayCoverageEvidence } from "./coverage-policy";
 import { shiftDate } from "./history-policy";
-import { discoveryDate, type StepsHint } from "./discovery-policy";
+import {
+  discoveryDate,
+  TRUNCATED_DISCOVERY_DETAIL,
+  type StepsHint,
+} from "./discovery-policy";
 import { officialProtocol } from "./official-error";
 import { dailyHealthAvailability } from "./normalize";
 import type { NormalizedDailyHealth } from "./types";
@@ -253,10 +257,14 @@ export function officialDiscoveryHint(
   if (payload === null || payload === undefined)
     throw officialProtocol("Discovery range was null; coverage is unknown.");
   const byDate = parseDailySummaries(payload, startDate, endDate);
-  if (byDate.size !== 0 && byDate.size !== days)
-    throw officialProtocol(
-      "Discovery range was truncated; coverage is unknown.",
-    );
+  let dataStartsAt: string | undefined;
+  if (byDate.size > 0 && byDate.size < days) {
+    for (let offset = 0; offset < byDate.size; offset++) {
+      const date = shiftDate(endDate, -offset);
+      if (!byDate.has(date)) throw officialProtocol(TRUNCATED_DISCOVERY_DETAIL);
+      dataStartsAt = date;
+    }
+  }
   const positive: string[] = [];
   const weeks = new Set<number>();
   const endDay = Date.parse(`${endDate}T00:00:00Z`) / 86_400_000;
@@ -272,6 +280,7 @@ export function officialDiscoveryHint(
     endDate,
     positiveDates: positive.sort().reverse(),
     weeksWithData: weeks.size,
+    ...(dataStartsAt === undefined ? {} : { dataStartsAt }),
   };
 }
 

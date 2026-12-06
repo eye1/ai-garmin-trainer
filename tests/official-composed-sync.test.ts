@@ -623,32 +623,169 @@ describe("official reader composed with import and SQLite", () => {
     ).toBe(1);
   });
 
-  it("uses year-long daily summaries for automatic discovery with finite limits and no step-tool read", async () => {
+  it.each([undefined, "2026-08-01"])(
+    "completes history at a summary boundary with selected limit %s",
+    async (limit) => {
+      const account = newAccount();
+      account.dataStartsAt = "2026-09-01";
+      for (let i = 0; i < 21; i++)
+        account.days.set(addDays(account.dataStartsAt, i), { hours: 24 });
+      const h = await harness(account, { limit });
+      await h.imports.runGarminSync(undefined, { intent: "latest" });
+      const result = await h.imports.runGarminSync(undefined, {
+        intent: "history",
+        interactive: true,
+      });
+      expect(result.status).toBe("completed");
+      const { sync, discovery } = h.imports.syncSummary();
+      expect(sync.historical).toMatchObject({
+        state: "complete",
+        limit: limit ?? null,
+        noDataBefore: limit ? null : account.dataStartsAt,
+      });
+      expect(discovery?.hint).toMatchObject({
+        source: "official_daily_summaries",
+        startDate: limit ?? "2025-09-09",
+        endDate: "2026-09-07",
+      });
+      if (limit) expect(discovery?.noDataBefore).toBeUndefined();
+      else expect(discovery?.nextHintEnd).toBeNull();
+      expect(
+        h.api.requests.filter(
+          (r) =>
+            r.path.endsWith("dailysummaries") &&
+            (limit
+              ? r.query.startDate === limit && r.query.endDate === "2026-09-07"
+              : addDays(r.query.endDate, -363) === r.query.startDate),
+        ),
+      ).toHaveLength(1);
+      expect(h.api.requests.some((r) => r.path.includes("steps"))).toBe(false);
+    },
+  );
+
+  it("preserves a saved truncated discovery across reads and Latest, then retries the same window explicitly", async () => {
     const account = newAccount();
-    for (let i = 0; i < 60; i += 1)
-      account.days.set(addDays("2026-07-15", i), { hours: 24 });
+    const boundary = "2026-09-01";
+    account.dataStartsAt = boundary;
+    for (let i = 0; i < 21; i++)
+      account.days.set(addDays(boundary, i), { hours: 24 });
     const h = await harness(account);
-    await h.imports.runGarminSync(undefined, { intent: "latest" });
+    const { HISTORY_CHECKPOINT, historyState } =
+      await import("../src/lib/garmin/history-policy");
+    const { DISCOVERY_CHECKPOINT, discoveryState } =
+      await import("../src/lib/garmin/discovery-policy");
+    const { SYNC_CHECKPOINT } = await import("../src/lib/garmin/sync-policy");
+    const end = "2026-09-05";
+    const history = historyState(null, null, "2026-09-21");
+    history.outcome = "failed";
+    history.failureClass = "protocol";
+    history.expandedFrom = "2026-09-06";
+    history.health.nextDate = end;
+    history.body.nextDate = end;
+    history.activities.nextDate = end;
+    history.activities.windowEnd = end;
+    history.health.checks = 12;
+    history.health.oldestImported = "2026-09-06";
+    const discovery = discoveryState(null, null, end);
+    discovery.oldestPositive = "2026-09-06";
+    discovery.operation = {
+      phase: "settled",
+      startedAt: NOW.toISOString(),
+      updatedAt: NOW.toISOString(),
+      attempts: 73,
+      batches: 1,
+      outcome: "failed",
+      stopReason:
+        "Import Garmin history: Garmin protocol failure: the response was unrecognized. Discovery range was truncated; coverage is unknown. Committed data and unresolved history are retained.",
+    };
+    const saved: [string, string][] = [
+      [HISTORY_CHECKPOINT, JSON.stringify(history)],
+      [DISCOVERY_CHECKPOINT, JSON.stringify(discovery)],
+    ];
+    h.syncState.saveCheckpoints([
+      ...saved,
+      [
+        SYNC_CHECKPOINT,
+        JSON.stringify({
+          version: 1,
+          intent: "history",
+          outcome: "failed",
+          updatedAt: NOW.toISOString(),
+          stopReason: "protocol",
+          detailsAttempted: 0,
+          detailsProcessed: 0,
+          detailsFailed: 0,
+          detailsRemaining: 0,
+        }),
+      ],
+    ]);
+    expect(h.imports.syncSummaryWithAutoSync()).toMatchObject({
+      autoSync: { state: "waiting", reason: "history-recovery" },
+      sync: {
+        historical: {
+          state: "available",
+          action: "continue",
+          next: { family: "hint", date: end },
+        },
+      },
+    });
+    expect(await h.imports.runAutoSync()).toBeNull();
+    expect(h.api.requests).toHaveLength(0);
+    for (const [key, bytes] of saved)
+      expect(h.syncState.getCheckpoint(key)).toBe(bytes);
+    expect(
+      (await h.imports.runGarminSync(undefined, { intent: "latest" })).status,
+    ).toBe("completed");
+    for (const [key, bytes] of saved)
+      expect(h.syncState.getCheckpoint(key)).toBe(bytes);
+    const hints = () =>
+      h.api.requests
+        .filter(
+          (r) =>
+            r.path.endsWith("dailysummaries") &&
+            addDays(r.query.endDate, -363) === r.query.startDate,
+        )
+        .map((r) => r.query);
+    expect(hints()).toEqual([]);
+
     const result = await h.imports.runGarminSync(undefined, {
       intent: "history",
       interactive: true,
     });
-    expect(["completed", "budget-limited", "failed"]).toContain(result.status);
-    const discovery = JSON.parse(
-      h.syncState.getCheckpoint("garmin_discovery_v1") ?? "null",
-    );
-    expect(discovery?.hint?.source).toBe("official_daily_summaries");
-    const hints = h.api.requests.filter(
-      (r) =>
-        r.path.endsWith("dailysummaries") &&
-        Math.round(
-          (Date.parse(r.query.endDate) - Date.parse(r.query.startDate)) /
-            86_400_000,
-        ) +
-          1 ===
-          364,
-    );
-    expect(hints.length).toBeGreaterThan(0);
-    expect(h.api.requests.some((r) => r.path.includes("steps"))).toBe(false);
+    expect(result).toMatchObject({
+      status: "completed",
+      history: { outcome: "settled", expandedFrom: "2026-09-06" },
+      discovery: {
+        nextHintEnd: null,
+        noDataBefore: boundary,
+        oldestPositive: boundary,
+      },
+      sync: {
+        historical: { state: "complete", action: null, noDataBefore: boundary },
+      },
+    });
+    expect(result.history?.failureClass).toBeUndefined();
+    expect(result.history?.health.checks).toBeGreaterThanOrEqual(12);
+    expect(hints()).toEqual([{ startDate: addDays(end, -363), endDate: end }]);
+    expect(h.imports.syncSummaryWithAutoSync().autoSync).toMatchObject({
+      state: "scheduled",
+      due: false,
+    });
+  });
+
+  it("still stops automatic discovery on an empty year of wellness data", async () => {
+    const h = await harness(newAccount());
+    expect(
+      (
+        await h.imports.runGarminSync(undefined, {
+          intent: "history",
+          interactive: true,
+        })
+      ).status,
+    ).toBe("completed");
+    expect(h.imports.syncSummary()).toMatchObject({
+      sync: { historical: { state: "complete", noDataBefore: "2026-09-08" } },
+      discovery: { nextHintEnd: null, hint: { weeksWithData: 0 } },
+    });
   });
 });

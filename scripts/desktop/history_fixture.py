@@ -6,7 +6,7 @@ synthetic run. Native admits its origin solely through that run's private
 ``launch.json`` ``garminFixture`` (never saved settings), so ordinary
 configuration cannot select it. Every request must carry the run's fixture
 capability. It serves fixed authored data for the documented official paths the
-product reader uses, and records only closed per-endpoint aggregates.
+product reader uses, and records only closed endpoint counts and authored discovery windows.
 """
 
 from datetime import date, datetime, timedelta, timezone
@@ -49,6 +49,10 @@ LATENCY_SECONDS = 0.4
 
 def _today():
     return datetime.now(timezone.utc).date()
+
+
+def data_start():
+    return (_today() - timedelta(days=DATA_START_DAYS)).isoformat()
 
 
 def _days(start, end):
@@ -353,6 +357,7 @@ class Fixture:
         self.root, self.capability = root, capability
         self.preset = 'known'
         self.calls = {}
+        self.hint_windows = []
         self.total = 0
         self.lock = threading.Lock()
         self.token = bearer()
@@ -393,6 +398,10 @@ class Fixture:
         with self.lock:
             return dict(self.calls)
 
+    def discovery_windows(self):
+        with self.lock:
+            return tuple(self.hint_windows)
+
     def _send(self, handler, status, body=b'', content_type='application/json'):
         handler.send_response(status)
         handler.send_header('Content-Type', content_type)
@@ -416,9 +425,13 @@ class Fixture:
             endpoint, reply = self.route(method, url.path, query, handler.headers, preset)
         except (ValueError, KeyError):
             return self._send(handler, 400)
+        status, body, content_type = reply
         with self.lock:
             self.calls[endpoint] = self.calls.get(endpoint, 0) + 1
-        status, body, content_type = reply
+            if endpoint == 'daily-summaries' and status == 200:
+                start, end = query['startDate'], query['endDate']
+                if (date.fromisoformat(end) - date.fromisoformat(start)).days == 363:
+                    self.hint_windows.append((start, end))
         self._send(handler, status, body, content_type)
 
     def route(self, method, path, query, headers, preset):
@@ -438,7 +451,10 @@ class Fixture:
             return 'daily-summaries', (429, b'{}', 'application/json')
         if path == '/usersummary-service/v2/dailysummaries':
             days = _days(query['startDate'], query['endDate'])
-            return 'daily-summaries', ok({'data': [summary_row(day, preset) for day in days]})
+            start = data_start()
+            return 'daily-summaries', ok(
+                {'data': [summary_row(day, preset) for day in days if day >= start]}
+            )
         if path == '/sleep-service/sleep/dailySleepSummariesByDate':
             days = _days(query['startDate'], query['endDate'])
             return 'sleep', ok(

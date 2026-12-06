@@ -688,13 +688,17 @@ export function createGarminImports({
                 ...hint.positiveDates,
                 ...(discovery.oldestPositive ? [discovery.oldestPositive] : []),
               ].sort()[0];
-            if (limit === null && hint.weeksWithData === 0) {
+            if (
+              limit === null &&
+              (hint.dataStartsAt !== undefined || hint.weeksWithData === 0)
+            ) {
               const emptyFrom =
                 previous?.weeksWithData === 0 &&
                 previous.startDate === shiftDate(hint.endDate, 1)
                   ? shiftDate(previous.endDate, 1)
                   : shiftDate(hint.endDate, 1);
-              discovery.noDataBefore = discovery.oldestPositive ?? emptyFrom;
+              discovery.noDataBefore =
+                hint.dataStartsAt ?? discovery.oldestPositive ?? emptyFrom;
               discovery.noDataBefore =
                 automaticFloor(state, discovery) ?? discovery.noDataBefore;
               discovery.nextHintEnd = null;

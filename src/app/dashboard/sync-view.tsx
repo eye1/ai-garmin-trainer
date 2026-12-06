@@ -101,8 +101,21 @@ export function SyncView({
   const active =
     isSyncing || (summaryKnown !== false && importSummary?.syncActive === true);
   const operation = importSummary?.sync?.operation;
+  const operationInvalid =
+    summaryKnown !== false && importSummary?.sync?.operationInvalid;
+  const recheckDiscovery =
+    !active &&
+    !operationInvalid &&
+    summaryKnown !== false &&
+    history?.retry === "truncated-discovery";
+  const savedDiscoveryFailure =
+    recheckDiscovery &&
+    syncRun.kind === "idle" &&
+    operation?.intent === "history" &&
+    operation.outcome === "failed" &&
+    operation.stopReason === "protocol";
   const backendRecovery: SyncRunState["recovery"] =
-    operation?.outcome !== "failed"
+    savedDiscoveryFailure || operation?.outcome !== "failed"
       ? null
       : operation.stopReason === "auth" || operation.stopReason === "rate-limit"
         ? operation.stopReason
@@ -111,12 +124,10 @@ export function SyncView({
           ? "network"
           : "connector";
   const recovery = syncRun.recovery ?? backendRecovery;
-  const operationInvalid =
-    summaryKnown !== false && importSummary?.sync?.operationInvalid;
   const workSummary = operationInvalid
     ? "Saved sync state needs recovery. Preserve it; do not reset or replay."
     : (syncRun.workSummary ??
-      (summaryKnown !== false && operation
+      (summaryKnown !== false && operation && !savedDiscoveryFailure
         ? formatSyncWork({
             ...operation,
             detailsRemaining:
@@ -259,6 +270,10 @@ export function SyncView({
               discovery can continue farther back; imported data will be kept.
               Up to 30 minutes. Total history unknown.
             </p>
+          ) : recheckDiscovery ? (
+            <p className="helper-text sync-history-status">
+              Recheck the last discovery window without losing imported data.
+            </p>
           ) : history?.state === "available" && summaryKnown !== false ? (
             <p className="helper-text">
               {history.interrupted
@@ -275,7 +290,7 @@ export function SyncView({
               <p>{syncRun.failureSummary}</p>
             </div>
           ) : null}
-          {active || !syncRun.failureSummary ? (
+          {active || (!syncRun.failureSummary && !savedDiscoveryFailure) ? (
             <p
               className="sync-current-status"
               role="status"

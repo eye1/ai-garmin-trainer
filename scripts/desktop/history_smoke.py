@@ -3,7 +3,7 @@
 
 import argparse
 import contextlib
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import http.client
 import json
@@ -29,7 +29,7 @@ from native_smoke import (
 from ordinary_smoke import OrdinaryRun, private_directory
 from release_smoke import audit
 from release_artifact import candidate_preparation
-from history_fixture import AUTHORED_SUMMARY_IDS
+from history_fixture import AUTHORED_SUMMARY_IDS, data_start
 
 
 def setup_modes(args):
@@ -372,6 +372,78 @@ def _author_auto_sync_pause(db, limit, pause):
             (json.dumps(discovery), 'garmin_discovery_v1'),
         ],
     )
+
+
+def prepare_truncated_discovery_failure(run):
+    """Author the legacy failure at the proven boundary window on a stopped synthetic copy."""
+    from history_fixture import SYNTHETIC_KEY
+
+    run.verify_settled()
+    root = _stopped_synthetic(run)
+    database = root / 'trainer.sqlite'
+    saved = _saved(root)
+    if (
+        run.database != database
+        or canonical(database) != database
+        or saved['keys']
+        or saved.get('garminApiKey') != SYNTHETIC_KEY
+        or saved['fields'].get('GARMIN_HISTORY_START_DATE')
+        or getattr(run, 'fixture', None) is None
+        or run.fixture.root != root
+    ):
+        raise ValueError('Exact stopped automatic-scope synthetic copy required')
+    info = database.stat()
+    if info.st_uid != os.getuid() or info.st_mode & 0o777 != 0o600 or info.st_nlink != 1:
+        raise ValueError('Private unaliased synthetic database required')
+    with contextlib.closing(sqlite3.connect(database)) as db, db:
+        rows = {
+            key: json.loads(value)
+            for key, value in db.execute(
+                "select key,value from sync_checkpoint where key in ('garmin_history_v1','garmin_discovery_v1','garmin_sync_v1')"
+            )
+        }
+        history = rows.get('garmin_history_v1') or {}
+        discovery = rows.get('garmin_discovery_v1') or {}
+        sync = rows.get('garmin_sync_v1') or {}
+        hint = discovery.get('hint') or {}
+        operation = discovery.get('operation') or {}
+        boundary = data_start()
+        if (
+            history.get('outcome') != 'settled'
+            or history.get('limit') is not None
+            or history.get('recoveryReason') is not None
+            or discovery.get('limit') is not None
+            or discovery.get('nextHintEnd') is not None
+            or discovery.get('positiveDates') != []
+            or discovery.get('noDataBefore') != boundary
+            or operation.get('outcome') != 'settled'
+            or operation.get('phase') != 'settled'
+            or hint.get('source') != 'official_daily_summaries'
+            or not hint['startDate'] < boundary <= hint['endDate']
+            or sync.get('intent') != 'latest'
+            or sync.get('outcome') != 'settled'
+        ):
+            raise ValueError(
+                'Settled authored boundary and latest operation required before recovery seeding'
+            )
+        history.update(outcome='failed', failureClass='protocol')
+        discovery.update(nextHintEnd=hint['endDate'], hint=None)
+        del discovery['noDataBefore']
+        discovery.pop('oldestPositive', None)
+        operation.update(
+            outcome='failed',
+            stopReason=(
+                'Import Garmin history: Garmin protocol failure: the response was unrecognized. '
+                'Discovery range was truncated; coverage is unknown. '
+                'Committed data and unresolved history are retained.'
+            ),
+        )
+        sync.update(intent='history', outcome='failed', stopReason='protocol')
+        db.executemany(
+            'update sync_checkpoint set value=? where key=?',
+            [(json.dumps(value), key) for key, value in rows.items()],
+        )
+        return hint['endDate']
 
 
 def prepare_mixed_sync_presentation(run, outcome):
@@ -1431,6 +1503,7 @@ class HistoryRun(OrdinaryRun):
                 }
             )
         discovery = self.automatic_discovery()
+        recovery = self.recover_truncated_discovery()
         for outcome in ('settled', 'failed'):
             self.stop()
             prepare_mixed_sync_presentation(self, outcome)
@@ -1488,6 +1561,7 @@ class HistoryRun(OrdinaryRun):
                 'settled': settled,
                 'latest': latest,
                 'automaticDiscovery': discovery,
+                'truncatedDiscoveryRecovery': recovery,
                 'maxInvocations': 12,
                 'maxObservationSecondsPerOperation': 150,
                 'mixedPresentation': 'stopped authored 6/14 latest settled/failed with no-progress blocked history; not engine progression',
@@ -1499,9 +1573,9 @@ class HistoryRun(OrdinaryRun):
     def automatic_discovery(self):
         """Settled date-limited progress continued by the explicit Discover action.
 
-        Four more actual operations: latest (bytes preserved), Discover (cancel
-        after older-than-limit progress), relaunch, explicit Continue (cancel),
-        then latest. Remote earliest history stays unknown; no injected cursor.
+        Latest preserves saved progress, Discover finds a boundary and cancels
+        after older-than-limit progress, Continue settles, then Latest verifies
+        retained completion. No authored checkpoint injection in this scenario.
         """
         images = self.sync_captures
         before = self.summary()
@@ -1553,6 +1627,7 @@ class HistoryRun(OrdinaryRun):
         self.command({'type': 'sync', 'action': 'details'})
         self.command({'type': 'setViewport', 'preset': 'wide'})
         records['operations'] = []
+        windows_before = self.fixture.discovery_windows()
         for index, action in enumerate(('discover', 'continue')):
             start = self.summary()
             if start['historicalAction'] != action:
@@ -1612,7 +1687,7 @@ class HistoryRun(OrdinaryRun):
                 after['outcome'] != 'settled'
                 or after['historicalState'] != 'complete'
                 or after['historicalAction'] is not None
-                or not after['noDataBefore']
+                or after['noDataBefore'] != data_start()
                 or not after['noDataBefore'] < limit
                 or after['remoteLowerBound'] is not None
             ):
@@ -1641,7 +1716,78 @@ class HistoryRun(OrdinaryRun):
                 raise ValueError('Relaunch replayed, lost progress or re-offered work')
             records['operations'].append({'action': action, 'before': start, 'after': after})
         records['latest'].append(self.latest_only())
+        windows = self.fixture.discovery_windows()[len(windows_before) :]
+        if len(windows) != 1 or not windows[0][0] < data_start() <= windows[0][1]:
+            raise ValueError(
+                'Expected exactly one discovery window straddling the authored data start'
+            )
+        records['windows'] = windows
         return records
+
+    def recover_truncated_discovery(self):
+        self.stop()
+        end = prepare_truncated_discovery_failure(self)
+        digest = self.history_digest()
+        calls = synthetic_calls(self)
+        windows_before = self.fixture.discovery_windows()
+        self.start(self.binary)
+        self.command({'type': 'setViewport', 'preset': 'wide'})
+        self.command({'type': 'click', 'target': 'Sync'})
+        self.wait(lambda value: value['view'] == 'Sync', 'saved truncated discovery')
+        before = self.summary()
+        if (
+            before['active']
+            or before['historicalAction'] != 'continue'
+            or before['outcome'] != 'failed'
+            or before['failureClass'] != 'protocol'
+            or before['noDataBefore'] is not None
+            or self.history_digest() != digest
+            or synthetic_calls(self) != calls
+        ):
+            raise ValueError('Passive relaunch did not preserve the actionable truncated failure')
+        for preset in ('wide', 'narrow'):
+            self.command({'type': 'setViewport', 'preset': preset})
+            self.sync_captures.append(
+                {
+                    'scenario': f'truncated-failure-continue-{preset}',
+                    **self.synthetic_sync_capture(preset),
+                }
+            )
+        self.command({'type': 'setViewport', 'preset': 'wide'})
+        self.wait_sync(lambda value: value['startEnabled'], 10)
+        self.command({'type': 'sync', 'action': 'continue'})
+        self.wait_sync(lambda value: value['running'] and value['cancelEnabled'], 15)
+        self.wait_sync(lambda value: not value['running'], 150)
+        self.settle_claim()
+        self.wait_sync(lambda value: value['completed'], 20)
+        after = self.summary()
+        window = ((date.fromisoformat(end) - timedelta(days=363)).isoformat(), end)
+        windows = self.fixture.discovery_windows()[len(windows_before) :]
+        if (
+            after['outcome'] != 'settled'
+            or after['historicalState'] != 'complete'
+            or after['historicalAction'] is not None
+            or after['failureClass'] is not None
+            or after['noDataBefore'] != data_start()
+            or after['expandedFrom'] != before['expandedFrom']
+            or after['healthChecks'] < before['healthChecks']
+            or after['activities'] < before['activities']
+            or after['healthDays'] < before['healthDays']
+            or after['operationAttempts'] > 150
+            or windows != (window,)
+        ):
+            raise ValueError(
+                'Explicit Continue did not settle with exactly one read of the failed window'
+            )
+        for preset in ('wide', 'narrow'):
+            self.command({'type': 'setViewport', 'preset': preset})
+            self.sync_captures.append(
+                {
+                    'scenario': f'truncated-failure-recovered-{preset}',
+                    **self.synthetic_sync_capture(preset),
+                }
+            )
+        return {'before': before, 'after': after, 'windows': windows}
 
     def dependency_guidance(self):
         """Connection recovery guidance: missing/rejected key, rate limit, healthy.

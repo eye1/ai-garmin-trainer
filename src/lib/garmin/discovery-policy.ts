@@ -1,4 +1,6 @@
 export const DISCOVERY_CHECKPOINT = "garmin_discovery_v1";
+export const TRUNCATED_DISCOVERY_DETAIL =
+  "Discovery range was truncated; coverage is unknown.";
 export const DISCOVERY_LIMITS = {
   milliseconds: 1_800_000,
   operations: 480,
@@ -9,6 +11,7 @@ export type StepsHint = {
   endDate: string;
   positiveDates: string[];
   weeksWithData: number;
+  dataStartsAt?: string;
 };
 export type GarminDiscoveryState = {
   version: 1;
