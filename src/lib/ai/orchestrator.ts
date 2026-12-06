@@ -309,9 +309,22 @@ export async function orchestrateTrainerChat(
   }
 }
 
+function correctablePlanRejection(step: TrainerToolStep): boolean {
+  return (
+    step.tool === "saveTrainingPlan" &&
+    step.status === "rejected" &&
+    step.correctionAllowed === true
+  );
+}
+
 function priorSaveBlocks(steps: TrainerToolStep[], tool: string): boolean {
-  if (tool === "saveTrainingPlan")
-    return steps.some((step) => step.tool === "saveTrainingPlan");
+  if (tool === "saveTrainingPlan") {
+    const prior = steps.filter((step) => step.tool === "saveTrainingPlan");
+    return !(
+      prior.length === 0 ||
+      (prior.length === 1 && correctablePlanRejection(prior[0]))
+    );
+  }
   const prior = steps.filter((step) => hasToolEffect(step.tool, "weeklySave"));
   if (!prior.length) return false;
   const weeklyRetry =
@@ -692,6 +705,14 @@ async function orchestrateTurn(
       )
         failedMathCorrections.clear();
       if (step.status !== "succeeded") {
+        if (
+          correctablePlanRejection(step) &&
+          steps.filter((value) => value.tool === "saveTrainingPlan").length ===
+            1
+        ) {
+          skippedForTurnBudget = 0;
+          break;
+        }
         if (
           isCorrectableWeeklyRejection(step) &&
           steps.filter((value) => hasToolEffect(value.tool, "weeklySave"))

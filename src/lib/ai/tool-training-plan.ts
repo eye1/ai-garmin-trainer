@@ -4,6 +4,11 @@ import { boundedText } from "./tool-evidence";
 import type { TrainerToolExecutionInput } from "./tool-execution-input";
 import type { TrainerToolStep } from "./tool-types";
 
+const CORRECTABLE_PLAN_REJECTIONS = new Set([
+  "plan_save_mode_ambiguous",
+  "plan_edit_not_unique_or_overlapping",
+]);
+
 export function executeTrainingPlanTool(
   input: Extract<
     TrainerToolExecutionInput,
@@ -31,15 +36,18 @@ export function executeTrainingPlanTool(
         input.input,
         input.trainingPlanSnapshot,
       );
-      if (!outcome.ok)
+      if (!outcome.ok) {
+        const correctable = CORRECTABLE_PLAN_REJECTIONS.has(outcome.reason);
         return {
           index: input.index,
           tool: input.toolName,
           status: "rejected",
           reason: outcome.reason,
-          summary: `Training Plan was not saved: ${outcome.reason}.`,
+          ...(correctable ? { correctionAllowed: true } : {}),
+          summary: `Training Plan was not saved: ${outcome.reason}.${correctable ? " Nothing changed. Send exactly one of contentMarkdown (whole-plan replacement) or edits (exact unique passages from the complete read) and save once more; a second rejection ends the turn." : ""}`,
           privacy: "Existing local plan unchanged; no blind replacement.",
         };
+      }
       const plan = outcome.plan;
       return {
         index: input.index,
