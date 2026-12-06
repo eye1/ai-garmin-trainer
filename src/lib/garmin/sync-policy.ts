@@ -1,4 +1,7 @@
-import type { GarminDiscoveryState } from "./discovery-policy";
+import {
+  TRUNCATED_DISCOVERY_DETAIL,
+  type GarminDiscoveryState,
+} from "./discovery-policy";
 import { historyDateAllowed, type GarminHistoryState } from "./history-policy";
 import {
   automaticFloor,
@@ -104,6 +107,7 @@ export type HistoricalAction = {
   noDataBefore: string | null;
   savedLimit: string | null;
   recovery: HistoricalRecovery | null;
+  retry?: "truncated-discovery";
   remoteLowerBound: null;
   interrupted: boolean;
   reason: string;
@@ -244,6 +248,25 @@ export function historicalAction({
             "Saved progress reached the calendar floor. Remote earliest history remains unknown.",
         };
   }
+  if (
+    scope.kind === "same" &&
+    history.outcome === "failed" &&
+    history.failureClass === "protocol" &&
+    history.recoveryReason === undefined &&
+    discoveryExists &&
+    discovery?.nextHintEnd &&
+    discovery.operation?.outcome === "failed" &&
+    discovery.operation.stopReason?.includes(TRUNCATED_DISCOVERY_DETAIL)
+  )
+    return {
+      ...base,
+      state: "available",
+      action: "continue",
+      next: { family: "hint", date: discovery.nextHintEnd },
+      retry: "truncated-discovery",
+      reason:
+        "Continue to recheck the last discovery window. Imported data will be kept.",
+    };
   if (exists && history.outcome === "failed")
     return {
       ...base,

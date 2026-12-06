@@ -1068,6 +1068,81 @@ describe("limited progress continuing into automatic discovery", () => {
 });
 
 describe("automatic discovery that found the start of the data", () => {
+  it.each(["history", "latest"] as const)(
+    "offers one explicit recovery alongside a saved %s failure",
+    async (intent) => {
+      let value = summary();
+      value.sync!.operation = {
+        version: 1,
+        intent,
+        outcome: "failed",
+        updatedAt: "2026-09-21T09:00:00Z",
+        stopReason: "protocol",
+        detailsAttempted: 0,
+        detailsProcessed: 0,
+        detailsFailed: 0,
+        detailsRemaining: 0,
+      };
+      value.sync!.historical = {
+        ...value.sync!.historical,
+        limit: null,
+        savedLimit: null,
+        next: { family: "hint", date: "2026-09-07" },
+        retry: "truncated-discovery",
+        reason:
+          "Continue to recheck the last discovery window. Imported data will be kept.",
+      };
+      const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/sync" && init?.method === "POST") {
+          value = summary("complete");
+          return new Response(
+            `${JSON.stringify({ type: "result", status: "completed", intent: "history", sync: value.sync })}\n`,
+          );
+        }
+        return response(value);
+      });
+      vi.stubGlobal("fetch", fetch);
+      render(<SyncHarness />);
+      const card = await screen.findByRole("region", {
+        name: "Run Garmin sync",
+      });
+      const button = await within(card).findByRole("button", {
+        name: "Continue historical import",
+      });
+      const posts = () =>
+        fetch.mock.calls.filter(
+          ([url, init]) => url === "/api/sync" && init?.method === "POST",
+        );
+      expect(
+        within(card).queryByText("Older history needs attention."),
+      ).toBeNull();
+      expect(
+        within(card).getByText(
+          "Recheck the last discovery window without losing imported data.",
+        ),
+      ).toBeTruthy();
+      expect(Boolean(within(card).queryByText("Garmin connection help"))).toBe(
+        intent === "latest",
+      );
+      expect(Boolean(within(card).queryByText(/Resolve the failure/))).toBe(
+        intent === "latest",
+      );
+      expect(posts()).toHaveLength(0);
+      fireEvent.click(button);
+      await waitFor(() =>
+        expect(
+          within(card).queryByRole("button", {
+            name: "Continue historical import",
+          }),
+        ).toBeNull(),
+      );
+      expect(posts()).toHaveLength(1);
+      expect(JSON.parse(String(posts()[0][1]?.body))).toEqual({
+        intent: "history",
+      });
+    },
+  );
+
   it("shows a terminal no-older-data state with no historical action", async () => {
     const value = summary("complete");
     value.sync!.historical = {

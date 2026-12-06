@@ -110,6 +110,137 @@ describe("authoritative historical action", () => {
   });
 });
 
+describe("saved truncated discovery", () => {
+  function failedDiscovery() {
+    const history = historyState(null, null, "2026-09-21");
+    history.outcome = "failed";
+    history.failureClass = "protocol";
+    const discovery = discoveryState(null, null, "2026-09-07");
+    discovery.operation = {
+      phase: "settled",
+      startedAt: "2026-09-21T09:00:00Z",
+      updatedAt: "2026-09-21T09:01:00Z",
+      attempts: 9,
+      batches: 0,
+      outcome: "failed",
+      stopReason:
+        "Import Garmin history: Garmin protocol failure: the response was unrecognized. Discovery range was truncated; coverage is unknown. Committed data and unresolved history are retained.",
+    };
+    return {
+      history,
+      discovery,
+      repairs: ["2026-09-08"],
+      exists: true,
+      discoveryExists: true,
+      active: false,
+      limit: null as string | null,
+      invalid: false,
+    };
+  }
+
+  it("offers explicit Continue with the failed hint before other work", () => {
+    const input = failedDiscovery();
+    const before = structuredClone(input);
+    const action = historicalAction(input);
+    expect(action).toMatchObject({
+      state: "available",
+      action: "continue",
+      next: { family: "hint", date: "2026-09-07" },
+      retry: "truncated-discovery",
+      recovery: null,
+    });
+    expect(historicalIntentAdmitted(action, "history")).toBe(true);
+    expect(historicalIntentAdmitted(action, "discover")).toBe(false);
+    expect(input).toEqual(before);
+  });
+
+  const blockedCases = [
+    [
+      "another failure class",
+      (s) => {
+        s.history.failureClass = "network";
+      },
+    ],
+    [
+      "no progress",
+      (s) => {
+        s.history.recoveryReason = "no-progress";
+      },
+    ],
+    [
+      "different detail",
+      (s) => {
+        s.discovery.operation!.stopReason =
+          "Discovery range was null; coverage is unknown.";
+      },
+    ],
+    [
+      "no discovery operation",
+      (s) => {
+        s.discovery.operation = null;
+      },
+    ],
+    [
+      "discovery did not fail",
+      (s) => {
+        s.discovery.operation!.outcome = "settled";
+      },
+    ],
+    [
+      "no hint cursor",
+      (s) => {
+        s.discovery.nextHintEnd = null;
+      },
+    ],
+    [
+      "no saved discovery",
+      (s) => {
+        s.discoveryExists = false;
+      },
+    ],
+    [
+      "changed limit",
+      (s) => {
+        s.limit = "2026-08-01";
+      },
+    ],
+    [
+      "limited failure switched to automatic",
+      (s) => {
+        s.history.limit = s.discovery.limit = "2026-08-01";
+      },
+    ],
+    [
+      "inconsistent scopes",
+      (s) => {
+        s.discovery.limit = "2026-08-01";
+      },
+    ],
+    [
+      "unsupported checkpoint",
+      (s) => {
+        s.invalid = true;
+      },
+    ],
+  ] as const satisfies readonly (readonly [
+    string,
+    (s: ReturnType<typeof failedDiscovery>) => void,
+  ])[];
+
+  it.each(blockedCases)("keeps %s blocked", (_label, change) => {
+    const input = failedDiscovery();
+    change(input);
+    const action = historicalAction(input);
+    expect(action).toMatchObject({
+      state: "blocked",
+      action: null,
+      next: null,
+    });
+    expect(historicalIntentAdmitted(action, "history")).toBe(false);
+    expect(historicalIntentAdmitted(action, "latest")).toBe(true);
+  });
+});
+
 describe("finite limit to automatic discovery", () => {
   function settledPair() {
     const history = historyState(null, "2024-06-01", "2026-11-15");

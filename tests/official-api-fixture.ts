@@ -34,6 +34,7 @@ export type AccountDay = {
   };
 };
 export type Account = {
+  dataStartsAt?: string;
   days: Map<string, AccountDay>;
   activities: Array<Record<string, unknown>>;
   files: Map<string, Uint8Array>;
@@ -131,9 +132,11 @@ export function accountApi(account: Account) {
       if (account.nullPaths.has("summary")) return empty();
       const { startDate, endDate } = request.query;
       return json({
-        data: eachDay(startDate, endDate).map((date) =>
-          summaryRow(date, account.days.get(date)),
-        ),
+        data: eachDay(startDate, endDate)
+          .filter(
+            (date) => !account.dataStartsAt || date >= account.dataStartsAt,
+          )
+          .map((date) => summaryRow(date, account.days.get(date))),
       });
     },
     "GET /sleep-service/sleep/dailySleepSummariesByDate": (request) => {
