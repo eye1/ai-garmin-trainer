@@ -18,6 +18,7 @@ import {
   integrationTimeoutMs,
 } from "./test-timeouts";
 import { LATEST_SCHEMA_VERSION } from "../src/lib/db/migrations";
+import { acquireDatabaseWriter } from "../src/lib/db/writer-ownership";
 import {
   removeGarminExtraFixtureSchema,
   removeGlobalSummaryFixtureSchema,
@@ -195,7 +196,7 @@ describe("explicit non-serving source setup", () => {
       expect(hash(target)).toBe(before);
       expect(hash(config)).toBe(original);
       expect(existsSync(join(cwd, "data/trainer.sqlite"))).toBe(false);
-      expect(existsSync(`${target}.trainer-writer`)).toBe(false);
+      acquireDatabaseWriter(target)();
     },
     integrationTimeoutMs,
   );
@@ -299,7 +300,7 @@ describe("explicit non-serving source setup", () => {
         schemaVersion: 28,
         needsMigration: true,
       });
-      expect(existsSync(`${target}.trainer-writer`)).toBe(false);
+      acquireDatabaseWriter(target)();
     },
     integrationTimeoutMs,
   );

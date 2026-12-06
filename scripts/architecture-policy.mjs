@@ -60,6 +60,8 @@ export const capabilityOwners = {
       "lib/db/connection.ts": "Opens the shared application database.",
       "lib/db/desktop-preflight.ts":
         "Checks a prospective desktop database before adoption.",
+      "lib/db/writer-ownership.ts":
+        "Holds the OS-released database writer lock.",
       "lib/diagnostics/doctor.ts": "Probes database health during maintenance.",
       "lib/ai/analytics/sqlite-execution.ts":
         "Opens the bounded analytics reader.",

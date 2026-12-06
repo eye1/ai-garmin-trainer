@@ -1,15 +1,6 @@
-import { randomUUID } from "node:crypto";
+import Database from "better-sqlite3";
 import { spawnSync } from "node:child_process";
-import {
-  closeSync,
-  constants,
-  existsSync,
-  lstatSync,
-  openSync,
-  readFileSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { closeSync, constants, existsSync, lstatSync, openSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { realLocalPath } from "./local-path";
 import {
@@ -18,29 +9,81 @@ import {
   noteLocalFailure,
 } from "../diagnostics/local-failure";
 
-const registryKey = Symbol.for("ai-garmin-trainer.database-writers.v1");
+const registryKey = Symbol.for("ai-garmin-trainer.database-writers.v2");
+const LOCK_SUFFIX = ".trainer-lock";
+const LOCK_WAIT_MS = 1000;
 
-function processLeases(): Map<string, string> {
+function processLocks(): Map<string, Database.Database> {
   const shared = globalThis as typeof globalThis & {
-    [registryKey]?: Map<string, string>;
+    [registryKey]?: Map<string, Database.Database>;
   };
   if (!shared[registryKey]) {
-    const registry = new Map<string, string>();
+    const registry = new Map<string, Database.Database>();
     shared[registryKey] = registry;
     process.once("exit", releaseDatabaseWritersForProcessExit);
   }
   return shared[registryKey];
 }
 
-function removeOwnedLease(path: string, identity: string): void {
-  if (existsSync(path) && readFileSync(path, "utf8") === identity)
-    unlinkSync(path);
+function canonicalDatabase(databasePath: string): string {
+  const requested = resolve(databasePath);
+  if (!existsSync(requested))
+    return join(realLocalPath(dirname(requested)), basename(requested));
+  const stat = lstatSync(requested);
+  if (!stat.isFile() || stat.nlink !== 1)
+    throw new Error("Database must be a regular, unaliased local file.");
+  return realLocalPath(requested);
+}
+
+function writerFailure(rule: string, error?: unknown): LocalFailure {
+  const failure = new LocalFailure("database_writer_lock_failed", rule, error);
+  noteLocalFailure("Acquire database writer lock", failure);
+  return failure;
+}
+
+function holdLock(path: string): Database.Database {
+  try {
+    closeSync(openSync(path, "wx", 0o600));
+  } catch (error) {
+    if (localException(error).code !== "EEXIST")
+      throw writerFailure(
+        `Could not create the database writer lock file (${localException(error).code ?? "unknown OS code"}).`,
+        error,
+      );
+  }
+  const stat = lstatSync(path);
+  if (!stat.isFile() || stat.nlink !== 1)
+    throw writerFailure(
+      "The database writer lock file must be a regular, unaliased local file.",
+    );
+  let lock: Database.Database | undefined;
+  try {
+    lock = new Database(path, { fileMustExist: true, timeout: LOCK_WAIT_MS });
+    lock.pragma("journal_mode = OFF");
+    lock.pragma("locking_mode = EXCLUSIVE");
+    lock.exec("begin exclusive");
+    return lock;
+  } catch (error) {
+    lock?.close();
+    throw writerFailure(
+      ["SQLITE_BUSY", "SQLITE_LOCKED"].includes(
+        localException(error).code ?? "",
+      )
+        ? "Another Outbeat window or database tool is using this database. Quit it, then reopen."
+        : `Could not take the database writer lock (${localException(error).code ?? "unknown error"}).`,
+      error,
+    );
+  }
 }
 
 export function releaseDatabaseWritersForProcessExit(): void {
-  const leases = processLeases();
-  for (const [path, identity] of leases) removeOwnedLease(path, identity);
-  leases.clear();
+  const locks = processLocks();
+  for (const lock of locks.values()) lock.close();
+  locks.clear();
+}
+
+export function ownsDatabaseWriter(databasePath: string): boolean {
+  return processLocks().has(canonicalDatabase(databasePath) + LOCK_SUFFIX);
 }
 
 function exclusiveProbe(database: string): void {
@@ -61,50 +104,16 @@ function exclusiveProbe(database: string): void {
 }
 
 export function acquireDatabaseWriter(databasePath: string): () => void {
-  const requested = resolve(databasePath);
-  const exists = existsSync(requested);
-  if (exists) {
-    const stat = lstatSync(requested);
-    if (!stat.isFile() || stat.nlink !== 1)
-      throw new Error("Database must be a regular, unaliased local file.");
-  }
-  const database = exists
-    ? realLocalPath(requested)
-    : join(realLocalPath(dirname(requested)), basename(requested));
-  const path = `${database}.trainer-writer`;
-  const leases = processLeases();
-  const prior = leases.get(path);
-  if (prior && existsSync(path) && readFileSync(path, "utf8") === prior)
-    return () => {};
-  leases.delete(path);
-  const identity = JSON.stringify({
-    version: 1,
-    pid: process.pid,
-    id: randomUUID(),
-  });
-  let fd: number;
-  try {
-    fd = openSync(path, "wx", 0o600);
-  } catch (error) {
-    const code = localException(error).code;
-    const failure = new LocalFailure(
-      "database_writer_lease_failed",
-      code === "EEXIST"
-        ? "Database writer lease already exists. Quit the other app; never remove a live lease."
-        : `Could not create the database writer lease (${code ?? "unknown OS code"}).`,
-      error,
-    );
-    noteLocalFailure("Acquire database writer lease", failure);
-    throw failure;
-  }
-  try {
-    writeFileSync(fd, identity);
-  } finally {
-    closeSync(fd);
-  }
+  const database = canonicalDatabase(databasePath);
+  const path = database + LOCK_SUFFIX;
+  const locks = processLocks();
+  if (locks.has(path)) return () => {};
+  const lock = holdLock(path);
+  locks.set(path, lock);
   const release = () => {
-    removeOwnedLease(path, identity);
-    if (leases.get(path) === identity) leases.delete(path);
+    if (locks.get(path) !== lock) return;
+    locks.delete(path);
+    lock.close();
   };
   try {
     if (process.platform === "win32" && existsSync(database))
@@ -134,7 +143,6 @@ export function acquireDatabaseWriter(databasePath: string): () => void {
         throw failure;
       }
     }
-    leases.set(path, identity);
     return release;
   } catch (error) {
     release();

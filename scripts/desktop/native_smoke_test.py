@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from native_smoke import Run, canonical, fingerprint, readonly
+import writer_lock
 
 
 class OwnershipTests(unittest.TestCase):
@@ -247,7 +248,13 @@ class OwnershipTests(unittest.TestCase):
             run.child = Mock(returncode=-9)
             run.child.poll.return_value = -9
             run.launches = 1
-            Path(str(run.database) + '.trainer-writer').write_text('unknown owner')
+            lock = writer_lock.path(run.database)
+            lock.touch()
+            holder = sqlite3.connect(lock, timeout=0, isolation_level=None)
+            holder.execute('pragma journal_mode=off')
+            holder.execute('pragma locking_mode=exclusive')
+            holder.execute('begin exclusive')
+            self.addCleanup(holder.close)
             with (
                 patch('native_smoke.time.monotonic', side_effect=[0, 20]),
                 patch('native_smoke.listening', return_value=False),

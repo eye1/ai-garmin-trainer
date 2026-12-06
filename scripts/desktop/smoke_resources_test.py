@@ -9,7 +9,22 @@ import unittest
 from unittest.mock import patch
 
 import smoke_resources as resources
+import writer_lock
 from native_smoke import Run
+
+
+@contextlib.contextmanager
+def held_writer_lock(database):
+    path = writer_lock.path(database)
+    path.touch()
+    connection = sqlite3.connect(path, timeout=0, isolation_level=None)
+    try:
+        connection.execute('pragma journal_mode=off')
+        connection.execute('pragma locking_mode=exclusive')
+        connection.execute('begin exclusive')
+        yield
+    finally:
+        connection.close()
 
 
 class DisposableTests(unittest.TestCase):
@@ -163,7 +178,8 @@ class DisposableTests(unittest.TestCase):
                 if mode == 'foreign':
                     resources.guard(lambda: (_ for _ in ()).throw(ValueError('foreign owner')))
                 if mode == 'lease':
-                    Path(str(run.database) + '.trainer-writer').write_text('unsettled')
+                    state['lock'] = contextlib.ExitStack()
+                    state['lock'].enter_context(held_writer_lock(run.database))
                 if mode == 'sidecar':
                     Path(str(run.database) + '-wal').write_bytes(b'unknown sidecar')
                 if mode == 'shutdown':
@@ -176,6 +192,8 @@ class DisposableTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 with self.assertRaises((RuntimeError, ValueError)):
                     self.invoke(body)
+                if 'lock' in state:
+                    state.pop('lock').close()
                 self.assertTrue(state['run'].root.exists())
                 self.assertTrue(
                     all(item['status'] == 'retained' for item in self.receipts()[-1]['artifacts'])

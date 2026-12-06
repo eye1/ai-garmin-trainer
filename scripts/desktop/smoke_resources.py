@@ -208,7 +208,7 @@ class Disposables:
         ):
             raise ValueError('Mixed, replaced or changed immutable disposable inventory')
         if not entry['tree'] and entry['path'].suffix == '.sqlite':
-            for suffix in ('-wal', '-shm', '-journal', '.trainer-writer'):
+            for suffix in ('-wal', '-shm', '-journal'):
                 try:
                     os.stat(name + suffix, dir_fd=parent, follow_symlinks=False)
                 except FileNotFoundError:

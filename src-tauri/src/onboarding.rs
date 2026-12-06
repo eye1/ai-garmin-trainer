@@ -116,7 +116,7 @@ impl Parent {
     fn create(&self, part: &OsStr) -> Result<File, &'static str> {
         self.verify()?;
         private_fs::create_at(&self.file, part)
-            .map_err(|_| "Fresh destination or writer lease already exists; nothing was replaced.")
+            .map_err(|_| "Fresh destination already exists; nothing was replaced.")
     }
     fn absent(&self, part: &OsStr) -> bool {
         matches!(private_fs::exists_at(&self.file, part), Ok(false))
@@ -327,12 +327,9 @@ pub fn initialize(
     if sidecars.iter().any(|part| !parent.absent(part)) {
         return Err("Database or sidecar already exists. Use existing data explicitly; no initialization was performed.");
     }
-    let lease_name = name(format!("{}.trainer-writer", leaf.to_string_lossy()).as_ref())?;
-    let mut lease = parent.create(&lease_name)?;
     let stage_name = name(format!(".trainer-new-{}", uuid::Uuid::new_v4()).as_ref())?;
     let mut stage: Option<File> = None;
     let result = (|| {
-        lease.write_all(serde_json::json!({"version":1,"pid":std::process::id(),"id":uuid::Uuid::new_v4().to_string()}).to_string().as_bytes()).and_then(|_| lease.sync_all()).map_err(|_| "Cannot persist setup ownership.")?;
         let mut bytes = bundled(
             resources,
             "--initialize-database",
@@ -359,10 +356,7 @@ pub fn initialize(
             return Err("Setup cancelled before database publication; no database was published.");
         }
         let file = stage.as_ref().ok_or("Fresh staging unavailable.")?;
-        if !parent.identity(&stage_name, file)
-            || !parent.identity(&lease_name, &lease)
-            || sidecars.iter().any(|part| !parent.absent(part))
-        {
+        if !parent.identity(&stage_name, file) || sidecars.iter().any(|part| !parent.absent(part)) {
             return Err("Fresh database identity or destination changed; publication refused.");
         }
         let id = private_fs::id(file).map_err(|_| "Fresh identity unavailable.")?;
@@ -385,7 +379,6 @@ pub fn initialize(
     if let Some(file) = &stage {
         parent.remove_owned(&stage_name, file);
     }
-    parent.remove_owned(&lease_name, &lease);
     result
 }
 
@@ -531,13 +524,13 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
     #[test]
-    fn original_file_alias_sidecar_and_unknown_lease_are_never_replaced() {
+    fn original_file_alias_and_sidecars_are_never_replaced() {
         let root = root();
         let resources = root.join("no-resources-needed");
         let target = root.join("existing.sqlite");
         let cancel = AtomicBool::new(false);
         let quitting = AtomicBool::new(false);
-        for suffix in ["", "-wal", "-shm", "-journal", ".trainer-writer"] {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
             let collision = root.join(format!("existing.sqlite{suffix}"));
             fs::write(&collision, "original bytes").unwrap();
             let mut committed = None;

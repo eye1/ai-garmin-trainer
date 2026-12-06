@@ -12,6 +12,7 @@ import smoke_resources as resources
 import signal
 import socket
 import sqlite3
+import writer_lock
 import subprocess
 import time
 import uuid
@@ -219,7 +220,7 @@ class Run:
             or self.shutdown_failure
             or listening(self.config['port'])
             or (self.origin and listening(int(self.origin.rsplit(':', 1)[1])))
-            or Path(str(self.database) + '.trainer-writer').exists()
+            or writer_lock.held(self.database)
         ):
             raise RuntimeError('Run not finally settled; retain invocation resources')
 
@@ -664,13 +665,13 @@ class Run:
         while time.monotonic() < deadline and (
             listening(self.config['port'])
             or listening(backend_port)
-            or Path(str(self.database) + '.trainer-writer').exists()
+            or writer_lock.held(self.database)
         ):
             time.sleep(0.1)
         settled = (
             not listening(self.config['port'])
             and not listening(backend_port)
-            and not Path(str(self.database) + '.trainer-writer').exists()
+            and not writer_lock.held(self.database)
         )
         private_json(
             self.root / f'shutdown-{self.launches}.json',

@@ -189,7 +189,7 @@ DATABASE_PATH="$REHEARSAL_DB" npm run db:migrate
 DATABASE_PATH="$REHEARSAL_DB" npm run db:status -- --json
 ```
 
-Migration refuses dotenv/relative targets, acquires writer lease and exclusively online-backs-up old/populated data to sibling `backups/trainer-schema-backup-*.sqlite`, verifying before DDL. Current populated data may also receive a backup. Failure retains originals/partial outputs, never blind retry. Status is readonly/non-serving, not smoke proof.
+Migration refuses dotenv/relative targets, acquires the writer lock and exclusively online-backs-up old/populated data to sibling `backups/trainer-schema-backup-*.sqlite`, verifying before DDL. Current populated data may also receive a backup. Failure retains originals/partial outputs, never blind retry. Status is readonly/non-serving, not smoke proof.
 
 3. Verify integrity/FKs/schema/data preservation and compatible app behavior. Separately approve actual stopped target/cutover/migration/reopen. Startup/Use existing never migrate.
 4. Restore the compatible pre-upgrade app/DB/settings pair first to a fresh exclusive disposable target, or use a forward fix. Never downgrade, force old writers, overwrite newer settings/writes or blindly copy back. Preserve/reconcile newer work with its owner; versioned catalog/settings compatibility is independent.

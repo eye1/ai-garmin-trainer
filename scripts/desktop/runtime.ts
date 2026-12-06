@@ -5,7 +5,10 @@ import next from "next";
 import { adoptConfiguration, configureDesktopNext } from "./config";
 import { acceptsDesktopRequest } from "./http-policy";
 import { assertDesktopDatabase } from "../../src/lib/db/desktop-preflight";
-import { releaseDatabaseWritersForProcessExit } from "../../src/lib/db/writer-ownership";
+import {
+  ownsDatabaseWriter,
+  releaseDatabaseWritersForProcessExit,
+} from "../../src/lib/db/writer-ownership";
 import {
   activationEnvironment,
   activationFailureCode,
@@ -239,10 +242,7 @@ async function main(): Promise<void> {
   });
   await summary.arrayBuffer();
   if (!summary.ok) throw new Error("Database owner warmup failed.");
-  const lease = JSON.parse(
-    readFileSync(`${adoptedDatabase}.trainer-writer`, "utf8"),
-  ) as { pid?: number; version?: number };
-  if (lease.pid !== process.pid || lease.version !== 1)
+  if (!ownsDatabaseWriter(adoptedDatabase))
     throw new Error("Selected database writer ownership was not established.");
   await summarySchedule.run();
   stage = "ready";

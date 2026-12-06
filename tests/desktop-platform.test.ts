@@ -12,7 +12,10 @@ import { join } from "node:path";
 import Database from "better-sqlite3";
 import { activateConfiguration } from "./desktop-configuration-fixture";
 import { isCanonicalLocalPath } from "../src/lib/db/local-path";
-import { acquireDatabaseWriter } from "../src/lib/db/writer-ownership";
+import {
+  acquireDatabaseWriter,
+  ownsDatabaseWriter,
+} from "../src/lib/db/writer-ownership";
 
 const windows = process.platform === "win32";
 const directories: string[] = [];
@@ -175,7 +178,7 @@ describe.runIf(windows)("Windows database writer admission", () => {
       expect(() => acquireDatabaseWriter(path)).toThrow(
         /Exclusive database open failed \((EBUSY|EPERM|EACCES)\)\. Quit its owner/,
       );
-      expect(() => readFileSync(`${path}.trainer-writer`)).toThrow();
+      expect(ownsDatabaseWriter(path)).toBe(false);
       expect(readFileSync(path).equals(original)).toBe(true);
     } finally {
       holder.kill();
@@ -184,6 +187,6 @@ describe.runIf(windows)("Windows database writer admission", () => {
     const release = acquireDatabaseWriter(path);
     releases.push(release);
     expect(() => acquireDatabaseWriter(path.toUpperCase())).not.toThrow();
-    expect(readFileSync(`${path}.trainer-writer`, "utf8")).toContain('"pid"');
+    expect(ownsDatabaseWriter(path)).toBe(true);
   });
 });
