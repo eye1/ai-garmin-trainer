@@ -29,6 +29,7 @@ import windows_release
 import windows_smoke_evidence as evidence
 import windows_smoke_state as state
 import windows_smoke_process as process
+import writer_lock
 import release_timing as timing
 
 PRODUCT_ID = 'com.codexa.garmin-trainer.desktop'
@@ -618,7 +619,7 @@ class InstalledRun(Run):
             if (
                 not listening(self.config['port'])
                 and not listening(backend_port)
-                and not Path(str(self.database) + '.trainer-writer').exists()
+                and not writer_lock.held(self.database)
                 and webview_processes(self.root) == 0
                 and all(handle.settled() for handle in self.backend_handles)
             ):

@@ -30,7 +30,7 @@ Settings replaces env loading. No cwd/home/adjacent discovery, old pointer impor
 
 **Use existing data** requires canonical absolute compatible DB, no alias/expansion/URL/relative path. It becomes writable: **first quit other owners**, **evaluate on a disposable populated backup**, then obtain separate primary-cutover approval. Existing selection/startup checks schema/integrity readonly; missing/corrupt/old/unsupported refuses, never initializes/migrates.
 
-Source/desktop share `<database>.trainer-writer`; macOS also rejects other open-file owners. Never steal unknown/stale leases, delete live leases or kill listeners to force admission. Inspect exact ownership.
+Source tools and the desktop backend share one writer lock: an exclusive SQLite lock held on `<database>.trainer-lock` for the writer's lifetime. The operating system releases it when that process ends, including a crash, kill or power loss, so a leftover file never blocks the next start. A live holder refuses the second writer; macOS also rejects other open-file owners. Never kill listeners to force admission. A `<database>.trainer-writer` file from older builds is ignored.
 
 ### Private document and catalog
 
@@ -106,7 +106,7 @@ Native owns one fresh process group/ephemeral 127.0.0.1 listener (Windows [Job O
 
 Only local setup has Settings/auth IPC. Trainer/remote pages have none except admitted smoke's closed correlated results. Fixed ChatGPT usage opener is not generic; external navigation/new windows refuse. Second launch focuses singleton and ignores arguments, no second writer. Startup bound 90s, actionable setup on failure without hidden retry.
 
-Quit stops hourly admission/timers and cooperatively cancels automatic Sync. It drains HTTP/Next≤5s and bounds owned-group termination≤8s; never stop Ollama/unrelated listeners. Host death closes liveness pipe. Cancellation is not rollback: committed turns/plans/checkpoints persist; unfinished work may remain. Force-kill/power loss can leave leases needing exact inspection. Relaunch reads stored state.
+Quit stops hourly admission/timers and cooperatively cancels automatic Sync. It drains HTTP/Next≤5s and bounds owned-group termination≤8s; never stop Ollama/unrelated listeners. Host death closes liveness pipe. Cancellation is not rollback: committed turns/plans/checkpoints persist; unfinished work may remain. Force-kill or power loss releases the writer lock with the process. Relaunch reads stored state.
 
 ### Trainer window geometry
 

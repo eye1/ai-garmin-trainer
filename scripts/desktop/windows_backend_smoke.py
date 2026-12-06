@@ -4,8 +4,9 @@
 Drives the packaged node.exe + runtime.cjs exactly as the native host does:
 fresh-only database initialization over the private pipe, a synthetic
 activation frame (authored placeholder key, offline), nonce-bound loopback
-readiness, writer-lease admission, a second-writer refusal while held, then
-stdin-EOF graceful stop with lease settlement and no orphaned process. No
+readiness, writer-lock admission, a second-writer refusal while held,
+stdin-EOF graceful stop with lock release, then a hard kill whose lock the OS
+releases so the next start is admitted. No
 network service, credential, private data, installer or native window is used.
 Readiness is reported separately from the behaviour checks.
 """
@@ -20,6 +21,8 @@ import sys
 import tempfile
 import time
 import uuid
+
+import writer_lock
 
 TIMEOUT = 90
 
@@ -125,13 +128,12 @@ def main():
             if status == 200:
                 raise AssertionError('Foreign identity accepted')
             outcome['checks']['nonceIdentity'] = 'passed'
-            lease = Path(str(database) + '.trainer-writer')
-            if json.loads(lease.read_text()).get('pid') != child.pid:
-                raise AssertionError('Writer lease not owned by the backend')
+            if not writer_lock.held(database):
+                raise AssertionError('Writer lock not held by the running backend')
             status, _, body = request(port, '/api/summary', nonce)
             if status != 200:
                 raise AssertionError('Persisted summary route failed: ' + str(status))
-            outcome['checks']['writerLeaseAndPersistedRead'] = 'passed'
+            outcome['checks']['writerLockAndPersistedRead'] = 'passed'
             second, _, refused = start(node, runtime, frame, root)
             try:
                 second_code = second.wait(timeout=TIMEOUT)
@@ -139,12 +141,12 @@ def main():
                 if second.poll() is None:
                     second.kill()
             if refused.get('type') == 'ready' or second_code == 0:
-                raise AssertionError('Second writer admitted while the lease was held')
+                raise AssertionError('Second writer admitted while the lock was held')
             outcome['checks']['secondWriterRefused'] = refused.get('code', 'refused')
             child.stdin.close()
             code = child.wait(timeout=TIMEOUT)
-            if lease.exists():
-                raise AssertionError('Lease not settled on graceful stop')
+            if writer_lock.held(database):
+                raise AssertionError('Writer lock still held after graceful stop')
             outcome['checks']['gracefulStopSettlement'] = f'passed (exit {code})'
             restarted, _, again = start(node, runtime, frame, root)
             try:
@@ -152,8 +154,20 @@ def main():
                     raise AssertionError('Restart after settlement did not reach readiness')
                 outcome['checks']['restartAfterSettlement'] = 'passed'
             finally:
-                restarted.stdin.close()
+                restarted.kill()
                 restarted.wait(timeout=TIMEOUT)
+            if writer_lock.held(database):
+                raise AssertionError('Writer lock outlived the killed backend')
+            recovered, _, after_kill = start(node, runtime, frame, root)
+            try:
+                if after_kill.get('type') != 'ready':
+                    raise AssertionError(
+                        'Start after a killed backend was refused: ' + json.dumps(after_kill)[:200]
+                    )
+                outcome['checks']['restartAfterKill'] = 'passed'
+            finally:
+                recovered.stdin.close()
+                recovered.wait(timeout=TIMEOUT)
         finally:
             if child.poll() is None:
                 child.kill()

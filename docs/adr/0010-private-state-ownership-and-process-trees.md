@@ -10,6 +10,7 @@ The native host and its Node backend share private files, locks and a process tr
 - **Pinned traversal.** A directory is pinned by handle. No component may be a link or reparse point, and every component must be a safe ancestor. Creation is exclusive and never replaces an existing object. Per-directory locks are exclusive and fail closed under contention. They are released on handle close, including process death, and are never stolen.
 - **Liveness without signals.** The backend keeps the native stdin pipe open. EOF means the parent is gone and, on Windows, is also the graceful quit request. The host shares its kill-on-close job with the process, so exit after settlement ends every owned descendant.
 - **Settle, then stop.** On SIGKILL no exit hook runs. The process synchronously settles its exact leases, then stops its owned group in the same callback. A child may keep its tree alive after host loss, so it can settle owned state before its descendants stop.
+- **Database writer lock is OS-held.** The single-writer guard is an exclusive SQLite lock on `<database>.trainer-lock`, held for the writer's lifetime. It needs no exit hook: the OS releases it when the process ends, so a crash, kill or power loss never leaves a lock that blocks the next start. The file may remain and carries no ownership.
 
 ## Consequences
 

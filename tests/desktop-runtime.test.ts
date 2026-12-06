@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { activateConfiguration } from "./desktop-configuration-fixture";
@@ -17,6 +17,7 @@ import { acceptsDesktopRequest } from "../scripts/desktop/http-policy";
 import { assertDesktopDatabase } from "../src/lib/db/desktop-preflight";
 import {
   acquireDatabaseWriter,
+  ownsDatabaseWriter,
   releaseDatabaseWritersForProcessExit,
 } from "../src/lib/db/writer-ownership";
 import { migrateDatabase } from "../src/lib/db/migrations";
@@ -307,14 +308,54 @@ describe("desktop database admission", () => {
     symlinkSync(path, alias);
     expect(() => assertDesktopDatabase(alias)).toThrow();
   });
-  it("never steals a stale/unknown lease or follows its alias", () => {
+  it("ignores a leftover lock or legacy lease file that no live process holds", () => {
     const path = join(directory(), "copy.sqlite");
-    const lease = `${path}.trainer-writer`;
-    writeFileSync(lease, "unknown owner", { mode: 0o600 });
-    expect(() => acquireDatabaseWriter(path)).toThrow(/lease/);
-    expect(readFileSync(lease, "utf8")).toBe("unknown owner");
+    writeFileSync(`${path}.trainer-lock`, "", { mode: 0o600 });
+    writeFileSync(
+      `${path}.trainer-writer`,
+      "legacy lease from an older build",
+      {
+        mode: 0o600,
+      },
+    );
+    const release = acquireDatabaseWriter(path);
+    releases.push(release);
+    expect(ownsDatabaseWriter(path)).toBe(true);
+    expect(readFileSync(`${path}.trainer-writer`, "utf8")).toBe(
+      "legacy lease from an older build",
+    );
   });
-  it("shares canonical source ownership across parent aliases and module reloads without extra exit listeners", async () => {
+  it("refuses while another live process holds the lock and admits once it is killed", async () => {
+    const path = join(directory(), "held.sqlite");
+    const holder = spawn(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "-e",
+        "import('./src/lib/db/writer-ownership.ts').then((m) => { m.acquireDatabaseWriter(process.argv[1]); process.stdout.write('held'); setInterval(() => {}, 1000); })",
+        path,
+      ],
+      { cwd: process.cwd(), stdio: ["ignore", "pipe", "ignore"] },
+    );
+    try {
+      await new Promise<void>((resolve, reject) => {
+        holder.stdout!.once("data", () => resolve());
+        holder.once("exit", () => reject(new Error("holder exited")));
+      });
+      expect(() => acquireDatabaseWriter(path)).toThrow(
+        /Another Outbeat window or database tool is using this database/,
+      );
+      expect(ownsDatabaseWriter(path)).toBe(false);
+    } finally {
+      holder.kill("SIGKILL");
+      await new Promise((resolve) => holder.once("exit", resolve));
+    }
+    const release = acquireDatabaseWriter(path);
+    releases.push(release);
+    expect(ownsDatabaseWriter(path)).toBe(true);
+  });
+  it("shares canonical ownership across parent aliases and module reloads without extra exit listeners", async () => {
     const root = directory();
     const actual = join(root, "source.sqlite");
     const alias = join(root, "directory-alias");
@@ -325,44 +366,27 @@ describe("desktop database admission", () => {
     vi.resetModules();
     const fresh = await import("../src/lib/db/writer-ownership");
     expect(() => fresh.acquireDatabaseWriter(actual)).not.toThrow();
+    expect(fresh.ownsDatabaseWriter(actual)).toBe(true);
     expect(process.listenerCount("exit")).toBe(listeners);
-    expect(existsSync(`${actual}.trainer-writer`)).toBe(true);
   });
-  it("settles current process leases before hard exit without stealing replacements", () => {
-    const own = join(directory(), "owned.sqlite");
-    const changed = join(directory(), "changed.sqlite");
-    releases.push(acquireDatabaseWriter(own), acquireDatabaseWriter(changed));
-    writeFileSync(`${changed}.trainer-writer`, "foreign replacement", {
-      mode: 0o600,
-    });
-    releaseDatabaseWritersForProcessExit();
-    expect(existsSync(`${own}.trainer-writer`)).toBe(false);
-    expect(readFileSync(`${changed}.trainer-writer`, "utf8")).toBe(
-      "foreign replacement",
-    );
-    releaseDatabaseWritersForProcessExit();
-    expect(readFileSync(`${changed}.trainer-writer`, "utf8")).toBe(
-      "foreign replacement",
-    );
-  });
-  it("an old release callback cannot delete a later process-local lease", () => {
+  it("process exit releases every held lock and an old release callback cannot drop a later lock", () => {
     const path = join(directory(), "restart.sqlite");
     const old = acquireDatabaseWriter(path);
     releaseDatabaseWritersForProcessExit();
+    expect(ownsDatabaseWriter(path)).toBe(false);
     const current = acquireDatabaseWriter(path);
     releases.push(current);
-    const identity = readFileSync(`${path}.trainer-writer`, "utf8");
     old();
-    expect(readFileSync(`${path}.trainer-writer`, "utf8")).toBe(identity);
+    expect(ownsDatabaseWriter(path)).toBe(true);
     releaseDatabaseWritersForProcessExit();
-    expect(existsSync(`${path}.trainer-writer`)).toBe(false);
+    expect(ownsDatabaseWriter(path)).toBe(false);
   });
-  it("releases only its exact owned lease", () => {
+  it("release frees the lock for the next owner", () => {
     const path = join(directory(), "new.sqlite");
     const release = acquireDatabaseWriter(path);
-    releases.push(release);
-    expect(existsSync(`${path}.trainer-writer`)).toBe(true);
+    expect(ownsDatabaseWriter(path)).toBe(true);
     release();
-    expect(existsSync(`${path}.trainer-writer`)).toBe(false);
+    expect(ownsDatabaseWriter(path)).toBe(false);
+    releases.push(acquireDatabaseWriter(path));
   });
 });
