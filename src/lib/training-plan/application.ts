@@ -65,7 +65,9 @@ export function createTrainingPlan(
     if (snapshot && !sameTrainingPlan(current.plan, snapshot.plan))
       return reject("training_plan_changed_read_again");
     let contentMarkdown = args.contentMarkdown;
-    if (args.edits) {
+    if (args.edits && args.contentMarkdown) {
+      if (current.plan) return reject("plan_save_mode_ambiguous");
+    } else if (args.edits) {
       if (!current.plan || !snapshot)
         return reject("complete_plan_read_required");
       const edited = applyPlanEdits(current.plan.contentMarkdown, args.edits);

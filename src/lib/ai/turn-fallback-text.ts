@@ -70,6 +70,8 @@ function genericToolLimitationText(steps: TrainerToolStep[]): string | null {
         "The proposed edits did not match unique, non-overlapping text in the plan. Read it again and choose exact distinct passages.",
       invalid_plan_content_length:
         "The proposed plan was empty or exceeded the supported length. Keep the plan nonempty and within 32,000 characters.",
+      plan_save_mode_ambiguous:
+        "The save sent both a complete document and edits for the existing plan, so it was unclear which to apply.",
       malformed_input:
         "The save arguments were invalid. Use either exact edits or a complete document for an explicitly requested creation or replacement, not both.",
     };

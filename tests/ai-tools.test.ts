@@ -175,6 +175,18 @@ describe("trainer tool registry schemas", async () => {
         contentMarkdown: " ",
       }).success,
     ).toBe(false);
+    expect(
+      trainerToolInputSchemas.saveTrainingPlan.safeParse({
+        contentMarkdown: "# Week 1",
+        edits: [{ oldText: "a", newText: "b" }],
+      }).success,
+    ).toBe(true);
+    expect(
+      trainerToolInputSchemas.saveTrainingPlan.safeParse({
+        contentMarkdown: "# Week 1",
+        notes: "extra",
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects removed fixed-analysis and generated-script tools", () => {

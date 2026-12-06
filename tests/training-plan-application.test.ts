@@ -280,6 +280,31 @@ describe("synchronous use cases with supplied ports", () => {
       plan: { title: "Plan" },
     });
   });
+  it("creates the first plan from full content even when the model also sends edits", () => {
+    const empty = fixture(null);
+    expect(
+      empty.app.saveGuarded({
+        contentMarkdown: "# Week 1\n- Easy hike",
+        edits: [{ oldText: "anything", newText: "else" }],
+      }),
+    ).toMatchObject({
+      ok: true,
+      plan: { contentMarkdown: "# Week 1\n- Easy hike" },
+    });
+  });
+  it("refuses an ambiguous full-content-plus-edits save of an existing plan with no write", () => {
+    const { app, journal } = fixture();
+    expect(
+      app.saveGuarded(
+        {
+          contentMarkdown: "Replacement",
+          edits: [{ oldText: "Beta", newText: "Updated" }],
+        },
+        planStatus(original, 0),
+      ),
+    ).toEqual({ ok: false, reason: "plan_save_mode_ambiguous" });
+    expect(journal).not.toContain("persist");
+  });
   it("rejects every changed snapshot field before writes regardless of prose", () => {
     for (const key of ["title", "contentMarkdown", "revisedAt"] as const) {
       const { app, journal } = fixture();
