@@ -1,7 +1,6 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 import type Database from "better-sqlite3";
 import type { KpiMeasurementWindow } from "../src/lib/weekly/kpi-contracts";
 import { validateRecipeSql } from "../src/lib/ai/analytics/policy";
@@ -43,7 +42,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.stubEnv(
     "DATABASE_PATH",
-    join(mkdtempSync(join(tmpdir(), "kpi-recipe-")), "authored.sqlite"),
+    join(testTempDirectory("kpi-recipe-"), "authored.sqlite"),
   );
 });
 afterEach(() => {

@@ -1,14 +1,13 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 
 const key = "chat.active_conversation.v1";
 beforeEach(() => {
   vi.resetModules();
   vi.stubEnv(
     "DATABASE_PATH",
-    join(mkdtempSync(join(tmpdir(), "selection-")), "test.sqlite"),
+    join(testTempDirectory("selection-"), "test.sqlite"),
   );
 });
 afterEach(async () => {
@@ -91,7 +90,7 @@ it("restores off-page saved IDs and legitimate default after connection/relaunch
   vi.resetModules();
   vi.stubEnv(
     "DATABASE_PATH",
-    join(mkdtempSync(join(tmpdir(), "selection-other-")), "other.sqlite"),
+    join(testTempDirectory("selection-other-"), "other.sqlite"),
   );
   expect(
     await (

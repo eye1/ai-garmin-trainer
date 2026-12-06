@@ -1,13 +1,12 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 
 beforeEach(() => {
   vi.resetModules();
   vi.stubEnv(
     "DATABASE_PATH",
-    join(mkdtempSync(join(tmpdir(), "sql-contract-")), "test.sqlite"),
+    join(testTempDirectory("sql-contract-"), "test.sqlite"),
   );
 });
 afterEach(async () => {

@@ -1,7 +1,8 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import type Database from "better-sqlite3";
+import { testTempDirectory } from "./temp-directory";
+let openedDatabase: Database.Database | undefined;
 import {
   TERRAIN_TUNING_DEFAULTS,
   TERRAIN_TUNING_RANGES,
@@ -17,6 +18,8 @@ const putTuning = (body: unknown) =>
   );
 
 afterEach(async () => {
+  if (openedDatabase?.open) openedDatabase.close();
+  openedDatabase = undefined;
   await putTuning({ reset: true });
   vi.unstubAllEnvs();
 });
@@ -68,11 +71,12 @@ it("exposes the defaults and strictly rejects invalid writes without touching cu
 it("projects equal canonical values through normalized storage, API and production tool, and recomputes on changes", async () => {
   vi.stubEnv(
     "DATABASE_PATH",
-    join(mkdtempSync(join(tmpdir(), "terrain-api-")), "test.sqlite"),
+    join(testTempDirectory("terrain-api-"), "test.sqlite"),
   );
   vi.resetModules();
   const { getDatabase } = await import("../src/lib/db/connection");
   const db = getDatabase();
+  openedDatabase = db;
   db.prepare(
     "insert into activity (id,garmin_id,sport,started_at,duration_sec,distance_meters) values ('synthetic','synthetic','walking',1,1000,1000)",
   ).run();

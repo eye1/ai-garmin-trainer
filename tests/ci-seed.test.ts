@@ -1,10 +1,10 @@
-import { chmodSync, mkdtempSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { seed } from "../scripts/ci/seed";
+import { testTempDirectory } from "./temp-directory";
 import {
   currentSchemaVersion,
   LATEST_SCHEMA_VERSION,
@@ -12,7 +12,7 @@ import {
 } from "../src/lib/db/migrations";
 
 function scratch() {
-  const root = mkdtempSync(join(tmpdir(), "ci-seed-test-"));
+  const root = testTempDirectory("ci-seed-test-");
   chmodSync(root, 0o700);
   return root;
 }

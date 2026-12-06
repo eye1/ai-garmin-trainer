@@ -3,17 +3,16 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import Database from "better-sqlite3";
 import { beforeAll, describe, expect, it } from "vitest";
+import { fileTempDirectory, testTempDirectory } from "./temp-directory";
 import { build } from "../scripts/demo/build";
 import { loadDataset } from "../scripts/demo/load";
 import { migrateDatabase } from "../src/lib/db/migrations";
@@ -36,7 +35,7 @@ const DAY = 86_400_000;
 const T0 = Date.parse("2026-03-10T00:00:00Z");
 
 function scratch() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "demo-real-test-")));
+  const root = realpathSync(testTempDirectory("demo-real-test-"));
   chmodSync(root, 0o700);
   return root;
 }
@@ -152,12 +151,18 @@ describe("real-data import helper (fabricated database)", () => {
   let temp: string;
   let before: Awaited<ReturnType<typeof backupSource>>["original"];
   let backup: Awaited<ReturnType<typeof backupSource>>;
+  const sourceScratch = realpathSync(fileTempDirectory("demo-real-test-"));
+  const backupScratch = realpathSync(
+    fileTempDirectory("demo-real-test-", () => {
+      if (backup?.db.open) backup.db.close();
+    }),
+  );
 
   beforeAll(async () => {
-    temp = scratch();
+    temp = sourceScratch;
     source = join(temp, "source.sqlite");
     fabricate(source);
-    backup = await backupSource(source, scratch());
+    backup = await backupSource(source, backupScratch);
     before = backup.original;
   });
 

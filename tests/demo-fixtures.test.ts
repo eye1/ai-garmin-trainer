@@ -2,24 +2,23 @@ import {
   chmodSync,
   cpSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import Database from "better-sqlite3";
 import { beforeAll, describe, expect, it } from "vitest";
+import { fileTempDirectory, testTempDirectory } from "./temp-directory";
 import { build } from "../scripts/demo/build";
 import { validateSql } from "../src/lib/ai/analytics/policy";
 import { decodeChoice } from "../src/lib/model-settings/policy";
 import {
   FixtureError,
   loadChatScript,
-  loadDataset,
+  loadDataset as loadActualDataset,
   resolveScriptReferences,
 } from "../scripts/demo/load";
 import { garminIdFor, garminIds } from "../scripts/demo/ids";
@@ -41,9 +40,22 @@ import {
 
 const repository = resolve(import.meta.dirname, "..");
 const DATASET = "outbeat-demo";
+const committedDatasets = new Map<
+  string,
+  ReturnType<typeof loadActualDataset>
+>();
+function loadDataset(...args: Parameters<typeof loadActualDataset>) {
+  const [root, dataset, anchor, overlays] = args;
+  if (root !== repository || overlays?.length)
+    return loadActualDataset(...args);
+  const key = JSON.stringify([dataset, anchor]);
+  if (!committedDatasets.has(key))
+    committedDatasets.set(key, loadActualDataset(...args));
+  return committedDatasets.get(key)!;
+}
 
 function privateScratch() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "demo-fixtures-test-")));
+  const root = realpathSync(testTempDirectory("demo-fixtures-test-"));
   chmodSync(root, 0o700);
   return root;
 }
@@ -82,11 +94,12 @@ function refusal(action: () => unknown): FixtureError {
 
 describe("demo dataset builder", () => {
   let result: ReturnType<typeof build>;
+  const sharedScratch = realpathSync(fileTempDirectory("demo-fixtures-test-"));
   beforeAll(() => {
     result = build({
       repositoryRoot: repository,
       dataset: DATASET,
-      scratch: privateScratch(),
+      scratch: sharedScratch,
       anchor: "2026-11-30",
     });
   });
@@ -243,7 +256,7 @@ describe("demo dataset builder", () => {
   });
 
   it("refuses an existing destination, a non-private scratch and a missing dataset", () => {
-    const open = mkdtempSync(join(tmpdir(), "demo-open-"));
+    const open = testTempDirectory("demo-open-");
     chmodSync(open, 0o755);
     expect(() =>
       build({ repositoryRoot: repository, dataset: DATASET, scratch: open }),

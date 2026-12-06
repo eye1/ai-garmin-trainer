@@ -1,15 +1,14 @@
 import {
   chmodSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 import { build } from "../scripts/demo/build";
 import { FixtureError, loadDataset } from "../scripts/demo/load";
 import { readOverlays } from "../scripts/demo/overlay";
@@ -19,7 +18,7 @@ const repository = resolve(import.meta.dirname, "..");
 const ANCHOR = "2026-11-30";
 
 function directory(prefix: string) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  const root = realpathSync(testTempDirectory(prefix));
   chmodSync(root, 0o700);
   return root;
 }

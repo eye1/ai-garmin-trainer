@@ -1,15 +1,14 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type Database from "better-sqlite3";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 
 let db: Database.Database;
 beforeEach(async () => {
   vi.resetModules();
   vi.stubEnv(
     "DATABASE_PATH",
-    join(mkdtempSync(join(tmpdir(), "grade-sql-")), "test.sqlite"),
+    join(testTempDirectory("grade-sql-"), "test.sqlite"),
   );
   db = (await import("../src/lib/db/connection")).getDatabase();
   const activity = db.prepare(

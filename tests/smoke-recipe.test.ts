@@ -1,17 +1,16 @@
 import {
   chmodSync,
   linkSync,
-  mkdtempSync,
   realpathSync,
   statSync,
   symlinkSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { deriveActivitySplitHeartRates } from "../src/lib/db/split-heart-rate-repository";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 import {
   anchorTime,
   populate,
@@ -20,7 +19,7 @@ import {
 } from "../scripts/desktop/smoke_recipe";
 
 function scratch() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "smoke-recipe-test-")));
+  const root = realpathSync(testTempDirectory("smoke-recipe-test-"));
   chmodSync(root, 0o700);
   return root;
 }

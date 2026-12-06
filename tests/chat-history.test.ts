@@ -1,14 +1,17 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 
 beforeEach(() => {
   vi.resetModules();
   process.env.DATABASE_PATH = join(
-    mkdtempSync(join(tmpdir(), "trainer-chat-history-")),
+    testTempDirectory("trainer-chat-history-"),
     "test.sqlite",
   );
+});
+afterEach(async () => {
+  const { getDatabase } = await import("../src/lib/db/connection");
+  getDatabase().close();
 });
 
 describe("local chat history repository", () => {

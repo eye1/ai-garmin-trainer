@@ -12,11 +12,18 @@ const smoke = window as unknown as {
 };
 
 async function demo(step: Record<string, unknown>): Promise<Result> {
-  await smoke.__trainerSmoke({
-    requestId: "request",
-    expectedRunId: "run",
-    command: { type: "demo", step },
-  });
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  try {
+    const pending = smoke.__trainerSmoke({
+      requestId: "request",
+      expectedRunId: "run",
+      command: { type: "demo", step },
+    });
+    await vi.advanceTimersByTimeAsync(400);
+    await pending;
+  } finally {
+    vi.useRealTimers();
+  }
   return (invoke.mock.calls.at(-1)![1] as { result: Result }).result;
 }
 

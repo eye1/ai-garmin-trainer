@@ -1,18 +1,18 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TrainerToolExecutionContext } from "../src/lib/ai/tool-execution-context";
+import { testTempDirectory } from "./temp-directory";
 
 const previousPath = process.env.DATABASE_PATH;
 beforeEach(() => {
   vi.resetModules();
   process.env.DATABASE_PATH = join(
-    mkdtempSync(join(tmpdir(), "plan-wiring-")),
+    testTempDirectory("plan-wiring-"),
     "trainer.sqlite",
   );
 });
-afterEach(() => {
+afterEach(async () => {
+  (await import("../src/lib/db/connection")).getDatabase().close();
   if (previousPath === undefined) delete process.env.DATABASE_PATH;
   else process.env.DATABASE_PATH = previousPath;
 });

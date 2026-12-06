@@ -1,7 +1,6 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 import { createModelSettings } from "@/lib/model-settings/application";
 import type { ModelConfiguration } from "@/lib/model-settings/contracts";
 import { decodeChoice, priorChoice } from "@/lib/model-settings/policy";
@@ -56,7 +55,13 @@ function fixture(v2: string | null = null, legacy: string | null = null) {
     },
   };
 }
-afterEach(() => {
+let databaseUsed = false;
+afterEach(async () => {
+  if (databaseUsed) {
+    const db = (await import("@/lib/db/connection")).getDatabase();
+    if (db.open) db.close();
+    databaseUsed = false;
+  }
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.resetModules();
@@ -283,7 +288,8 @@ it.each([
 });
 
 it("persists current choice on reopen, isolates DBs and preserves original preference bytes", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trainer-choice-"));
+  const root = testTempDirectory("trainer-choice-");
+  databaseUsed = true;
   vi.stubEnv("DATABASE_PATH", join(root, "a.sqlite"));
   vi.stubEnv("OPENAI_API_KEY", "sentinel-private-secret");
   vi.stubEnv("AI_PROVIDER", "openai");
@@ -352,7 +358,8 @@ it("persists current choice on reopen, isolates DBs and preserves original prefe
   (await import("@/lib/db/connection")).getDatabase().close();
 });
 it("serves mixed-auth identity and preserves original authority across DB reopen, eligibility changes and invalid configuration", async () => {
-  const root = mkdtempSync(join(tmpdir(), "trainer-mixed-choice-"));
+  const root = testTempDirectory("trainer-mixed-choice-");
+  databaseUsed = true;
   const registrationId = "registration_11111111-1111-4111-8111-111111111111";
   const catalog = {
     version: 1,

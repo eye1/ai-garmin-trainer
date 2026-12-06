@@ -1,8 +1,7 @@
 import Database from "better-sqlite3";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 
 let primary: Database.Database;
 const opened: Database.Database[] = [];
@@ -10,7 +9,7 @@ beforeEach(async () => {
   vi.resetModules();
   vi.stubEnv(
     "DATABASE_PATH",
-    join(mkdtempSync(join(tmpdir(), "sql-adapter-")), "test.sqlite"),
+    join(testTempDirectory("sql-adapter-"), "test.sqlite"),
   );
   const { getDatabase } = await import("../src/lib/db/connection");
   primary = getDatabase();
@@ -51,7 +50,7 @@ it("uses real readonly/fileMustExist handles, query_only and the 750ms busy time
   expect(db.open).toBe(false);
   vi.stubEnv(
     "DATABASE_PATH",
-    join(mkdtempSync(join(tmpdir(), "sql-missing-")), "absent.sqlite"),
+    join(testTempDirectory("sql-missing-"), "absent.sqlite"),
   );
   expect(() => port.openQuery()).toThrow();
   expect(opened).toHaveLength(1);

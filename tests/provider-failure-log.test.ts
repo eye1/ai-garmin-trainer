@@ -2,15 +2,14 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testTempDirectory } from "./temp-directory";
 import {
   pruneProviderFailureLog,
   recordProviderFailure,
@@ -41,7 +40,7 @@ const record: ProviderFailureRecord = {
   outcome: "retry_scheduled",
 };
 beforeEach(() => {
-  dir = join(mkdtempSync(join(tmpdir(), "trainer-failure-log-")), "diag");
+  dir = join(testTempDirectory("trainer-failure-log-"), "diag");
   mkdirSync(dir, { mode: 0o700 });
   vi.stubEnv("TRAINER_DIAGNOSTICS_DIR", dir);
 });

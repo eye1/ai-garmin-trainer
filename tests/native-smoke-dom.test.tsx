@@ -51,6 +51,19 @@ const invoke = vi.fn(async (_command: string, _args: unknown) => {});
 const source = readFileSync("src-tauri/debug/smoke.js", "utf8");
 const sentinel = "T0231-smoke-unit";
 async function command(command: unknown) {
+  if (
+    command &&
+    typeof command === "object" &&
+    "type" in command &&
+    [
+      "tables",
+      "titleMemory",
+      "weeklyKpis",
+      "setViewport",
+      "captureView",
+    ].includes(String(command.type))
+  )
+    return commandWithoutSleeping(command);
   await act(async () => {
     await smoke.__trainerSmoke({
       requestId: "request",

@@ -341,7 +341,7 @@ def bearer():
 class Fixture:
     """One owned loopback server bound to a stopped synthetic run root."""
 
-    def __init__(self, root, capability):
+    def __init__(self, root, capability, *, poll_interval=0.5):
         root = Path(root)
         info = root.stat()
         if (
@@ -375,7 +375,9 @@ class Fixture:
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         self.server.daemon_threads = True
         self.port = self.server.server_address[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(
+            target=self.server.serve_forever, kwargs={'poll_interval': poll_interval}, daemon=True
+        )
 
     def start(self):
         self.thread.start()

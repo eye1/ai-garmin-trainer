@@ -75,6 +75,8 @@ Doctor and database status reports need review before sharing. They report local
 
 #### Vitest timeouts
 
+Use the shared `tests/temp-directory.ts` helper for test-created temporary folders; close SQLite handles before cleanup. Scope dashboard queries to the relevant panel or dialog while retaining role and accessible-name checks when those are the behavior under test. Existing stable DOM hooks may identify non-accessible structure; do not add product attributes solely for tests.
+
 Unit tests keep Vitest's default 5 s test timeout and default hook timeout. Use the shared `integrationTimeoutMs` from [`tests/test-timeouts.ts`](../tests/test-timeouts.ts) only on tests or hooks that run real tooling or child processes, or exercise a real cross-component deadline longer than the default. Use `integrationChildTimeoutMs` for explicit child-process limits in those tests; it is half the integration limit so two sequential launches can share the budget. Leave product deadlines and fixture values alone.
 
 A test that makes thousands of SQLite commits against its temporary database calls `skipDiskSync()` from [`tests/skip-disk-sync.ts`](../tests/skip-disk-sync.ts) in `beforeEach` instead of lengthening its timeout: every commit otherwise waits for the disk, which is slow on shared runners. Durability across a crash is not what those tests prove.
