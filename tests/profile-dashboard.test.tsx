@@ -6905,7 +6905,7 @@ describe("TrainerDashboard Training Plan section", () => {
     expect(
       await screen.findByRole("heading", { name: "Summit base" }),
     ).toBeTruthy();
-    expect(screen.getByText("Week 1")).toBeTruthy();
+    expect(await screen.findByText("Week 1")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "bad" })).toBeNull();
     expect(screen.getByText("bad")).toBeTruthy();
 

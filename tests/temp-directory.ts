@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, onTestFinished } from "vitest";
+import { releaseDatabaseWritersForProcessExit } from "../src/lib/db/writer-ownership";
 
 function createDirectory(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix));
@@ -9,7 +10,10 @@ function createDirectory(prefix: string): string {
 
 export function testTempDirectory(prefix: string): string {
   const directory = createDirectory(prefix);
-  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  onTestFinished(() => {
+    releaseDatabaseWritersForProcessExit();
+    rmSync(directory, { recursive: true, force: true });
+  });
   return directory;
 }
 
