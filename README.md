@@ -1,8 +1,15 @@
 # Outbeat
 
-https://github.com/user-attachments/assets/4ec344d4-c177-4a52-af96-faa3d8dd737c
+https://github.com/user-attachments/assets/42663b86-bad4-40a0-816e-f81630457860
 
-**Find the rhythm of your active life.** Outbeat is a private AI trainer for your Garmin data, made for hikers and anyone who would rather be outside. It runs on your computer (macOS or Windows 11), keeps your history in a local database and uses the AI model you choose.
+**Your hikes. Your goals. An AI trainer to talk it through.**
+
+Outbeat is a free, open-source desktop app for hikers and anyone who would rather be outside. It works with Garmin watches, runs on Mac and Windows 11, keeps your history in a local database on your computer and uses the AI model you choose.
+
+- **Talk to your trainer.** Ask about any hike, week or season in plain words. The trainer looks through everything your watch recorded and does the math.
+- **Set your own goals.** Tell the trainer what you want to achieve and it suggests goals for the week, each worth points. Your Garmin data fills in the score, and the trainer goes through the week with you.
+- **Every hike, remembered.** Route, heart rate and pace, with each climb and descent split out. Pick any part of a hike and see it on every chart.
+- **Rest counts too.** Sleep, resting heart rate and HRV sit next to your days out.
 
 You need a Garmin Connect account and one AI model provider.
 
@@ -24,8 +31,7 @@ _An independent open-source project, not affiliated with or endorsed by Garmin. 
 
 I use Garmin for hiking and navigation, but wanted a plan built around my own goals: climbing, longer outings, strength and consistency. So I built my own trainer that uses the data my watch already records.
 
-- **Set your own goals. Your watch remembers how it went.** Tell the trainer what you want to achieve and it suggests goals for the week, like 1,000 m of climbing or a two-and-a-half-hour outing. Anything your watch measures can be a goal. Each goal earns points, and the app checks them against your Garmin data, with lines like "Weekly ascent: 1,068 / 1,000 m → 20/20". Then the trainer goes through the week with you and drafts the next one.
-- **Any question, your whole history.** Ask which of your last three hikes was the hardest, or how you slept before a long day out. The trainer looks it up across everything you have recorded, in every activity, and does the math.
+- **Anything measurable can be a goal.** Like 1,000 m of climbing or a two-and-a-half-hour outing. The app checks each goal against your Garmin data, with lines like "Weekly ascent: 1,068 / 1,000 m → 20/20", and the trainer drafts the next week with you.
 - **No mystery numbers.** The app adds no readiness or recovery number of its own. The only points are the ones for goals you agreed, and when the trainer compares or ranks, it says what it counted and what was missing.
 - **It never asks for your Garmin password.** You create a key in Garmin Connect and paste it in. The app uses Garmin's official Personal API and can only read.
 - **Your history lives on your computer.** There is no account to create and no server behind the app. Only what a question needs is sent to the AI model you chose.
@@ -93,7 +99,7 @@ There is no auto-update. Quit the app, then install the new release the same way
 
 ### Weekly plans and goals
 
-![Trainer chat going through last week's goals and drafting the next week](docs/screenshots/chat.png)
+![Trainer chat going through last week's goals (weekly ascent, long outing, days out) and drafting the next week](docs/screenshots/chat.png)
 
 Plan each week with the trainer in chat. You agree a handful of goals, each with the points it is worth. At the end of the week the trainer reviews it with you and drafts the next one. Say "draft only, do not save" when you want to discuss a plan without saving it.
 
@@ -107,13 +113,13 @@ Progress charts show each goal, week by week, over the last one to twelve months
 
 ### Activities
 
-![A hike with its route map, heart-rate, elevation and speed charts, and time at each effort level](docs/screenshots/activity.png)
+![A hike with its summary, intensity minutes, Garmin's training effect and heart-rate, elevation and speed charts](docs/screenshots/activity.png)
 
 Search your activities and open any of them: heart rate, elevation and speed charts, time at each effort level (heart-rate zones), laps, a route map and Garmin's training effect.
 
-![A hike split into climbs, descents and rolling sections, each with distance, ascent, grade, duration, pace and average heart rate](docs/screenshots/terrain-sections.png)
+![A hike split into climbs, descents and rolling sections, with one steep climb selected, the section sliders and each section's distance, ascent, grade, duration, pace and average heart rate](docs/screenshots/terrain-sections.png)
 
-Hikes and walks are split into climbs, descents and flatter sections, each with its distance, ascent, grade, pace and average heart rate. The sections are estimated from elevation data. Use the sliders to change how short a section can be and how much the grade must change to split a climb or descent. The trainer reads the same breakdown, so you can ask where on the route your heart rate climbed.
+Hikes and walks are split into climbs, descents and flatter sections, each with its distance, ascent, grade, pace and average heart rate. The sections are estimated from elevation data. Use the sliders to change how short a section can be and how much the grade must change to split a climb or descent. Select a section to mark it on the heart-rate, elevation and speed charts and the route map. The trainer reads the same breakdown, so you can ask where on the route your heart rate climbed.
 
 ![A resort snowboard day listed run by run, with lift totals and heart rate per run](docs/screenshots/snow-runs.png)
 
