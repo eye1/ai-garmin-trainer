@@ -1157,13 +1157,13 @@ fn main() {
                 let mut setup = WebviewWindowBuilder::new(app, "setup", WebviewUrl::App("index.html".into()))
                     .title("Outbeat — isolated Settings").inner_size(900.0, 820.0)
                     .visible(false).focused(false).incognito(true).data_directory(run.descriptor.root.join("setup-profile"))
-                    .on_navigation(|url| (url.scheme() == "tauri" && url.host_str() == Some("localhost")) || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost")))
+                    .on_navigation(|url| startup::local_document(url, "/index.html"))
                     .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
                 #[cfg(any(debug_assertions, not(feature = "release-probe")))]
                 if run.descriptor.history_setup.is_some() {
                     setup = setup.initialization_script(include_str!("../debug/capture-mask.js"))
                         .initialization_script(include_str!("../debug/history-setup.js"))
-                        .on_navigation(history_setup::document);
+                        .on_navigation(|url| startup::local_document(url, "/index.html") && history_setup::document(url));
                 }
                 setup.build()?;
             }
