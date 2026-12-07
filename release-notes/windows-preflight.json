@@ -1,11 +1,14 @@
 {
   "version": "0.3.1",
-  "platforms": ["macos-arm64", "windows-x64"],
+  "platforms": [
+    "macos-arm64",
+    "windows-x64"
+  ],
   "baseline": {
     "commit": "9840ba09965c78c766a2280b297aac2233aae8b3",
     "version": "0.3.0",
     "schema": 30
   },
   "schema": 30,
-  "windowsHandsOn": true
+  "windowsHandsOn": false
 }
