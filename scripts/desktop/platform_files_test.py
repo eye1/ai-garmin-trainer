@@ -49,7 +49,7 @@ class PlatformFilesTests(unittest.TestCase):
                 '-NonInteractive',
                 '-Command',
                 "$ErrorActionPreference = 'Stop'; "
-                '$acl = Get-Acl -LiteralPath $env:OUTBEAT_PATH_DETAIL_TEST; '
+                '$acl = [System.IO.File]::GetAccessControl($env:OUTBEAT_PATH_DETAIL_TEST); '
                 '$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User; '
                 '$rules = @($acl.GetAccessRules($true, $true, $sid.GetType())); '
                 'if (-not $acl.AreAccessRulesProtected -or $rules.Count -ne 1 '
