@@ -8,6 +8,7 @@ import threading
 import time
 import unittest
 
+import ordinary_identity
 import platform_files
 
 
@@ -27,6 +28,39 @@ class PlatformFilesTests(unittest.TestCase):
             self.assertEqual(os.read(fd, 10), b'a\nb')
         finally:
             os.close(fd)
+
+    @unittest.skipUnless(platform_files.WINDOWS, 'Requires native Windows file permissions')
+    def test_path_sidecar_is_replaced_with_a_private_windows_acl(self):
+        path = self.root / ordinary_identity.PATH_DETAIL
+        path.write_text('stale')
+        context = 'a' * 64
+        entries = ['b' * 64]
+        ordinary_identity.publish_path_detail(
+            self.root, {'key': context, 'pathEntryHashes': entries}
+        )
+        self.assertEqual(ordinary_identity.read_path_detail(path, context), entries)
+        powershell = (
+            Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+        )
+        subprocess.run(
+            [
+                str(powershell),
+                '-NoProfile',
+                '-NonInteractive',
+                '-Command',
+                "$ErrorActionPreference = 'Stop'; "
+                '$acl = Get-Acl -LiteralPath $env:OUTBEAT_PATH_DETAIL_TEST; '
+                '$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User; '
+                '$rules = @($acl.GetAccessRules($true, $true, $sid.GetType())); '
+                'if (-not $acl.AreAccessRulesProtected -or $rules.Count -ne 1 '
+                '-or $rules[0].IdentityReference.Value -ne $sid.Value '
+                "-or $rules[0].IsInherited -or $rules[0].AccessControlType -ne 'Allow') "
+                "{ throw 'Expected one explicit allow rule for the current user' }",
+            ],
+            env={**os.environ, 'OUTBEAT_PATH_DETAIL_TEST': str(path)},
+            check=True,
+            timeout=20,
+        )
 
     def test_links_and_reparse_points_are_refused(self):
         target = self.root / 'target'

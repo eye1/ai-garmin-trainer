@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import stat
 import subprocess
+import tempfile
 import time
 import uuid
 
@@ -204,8 +205,8 @@ def path_entry_hashes(environment):
     return []
 
 
-def protect_windows_path_detail(path):
-    """Restrict the empty file first: Windows ignores POSIX privacy bits."""
+def write_windows_path_detail(path, data):
+    """Create with a private ACL: Windows ignores POSIX privacy bits."""
     system_root = os.getenv('SystemRoot')
     if not system_root:
         raise OSError('Windows system directory unavailable')
@@ -217,15 +218,19 @@ def protect_windows_path_detail(path):
             '-NonInteractive',
             '-Command',
             "$ErrorActionPreference = 'Stop'; "
-            '$acl = New-Object System.Security.AccessControl.FileSecurity; '
+            '$acl = [System.Security.AccessControl.FileSecurity]::new(); '
             '$acl.SetAccessRuleProtection($true, $false); '
             '$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User; '
             '$rule = [System.Security.AccessControl.FileSystemAccessRule]::new('
             "$sid, 'FullControl', 'Allow'); "
             '$acl.AddAccessRule($rule); '
-            'Set-Acl -LiteralPath $env:OUTBEAT_PATH_DETAIL_TEMP -AclObject $acl',
+            '$stream = [System.IO.FileStream]::new($env:OUTBEAT_PATH_DETAIL_TEMP, '
+            "'CreateNew', 'Write', 'None', 4096, 'None', $acl); "
+            '$writer = [System.IO.StreamWriter]::new($stream); '
+            'try { $writer.Write([Console]::In.ReadToEnd()) } finally { $writer.Dispose() }',
         ],
         env={**os.environ, 'OUTBEAT_PATH_DETAIL_TEMP': str(path)},
+        input=data,
         capture_output=True,
         check=True,
         timeout=20,
@@ -233,19 +238,20 @@ def protect_windows_path_detail(path):
 
 
 def publish_path_detail(dist, context):
-    temporary = dist / ('ordinary-path-detail-' + str(uuid.uuid4()))
-    fd = platform_files.open_nofollow(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(fd, 'w') as stream:
-            if platform_files.WINDOWS:
-                protect_windows_path_detail(temporary)
-            json.dump(
-                {'version': 1, 'context': context['key'], 'entries': context['pathEntryHashes']},
-                stream,
+    data = json.dumps(
+        {'version': 1, 'context': context['key'], 'entries': context['pathEntryHashes']}
+    ).encode('ascii')
+    with tempfile.TemporaryDirectory(dir=dist, prefix='ordinary-path-detail-') as staging:
+        temporary = Path(staging) / PATH_DETAIL
+        if platform_files.WINDOWS:
+            write_windows_path_detail(temporary, data)
+        else:
+            fd = platform_files.open_nofollow(
+                temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600
             )
+            with os.fdopen(fd, 'wb') as stream:
+                stream.write(data)
         os.replace(temporary, dist / PATH_DETAIL)
-    finally:
-        temporary.unlink(missing_ok=True)
 
 
 @stage('build-context')
