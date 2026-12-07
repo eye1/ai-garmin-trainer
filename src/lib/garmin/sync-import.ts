@@ -39,6 +39,7 @@ import {
   latestHealthDates,
   localDate,
   transitionToCoverage,
+  type LatestFreshness,
 } from "./latest-policy";
 import { dayCoverage } from "./coverage-policy";
 import { createBaselineImports } from "./baseline-import";
@@ -271,14 +272,28 @@ export function createGarminImports({
       limit && limit > shiftDate(today, -13) ? limit : shiftDate(today, -13);
     const historical = options.intent !== "latest";
     const healthToday = historical ? today : localDate(clock());
+    const rawFreshness = store.getCheckpoint(FRESHNESS_CHECKPOINT);
     let freshness = historical
       ? null
       : latestFreshness(
-          store.getCheckpoint(FRESHNESS_CHECKPOINT),
+          rawFreshness,
           store.listStoredDailyHealthDates(),
           healthToday,
           limit,
         );
+    let historyFreshness: LatestFreshness | null = null;
+    if (historical && rawFreshness !== null) {
+      try {
+        historyFreshness = latestFreshness(
+          rawFreshness,
+          [],
+          healthToday,
+          limit,
+        );
+      } catch {
+        // History can proceed without replacing unreadable latest state.
+      }
+    }
     syncOperation(store.getCheckpoint(SYNC_CHECKPOINT));
     if (!historical) latestSyncState(store.getCheckpoint(LATEST_CHECKPOINT));
     if (options.intent === "discover" && !options.interactive)
@@ -461,12 +476,12 @@ export function createGarminImports({
     let outcome: typeof state.outcome = "settled";
     let failure: string | undefined;
     let operation = "Start Garmin Sync reader";
-    const save = () => {
+    const save = (freshnessToSave = freshness) => {
       state.operations = operations;
       state.updatedAt = clock().toISOString();
       const entries: [string, string][] = [];
-      if (freshness)
-        entries.push([FRESHNESS_CHECKPOINT, JSON.stringify(freshness)]);
+      if (freshnessToSave)
+        entries.push([FRESHNESS_CHECKPOINT, JSON.stringify(freshnessToSave)]);
       entries.push([
         SYNC_CHECKPOINT,
         JSON.stringify({
@@ -540,13 +555,16 @@ export function createGarminImports({
         checkStop();
         healthDaysImported += store.upsertDailyHealth([day]);
         if (evidence.extras) store.upsertDailyExtras([evidence.extras]);
-        if (freshness)
-          freshness.days[date] = coveredHealth(
+        const dayFreshness = freshness ?? historyFreshness;
+        if (dayFreshness) {
+          const observedAt = clock();
+          dayFreshness.days[date] = coveredHealth(
             date,
-            dayCoverage(date, evidence.coverage, clock()),
-            healthToday,
-            clock(),
+            dayCoverage(date, evidence.coverage, observedAt),
+            freshness ? healthToday : localDate(observedAt),
+            observedAt,
           );
+        }
         if (historical) checked(state.health, date, healthHasMetrics(day));
         if (
           healthHasMetrics(day) &&
@@ -556,7 +574,7 @@ export function createGarminImports({
         state.unresolvedHealth = state.unresolvedHealth.filter(
           (value) => value !== date,
         );
-        save();
+        save(dayFreshness);
       } catch (error) {
         if (error instanceof SyncPause || error instanceof BatchEnd) {
           handledHealth.delete(date);

@@ -32,10 +32,7 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-async function harness(
-  account: Account,
-  options: { limit?: string; cancelAfter?: number } = {},
-) {
+async function harness(account: Account, options: { limit?: string } = {}) {
   const activityDetails =
     await import("../src/lib/db/activity-detail-repository");
   const activities = await import("../src/lib/db/activity-repository");
@@ -53,6 +50,7 @@ async function harness(
   const api = accountApi(account);
   const readers: Array<ReturnType<typeof createOfficialReader>> = [];
   const archived: Array<{ sourceTool: string; subjectId: string }> = [];
+  const saveCheckpoints = vi.fn(syncState.saveCheckpoints);
   const imports = createGarminImports({
     historyStartDate: () => options.limit,
     clock: () => new Date(),
@@ -98,7 +96,7 @@ async function harness(
       recordGarminBodyMetricsFailure:
         bodyMetrics.recordGarminBodyMetricsFailure,
       recordSyncRun: syncState.recordSyncRun,
-      saveCheckpoints: syncState.saveCheckpoints,
+      saveCheckpoints,
       upsertActivities: activities.upsertActivities,
       upsertActivityDetail: activityDetails.upsertActivityDetail,
       upsertActivityHrZoneTime: activityDetails.upsertActivityHrZoneTime,
@@ -133,7 +131,7 @@ async function harness(
     db: getDatabase(),
     FRESHNESS_CHECKPOINT,
     normalizeDailyHealth,
-    options,
+    saveCheckpoints,
   };
 }
 function populate(account: Account) {
@@ -532,6 +530,186 @@ describe("official reader composed with import and SQLite", () => {
         )
         .get(),
     ).toEqual(h.db.prepare("select count(*) as n from daily_health").get());
+  });
+
+  it.each([true, false])(
+    "reuses history coverage on next latest (existing coverage transition: %s)",
+    async (transitioned) => {
+      const account = newAccount();
+      populate(account);
+      account.days.set("2026-09-06", { hours: 14 });
+      account.days.set("2026-09-07", { hours: 25 });
+      account.days.set("2026-09-20", { hours: 14 });
+      const h = await harness(account, { limit: "2026-09-01" });
+      const { HISTORY_CHECKPOINT } =
+        await import("../src/lib/garmin/history-policy");
+      const { LATEST_CHECKPOINT } =
+        await import("../src/lib/garmin/sync-policy");
+      const freshness = () =>
+        JSON.parse(h.syncState.getCheckpoint(h.FRESHNESS_CHECKPOINT)!);
+      expect(
+        (await h.imports.runGarminSync(undefined, { intent: "latest" })).status,
+      ).toBe("completed");
+      const before = freshness();
+      before.fitActivity = "sentinel-fit";
+      if (!transitioned) delete before.coverageTransition;
+      h.syncState.saveCheckpoints([
+        [h.FRESHNESS_CHECKPOINT, JSON.stringify(before)],
+      ]);
+      const latestBytes = h.syncState.getCheckpoint(LATEST_CHECKPOINT);
+      expect(before.days["2026-09-01"]).toBeUndefined();
+      h.saveCheckpoints.mockClear();
+      expect(
+        (
+          await h.imports.runGarminSync(undefined, {
+            intent: "history",
+            interactive: true,
+          })
+        ).status,
+      ).toBe("completed");
+      const { days, ...after } = freshness();
+      expect({ ...after, days: before.days }).toEqual(before);
+      expect(h.syncState.getCheckpoint(LATEST_CHECKPOINT)).toBe(latestBytes);
+      for (let i = 1; i <= 5; i++)
+        expect(days[addDays("2026-09-01", i - 1)]).toMatchObject({
+          final: true,
+          source: "coverage",
+          coverage: "full",
+        });
+      expect(days["2026-09-06"]).toMatchObject({
+        final: false,
+        coverage: "partial",
+      });
+      expect(days["2026-09-07"]).toMatchObject({
+        final: false,
+        coverage: "unknown",
+      });
+      expect(days["2026-09-21"]).toMatchObject({ final: false });
+      const firstBatchWithOlderFinal = h.saveCheckpoints.mock.calls
+        .map(([entries]) => new Map(entries))
+        .find(
+          (batch) =>
+            JSON.parse(batch.get(h.FRESHNESS_CHECKPOINT) ?? '{"days":{}}').days[
+              "2026-09-01"
+            ]?.final,
+        );
+      expect(
+        JSON.parse(firstBatchWithOlderFinal!.get(HISTORY_CHECKPOINT)!),
+      ).toMatchObject({ health: { oldestChecked: "2026-09-01" } });
+
+      const requestStart = h.api.requests.length;
+      const archiveStart = h.archived.length;
+      vi.setSystemTime(new Date("2026-09-22T12:00:00Z"));
+      expect(
+        (await h.imports.runGarminSync(undefined, { intent: "latest" })).status,
+      ).toBe("completed");
+      const summaries = h.api.requests
+        .slice(requestStart)
+        .filter((r) => r.path.endsWith("dailysummaries"));
+      expect(summaries.map(({ query }) => query)).toEqual([
+        { startDate: "2026-09-06", endDate: "2026-09-22" },
+      ]);
+      expect(
+        h.archived
+          .slice(archiveStart)
+          .filter((entry) => entry.sourceTool === "official_daily_summary")
+          .map(({ subjectId }) => subjectId.split(":")[0])
+          .sort(),
+      ).toEqual([
+        "2026-09-06",
+        "2026-09-07",
+        "2026-09-20",
+        "2026-09-21",
+        "2026-09-22",
+      ]);
+    },
+  );
+
+  it.each([null, ' {"version":99} ', "{invalid"])(
+    "settles history without replacing absent or invalid freshness (%s)",
+    async (raw) => {
+      const account = newAccount();
+      populate(account);
+      const h = await harness(account, { limit: "2026-09-01" });
+      if (raw !== null)
+        h.syncState.saveCheckpoints([[h.FRESHNESS_CHECKPOINT, raw]]);
+      expect(
+        await h.imports.runGarminSync(undefined, {
+          intent: "history",
+          interactive: true,
+        }),
+      ).toMatchObject({ status: "completed", history: { outcome: "settled" } });
+      expect(h.syncState.getCheckpoint(h.FRESHNESS_CHECKPOINT)).toBe(raw);
+      expect(h.dailyHealth.listStoredDailyHealthDates()).toContain(
+        "2026-09-01",
+      );
+    },
+  );
+
+  it.each(["cancelled", "failed"])(
+    "keeps completed history evidence but not the unstored date when %s",
+    async (status) => {
+      const account = newAccount();
+      populate(account);
+      const h = await harness(account, { limit: "2026-09-01" });
+      await h.imports.runGarminSync(undefined, { intent: "latest" });
+      const historyTime = new Date("2026-09-21T13:00:00Z");
+      vi.setSystemTime(historyTime);
+      // Settle today's read first, then interrupt the first uncached older read.
+      const target = "2026-09-07";
+      const onProgress = ({
+        stage,
+        date,
+      }: {
+        stage: string;
+        date?: string;
+      }) => {
+        if (stage !== "health" || date !== target) return;
+        if (status === "cancelled") h.imports.requestCancel();
+        else account.failPaths.set("summary", 500);
+      };
+      const result = await h.imports.runGarminSync(onProgress, {
+        intent: "history",
+        interactive: true,
+      });
+      expect(result.status).toBe(status);
+      if (status === "failed")
+        expect(result.history?.unresolvedHealth).toContain(target);
+      const days = JSON.parse(
+        h.syncState.getCheckpoint(h.FRESHNESS_CHECKPOINT)!,
+      ).days;
+      expect(days[target]).toBeUndefined();
+      expect(h.dailyHealth.listStoredDailyHealthDates()).not.toContain(target);
+      expect(days["2026-09-21"]).toMatchObject({
+        final: false,
+        downloadedAt: historyTime.toISOString(),
+      });
+    },
+  );
+
+  it("does not finalize a UTC-ended day while it is still today locally", async () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    vi.setSystemTime(new Date("2026-09-21T01:00:00Z"));
+    const account = newAccount();
+    populate(account);
+    const h = await harness(account, { limit: "2026-09-07" });
+    await h.imports.runGarminSync(undefined, { intent: "latest" });
+    expect(
+      (
+        await h.imports.runGarminSync(undefined, {
+          intent: "history",
+          interactive: true,
+        })
+      ).status,
+    ).toBe("completed");
+    const days = JSON.parse(
+      h.syncState.getCheckpoint(h.FRESHNESS_CHECKPOINT)!,
+    ).days;
+    expect(days["2026-09-20"]).toMatchObject({
+      final: false,
+      coverage: "partial",
+      reason: "day-not-ended",
+    });
   });
 
   it("runs history through ranges: one request per range, finite progress, no per-day network loop", async () => {
