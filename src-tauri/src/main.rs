@@ -101,17 +101,20 @@ fn notify_model_settings(app: &tauri::AppHandle) {
         let _ = trainer.eval("window.dispatchEvent(new Event('trainer-live-settings-applied'));");
     }
 }
+const CHATGPT_ACTIVATION_UNKNOWN: &str =
+    "Connection saved; live activation unknown. Reload or reopen Trainer.";
+
 fn apply_chatgpt_connections(app: &tauri::AppHandle, owner: &chatgpt::Owner) -> String {
     let runtime = app.state::<Runtime>();
     let Ok(mut service) = runtime.service.try_lock() else {
-        return "Connection saved; live activation unknown. Reload or reopen Trainer.".into();
+        return CHATGPT_ACTIVATION_UNKNOWN.into();
     };
     match service.as_mut() {
         Some(service) => if service.update_chatgpt(&owner.metadata()).is_ok() {
             notify_model_settings(app);
             "Connection saved and live metadata applied. Catalog changes still require Save.".into()
         } else {
-            "Connection saved; live activation unknown. Reload or reopen Trainer.".into()
+            CHATGPT_ACTIVATION_UNKNOWN.into()
         },
         None => "Connection saved; opens with the next Trainer launch. Catalog changes still require Save.".into(),
     }
@@ -230,7 +233,7 @@ async fn chatgpt_action(
     action: String,
     registration_id: Option<String>,
     context: u64,
-) -> Result<String, String> {
+) -> Result<serde_json::Value, String> {
     private_setup_only(&window)?;
     if action == "cancel" {
         let runtime = app.state::<Runtime>();
@@ -252,7 +255,10 @@ async fn chatgpt_action(
     }
     tauri::async_runtime::spawn_blocking(move || {
         let runtime = app.state::<Runtime>();
-        if runtime.quitting.load(Ordering::SeqCst) || runtime.chatgpt_context.load(Ordering::SeqCst) != context { return Err("Connection context changed; reload before another action.".into()); }
+        let context_current = || !runtime.quitting.load(Ordering::SeqCst) && runtime.chatgpt_context.load(Ordering::SeqCst) == context;
+        if !context_current() {
+            return Err(if action == "models" { chatgpt::MODELS_CONTEXT_CHANGED } else { "Connection context changed; reload before another action." }.into());
+        }
         if action == "usage" {
             system_open::usage_page().map_err(|_| "Usage settings could not open.".to_string())?;
             return Ok("Opened ChatGPT usage settings.".into());
@@ -264,19 +270,29 @@ async fn chatgpt_action(
         match action.as_str() {
             "activate" => {
                 owner.activate(&id,scope).map_err(str::to_owned)?;
-                return Ok(format!("Active connection selected; other records are retained privately for recovery. {}", apply_chatgpt_connections(&app, &owner)));
+                return Ok(format!("Active connection selected; other records are retained privately for recovery. {}", apply_chatgpt_connections(&app, &owner)).into());
             }
-            "models" => owner.discover_models(&id,scope).map_err(str::to_owned)?,
+            "models" => {
+                let discovery = owner.discover_models(&id, scope).map_err(str::to_owned)?;
+                if !context_current() {
+                    return Err(chatgpt::MODELS_CONTEXT_CHANGED.into());
+                }
+                let activation = apply_chatgpt_connections(&app, &owner);
+                return Ok(serde_json::json!({
+                    "discovery": discovery,
+                    "activationNotice": (activation == CHATGPT_ACTIVATION_UNKNOWN).then_some(activation),
+                }));
+            }
             "disclose" => owner.disclose(&id,scope).map_err(str::to_owned)?,
             "disconnect" => {
                 let mut activation = String::new();
                 let confirmed = owner.disconnect(&id, || { if runtime.chatgpt_context.load(Ordering::SeqCst) == context && !runtime.quitting.load(Ordering::SeqCst) { activation = apply_chatgpt_connections(&app, &owner); } else { activation = "Live activation deferred after the Settings context closed.".into(); } },scope).map_err(str::to_owned)?;
-                return Ok(format!("Disconnected locally. {} {activation}", if confirmed { "Renewable session revocation confirmed." } else { "Remote revocation was not confirmed; manage access in ChatGPT settings." }));
+                return Ok(format!("Disconnected locally. {} {activation}", if confirmed { "Renewable session revocation confirmed." } else { "Remote revocation was not confirmed; manage access in ChatGPT settings." }).into());
             },
             _ => return Err("Unsupported ChatGPT action.".into()),
         }
-        if runtime.chatgpt_context.load(Ordering::SeqCst) != context || runtime.quitting.load(Ordering::SeqCst) { return Ok("Connection change committed; live activation deferred after the Settings context closed.".into()); }
-        Ok(apply_chatgpt_connections(&app, &owner))
+        if !context_current() { return Ok("Connection change committed; live activation deferred after the Settings context closed.".into()); }
+        Ok(apply_chatgpt_connections(&app, &owner).into())
     }).await.map_err(|_| "ChatGPT operation interrupted; reload committed state.".to_string())?
 }
 fn resources(app: &tauri::AppHandle) -> Result<PathBuf, &'static str> {
@@ -1141,13 +1157,13 @@ fn main() {
                 let mut setup = WebviewWindowBuilder::new(app, "setup", WebviewUrl::App("index.html".into()))
                     .title("Outbeat — isolated Settings").inner_size(900.0, 820.0)
                     .visible(false).focused(false).incognito(true).data_directory(run.descriptor.root.join("setup-profile"))
-                    .on_navigation(|url| (url.scheme() == "tauri" && url.host_str() == Some("localhost")) || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost")))
+                    .on_navigation(|url| startup::local_document(url, "/index.html"))
                     .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
                 #[cfg(any(debug_assertions, not(feature = "release-probe")))]
                 if run.descriptor.history_setup.is_some() {
                     setup = setup.initialization_script(include_str!("../debug/capture-mask.js"))
                         .initialization_script(include_str!("../debug/history-setup.js"))
-                        .on_navigation(history_setup::document);
+                        .on_navigation(|url| startup::local_document(url, "/index.html") && history_setup::document(url));
                 }
                 setup.build()?;
             }

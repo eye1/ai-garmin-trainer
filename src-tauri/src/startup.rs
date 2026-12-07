@@ -58,7 +58,7 @@ pub fn garmin_required(app: &tauri::AppHandle) -> bool {
 pub fn local_document(url: &tauri::Url, page: &str) -> bool {
     ((url.scheme() == "tauri" && url.host_str() == Some("localhost"))
         || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost")))
-        && (url.path() == page || (page == "/index.html" && url.path() == "/"))
+        && (url.path() == page || (page == "/index.html" && matches!(url.path(), "" | "/")))
         && url.query().is_none()
         && url.fragment().is_none()
 }
@@ -103,7 +103,9 @@ fn show(app: &tauri::AppHandle, label: &str) -> Result<(), &'static str> {
 }
 
 pub fn show_settings(app: &tauri::AppHandle) -> Result<(), &'static str> {
-    show(app, "setup")
+    show(app, "setup")?;
+    let _ = app.emit_to("setup", "desktop-settings-opened", ());
+    Ok(())
 }
 
 pub fn error(app: &tauri::AppHandle, message: &'static str) {
@@ -242,6 +244,38 @@ pub fn startup_quit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_document_admits_the_embedded_app_entry_only() {
+        for entry in [
+            "tauri://localhost",
+            "tauri://localhost/",
+            "tauri://localhost/index.html",
+            "http://tauri.localhost/",
+            "http://tauri.localhost/index.html",
+        ] {
+            assert!(
+                local_document(&entry.parse().unwrap(), "/index.html"),
+                "{entry}"
+            );
+        }
+        for entry in [
+            "tauri://localhost?other",
+            "tauri://localhost#other",
+            "tauri://localhost/startup.html",
+            "tauri://other/index.html",
+            "https://example.invalid/index.html",
+        ] {
+            assert!(
+                !local_document(&entry.parse().unwrap(), "/index.html"),
+                "{entry}"
+            );
+        }
+        assert!(!local_document(
+            &"tauri://localhost".parse().unwrap(),
+            "/startup.html"
+        ));
+    }
 
     #[test]
     fn settings_route_before_backend_admission() {

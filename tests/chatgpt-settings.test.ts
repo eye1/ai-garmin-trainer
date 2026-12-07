@@ -123,8 +123,18 @@ beforeEach(async () => {
       );
       return "Active connection selected";
     }
+    if (command === "chatgpt_action" && args.action === "models") {
+      const target = connections.find(
+        (item) => item.id === args.registrationId,
+      );
+      return {
+        discovery: { count: target?.models.length ?? 0, changed: false },
+      };
+    }
     if (command === "chatgpt_action" && args.action === "disclose") {
-      connections = [{ ...connection, epoch: 2, disclosed: true }];
+      connections = connections.map((item) =>
+        item.id === args.registrationId ? { ...item, disclosed: true } : item,
+      );
       return "Acknowledged";
     }
     return null;
@@ -381,6 +391,9 @@ it("switching the sole connection clears only account model selections and never
   expect(choices().map((input) => input.value)).toEqual(["exact-model"]);
   expect(choices().every((input) => !input.checked)).toBe(true);
   expect(savedEntries).toEqual([prior]);
+  await waitFor(() =>
+    expect(byId<HTMLButtonElement>("chatgpt-models").disabled).toBe(false),
+  );
   choose("exact-model");
   add();
   fireEvent.submit(byId("settings"));
@@ -483,7 +496,7 @@ it("refresh clears removed models without selecting replacements or losing still
   choose("second-model");
   invoke.mockImplementationOnce(async () => {
     connections = [{ ...connection, models: [connection.models[1]] }];
-    return "Refreshed";
+    return { discovery: { count: 1, changed: true } };
   });
   fireEvent.click(byId("chatgpt-models"));
   await waitFor(() => expect(choices()).toHaveLength(1));
@@ -541,6 +554,24 @@ it("shows first-success plan disclosure once with acknowledgment and focus retur
   await waitFor(() =>
     expect(document.activeElement).toBe(byId("chatgpt-models")),
   );
+});
+it("reopens the saved-account chooser after Settings closes and invalidates its context", async () => {
+  listeners["desktop-settings-closed"]();
+  invoke.mockClear();
+  listeners["desktop-settings-opened"]?.();
+  await waitFor(() =>
+    expect(byId<HTMLButtonElement>("chatgpt-switch").disabled).toBe(false),
+  );
+  await openSwitch();
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+    "chatgpt_context",
+    "chatgpt_connections",
+    "chatgpt_connections",
+  ]);
+  expect(invoke).toHaveBeenLastCalledWith("chatgpt_connections", {
+    switching: true,
+  });
+  expect(byId<HTMLSelectElement>("chatgpt-account").value).toBe(id);
 });
 it("Switch account starts no authorization until an explicit saved-or-new choice is continued", async () => {
   await openSwitch();
@@ -633,6 +664,192 @@ it("first connection explicitly declares new registration intent", async () => {
     }),
   );
 });
+it("loads the first model list automatically under the new Settings context", async () => {
+  connections = [];
+  await reload();
+  invoke.mockImplementationOnce(async () => {
+    connections = [{ ...connection, epoch: 2, disclosed: false, models: [] }];
+    return { registrationId: id, message: "Connection saved." };
+  });
+  invoke.mockImplementationOnce(async () => 1);
+  invoke.mockImplementationOnce(async () => structuredClone(connections));
+  invoke.mockImplementationOnce(async (command, args) => {
+    expect(command).toBe("chatgpt_action");
+    expect(args).toEqual({ action: "models", registrationId: id, context: 1 });
+    connections = [{ ...connection, epoch: 3, disclosed: false }];
+    return { discovery: { count: 2, changed: true } };
+  });
+  fireEvent.click(byId("chatgpt-connect"));
+  await waitFor(() =>
+    expect(byId<HTMLDialogElement>("chatgpt-welcome").open).toBe(true),
+  );
+  await waitFor(() => expect(choices()).toHaveLength(2));
+  expect(choices().every((input) => !input.checked)).toBe(true);
+  expect(document.activeElement).toBe(byId("chatgpt-welcome-dismiss"));
+  expect(byId("chatgpt-status").textContent).toBe(
+    "Connection saved. ChatGPT listed 2 models; 2 new to add. Model list updated.",
+  );
+  expect(
+    invoke.mock.calls.filter(
+      ([command, args]) =>
+        command === "chatgpt_action" && args.action === "models",
+    ),
+  ).toHaveLength(1);
+});
+it.each([
+  {
+    count: 2,
+    alreadyAdded: false,
+    outcome: "ChatGPT listed 2 models; 2 new to add. Model list unchanged.",
+  },
+  {
+    count: 2,
+    alreadyAdded: true,
+    outcome:
+      "ChatGPT listed 2 models; all are already in your catalog. Model list unchanged.",
+  },
+  {
+    count: 0,
+    alreadyAdded: false,
+    outcome: "ChatGPT returned no listable models. Model list updated.",
+  },
+])(
+  "distinguishes Refresh outcomes: $outcome",
+  async ({ count, alreadyAdded, outcome }) => {
+    if (alreadyAdded) {
+      savedEntries = connection.models.map(({ slug }, index) => ({
+        id: `entry_authored_${index}`,
+        provider: "chatgpt",
+        registrationId: id,
+        modelId: slug,
+      }));
+      await reload();
+    }
+    invoke.mockImplementationOnce(async () => {
+      connections = [
+        { ...connection, models: connection.models.slice(0, count) },
+      ];
+      return { discovery: { count, changed: count !== 2 } };
+    });
+    fireEvent.click(byId("chatgpt-models"));
+    expect(byId("chatgpt-status").textContent).toContain(
+      "Loading ChatGPT models",
+    );
+    await waitFor(() =>
+      expect(byId("chatgpt-status").textContent).toBe(outcome),
+    );
+    expect(byId("chatgpt-model-picker").hidden).toBe(
+      alreadyAdded || count === 0,
+    );
+  },
+);
+it.each([
+  "ChatGPT model discovery failed (network); saved connection preserved.",
+  "ChatGPT model discovery rate limited; retry later. Saved connection preserved.",
+  "ChatGPT models could not load: connection context changed. Reopen Settings.",
+])(
+  "Refresh shows the native refusal without clearing prior models: %s",
+  async (reason) => {
+    invoke.mockRejectedValueOnce(reason);
+    fireEvent.click(byId("chatgpt-models"));
+    await waitFor(() =>
+      expect(byId("chatgpt-status").textContent).toBe(reason),
+    );
+    expect(choices()).toHaveLength(2);
+  },
+);
+it("explains why Refresh cannot run if Settings loses its context", () => {
+  listeners["desktop-settings-closed"]();
+  invoke.mockClear();
+  fireEvent.click(byId("chatgpt-models"));
+  expect(byId("chatgpt-status").textContent).toContain(
+    "Connection status unavailable. Reopen Settings.",
+  );
+  expect(invoke).not.toHaveBeenCalled();
+  expect(byId<HTMLButtonElement>("chatgpt-models").disabled).toBe(true);
+});
+it("keeps sign-in and the catalog when automatic discovery fails and accepts welcome dismissal while loading", async () => {
+  const entry = {
+    id: "entry_saved",
+    provider: "chatgpt",
+    registrationId: id,
+    modelId: "exact-model",
+  };
+  savedEntries = [entry];
+  connections = [
+    { ...connection, state: "reconnect-required", planEnabled: false },
+  ];
+  await reload();
+  const connected = { ...connection, epoch: 2, disclosed: false, models: [] };
+  let rejectLoad: (reason: string) => void = () => {};
+  invoke.mockImplementationOnce(async () => {
+    connections = [connected];
+    return { registrationId: id, message: "Connection saved." };
+  });
+  invoke.mockImplementationOnce(async () => 1);
+  invoke.mockImplementationOnce(async () => structuredClone(connections));
+  invoke.mockImplementationOnce(
+    () =>
+      new Promise((_resolve, reject) => {
+        rejectLoad = reject;
+      }),
+  );
+  fireEvent.click(byId("chatgpt-connect"));
+  await waitFor(() =>
+    expect(byId("chatgpt-status").textContent).toContain(
+      "Loading ChatGPT models",
+    ),
+  );
+  expect(byId<HTMLButtonElement>("chatgpt-models").disabled).toBe(true);
+  expect(byId<HTMLButtonElement>("cancel").disabled).toBe(false);
+  expect(document.activeElement).toBe(byId("chatgpt-welcome-dismiss"));
+  fireEvent.click(byId("chatgpt-welcome-dismiss"));
+  expect(byId<HTMLDialogElement>("chatgpt-welcome").open).toBe(false);
+  rejectLoad(
+    "ChatGPT model discovery failed (network); saved connection preserved.",
+  );
+  await waitFor(() =>
+    expect(byId("chatgpt-status").textContent).toContain(
+      "Connection saved. ChatGPT model discovery failed (network)",
+    ),
+  );
+  expect(byId("chatgpt-connect").hidden).toBe(true);
+  expect(rows().map((row) => row.value)).toEqual([entry.modelId]);
+  expect(savedEntries).toEqual([entry]);
+  expect(byId("chatgpt-model-picker").hidden).toBe(true);
+  expect(document.activeElement).toBe(byId("chatgpt-models"));
+});
+it("ignores a late automatic discovery outcome after Settings closes", async () => {
+  connections = [];
+  await reload();
+  let finish: (value: unknown) => void = () => {};
+  invoke.mockImplementationOnce(async () => {
+    connections = [{ ...connection, models: [] }];
+    return { registrationId: id, message: "Connection saved." };
+  });
+  invoke.mockImplementationOnce(async () => 1);
+  invoke.mockImplementationOnce(async () => structuredClone(connections));
+  invoke.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  fireEvent.click(byId("chatgpt-connect"));
+  await waitFor(() =>
+    expect(byId("chatgpt-status").textContent).toContain(
+      "Loading ChatGPT models",
+    ),
+  );
+  listeners["desktop-settings-closed"]();
+  const calls = invoke.mock.calls.length;
+  finish({ discovery: { count: 2, changed: true } });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(invoke.mock.calls).toHaveLength(calls);
+  expect(byId<HTMLDialogElement>("chatgpt-welcome").open).toBe(false);
+  expect(choices()).toHaveLength(0);
+});
 it("identity-only state cannot add models and asks for plan consent only by explicit action", async () => {
   connections = [
     { ...connection, state: "identity-only", planEnabled: false, models: [] },
@@ -653,6 +870,30 @@ it("identity-only state cannot add models and asks for plan consent only by expl
       context: 0,
     }),
   );
+});
+it("does not load models after sign-in without plan permission", async () => {
+  connections = [];
+  await reload();
+  invoke.mockClear();
+  invoke.mockImplementationOnce(async () => {
+    connections = [
+      { ...connection, state: "identity-only", planEnabled: false, models: [] },
+    ];
+    return { registrationId: id, message: "Connection saved." };
+  });
+  fireEvent.click(byId("chatgpt-connect"));
+  await waitFor(() =>
+    expect(byId("chatgpt-status").textContent).toBe(
+      "Connection saved. Models not loaded. Enable plan permission first.",
+    ),
+  );
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+    "chatgpt_connect",
+    "chatgpt_context",
+    "chatgpt_connections",
+  ]);
+  expect(byId<HTMLDialogElement>("chatgpt-welcome").open).toBe(false);
+  expect(byId("chatgpt-model-picker").hidden).toBe(true);
 });
 it("a closed Settings window cannot show a late sign-in or select a late reused registration", async () => {
   await openSwitch();

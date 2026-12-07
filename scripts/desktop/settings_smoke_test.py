@@ -178,6 +178,8 @@ class SettingsCaptureTests(unittest.TestCase):
             [
                 {'type': 'settings', 'action': 'captureChatgptWide'},
                 {'type': 'settings', 'action': 'captureChatgptNarrow'},
+                {'type': 'settings', 'action': 'cancel'},
+                {'type': 'settings', 'action': 'open'},
                 {'type': 'settings', 'action': 'chatgptSwitch'},
                 {'type': 'settings', 'action': 'captureChatgptWide'},
                 {'type': 'settings', 'action': 'captureChatgptNarrow'},
@@ -228,7 +230,34 @@ class SettingsCaptureTests(unittest.TestCase):
             self.assertRaises(ValueError),
         ):
             settings_smoke.chatgpt_presentation(run, [])
-        self.assertEqual(run.command.call_count, 6)
+        self.assertEqual(
+            [call.args[0]['action'] for call in run.command.call_args_list],
+            [
+                'captureChatgptWide',
+                'captureChatgptNarrow',
+                'cancel',
+                'open',
+                'chatgptSwitch',
+                'captureChatgptWide',
+                'captureChatgptNarrow',
+                'chatgptNew',
+            ],
+        )
+
+    def test_chatgpt_presentation_stops_if_reopening_is_refused(self):
+        run = Mock()
+        run.command.side_effect = [{}, {}, {}, RuntimeError('open refused')]
+        with (
+            patch.object(
+                settings_smoke, 'wait_settings', return_value={'privateActionsDenied': True}
+            ),
+            self.assertRaisesRegex(RuntimeError, 'open refused'),
+        ):
+            settings_smoke.chatgpt_presentation(run, [])
+        self.assertEqual(
+            [call.args[0]['action'] for call in run.command.call_args_list],
+            ['captureChatgptWide', 'captureChatgptNarrow', 'cancel', 'open'],
+        )
 
     def test_dependency_settings_uses_live_owner_state_not_cached_renderer_origin(self):
         origin = 'http://127.0.0.1:19324'
