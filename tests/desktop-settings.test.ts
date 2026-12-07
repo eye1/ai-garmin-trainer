@@ -370,6 +370,21 @@ describe("desktop editable settings", () => {
     expect(snapshot).not.toContain("Settings");
     expect(snapshot).not.toContain("secrets");
   });
+  it("grants startup progress and recovery, but not Settings or auth IPC", () => {
+    const capability = JSON.parse(
+      readFileSync("src-tauri/capabilities/startup.json", "utf8"),
+    );
+    expect(capability.windows).toEqual(["startup"]);
+    expect(capability.remote).toBeUndefined();
+    expect(capability.permissions).toEqual([
+      "core:event:allow-listen",
+      "allow-startup-actions",
+    ]);
+    const manifest = readFileSync("src-tauri/permissions/startup.toml", "utf8");
+    expect(manifest.match(/commands.allow = (.+)/)?.[1]).toBe(
+      '["startup_status", "startup_open_settings", "startup_quit"]',
+    );
+  });
   it("refuses private setup mutation in both admitted modes and exposes no Garmin sign-in commands", () => {
     const main = readFileSync("src-tauri/src/main.rs", "utf8");
     const guard = main.slice(

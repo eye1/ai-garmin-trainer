@@ -323,8 +323,7 @@
         "auth-parent",
       ].every((id) => !byId(id)) && byId("GARMIN_API_KEY")?.value === "";
     value.notConnected =
-      byId("connection-status")?.textContent.startsWith("Not connected.") ===
-      true;
+      byId("connection-status")?.textContent === "Not connected.";
     const feedback = byId("status")?.textContent ?? "";
     value.editsCancelled = feedback.startsWith("Edits cancelled.");
     value.saved = feedback.startsWith("Settings committed.");
@@ -355,6 +354,7 @@
     "Other saved settings are pending explicit quit/reopen.",
     "ChatGPT availability was not confirmed",
     "Verification/directory durability uncertain",
+    "Garmin couldn't check the key. It was saved; use Sync → Verify connection later.",
   ];
   const styles = new Map();
   let restoreTimer;
@@ -694,7 +694,7 @@
         throw Error("Dismiss modal before another Settings action");
       const clicks = {
         connect: "connect",
-        later: "connect-later",
+        later: "garmin-back",
         save: "save",
         cancel: "cancel",
       };
@@ -1103,21 +1103,18 @@
         if (!observe().manualControlsAbsent || !observe().notConnected)
           throw Error("Unsafe capture");
         restore();
-        if (visible(byId("connect-later")) !== observe().formVisible)
+        if (visible(byId("garmin-back")) !== observe().formVisible)
           throw Error("Unexpected back action visibility");
         const root = byId("garmin-fields");
         const approved = new Map([
           [root.querySelector("legend"), "Garmin connection"],
+          [byId("connection-status"), "Not connected."],
           [
-            byId("connection-status"),
-            "Not connected. Connect now or later; chat and offline history remain available.",
-          ],
-          [
-            root.querySelector(":scope > p:not([id])"),
-            "Connect for fresh Garmin data and coaching grounded in it. Configured-provider chat and saved/offline history remain available without Garmin.",
+            byId("garmin-benefit"),
+            "Connect for fresh Garmin data and coaching grounded in it.",
           ],
           [byId("connect"), "Connect Garmin"],
-          [byId("connect-later"), "Back — keep saved connection"],
+          [byId("garmin-back"), "Back — keep saved connection"],
           [
             byId("garmin-key-link"),
             "Create a Personal API key in Garmin Connect",
@@ -1131,7 +1128,7 @@
         const stepText = [
           "Create a Personal API key in Garmin Connect.",
           "Paste it here; it is stored privately on this device.",
-          "Save, then quit and reopen Trainer to use the new connection.",
+          "Save, then quit and reopen Outbeat to use the new key.",
         ];
         if (
           steps.length !== 3 ||

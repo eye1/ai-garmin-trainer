@@ -80,11 +80,13 @@ impl Config {
                         run.descriptor.demo_replay_port.is_some() && run.verify_settings().is_ok()
                     })
             }
-            Command::HistorySettings { .. } | Command::Sync { .. } => self
-                .ordinary
-                .as_ref()
-                .map(|run| run.descriptor.history_setup.is_some())
-                .unwrap_or(false),
+            Command::HistorySettings { action } => self.ordinary.as_ref().is_some_and(|run| {
+                run.descriptor.history_setup.is_some()
+                    && action.admitted(run.descriptor.garmin_startup())
+            }),
+            Command::Sync { .. } => self.ordinary.as_ref().is_some_and(|run| {
+                run.descriptor.history_setup.is_some() && !run.descriptor.garmin_startup()
+            }),
             #[cfg(debug_assertions)]
             Command::CaptureDebug {}
             | Command::DebugKey { .. }

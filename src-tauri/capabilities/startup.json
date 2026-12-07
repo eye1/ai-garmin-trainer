@@ -1,0 +1,6 @@
+{
+  "identifier": "startup",
+  "description": "Local startup progress and recovery only.",
+  "windows": ["startup"],
+  "permissions": ["core:event:allow-listen", "allow-startup-actions"]
+}

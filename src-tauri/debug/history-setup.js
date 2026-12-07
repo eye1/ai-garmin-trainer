@@ -85,6 +85,14 @@
       firstRun: visible(byId("wizard")),
       dataStep: visible(byId("database-choice")) && visible(byId("data-step")),
       reviewStep: visible(byId("review")),
+      garminStep: visible(byId("wizard")) && visible(byId("garmin-fields")),
+      garminRequired: visible(byId("garmin-required")),
+      garminFocused: document.activeElement === byId("GARMIN_API_KEY"),
+      garminWaitingForKey: visible(byId("next")) && byId("next").disabled,
+      garminWarning:
+        visible(byId("save-warning")) &&
+        byId("save-warning").textContent ===
+          "Garmin couldn't check the key. It was saved; use Sync → Verify connection later.",
       automaticHistory:
         !byId("history-limited")?.checked &&
         date?.disabled === true &&
@@ -314,6 +322,96 @@
         case "next":
           click("next");
           break;
+        case "garminFixtureKey": {
+          const input = byId("GARMIN_API_KEY");
+          if (
+            !visible(input) ||
+            input.type !== "password" ||
+            input.value !== "" ||
+            input.disabled
+          )
+            throw Error("No empty masked Garmin field");
+          set(input, "synthetic-history-personal-api-key");
+          break;
+        }
+        case "captureGarmin": {
+          const input = byId("GARMIN_API_KEY");
+          const fields = byId("garmin-fields");
+          if (
+            !observe().garminRequired ||
+            !visible(input) ||
+            input.value !== "" ||
+            input.type !== "password"
+          )
+            throw Error("Unreviewed Garmin capture");
+          const approved = [
+            [fields.querySelector("legend"), "Garmin connection"],
+            [
+              byId("garmin-required"),
+              "Outbeat needs your Garmin Personal API key to start.",
+            ],
+            [
+              byId("garmin-paste-help"),
+              "Paste it here; it is stored privately on this device.",
+            ],
+            [
+              byId("garmin-key-link"),
+              "Create a Personal API key in Garmin Connect",
+            ],
+            [
+              byId("garmin-apply-help"),
+              observe().firstRun
+                ? "Finish checks the key before saving it."
+                : "Save, then quit and reopen Outbeat to use the new key.",
+            ],
+          ];
+          for (const [el, text] of approved)
+            if (
+              !visible(el) ||
+              el.childElementCount ||
+              el.textContent.trim() !== text
+            )
+              throw Error("Unexpected Garmin capture copy");
+          restore();
+          scroll = window.scrollY;
+          fields.scrollIntoView({ block: "start" });
+          const label = byId("garmin-key-label");
+          const keyStatus = byId("GARMIN_API_KEY-status");
+          const linkRow = byId("garmin-key-link").parentElement;
+          const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
+          if (
+            label.children.length !== 2 ||
+            label.lastElementChild !== input ||
+            text(label) !== "Garmin Personal API keyNot configured" ||
+            text(keyStatus) !== "Not configured" ||
+            linkRow.children.length !== 1 ||
+            text(linkRow) !== "Create a Personal API key in Garmin Connect."
+          )
+            throw Error("Unexpected masked key form");
+          const reveal = new Set([
+            ...approved.map(([el]) => el),
+            label,
+            keyStatus,
+            input,
+          ]);
+          if (
+            observe().firstRun &&
+            byId("step-heading").textContent === "Connect Garmin"
+          )
+            reveal.add(byId("step-heading"));
+          globalThis.__trainerCaptureMask.revealPath(reveal, {
+            mark: (el) => reveal.add(el),
+            allowText: (el) => el === label || el === linkRow,
+          });
+          for (const el of document.body.querySelectorAll("*"))
+            if (el instanceof HTMLElement)
+              style(el, "visibility", reveal.has(el) ? "visible" : "hidden");
+          globalThis.__trainerCaptureMask.assertNoRenderedLeak((el) =>
+            reveal.has(el),
+          );
+          timer = setTimeout(restore, 10000);
+          break;
+        }
         case "finish":
           if (
             !observe().firstRun ||
@@ -610,6 +708,7 @@
           "captureSummaryNarrow",
           "captureHistoryWide",
           "captureHistoryNarrow",
+          "captureGarmin",
         ].includes(action)
       )
         restore();

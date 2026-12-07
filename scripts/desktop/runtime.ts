@@ -19,6 +19,7 @@ import {
   validateSettings,
 } from "./settings";
 import { freshDatabase } from "./initialize";
+import { checkGarminKey } from "./check-garmin-key";
 import { initializeLiveConfiguration } from "../../src/lib/env";
 import { initializeChatgptOwner } from "../../src/lib/ai/chatgpt-connection";
 import { serveChatgptConnections } from "./chatgpt-connections";
@@ -271,6 +272,7 @@ function readPrivateFrame(): Promise<unknown> {
     }
     function onData(chunk: Buffer) {
       const next = Buffer.concat([bytes, chunk]);
+      chunk.fill(0);
       bytes.fill(0);
       bytes = next;
       if (bytes.length > PRIVATE_FRAME_LIMIT)
@@ -293,6 +295,19 @@ function readPrivateFrame(): Promise<unknown> {
 }
 
 async function entry(): Promise<void> {
+  if (process.argv[2] === "--check-garmin-key" && process.argv.length === 3) {
+    try {
+      const result = await checkGarminKey(await readPrivateFrame());
+      await new Promise<void>((resolve, reject) => {
+        protocol(`${JSON.stringify(result)}\n`, (error) =>
+          error ? reject(error) : resolve(),
+        );
+      });
+      process.exit(0);
+    } catch {
+      process.exit(1);
+    }
+  }
   if (
     process.argv[2] === "--initialize-database" &&
     process.argv.length === 3

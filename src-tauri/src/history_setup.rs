@@ -28,8 +28,33 @@ pub enum Action {
     CaptureSummaryNarrow,
     CaptureHistoryWide,
     CaptureHistoryNarrow,
+    GarminFixtureKey,
+    CaptureGarmin,
+    ObserveStartup,
+    CaptureStartupError,
+    OpenStartupSettings,
     Close,
 }
+impl Action {
+    pub fn admitted(&self, garmin_startup: bool) -> bool {
+        match self {
+            Self::GarminFixtureKey
+            | Self::CaptureGarmin
+            | Self::ObserveStartup
+            | Self::CaptureStartupError
+            | Self::OpenStartupSettings => garmin_startup,
+            Self::Open
+            | Self::Observe
+            | Self::UseExisting
+            | Self::Next
+            | Self::Finish
+            | Self::Save
+            | Self::DismissRestart => true,
+            _ => !garmin_startup,
+        }
+    }
+}
+
 #[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Observation {
@@ -64,6 +89,11 @@ struct Observation {
     history_date_visible: bool,
     history_date_required: bool,
     technical_controls_absent: bool,
+    garmin_step: bool,
+    garmin_required: bool,
+    garmin_focused: bool,
+    garmin_waiting_for_key: bool,
+    garmin_warning: bool,
 }
 pub fn document(url: &tauri::Url) -> bool {
     url.scheme() == "tauri"
@@ -76,7 +106,12 @@ pub fn document(url: &tauri::Url) -> bool {
 fn evaluate(window: &WebviewWindow, action: &Action) -> Result<Observation, String> {
     use objc2::{class, msg_send, runtime::AnyObject};
     let (tx, rx) = mpsc::sync_channel(1);
-    let script = format!("JSON.stringify(window.__trainerHistorySetup ? window.__trainerHistorySetup({}) : {{ok:true,ready:false,formValid:false,firstRun:false,dataStep:false,reviewStep:false,automaticHistory:false,legacyLimit:false,savedForNextLaunch:false,saveSubmitted:false,saveRequested:false,historyValidationBlocked:false,historyBadInput:false,historyValueMissing:false,otherValidationBlocked:false,documentVisible:false,formConnected:false,saveRejected:false,settingsUnavailable:false,commandPermissionDenied:false,commandArgumentsInvalid:false,privateControlsAbsent:false,summaryOn:false,summaryOff:false,autoSyncOn:false,autoSyncOff:false,summaryScalar:false,summaryBound:false,historyDateVisible:false,historyDateRequired:false,technicalControlsAbsent:false}})", serde_json::to_string(action).map_err(|_| "Action encoding")?);
+    let pending = serde_json::to_string(&Observation {
+        ok: true,
+        ..Default::default()
+    })
+    .map_err(|_| "Readiness encoding")?;
+    let script = format!("JSON.stringify(window.__trainerHistorySetup ? window.__trainerHistorySetup({}) : {pending})", serde_json::to_string(action).map_err(|_| "Action encoding")?);
     let script = std::ffi::CString::new(script).map_err(|_| "Action encoding")?;
     window
         .with_webview(move |webview| {
@@ -133,6 +168,49 @@ fn pending_document() -> Result<Value, String> {
     Ok(value)
 }
 
+fn visible(app: &tauri::AppHandle, label: &str) -> bool {
+    app.get_webview_window(label)
+        .is_some_and(|window| window.is_visible().unwrap_or(false))
+}
+
+fn startup_window(app: &tauri::AppHandle) -> Result<WebviewWindow, String> {
+    let window = app
+        .get_webview_window("startup")
+        .ok_or("Startup window unavailable")?;
+    let url = window.url().map_err(|_| "Startup document unavailable")?;
+    if !crate::startup::local_document(&url, "/startup.html") || !visible(app, "startup") {
+        return Err("Visible local startup document required".into());
+    }
+    Ok(window)
+}
+
+fn capture_startup(
+    app: &tauri::AppHandle,
+    run: &crate::isolated_run::Admission,
+    id: &str,
+) -> Result<std::path::PathBuf, String> {
+    run.verify()?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    let window = loop {
+        match startup_window(app) {
+            Ok(window) => break window,
+            Err(error) if std::time::Instant::now() >= deadline => return Err(error),
+            Err(_) => std::thread::sleep(Duration::from_millis(25)),
+        }
+    };
+    crate::dev_bridge::capture::wait_for_viewport(&window, None)?;
+    let bytes = crate::dev_bridge::capture::masked_png(&window)?;
+    crate::dev_bridge::capture::publish(&run.descriptor.root.join("screenshots"), id, &bytes)
+}
+
+#[cfg(target_os = "macos")]
+pub fn capture_startup_progress(
+    app: &tauri::AppHandle,
+    run: &crate::isolated_run::Admission,
+) -> Result<(), String> {
+    capture_startup(app, run, &run.boot).map(|_| ())
+}
+
 pub fn execute(app: &tauri::AppHandle, action: Action) -> Result<Value, String> {
     let run = app
         .try_state::<std::sync::Arc<crate::isolated_run::Admission>>()
@@ -141,6 +219,38 @@ pub fn execute(app: &tauri::AppHandle, action: Action) -> Result<Value, String> 
         return Err("History setup scope required".into());
     }
     run.verify()?;
+    if !action.admitted(run.descriptor.garmin_startup()) {
+        return Err("History action is outside this authored scope".into());
+    }
+    if matches!(
+        action,
+        Action::ObserveStartup | Action::CaptureStartupError | Action::OpenStartupSettings
+    ) {
+        use crate::startup::Stage;
+        let stage = *app
+            .state::<crate::Runtime>()
+            .startup
+            .lock()
+            .map_err(|_| "Startup status unavailable")?;
+        if matches!(action, Action::ObserveStartup) {
+            return Ok(
+                json!({"ok":true, "startupVisible":visible(app, "startup"), "settingsVisible":visible(app, "setup"), "trainerVisible":visible(app, "trainer"), "error":matches!(stage, Stage::Error(_))}),
+            );
+        }
+        if !matches!(stage, Stage::Error(_)) {
+            return Err("Startup error required".into());
+        }
+        if matches!(action, Action::CaptureStartupError) {
+            let path = capture_startup(app, &run, &uuid::Uuid::new_v4().to_string())?;
+            return Ok(
+                json!({"ok":true, "capture":path, "boundary":"local startup error document; only fixed native copy, no settings or key fields"}),
+            );
+        }
+        startup_window(app)?
+            .eval("document.getElementById('open-settings').click()")
+            .map_err(|_| "Startup Settings action unavailable")?;
+        return Ok(json!({"ok":true}));
+    }
     let Some(window) = app.get_webview_window("setup") else {
         return if matches!(action, Action::Observe) {
             pending_document()
@@ -177,7 +287,10 @@ pub fn execute(app: &tauri::AppHandle, action: Action) -> Result<Value, String> 
         || matches!(action, Action::UseExisting)
             && !matches!(
                 run.descriptor.history_setup,
-                Some(crate::isolated_run::HistorySetup::UseExisting)
+                Some(
+                    crate::isolated_run::HistorySetup::UseExisting
+                        | crate::isolated_run::HistorySetup::GarminStartup
+                )
             )
     {
         return Err("Wrong first-run selection scope".into());
@@ -189,9 +302,10 @@ pub fn execute(app: &tauri::AppHandle, action: Action) -> Result<Value, String> 
             | Action::CaptureSummaryNarrow
             | Action::CaptureHistoryWide
             | Action::CaptureHistoryNarrow
+            | Action::CaptureGarmin
     ) {
         let capture = &window;
-        let resize = if matches!(action, Action::Capture) {
+        let resize = if matches!(action, Action::Capture | Action::CaptureGarmin) {
             None
         } else {
             let previous = window
@@ -274,6 +388,8 @@ mod tests {
             "historyDateVisible",
             "historyDateRequired",
             "technicalControlsAbsent",
+            "garminRequired",
+            "garminWarning",
         ] {
             let mut invalid = value.clone();
             invalid[key] = json!("private text");
@@ -285,6 +401,18 @@ mod tests {
     }
     #[test]
     fn actions_results_and_local_document_are_closed() {
+        for action in [
+            Action::GarminFixtureKey,
+            Action::CaptureGarmin,
+            Action::ObserveStartup,
+            Action::CaptureStartupError,
+            Action::OpenStartupSettings,
+        ] {
+            assert!(action.admitted(true));
+            assert!(!action.admitted(false));
+        }
+        assert!(!Action::CreateNew.admitted(true));
+        assert!(serde_json::from_value::<Action>(json!({"garminFixtureKey":"private"})).is_err());
         for action in ["input", "auth", "mfa", "adopt", "picker", "eval"] {
             assert!(serde_json::from_value::<Action>(json!(action)).is_err());
         }

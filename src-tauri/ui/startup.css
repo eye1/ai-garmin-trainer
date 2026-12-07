@@ -1,0 +1,87 @@
+:root {
+  color-scheme: dark;
+  background: #16131c;
+  color: #f6ece4;
+  font:
+    15px/1.45 "Avenir Next",
+    system-ui,
+    sans-serif;
+}
+body {
+  margin: 0;
+}
+main {
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 100vh;
+  padding: 18px 24px;
+  text-align: center;
+}
+img {
+  border-radius: 12px;
+}
+p {
+  margin: 10px 0;
+}
+h1 {
+  font-family: "Iowan Old Style", "New York", ui-serif, Georgia, serif;
+  font-size: 21px;
+  margin: 8px 0 0;
+}
+#detail {
+  color: #bda9ad;
+  font-size: 14px;
+}
+.progress-bar {
+  display: block;
+  width: 112px;
+  height: 4px;
+  margin: 14px auto 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #3c303d;
+}
+.progress-bar::before {
+  display: block;
+  width: 38%;
+  height: 100%;
+  background: #f2a66b;
+  border-radius: inherit;
+  content: "";
+  animation: slide 1.15s ease-in-out infinite alternate;
+}
+@keyframes slide {
+  to {
+    transform: translateX(163%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-bar::before {
+    animation: none;
+    transform: translateX(82%);
+  }
+}
+.actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+button {
+  padding: 7px 14px;
+  border: 1px solid #f2a66b;
+  border-radius: 6px;
+  background: #f2a66b;
+  color: #22140d;
+  cursor: pointer;
+  font: inherit;
+}
+#quit {
+  background: transparent;
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid #f6c48a;
+  outline-offset: 3px;
+}

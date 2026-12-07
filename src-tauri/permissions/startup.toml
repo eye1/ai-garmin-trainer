@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-startup-actions"
+description = "Read startup progress, open Settings after an error, or quit."
+commands.allow = ["startup_status", "startup_open_settings", "startup_quit"]

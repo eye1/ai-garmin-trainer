@@ -27,26 +27,35 @@ pub struct FinishInput {
 pub struct Snapshot {
     pub id: String,
     pub eligible: bool,
+    pub requires_garmin: bool,
     pub database: String,
     pub database_committed: bool,
     pub settings_committed: bool,
 }
+#[derive(Serialize)]
+pub struct FinishResult {
+    pub message: String,
+    pub warning: Option<&'static str>,
+}
+
 pub struct State {
     pub id: String,
     pub eligible: bool,
     pub root: PathBuf,
     pub database: Option<OwnedDatabase>,
     pub settings_committed: bool,
+    pub garmin_warning: Option<&'static str>,
     pub saved_settings: Option<OwnedSettings>,
 }
 impl State {
-    pub fn new(settings: &Path, root: PathBuf) -> Self {
+    pub fn new(settings: Option<&Path>, root: PathBuf) -> Self {
         Self {
             id: uuid::Uuid::new_v4().to_string(),
-            eligible: matches!(fs::symlink_metadata(settings), Err(e) if e.kind() == std::io::ErrorKind::NotFound),
+            eligible: settings.is_some_and(|path| matches!(fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)),
             root,
             database: None,
             settings_committed: false,
+            garmin_warning: None,
             saved_settings: None,
         }
     }
@@ -54,6 +63,7 @@ impl State {
         Snapshot {
             id: self.id.clone(),
             eligible: self.eligible,
+            requires_garmin: true,
             database: self
                 .database
                 .as_ref()
@@ -179,6 +189,9 @@ impl OwnedDatabase {
         Ok(())
     }
 }
+pub const BUNDLED_TIMEOUT: &str =
+    "Setup resources timed out; inspect retained commit state before retry.";
+
 pub fn bundled(
     resources: &Path,
     mode: &str,
@@ -224,9 +237,7 @@ pub fn bundled(
                 );
             }
             if Instant::now() >= deadline {
-                return Err(
-                    "Setup resources timed out; inspect retained commit state before retry.",
-                );
+                return Err(BUNDLED_TIMEOUT);
             }
             if let Some(exit) = child.try_wait().map_err(|_| "Setup interrupted.")? {
                 return Ok(exit.success());
@@ -259,7 +270,7 @@ fn refusal(bytes: &[u8]) -> &'static str {
     match value["code"].as_str().unwrap_or("") {
         "provider-key" => "Setup refused a provider API key. Paste only the key itself, without spaces, line breaks or placeholder text.",
         "provider-key-missing" => "Setup needs the API key for the selected provider.",
-        "garmin-key" => "Setup refused the Garmin key. Paste only the key, without spaces, or continue without Garmin.",
+        "garmin-key" => "Setup refused the Garmin key. Paste only the key, without spaces.",
         "history-date" => "History date must be a calendar date no later than today.",
         "chat-catalog" => "Setup refused the chat model list. Give each entry a provider and a model ID.",
         "endpoint" => "Setup refused an endpoint. Use HTTP without credentials, query or fragment; Ollama must be local.",
@@ -409,12 +420,13 @@ mod tests {
     fn genuine_absence_only_and_owned_identity() {
         let root = root();
         let settings = root.join("settings.json");
-        assert!(State::new(&settings, root.clone()).eligible);
+        assert!(State::new(Some(&settings), root.clone()).eligible);
+        assert!(!State::new(None, root.clone()).eligible);
         symlink(root.join("missing"), &settings).unwrap();
-        assert!(!State::new(&settings, root.clone()).eligible);
+        assert!(!State::new(Some(&settings), root.clone()).eligible);
         fs::remove_file(&settings).unwrap();
         fs::write(&settings, "unsupported").unwrap();
-        assert!(!State::new(&settings, root.clone()).eligible);
+        assert!(!State::new(Some(&settings), root.clone()).eligible);
         let parent = Parent::open(&root, false).unwrap();
         let part = name("fresh ü.sqlite".as_ref()).unwrap();
         let file = parent.create(&part).unwrap();

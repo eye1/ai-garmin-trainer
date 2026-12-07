@@ -10,6 +10,7 @@ const slots = [
 let fields = [];
 let garminStatus = "not configured";
 let garminOpen = false;
+let garminRequiredAtLaunch = false;
 let onboarding = null;
 let firstRun = false;
 let step = 0;
@@ -24,6 +25,7 @@ let settingsEpoch = 0;
 let restartFocus = null;
 let noticeCloseEpoch = null;
 let savePending = false;
+let garminCheckPending = false;
 const restartDialog = byId("restart-required");
 function closeRestart() {
   noticeCloseEpoch = null;
@@ -56,7 +58,7 @@ function showNotice(restart, warning, focus) {
       .join(" "),
   );
   restartFocus = focus;
-  noticeCloseEpoch = settingsEpoch;
+  noticeCloseEpoch = garminRequiredAtLaunch ? null : settingsEpoch;
   restartDialog.showModal();
   byId("restart-dismiss").focus();
 }
@@ -956,6 +958,23 @@ function revealInvalid(event) {
     if (parent.tagName === "DETAILS") parent.open = true;
 }
 
+function needsNewGarminKey() {
+  return (
+    firstRun &&
+    !onboarding?.settingsCommitted &&
+    onboarding?.requiresGarmin !== false
+  );
+}
+function garminNeeded() {
+  return (
+    needsNewGarminKey() ||
+    (garminRequiredAtLaunch && garminStatus !== "configured")
+  );
+}
+function renderWizardNext() {
+  byId("next").disabled =
+    busy || (step === 2 && needsNewGarminKey() && garminDraft() !== "replace");
+}
 function renderStep() {
   const wizard = firstRun;
   const committed = wizard && onboarding?.settingsCommitted;
@@ -965,7 +984,7 @@ function renderStep() {
   byId("step-heading").textContent = [
     "Local data",
     "Provider",
-    "Connect Garmin or continue without Garmin",
+    "Connect Garmin",
     "Review",
   ][step];
   byId("data-step").hidden = wizard && step !== 0;
@@ -974,6 +993,7 @@ function renderStep() {
   byId("review").hidden = !wizard || step !== 3;
   byId("back").hidden = !wizard || step === 0 || committed;
   byId("next").hidden = !wizard || step === 3 || committed;
+  renderWizardNext();
   byId("save").hidden = wizard && step !== 3;
   byId("save").textContent = wizard
     ? onboarding?.settingsCommitted
@@ -999,38 +1019,43 @@ function garminDraftSummary() {
   if (intent === "clear") return "key removal pending Finish";
   return garminStatus === "configured"
     ? "key saved"
-    : "not connected (connect later in Settings)";
+    : needsNewGarminKey()
+      ? "key required"
+      : "not connected";
 }
 function renderConnection() {
   const intent = garminDraft();
-  const pending = firstRun ? "Finish" : "Save, then quit and reopen";
+  const action = firstRun ? "Finish" : "Save";
   byId("connection-status").textContent =
     intent === "replace"
-      ? `New key entered — pending ${pending}. Not yet checked with Garmin; the running connection is unchanged.`
+      ? `New key entered. ${action} checks it with Garmin before saving.`
       : intent === "clear"
-        ? `Key removal pending ${pending}. Saved history stays available.`
+        ? "Key removal pending Save. You'll need to add a key the next time Outbeat opens."
         : garminStatus === "configured"
-          ? "Key saved — not checked by opening Settings. Sync or Garmin maintenance → Verify connection checks it explicitly."
+          ? "Key saved. Use Sync → Verify connection to check it again."
           : garminStatus === "reconnect-required"
             ? "Reconnect needed: Garmin access now uses your own official Personal API key. Your saved history and earlier connection files are kept unchanged."
-            : "Not connected. Connect now or later; chat and offline history remain available.";
+            : "Not connected.";
+  byId("garmin-required").hidden = !garminNeeded();
+  byId("garmin-benefit").hidden = garminNeeded();
+  byId("connection-status").hidden =
+    garminNeeded() && garminStatus === "not configured";
+  byId("garmin-apply-help").textContent = firstRun
+    ? "Finish checks the key before saving it."
+    : "Save, then quit and reopen Outbeat to use the new key.";
+  renderWizardNext();
   byId("connect").textContent =
     garminStatus === "configured" ? "Replace Garmin key" : "Connect Garmin";
   renderGarminPresentation();
 }
 function renderGarminPresentation() {
   const focused = document.activeElement;
-  const visible = garminOpen || garminDraft() !== "unchanged";
+  const visible = garminOpen || garminNeeded() || garminDraft() !== "unchanged";
   byId("garmin-key-section").hidden = !visible;
   byId("connect").hidden = visible;
   byId("connect").disabled = busy;
-  byId("connect-later").hidden = !firstRun && !visible;
-  byId("connect-later").textContent = firstRun
-    ? garminDraft() === "replace" || garminStatus === "configured"
-      ? "Continue"
-      : "Continue without Garmin"
-    : "Back — keep saved connection";
-  byId("connect-later").disabled = busy;
+  byId("garmin-back").hidden = firstRun || garminNeeded() || !visible;
+  byId("garmin-back").disabled = busy;
   byId("garmin-key-link").toggleAttribute("aria-disabled", busy);
   if (byId("garmin-fields").contains(focused) && focused.closest("[hidden]"))
     byId("connection-status").focus();
@@ -1052,6 +1077,7 @@ function setBusy(value) {
   for (const add of document.querySelectorAll(".catalog-add"))
     add.disabled = value || committed || catalog.entries.length >= 32;
   renderHistory();
+  renderWizardNext();
   renderGarminPresentation();
   renderChatgpt();
 }
@@ -1123,7 +1149,7 @@ async function refresh() {
     renderStep();
     renderConnection();
     status.textContent = firstRun
-      ? "First run: choose new or existing data, configure a provider, connect Garmin now or later, then Finish and open Trainer."
+      ? "First run: choose new or existing data, configure a provider, connect Garmin, then Finish and open Trainer."
       : saved.saved
         ? `Saved settings loaded; keys are masked. ${saved.activation || "Live status unknown; no automatic retry."}`
         : "Existing installation recovery: settings are inaccessible or unsupported. Preserve them and reopen with a compatible build; no blank-install overwrite.";
@@ -1287,6 +1313,18 @@ async function initialize() {
   setBusy(true);
   await refresh();
   setBusy(false);
+  const showGarminRequirement = () => {
+    if (garminRequiredAtLaunch) return;
+    garminRequiredAtLaunch = true;
+    garminOpen = true;
+    renderConnection();
+    if (!byId(GARMIN_SLOT).disabled) byId(GARMIN_SLOT).focus();
+  };
+  await window.__TAURI__.event.listen(
+    "desktop-requires-garmin",
+    showGarminRequirement,
+  );
+  if ((await invoke("setup_requires_garmin")) === true) showGarminRequirement();
   await window.__TAURI__.event.listen("desktop-status", (event) => {
     if (!byId("settings").hidden) status.textContent = event.payload;
   });
@@ -1311,6 +1349,12 @@ byId("settings").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (busy || restartDialog.open || loadedRevision === null) return;
   if (firstRun && step !== 3) return;
+  if (needsNewGarminKey() && garminDraft() !== "replace") {
+    step = 2;
+    renderStep();
+    byId(GARMIN_SLOT).focus();
+    return;
+  }
   const epoch = settingsEpoch;
   const ordinarySave = !firstRun;
   const priorFocus = document.activeElement;
@@ -1318,10 +1362,21 @@ byId("settings").addEventListener("submit", async (event) => {
   let warning = null;
   let completed = false;
   savePending = ordinarySave;
+  const checking = garminDraft() === "replace";
+  garminCheckPending = checking;
+  const saveLabel = byId("save").textContent;
   setBusy(true);
-  status.textContent = firstRun
-    ? "Preparing setup and checking local configuration… Cancel retains already committed outputs."
-    : "Validating settings…";
+  const busyCopy = "Checking key with Garmin…";
+  status.textContent = checking
+    ? busyCopy
+    : firstRun
+      ? "Checking local setup… Cancel retains already committed outputs."
+      : "Validating settings…";
+  if (checking) {
+    byId("save").textContent = busyCopy;
+    byId("review-garmin").hidden = ordinarySave;
+    byId("review-garmin").textContent = busyCopy;
+  }
   const values = fieldValues();
   const catalogDraft = structuredClone(catalog);
   const keys = takeKeyUpdates();
@@ -1352,15 +1407,16 @@ byId("settings").addEventListener("submit", async (event) => {
       },
     );
     const refreshed = await refresh();
-    const message = ordinarySave ? result.message : result;
+    const message =
+      result?.message ?? "Setup settled; saved settings reloaded.";
     if (refreshed) {
       status.textContent = message;
       showRestart = ordinarySave && result.restartRequired === true;
       warning =
-        ordinarySave && typeof result.warning === "string" && result.warning
+        typeof result?.warning === "string" && result.warning
           ? result.warning
           : null;
-      completed = ordinarySave;
+      completed = ordinarySave || Boolean(warning);
     } else {
       unknownOutcome = true;
       status.textContent = `${message} Saved metadata reload failed; quit/reopen to reconcile before another write.`;
@@ -1373,6 +1429,10 @@ byId("settings").addEventListener("submit", async (event) => {
           : "Setup result unknown. Inspect native commit state; do not blindly retry.";
       try {
         await reconcileOnboarding();
+        if (checking) {
+          byId("review-garmin").textContent = status.textContent;
+          byId("review-garmin").hidden = false;
+        }
       } catch {
         status.textContent +=
           " Native operation still unknown: quit/reopen explicitly to reconcile; do not repeat Finish.";
@@ -1398,10 +1458,15 @@ byId("settings").addEventListener("submit", async (event) => {
     if (garminKey.value) garminKey.value = "";
     clearKeyDrafts();
     clearGarminDraft();
-    garminOpen = false;
+    garminOpen = garminRequiredAtLaunch && garminStatus !== "configured";
+    if (byId("save").textContent === busyCopy)
+      byId("save").textContent = saveLabel;
+    if (byId("review-garmin").textContent === busyCopy)
+      byId("review-garmin").hidden = true;
     renderConnection();
     setBusy(unknownOutcome);
     savePending = false;
+    garminCheckPending = false;
   }
   if (!completed || epoch !== settingsEpoch || restartDialog.open) return;
   if (showRestart || warning) {
@@ -1412,17 +1477,18 @@ byId("settings").addEventListener("submit", async (event) => {
         ? priorFocus
         : byId("save"),
     );
-  } else await closeSettings();
+  } else if (!garminRequiredAtLaunch) await closeSettings();
 });
 byId("back").addEventListener("click", () => {
   if (!busy && step > 0) {
+    byId("review-garmin").hidden = true;
     step--;
     renderStep();
     byId("step-heading").focus();
   }
 });
 byId("next").addEventListener("click", () => {
-  if (!busy && step < 3) {
+  if (!busy && !byId("next").disabled && step < 3) {
     step++;
     renderStep();
     byId("step-heading").focus();
@@ -1453,11 +1519,12 @@ byId("cancel").addEventListener("click", async () => {
     chatgptContext = null;
     setBusy(false);
   }
-  if (busy && firstRun) {
-    status.textContent =
-      "Cancellation requested. Wait for the operation to settle; committed database/settings remain saved.";
+  if (busy && (firstRun || garminCheckPending)) {
+    status.textContent = firstRun
+      ? "Cancellation requested. Wait for the operation to settle; committed database/settings remain saved."
+      : "Cancellation requested. Wait for Save to settle.";
     try {
-      await invoke("cancel_onboarding", { id: onboarding.id });
+      await invoke("cancel_onboarding", { id: onboarding?.id });
     } catch {
       status.textContent =
         "Cancellation outcome unknown. Quit to stop owned work; inspect retained state before retry.";
@@ -1473,7 +1540,8 @@ byId("cancel").addEventListener("click", async () => {
   renderStep();
   status.textContent =
     "Edits cancelled. Saved settings and current backend unchanged; any independently committed database is retained.";
-  if (!firstRun && !savePending) await closeSettings();
+  if (!firstRun && !savePending && !garminRequiredAtLaunch)
+    await closeSettings();
 });
 byId("connect").addEventListener("click", () => {
   if (busy) return;
@@ -1481,20 +1549,13 @@ byId("connect").addEventListener("click", () => {
   renderConnection();
   byId(GARMIN_SLOT).focus();
 });
-byId("connect-later").addEventListener("click", () => {
-  if (busy) return;
-  const keep = !firstRun || garminDraft() === "unchanged";
-  if (!firstRun) clearGarminDraft();
+byId("garmin-back").addEventListener("click", () => {
+  if (busy || firstRun) return;
+  clearGarminDraft();
   garminOpen = false;
   renderConnection();
-  if (firstRun && step === 2) {
-    step = 3;
-    renderStep();
-    byId("step-heading").focus();
-  } else byId("connect").focus();
-  status.textContent = keep
-    ? "Garmin connection unchanged; chat and offline history remain available."
-    : "";
+  byId("connect").focus();
+  status.textContent = "Garmin connection unchanged.";
 });
 byId("garmin-key-link").addEventListener("click", async (event) => {
   event.preventDefault();
