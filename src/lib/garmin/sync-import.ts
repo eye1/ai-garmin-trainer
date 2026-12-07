@@ -291,7 +291,7 @@ export function createGarminImports({
           limit,
         );
       } catch {
-        // History can proceed without replacing unreadable latest state.
+        historyFreshness = null;
       }
     }
     syncOperation(store.getCheckpoint(SYNC_CHECKPOINT));

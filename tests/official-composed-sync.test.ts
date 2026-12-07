@@ -655,8 +655,7 @@ describe("official reader composed with import and SQLite", () => {
       await h.imports.runGarminSync(undefined, { intent: "latest" });
       const historyTime = new Date("2026-09-21T13:00:00Z");
       vi.setSystemTime(historyTime);
-      // Settle today's read first, then interrupt the first uncached older read.
-      const target = "2026-09-07";
+      const firstOlderDate = "2026-09-07";
       const onProgress = ({
         stage,
         date,
@@ -664,7 +663,7 @@ describe("official reader composed with import and SQLite", () => {
         stage: string;
         date?: string;
       }) => {
-        if (stage !== "health" || date !== target) return;
+        if (stage !== "health" || date !== firstOlderDate) return;
         if (status === "cancelled") h.imports.requestCancel();
         else account.failPaths.set("summary", 500);
       };
@@ -674,12 +673,14 @@ describe("official reader composed with import and SQLite", () => {
       });
       expect(result.status).toBe(status);
       if (status === "failed")
-        expect(result.history?.unresolvedHealth).toContain(target);
+        expect(result.history?.unresolvedHealth).toContain(firstOlderDate);
       const days = JSON.parse(
         h.syncState.getCheckpoint(h.FRESHNESS_CHECKPOINT)!,
       ).days;
-      expect(days[target]).toBeUndefined();
-      expect(h.dailyHealth.listStoredDailyHealthDates()).not.toContain(target);
+      expect(days[firstOlderDate]).toBeUndefined();
+      expect(h.dailyHealth.listStoredDailyHealthDates()).not.toContain(
+        firstOlderDate,
+      );
       expect(days["2026-09-21"]).toMatchObject({
         final: false,
         downloadedAt: historyTime.toISOString(),
