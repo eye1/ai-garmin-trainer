@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrateDatabase } from "../src/lib/db/migrations";
 import { createWeeklyStore } from "../src/lib/db/weekly-repository";
 import { createWeekly } from "../src/lib/weekly/application";
@@ -155,6 +155,8 @@ async function rejectionOf(work: () => Promise<unknown>) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
   db = new Database(":memory:");
   migrateDatabase(db);
   n = 0;
@@ -164,7 +166,10 @@ beforeEach(() => {
   seedWeek(previous, GATED);
   seedWeek(current, GATED);
 });
-afterEach(() => db.close());
+afterEach(() => {
+  db.close();
+  vi.useRealTimers();
+});
 
 describe("incident regression: redefining an assessed, unreviewed previous week", () => {
   async function incident() {
