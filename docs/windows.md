@@ -15,7 +15,7 @@ Windows 11 x64 is a supported platform. Every regular release ships an unsigned 
 - **Private state:** handle-relative no-reparse opens, pinned parents/file-ID identity, exclusive creation and identity-checked deletion. New objects get protected current-user/SYSTEM DACLs; insecure/foreign existing objects refuse, never repair. Renames replace only when authorized; current-user directory locks release on exit.
 - **Paths:** canonical local drive-letter paths only. Refuse UNC/network/device/relative-drive paths, slash spellings, alternate streams, reserved names, trailing dots/spaces and case/8.3/junction/subst aliases.
 - **Processes:** start suspended inside kill-on-close Job Objects. Quit drains via the liveness pipe then ends the owned tree; host death ends the tree, and the OS releases the backend's writer lock. Never stop by name, port or parent PID. Child PATH is the system directory; Garmin requires no external Python/uv/uvx.
-- **Writers:** canonical leases span aliases/case; an exclusive no-sharing probe refuses other open DB owners.
+- **Writers:** the same OS-held writer lock as macOS, an exclusive SQLite lock on `<database>.trainer-lock` next to the canonical database path ([Desktop](desktop.md)). The OS releases it when the owning process ends, so a leftover file never blocks the next start. An exclusive no-sharing open of the database also refuses other open owners.
 - **ChatGPT:** a private pipe sends the official URL to native route validation and `ShellExecuteExW`. The app creates no shell/argument/env/file carrier, but Windows passes the URL on the default browser's own command line. Usage uses the same fixed opener.
 - **UI:** File → Settings/Exit; native WebView2 Ctrl+Z/Y/X/C/V/A, without a clipboard proxy. Activity images use installed Segoe UI/Consolas; missing fonts fail, never download/bundle.
 
@@ -137,7 +137,7 @@ An operator installs and exercises the **exact candidate installer** on real x64
 
 1. Get the candidate installer and its `.sha256` from the release task (the verified export of the `windows.yml` run); compare `Get-FileHash -Algorithm SHA256 <installer>` with it.
 2. Run the installer. Note what SmartScreen shows for the unsigned installer and continue only through its own "More info → Run anyway"; never disable protection.
-3. Install completes without elevation; Outbeat appears in the Start menu.
+3. Install completes without elevation; Outbeat appears in the Start menu. Before testing further, confirm this is the candidate build. Windows has no About window, so run `(Get-Content "$env:LOCALAPPDATA\Outbeat\resources\provenance.json" | ConvertFrom-Json).source` in PowerShell and check that it equals the candidate's source SHA (on macOS, About → Build shows its first seven characters). A different value means an earlier install is still in place: reinstall the candidate.
 4. First run opens Settings at the Data step.
 5. In Provider, ChatGPT sign-in opens the default browser and completes.
 6. Enter a Garmin Personal API key (see the key choice below) and Finish opens Trainer.
@@ -148,6 +148,8 @@ An operator installs and exercises the **exact candidate installer** on real x64
 11. Typing, copy and paste work in chat and Settings.
 12. Quit (File → Exit) and reopen; the startup window hands off to Trainer without opening Settings. The saved chat, plan and settings are there.
 13. After quitting, Task Manager shows no Outbeat, `node.exe` or WebView2 process left from the app.
+
+**Returning logs from a Windows 365 browser client.** Zip the files on the Cloud PC's local disk, copy the zip to Downloads, then download it through the client's "File download" panel. Writing a zip straight to the redirected drive can truncate it.
 
 **Garmin key choice.** On a Microsoft-hosted Cloud PC the operator chooses between their own key (risk accepted) and a separate key revoked afterwards; record the choice, never the key.
 

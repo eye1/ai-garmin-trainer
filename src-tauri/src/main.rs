@@ -633,7 +633,7 @@ fn reveal_diagnostics(
         return Ok("Diagnostics folder ready (not opened in an isolated run).".into());
     }
     system_open::folder(&path)
-        .map(|_| "Opened the diagnostics folder in Finder.".into())
+        .map(|_| "Opened the diagnostics folder.".into())
         .map_err(|_| "Diagnostics folder could not open.".into())
 }
 
