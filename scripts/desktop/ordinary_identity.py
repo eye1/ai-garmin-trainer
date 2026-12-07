@@ -45,6 +45,7 @@ CLASSIFIER = {
     'externalPrefixes': list(EXTERNAL_PREFIXES),
 }
 STAMP = 'ordinary-build-v2.json'
+PATH_DETAIL = 'ordinary-build-path-v1.json'
 
 
 STABLE = ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns', 'st_ctime_ns')
@@ -191,8 +192,64 @@ def provenance(bundle):
     return value
 
 
+def is_path_variable(name):
+    return (name.upper() if platform_files.WINDOWS else name) == 'PATH'
+
+
+def path_entry_hashes(environment):
+    """Hash the normalized PATH already selected for the full context key."""
+    for name, value in environment.items():
+        if is_path_variable(name):
+            return [hashlib.sha256(entry.encode()).hexdigest() for entry in value.split(os.pathsep)]
+    return []
+
+
+def protect_windows_path_detail(path):
+    """Restrict the empty file first: Windows ignores POSIX privacy bits."""
+    system_root = os.getenv('SystemRoot')
+    if not system_root:
+        raise OSError('Windows system directory unavailable')
+    powershell = Path(system_root) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    subprocess.run(
+        [
+            str(powershell),
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            "$ErrorActionPreference = 'Stop'; "
+            '$acl = New-Object System.Security.AccessControl.FileSecurity; '
+            '$acl.SetAccessRuleProtection($true, $false); '
+            '$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User; '
+            '$rule = [System.Security.AccessControl.FileSystemAccessRule]::new('
+            "$sid, 'FullControl', 'Allow'); "
+            '$acl.AddAccessRule($rule); '
+            'Set-Acl -LiteralPath $env:OUTBEAT_PATH_DETAIL_TEMP -AclObject $acl',
+        ],
+        env={**os.environ, 'OUTBEAT_PATH_DETAIL_TEMP': str(path)},
+        capture_output=True,
+        check=True,
+        timeout=20,
+    )
+
+
+def publish_path_detail(dist, context):
+    temporary = dist / ('ordinary-path-detail-' + str(uuid.uuid4()))
+    fd = platform_files.open_nofollow(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, 'w') as stream:
+            if platform_files.WINDOWS:
+                protect_windows_path_detail(temporary)
+            json.dump(
+                {'version': 1, 'context': context['key'], 'entries': context['pathEntryHashes']},
+                stream,
+            )
+        os.replace(temporary, dist / PATH_DETAIL)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 @stage('build-context')
-def context_identity(repo, snapshot):
+def context_identity(repo, snapshot, *, include_path_detail=False):
     lock = preparation_directory(repo) / 'native-smoke.lock'
     fd = platform_files.open_nofollow(lock, os.O_RDWR | os.O_CREAT, 0o600)
     try:
@@ -216,10 +273,13 @@ def context_identity(repo, snapshot):
             name: hashlib.sha256(value.encode()).hexdigest()
             for name, value in inputs['environment'].items()
         }
-        return {
+        identity = {
             'key': hashlib.sha256(json.dumps([key, info.st_dev, info.st_ino]).encode()).hexdigest(),
             'components': components,
         }
+        if include_path_detail:
+            identity['pathEntryHashes'] = path_entry_hashes(inputs['environment'])
+        return identity
     finally:
         os.close(fd)
 
@@ -244,13 +304,70 @@ def environment_changes(original, current):
     }
 
 
-def environment_difference(original, current):
+def read_path_detail(path, context):
+    limit = 1024 * 1024
+    try:
+        if not stat.S_ISREG(path.lstat().st_mode):
+            return None
+        fd = platform_files.open_nofollow(path, os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0))
+        with os.fdopen(fd, 'rb') as stream:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > limit:
+                return None
+            data = stream.read(limit + 1)
+            if len(data) > limit or stable(os.fstat(fd)) != stable(info):
+                return None
+        value = json.loads(data, object_pairs_hook=unique_object)
+    except (OSError, ValueError, RecursionError):
+        return None
+    if (
+        not isinstance(value, dict)
+        or type(value.get('version')) is not int
+        or value['version'] != 1
+        or value.get('context') != context
+        or not isinstance(entries := value.get('entries'), list)
+        or not all(
+            isinstance(entry, str)
+            and len(entry) == 64
+            and all(c in '0123456789abcdef' for c in entry)
+            for entry in entries
+        )
+        or len(set(entries)) != len(entries)
+    ):
+        return None
+    return entries
+
+
+def path_difference(path, context, current):
+    original = read_path_detail(path, context)
+    if original is None or original == current:
+        return ''
+    built_entries, current_entries = set(original), set(current)
+    added = [str(i) for i, entry in enumerate(current, 1) if entry not in built_entries]
+    removed = [str(i) for i, entry in enumerate(original, 1) if entry not in current_entries]
+    detail = [f'build entries: {len(original)}, current entries: {len(current)}']
+    if added:
+        detail.append('added at current positions ' + ', '.join(added))
+    if removed:
+        detail.append('removed from build positions ' + ', '.join(removed))
+    if not added and not removed:
+        detail.append('same entries, order changed')
+    return ' [' + '; '.join(detail) + ']'
+
+
+def environment_difference(original, current, describe_path):
     """Names of added, removed or changed variables, or '' without usable detail."""
     groups = environment_changes(original, current)
     if groups is None:
         return ''
     return '; '.join(
-        label + ': ' + ', '.join(sorted(names)) for label, names in groups.items() if names
+        label
+        + ': '
+        + ', '.join(
+            name + (describe_path() if is_path_variable(name) else '') for name in sorted(names)
+        )
+        for label, names in groups.items()
+        if names
     )
 
 
@@ -276,7 +393,7 @@ def environment_recovery_hint(value, current):
     return ''
 
 
-def context_difference(value, current):
+def context_difference(value, current, dist=None):
     """Diagnostic only: component hashes never substitute for the complete key.
 
     Legacy v2 producers without components may still match the exact key. A
@@ -289,10 +406,18 @@ def context_difference(value, current):
     changed = [
         name for name in current['components'] if original[name] != current['components'][name]
     ]
+
+    def describe_path():
+        if dist is None:
+            return ''
+        return path_difference(
+            dist / PATH_DETAIL, value['buildContext'], current['pathEntryHashes']
+        )
+
     labels = []
     for name in sorted(changed):
         names = (
-            environment_difference(original[name], current['components'][name])
+            environment_difference(original[name], current['components'][name], describe_path)
             if name == 'environment'
             else ''
         )
@@ -336,7 +461,7 @@ def verify_ordinary(repo, bundle, source, inventory, workspace=None):
     if current['source'] != source:
         raise ValueError('Current driver/source changed before ordinary verification')
     value = provenance(bundle)
-    captured_context = context_identity(repo, current)
+    captured_context = context_identity(repo, current, include_path_detail=True)
     context = captured_context['key']
     if value['buildSourceFingerprint'] != current['buildSource']:
         raise ValueError(
@@ -347,7 +472,7 @@ def verify_ordinary(repo, bundle, source, inventory, workspace=None):
         hint = environment_recovery_hint(value, captured_context)
         raise ValueError(
             'Ordinary build inputs/context mismatch: '
-            + context_difference(value, captured_context)
+            + context_difference(value, captured_context, repo / 'dist')
             + '; restore the original build inputs/toolchain/environment and retry verification. '
             'Never replay unverified environment, edit stamps or rebuild a remotely selected candidate'
             + hint
@@ -464,7 +589,7 @@ def build_ordinary(repo, platform_id=None):
     with preparation_lock(preparation_directory(repo)):
         with stage('build-input-identity'):
             before = source_snapshot(repo)
-            captured_context = context_identity(repo, before)
+            captured_context = context_identity(repo, before, include_path_detail=True)
         context = captured_context['key']
         with stage('build-resources'):
             if platform_id == platform_target.WINDOWS:
@@ -522,7 +647,7 @@ def build_ordinary(repo, platform_id=None):
                 json.dumps(
                     {
                         'ordinaryBuildRefused': True,
-                        'before': captured_context,
+                        'before': {name: captured_context[name] for name in ('key', 'components')},
                         'after': context_identity(repo, source_snapshot(repo)),
                         'assembled': value.get('buildContextComponents'),
                     },
@@ -549,6 +674,10 @@ def build_ordinary(repo, platform_id=None):
         with temporary.open('x') as stream:
             json.dump(saved, stream)
         os.replace(temporary, repo / 'dist' / STAMP)
+        try:
+            publish_path_detail(repo / 'dist', captured_context)
+        except (OSError, subprocess.SubprocessError):
+            print('Ordinary build stamped; private PATH difference detail could not be saved.')
         print('Full ordinary build complete; stable v2 identity and complete inventory stamped.')
 
 

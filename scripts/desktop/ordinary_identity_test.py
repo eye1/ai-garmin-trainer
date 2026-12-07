@@ -2,6 +2,7 @@
 
 import contextlib
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -242,8 +243,8 @@ class OrdinaryIdentityTests(unittest.TestCase):
 
     def test_path_only_environment_difference_hints_matching_build_shell_without_rebuild(self):
         self.build()
-        with self.environment(PATH=os.environ['PATH'] + ':/private-extra-bin'):
-            with self.assertRaisesRegex(ValueError, r'environment \(changed: PATH\)') as error:
+        with self.environment(PATH=os.environ['PATH'] + os.pathsep + '/private-extra-bin'):
+            with self.assertRaisesRegex(ValueError, r'environment \(changed: PATH \[') as error:
                 self.verify()
         message = str(error.exception)
         self.assertIn('same shell context as the build', message)
@@ -256,11 +257,112 @@ class OrdinaryIdentityTests(unittest.TestCase):
         self.verify()
         self.assertEqual(len(self.calls), 2)
 
+    def test_path_entry_differences_are_value_free_and_ignore_duplicates(self):
+        a, b, c = ('/private-entry-a', '/private-entry-b', '/private-entry-c')
+        existing = os.environ['PATH']
+        count = len(set(existing.split(os.pathsep)))
+        build_path = os.pathsep.join((a, b, existing))
+        with self.environment(PATH=build_path):
+            inventory = self.build()
+            self.verify()
+        for entries, size, detail in [
+            ((c, a, b), 3, 'added at current positions 1'),
+            ((b,), 1, 'removed from build positions 1'),
+            ((b, a), 2, 'same entries, order changed'),
+            ((c, b), 2, 'added at current positions 1; removed from build positions 1'),
+        ]:
+            with (
+                self.subTest(detail=detail),
+                self.environment(PATH=os.pathsep.join((*entries, existing))),
+            ):
+                with self.assertRaises(ValueError) as error:
+                    self.verify()
+                message = str(error.exception)
+                self.assertIn(
+                    f'changed: PATH [build entries: {count + 2}, current entries: {count + size}; '
+                    + detail
+                    + ']',
+                    message,
+                )
+                self.assertNotIn('private-entry', message)
+                self.assertNotRegex(message, r'[0-9a-f]{64}')
+        with self.environment(PATH=os.pathsep.join((a, b, a, existing, b))):
+            self.verify()
+        self.assertEqual(audit(self.bundle), inventory)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_private_path_detail_is_bound_to_each_build_and_not_packaged(self):
+        sidecar = self.repo / 'dist' / identity.PATH_DETAIL
+        digests = []
+        for entry in ('/private-entry-a', '/private-entry-b'):
+            digest = hashlib.sha256(entry.encode()).hexdigest()
+            digests.append(digest)
+            with self.environment(PATH=entry + os.pathsep + os.environ['PATH']):
+                inventory = self.build()
+            details = json.loads(sidecar.read_text())
+            self.assertEqual(details['version'], 1)
+            self.assertEqual(details['context'], self.produced['buildContext'])
+            self.assertEqual(details['entries'][0], digest)
+            self.assertNotIn(entry, sidecar.read_text())
+            if os.name != 'nt':
+                self.assertEqual(sidecar.stat().st_mode & 0o777, 0o600)
+            self.assertFalse(any(identity.PATH_DETAIL in name for name in inventory))
+            self.assertFalse(any(value in json.dumps(self.produced) for value in digests))
+
+    def test_missing_invalid_or_aliased_path_detail_preserves_old_message(self):
+        self.build()
+        sidecar = self.repo / 'dist' / identity.PATH_DETAIL
+        saved = sidecar.read_text()
+        sidecar.unlink()
+        other = self.repo / 'dist/other-path-detail.json'
+        other.write_text(saved)
+
+        def assert_fallback():
+            self.verify()
+            with self.environment(PATH='/private-entry' + os.pathsep + os.environ['PATH']):
+                with self.assertRaisesRegex(ValueError, r'environment \(changed: PATH\)') as error:
+                    self.verify()
+            self.assertIn('same shell context', str(error.exception))
+            self.assertNotIn('private-entry', str(error.exception))
+            self.assertNotRegex(str(error.exception), r'[0-9a-f]{64}')
+
+        assert_fallback()
+        sidecar.symlink_to(other)
+        assert_fallback()
+        sidecar.unlink()
+        sidecar.hardlink_to(other)
+        assert_fallback()
+        sidecar.unlink()
+        for malformed in (
+            '{',
+            saved.replace(self.produced['buildContext'], '0' * 64),
+            json.dumps({**json.loads(saved), 'entries': ['private-entry']}),
+        ):
+            sidecar.write_text(malformed)
+            assert_fallback()
+        sidecar.write_text(saved)
+        open_nofollow = identity.platform_files.open_nofollow
+
+        def unreadable(path, *args):
+            if path == sidecar:
+                raise PermissionError('unreadable sidecar')
+            return open_nofollow(path, *args)
+
+        with patch.object(identity.platform_files, 'open_nofollow', side_effect=unreadable):
+            assert_fallback()
+
+    def test_windows_path_name_is_matched_case_insensitively_for_detail(self):
+        with patch.object(identity.platform_files, 'WINDOWS', True):
+            self.assertEqual(
+                identity.path_entry_hashes({'Path': '/private-entry'}),
+                [hashlib.sha256(b'/private-entry').hexdigest()],
+            )
+
     def test_npm_config_with_or_without_path_hints_plain_npm_run_without_rebuild(self):
         base = {'npm_config_cache': 'private-cache-value'}
         with self.environment(**base):
             self.build()
-        path = os.environ['PATH'] + ':/private-extra-bin'
+        path = os.environ['PATH'] + os.pathsep + '/private-extra-bin'
         changes = [
             ('removed: npm_config_cache', {'npm_config_cache': None}),
             ('added: npm_config_registry', {'npm_config_registry': 'https://private.example'}),
@@ -269,9 +371,12 @@ class OrdinaryIdentityTests(unittest.TestCase):
         for label, change in changes:
             with self.subTest(label), self.environment(**{**base, **change}):
                 with self.assertRaisesRegex(
-                    ValueError, 'environment \\(' + re.escape(label) + '\\)'
+                    ValueError,
+                    'environment \\(' + re.escape(label) + (r' \[' if 'PATH' in change else r'\)'),
                 ) as error:
                     self.verify()
+                if 'PATH' in change:
+                    self.assertIn('added at current positions', str(error.exception))
                 self.assertIn('Only npm_config_* settings', str(error.exception))
                 self.assertIn('plain npm run', str(error.exception))
                 self.assertIn('npm run smoke:ordinary', str(error.exception))
@@ -439,8 +544,14 @@ class OrdinaryIdentityTests(unittest.TestCase):
 
     def test_partial_or_concurrently_changed_build_never_publishes_stamp(self):
         self.mutate_during_build = True
-        with self.assertRaisesRegex(ValueError, 'Inputs changed'):
+        stdout = io.StringIO()
+        with (
+            contextlib.redirect_stdout(stdout),
+            self.assertRaisesRegex(ValueError, 'Inputs changed'),
+        ):
             self.build()
+        self.assertNotIn('pathEntryHashes', stdout.getvalue())
+        self.assertFalse((self.repo / 'dist' / identity.PATH_DETAIL).exists())
         self.assertFalse((self.repo / 'dist' / identity.STAMP).exists())
         self.mutate_during_build = False
         with patch('ordinary_identity.run_build', side_effect=RuntimeError('partial build')):
