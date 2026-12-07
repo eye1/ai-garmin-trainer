@@ -14,6 +14,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const ERROR: &str =
     "ChatGPT connection unavailable. Reload connection status; no API-key fallback.";
+pub const MODELS_CONTEXT_CHANGED: &str =
+    "ChatGPT models could not load: connection context changed. Reopen Settings.";
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct ModelDiscovery {
+    pub count: usize,
+    pub changed: bool,
+}
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Model {
@@ -782,6 +790,7 @@ impl Owner {
         store: &mut Store,
         id: &str,
         epoch: u64,
+        scope: Option<(&AtomicU64, u64)>,
     ) -> Result<Registration, &'static str> {
         self.verify_store(store)?;
         if active_id(&store.document) != Some(id) {
@@ -802,6 +811,12 @@ impl Owner {
                 if registration.expires_at > now() {
                     return Ok(registration);
                 }
+                let _commit = scope
+                    .map(|_| self.attempt_gate.lock().map_err(|_| ERROR))
+                    .transpose()?;
+                if scope.is_some() {
+                    self.models_context(scope)?;
+                }
                 let r = &mut store.document.registrations[position];
                 r.access_token = None;
                 r.id_token = None;
@@ -813,8 +828,14 @@ impl Owner {
             let result = self.helper(
                 json!({"operation":"refresh","registration":registration}),
                 None,
-                None,
+                scope,
             );
+            let _commit = scope
+                .map(|_| self.attempt_gate.lock().map_err(|_| ERROR))
+                .transpose()?;
+            if scope.is_some() {
+                self.models_context(scope)?;
+            }
             match result {
                 Ok(mut value) => {
                     value["id"] = json!(registration.id);
@@ -856,45 +877,57 @@ impl Owner {
         }
         Ok(registration)
     }
+    fn models_context(&self, scope: Option<(&AtomicU64, u64)>) -> Result<(), &'static str> {
+        if !ui_current(scope) || self.stopped.load(Ordering::SeqCst) {
+            return Err(MODELS_CONTEXT_CHANGED);
+        }
+        Ok(())
+    }
     pub fn discover_models(
         &self,
         id: &str,
         scope: Option<(&AtomicU64, u64)>,
-    ) -> Result<(), &'static str> {
+    ) -> Result<ModelDiscovery, &'static str> {
         let mut store = self.store.lock().map_err(|_| ERROR)?;
-        if !ui_current(scope) {
-            return Err(ERROR);
-        }
+        self.models_context(scope)?;
         let epoch = store
             .document
             .registrations
             .iter()
             .find(|r| r.id == id)
-            .ok_or(ERROR)?
+            .ok_or("Saved ChatGPT registration unavailable. Reopen Settings.")?
             .epoch;
-        let registration = self.renewable(&mut store, id, epoch)?;
-        let models: Vec<Model> = serde_json::from_value(self.helper(
+        let registration = self.renewable(&mut store, id, epoch, scope)?;
+        let result = self.helper(
             json!({"operation":"models","registration":registration}),
             None,
             scope,
-        )?)
-        .map_err(|_| ERROR)?;
+        );
         let _commit = self.attempt_gate.lock().map_err(|_| ERROR)?;
-        if !ui_current(scope) {
-            return Err(ERROR);
-        }
+        self.models_context(scope)?;
+        let models: Vec<Model> = serde_json::from_value(result.map_err(|error| match error {
+            "reconnect-required" => {
+                "ChatGPT refused model discovery. Reconnect the saved registration."
+            }
+            error => error,
+        })?)
+        .map_err(|_| ERROR)?;
         let registration = store
             .document
             .registrations
             .iter_mut()
             .find(|r| r.id == id && r.epoch == epoch)
             .ok_or(ERROR)?;
-        if registration.models == models {
-            return Ok(());
+        let outcome = ModelDiscovery {
+            count: models.len(),
+            changed: registration.models != models,
+        };
+        if outcome.changed {
+            registration.models = models;
+            registration.epoch += 1;
+            self.publish(&mut store)?;
         }
-        registration.models = models;
-        registration.epoch += 1;
-        self.publish(&mut store)
+        Ok(outcome)
     }
     pub fn disclose(&self, id: &str, scope: Option<(&AtomicU64, u64)>) -> Result<(), &'static str> {
         let mut store = self.store.lock().map_err(|_| ERROR)?;
@@ -1060,7 +1093,7 @@ impl Owner {
                 }
                 return Ok(json!({"current":true}));
             }
-            let registration = self.renewable(&mut store, id, epoch)?;
+            let registration = self.renewable(&mut store, id, epoch, None)?;
             Ok(json!({"accessToken":registration.access_token,"epoch":epoch}))
         })();
         let (status, result) = match result {
@@ -1914,11 +1947,107 @@ mod tests {
         assert_eq!(owner.helper(json!({}), None, None), Err(ERROR));
     }
     #[test]
+    fn retained_sign_in_can_discover_immediately_without_reopening_the_owner() {
+        let fixture = Fixture::new();
+        let owner = Owner::start(&fixture.0, &fixture.0).unwrap();
+        let prior = connected(&owner);
+        let mut signed_in = prior.clone();
+        signed_in.models.clear();
+        fake_helper(&fixture, json!({"ok":true,"result":signed_in}), "");
+        let context = AtomicU64::new(1);
+        let scope = Some((&context, 1));
+        let epoch = owner.reserve_sign_in().unwrap();
+        assert_eq!(
+            owner
+                .sign_in(Some(prior.id.clone()), false, epoch, scope)
+                .unwrap()
+                .registration_id,
+            prior.id
+        );
+        assert_eq!(owner.metadata()[0]["models"], json!([]));
+        assert_eq!(owner.metadata()[0]["planEnabled"], true);
+
+        fake_helper(
+            &fixture,
+            json!({"ok":true,"result":prior.models}),
+            "assert.equal(request.operation, 'models');",
+        );
+        assert_eq!(
+            owner.discover_models(&prior.id, scope),
+            Ok(ModelDiscovery {
+                count: 1,
+                changed: true
+            })
+        );
+        assert_eq!(owner.metadata()[0]["models"], json!(prior.models));
+        let after = crate::private_store::read(&owner.path).unwrap();
+        assert_eq!(
+            owner.discover_models(&prior.id, scope),
+            Ok(ModelDiscovery {
+                count: 1,
+                changed: false
+            })
+        );
+        assert_eq!(after, crate::private_store::read(&owner.path).unwrap());
+
+        fake_helper(&fixture, json!({"ok":true,"result":[]}), "");
+        assert_eq!(
+            owner.discover_models(&prior.id, scope),
+            Ok(ModelDiscovery {
+                count: 0,
+                changed: true
+            })
+        );
+        assert_eq!(
+            owner.discover_models(&prior.id, scope),
+            Ok(ModelDiscovery {
+                count: 0,
+                changed: false
+            })
+        );
+        assert_eq!(owner.metadata()[0]["planEnabled"], true);
+        assert_eq!(owner.metadata()[0]["models"], json!([]));
+    }
+    #[test]
+    fn closing_settings_fences_both_queued_model_and_renewal_results() {
+        for renew in [false, true] {
+            let fixture = Fixture::new();
+            let owner = Owner::start(&fixture.0, &fixture.0).unwrap();
+            let r = connected(&owner);
+            let mut next = r.clone();
+            if renew {
+                let mut store = owner.store.lock().unwrap();
+                store.document.registrations[0].expires_at = now() - 1;
+                store.document.registrations[0].earliest_refresh_at = 0;
+                owner.publish(&mut store).unwrap();
+                next.access_token = Some("authored-rotated-access".into());
+            }
+            let launched = fixture.0.join("launched");
+            let release = fixture.0.join("release");
+            let operation = if renew { "refresh" } else { "models" };
+            fake_helper(&fixture, json!({"ok":true,"result":if renew {json!(next)} else {json!([])}}), &format!(
+                "assert.equal(request.operation, '{operation}'); fs.writeFileSync({}, 'launched'); while (!fs.existsSync({})) await new Promise(resolve => setTimeout(resolve, 5));",
+                shell_quote(launched.to_str().unwrap()), shell_quote(release.to_str().unwrap())
+            ));
+            let before = crate::private_store::read(&owner.path).unwrap();
+            let context = AtomicU64::new(1);
+            std::thread::scope(|thread| {
+                let work = thread.spawn(|| owner.discover_models(&r.id, Some((&context, 1))));
+                wait_until(|| launched.exists());
+                context.store(3, Ordering::SeqCst);
+                std::fs::write(&release, "release").unwrap();
+                assert_eq!(work.join().unwrap(), Err(MODELS_CONTEXT_CHANGED));
+            });
+            assert_eq!(before, crate::private_store::read(&owner.path).unwrap());
+        }
+    }
+    #[test]
     fn model_discovery_diagnostics_preserve_the_entire_saved_connection() {
         let fixture = Fixture::new();
         let owner = Owner::start(&fixture.0, &fixture.0).unwrap();
         let r = connected(&owner);
         let before = crate::private_store::read(&owner.path).unwrap();
+        let mut errors = std::collections::HashSet::new();
         for reason in [
             "network",
             "request",
@@ -1945,6 +2074,22 @@ mod tests {
                 );
             }
             assert!(!error.contains("authored-private"));
+            assert!(errors.insert(error));
+            assert_eq!(before, crate::private_store::read(&owner.path).unwrap());
+        }
+        for (code, message) in [
+            (
+                "reconnect-required",
+                "ChatGPT refused model discovery. Reconnect the saved registration.",
+            ),
+            ("consent-required", "ChatGPT plan permission required."),
+            (
+                "ineligible",
+                "ChatGPT plan access unavailable for this registration.",
+            ),
+        ] {
+            fake_helper(&fixture, json!({"ok":false,"code":code}), "");
+            assert_eq!(owner.discover_models(&r.id, None), Err(message));
             assert_eq!(before, crate::private_store::read(&owner.path).unwrap());
         }
     }
@@ -2021,7 +2166,10 @@ mod tests {
         assert!(!cancel_ui_generation(&generation, 0));
         assert_eq!(generation.load(Ordering::SeqCst), 3);
         let stale = Some((&generation, 2));
-        assert!(owner.discover_models(&r.id, stale).is_err());
+        assert_eq!(
+            owner.discover_models(&r.id, stale),
+            Err(MODELS_CONTEXT_CHANGED)
+        );
         assert!(owner.disclose(&r.id, stale).is_err());
         assert!(owner
             .disconnect(

@@ -312,6 +312,54 @@ function updateChatgptModelControls() {
 }
 let chatgptSwitchChoices = null;
 const NEW_CHATGPT_ACCOUNT = "new-account";
+function modelRefreshBlock(connection) {
+  if (chatgptAuthorizing) return "Sign-in is in progress.";
+  if (chatgptPending) return "A ChatGPT operation is in progress.";
+  if (busy) return "Wait for the current Settings operation.";
+  if (chatgptContext === null || connection?.state === "unavailable")
+    return "Connection status unavailable. Reopen Settings.";
+  if (chatgptSwitchChoices !== null || chatgptConnections.length > 1)
+    return "Finish choosing the active connection.";
+  if (!connection) return "Connect a ChatGPT account first.";
+  if (
+    connection.state === "reconnect-required" ||
+    connection.state === "disconnected"
+  )
+    return "Reconnect the saved registration.";
+  if (!connection.planEnabled) return "Enable plan permission first.";
+  return null;
+}
+function modelDiscoveryMessage(result, connection, connectMessage) {
+  const discovery = result?.discovery;
+  if (!discovery || connection?.models.length !== discovery.count)
+    return "Model list could not be verified. Reopen Settings before trying again.";
+  const { count, changed } = discovery;
+  const newCount = connection.models.filter(
+    (model) =>
+      !catalog.entries.some(
+        (entry) =>
+          entry.provider === "chatgpt" &&
+          entry.registrationId === connection.id &&
+          entry.modelId === model.slug,
+      ),
+  ).length;
+  const listed = `${count} ${count === 1 ? "model" : "models"}`;
+  const outcome =
+    count === 0
+      ? "ChatGPT returned no listable models."
+      : newCount === 0
+        ? `ChatGPT listed ${listed}; all are already in your catalog.`
+        : `ChatGPT listed ${listed}; ${newCount} new to add.`;
+  return [
+    outcome,
+    changed ? "Model list updated." : "Model list unchanged.",
+    result.activationNotice && !connectMessage.includes(result.activationNotice)
+      ? result.activationNotice
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 function renderChatgpt(message) {
   const switching = chatgptSwitchChoices !== null;
   const connections = chatgptSwitchChoices ?? chatgptConnections;
@@ -404,7 +452,6 @@ function renderChatgpt(message) {
     "chatgpt-connect",
     "chatgpt-switch",
     "chatgpt-consent",
-    "chatgpt-models",
     "chatgpt-disconnect",
     "chatgpt-usage",
   ])
@@ -417,20 +464,23 @@ function renderChatgpt(message) {
         (!connection || switching));
   byId("chatgpt-consent").hidden =
     reconcile || !connection || connection.planEnabled;
-  byId("chatgpt-models").disabled ||= !connection?.planEnabled;
+  const refreshBlock = modelRefreshBlock(connection);
+  byId("chatgpt-models").disabled = refreshBlock !== null;
   byId("chatgpt-cancel").hidden = !chatgptPending || !chatgptAuthorizing;
   byId("chatgpt-cancel").disabled = !chatgptPending || !chatgptAuthorizing;
   byId("chatgpt-status").textContent =
     message ??
-    (switching
-      ? input.value === NEW_CHATGPT_ACCOUNT
-        ? "This creates a connected app. To reconnect, choose a saved connection instead. Existing access stays active until sign-in succeeds."
-        : "Continue privately in your browser to reuse this saved connection. Local labels do not identify remote app entries."
-      : reconcile
-        ? "Choose one connection to keep active. Other records remain private for recovery; existing model choices will not switch accounts."
-        : connection
-          ? `${connection.label} — ${connection.state === "connected" ? (connection.planEnabled ? "plan permission enabled" : "signed in; plan permission required") : connection.state === "identity-only" ? "signed in; plan permission required" : connection.state === "reconnect-required" ? "reconnect required" : connection.state === "unavailable" ? "connection state unavailable; reload before retry" : "disconnected"}.`
-          : "Choose a saved registration or continue in your system browser.");
+    (!byId("chatgpt-models").hidden && refreshBlock && !reconcile
+      ? `Refresh models unavailable. ${refreshBlock}`
+      : switching
+        ? input.value === NEW_CHATGPT_ACCOUNT
+          ? "This creates a connected app. To reconnect, choose a saved connection instead. Existing access stays active until sign-in succeeds."
+          : "Continue privately in your browser to reuse this saved connection. Local labels do not identify remote app entries."
+        : reconcile
+          ? "Choose one connection to keep active. Other records remain private for recovery; existing model choices will not switch accounts."
+          : connection
+            ? `${connection.label} — ${connection.state === "connected" ? (connection.planEnabled ? "plan permission enabled" : "signed in; plan permission required") : connection.state === "identity-only" ? "signed in; plan permission required" : connection.state === "reconnect-required" ? "reconnect required" : connection.state === "unavailable" ? "connection state unavailable; reload before retry" : "disconnected"}.`
+            : "Choose a saved registration or continue in your system browser.");
   byId("chatgpt-connect").hidden =
     reconcile || Boolean(connection && connection.state === "connected");
   updateChatgptModelControls();
@@ -441,7 +491,11 @@ function showChatgptWelcome(
     (connection) => connection.planEnabled && !connection.disclosed,
   ),
 ) {
-  if (!connection?.planEnabled || connection.disclosed || chatgptWelcome.open)
+  if (
+    !connection?.planEnabled ||
+    connection.disclosed ||
+    chatgptWelcomeRegistration
+  )
     return;
   chatgptWelcomeRegistration = connection.id;
   chatgptWelcome.showModal();
@@ -501,7 +555,13 @@ async function beginChatgptSwitch() {
     }
   }
 }
-async function chatgptOperation(operation) {
+async function chatgptOperation(operation, connectMessage = "") {
+  const loadingModels = operation === "models";
+  const refreshBlock = loadingModels && modelRefreshBlock(selectedChatgpt());
+  if (refreshBlock) {
+    renderChatgpt(`Refresh models unavailable. ${refreshBlock}`);
+    return;
+  }
   if (chatgptPending || busy || chatgptContext === null) return;
   const selected = byId("chatgpt-account").value;
   if (operation === "switch" && (chatgptSwitchChoices === null || !selected))
@@ -519,10 +579,13 @@ async function chatgptOperation(operation) {
   renderChatgpt(
     authorizing
       ? "Complete sign-in privately in your system browser. This attempt expires in three minutes."
-      : "Updating the selected ChatGPT registration…",
+      : loadingModels
+        ? [connectMessage, "Loading ChatGPT models…"].filter(Boolean).join(" ")
+        : "Updating the selected ChatGPT registration…",
   );
   let message;
   let connectedRegistration = null;
+  let modelResult;
   try {
     const result = authorizing
       ? await invoke("chatgpt_connect", {
@@ -540,18 +603,21 @@ async function chatgptOperation(operation) {
       connectedRegistration = result?.registrationId;
       message =
         result?.message ?? "Connection outcome unknown; reload saved state.";
-    } else message = result;
+    } else if (loadingModels) modelResult = result;
+    else message = result;
   } catch (error) {
     message =
       typeof error === "string"
         ? error
-        : "Connection outcome unknown. Reload committed state before another attempt.";
+        : loadingModels
+          ? "ChatGPT models could not load. Reopen Settings before trying again."
+          : "Connection outcome unknown. Reload committed state before another attempt.";
   } finally {
     if (epoch === settingsEpoch) {
-      chatgptPending = false;
-      chatgptAuthorizing = false;
-      await refreshChatgpt();
+      const refreshed = await refreshChatgpt();
       if (epoch === settingsEpoch) {
+        chatgptPending = false;
+        chatgptAuthorizing = false;
         const changed = chatgptConnections.filter(
           (connection) => previous.get(connection.id) !== connection.epoch,
         );
@@ -567,31 +633,68 @@ async function chatgptOperation(operation) {
           chatgptSelectionMade = true;
         }
         setBusy(false);
-        renderChatgpt(message);
-        byId("chatgpt-status").focus();
-        showChatgptWelcome(selectedChatgpt());
+        const connection = selectedChatgpt();
+        if (loadingModels && message === undefined)
+          message = modelDiscoveryMessage(
+            modelResult,
+            refreshed && connection?.id === selection ? connection : null,
+            connectMessage,
+          );
+        const shouldLoad =
+          authorizing &&
+          connectedRegistration &&
+          refreshed &&
+          connection?.id === connectedRegistration &&
+          connection.planEnabled;
+        if (authorizing && connectedRegistration && !shouldLoad) {
+          const reason =
+            modelRefreshBlock(connection) ??
+            "Reopen Settings to read the saved connection.";
+          message += ` Models not loaded. ${reason}`;
+        }
+        renderChatgpt(
+          [connectMessage, message].filter(Boolean).join(" ") || undefined,
+        );
+        if (!chatgptWelcome.open && !connectMessage)
+          byId("chatgpt-status").focus();
+        if (!loadingModels) showChatgptWelcome(connection);
+        else if (
+          connectMessage &&
+          document.activeElement === byId("chatgpt-status")
+        ) {
+          const refresh = byId("chatgpt-models");
+          if (!refresh.disabled && !refresh.hidden) refresh.focus();
+        }
+        if (shouldLoad) await chatgptOperation("models", message);
       }
     }
   }
 }
 async function dismissChatgptWelcome() {
   const id = chatgptWelcomeRegistration;
-  if (!id) return;
+  if (!id || !chatgptWelcome.open) return;
+  const epoch = settingsEpoch;
+  chatgptWelcome.close();
+  const next = byId(
+    byId("chatgpt-connect").hidden ? "chatgpt-models" : "chatgpt-connect",
+  );
+  (next.disabled ? byId("chatgpt-status") : next).focus();
   try {
     await invoke("chatgpt_action", {
       action: "disclose",
       registrationId: id,
       context: chatgptContext,
     });
+    if (epoch !== settingsEpoch) return;
     chatgptWelcomeRegistration = null;
-    chatgptWelcome.close();
-    await refreshChatgpt();
-    byId(
-      byId("chatgpt-connect").hidden ? "chatgpt-models" : "chatgpt-connect",
-    ).focus();
+    const connection = chatgptConnections.find((item) => item.id === id);
+    if (connection) connection.disclosed = true;
   } catch {
+    if (epoch !== settingsEpoch) return;
+    chatgptWelcomeRegistration = null;
     byId("chatgpt-status").textContent =
-      "Disclosure acknowledgment was not saved. Reload connection status.";
+      "Disclosure acknowledgment was not saved. Retry or reopen Settings.";
+    if (selectedChatgpt()?.id === id) showChatgptWelcome(selectedChatgpt());
   }
 }
 byId("chatgpt-welcome-dismiss").addEventListener(
