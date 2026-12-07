@@ -2,19 +2,21 @@
 
 https://github.com/user-attachments/assets/4ec344d4-c177-4a52-af96-faa3d8dd737c
 
-**Find the rhythm of your active life.** Outbeat is a private AI trainer for your Garmin data, made for hikers and anyone who would rather be outside. It runs on your Mac, keeps your history in a local database and uses the AI model you choose.
+**Find the rhythm of your active life.** Outbeat is a private AI trainer for your Garmin data, made for hikers and anyone who would rather be outside. It runs on your computer (macOS or Windows 11), keeps your history in a local database and uses the AI model you choose.
 
-**Install on an Apple Silicon Mac.** You need a Garmin Connect account and one AI model provider. Run this in Terminal:
+You need a Garmin Connect account and one AI model provider.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/eye1/ai-garmin-trainer/main/install.sh | bash
-```
+- **Apple Silicon Mac:** run this in Terminal:
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/eye1/ai-garmin-trainer/main/install.sh | bash
+  ```
+
+- **Windows 11 (x64):** download `Outbeat-<version>-windows-x64-setup.exe` from the [latest release](../../releases/latest) and run it.
 
 Then follow the [installation steps](#installation).
 
-**Windows 11 (x64):** download `Outbeat-<version>-windows-x64-setup.exe` from a [release](../../releases/latest) that lists it and run it; it installs for your user only, without administrator rights. [Windows notes](docs/windows.md)
-
-[Install on macOS](#installation) · [Releases](../../releases/latest) · [Privacy](#privacy) · [Status and limits](#status-and-limits)
+[Install](#installation) · [Releases](../../releases/latest) · [Privacy](#privacy) · [Status and limits](#status-and-limits)
 
 _An independent open-source project, not affiliated with or endorsed by Garmin. Formerly AI Trainer for Garmin Connect._
 
@@ -45,19 +47,22 @@ It is an independent app, not an interface to Garmin Coach or Garmin's suggested
 
 You need:
 
-- an Apple Silicon Mac (the build targets macOS 12 or later; that minimum is not tested certification);
+- an Apple Silicon Mac (the build targets macOS 12 or later; that minimum is not tested certification) or a Windows 11 x64 PC;
 - a Garmin Connect account with data from a Garmin device;
 - one AI model provider from the [table below](#choose-a-model).
 
-1. **Install.** Run this in Terminal:
+1. **Install.**
+   - **Mac:** run this in Terminal:
 
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/eye1/ai-garmin-trainer/main/install.sh | bash
-   ```
+     ```bash
+     curl -fsSL https://raw.githubusercontent.com/eye1/ai-garmin-trainer/main/install.sh | bash
+     ```
 
-   [`install.sh`](install.sh) downloads the [latest release](../../releases/latest), verifies its published checksum and copies the app to Applications. It needs no `sudo` and does not touch your data. To install the DMG by hand instead, see the [release guide](docs/release.md).
+     [`install.sh`](install.sh) downloads the [latest release](../../releases/latest), verifies its published checksum and copies the app to Applications. It needs no `sudo` and does not touch your data. To install the DMG by hand instead, see the [release guide](docs/release.md).
 
-2. **Open the app** from Applications.
+   - **Windows 11:** download `Outbeat-<version>-windows-x64-setup.exe` from the [latest release](../../releases/latest) and run it. It installs for your user only, without administrator rights, and needs the Microsoft Edge WebView2 Runtime that Windows 11 includes. SmartScreen may warn because the installer is unsigned; never turn off Windows protection to get past it. [Windows notes](docs/windows.md)
+
+2. **Open the app:** from Applications on a Mac, or from the Start menu on Windows.
 3. **Follow the first-run Settings.** Create a new database, then add a model provider. [Settings](docs/settings.md#first-run-and-settings) explains each step.
 4. **Connect Garmin.** Create a Personal API key in Garmin Connect (Settings → Personal API key), paste it into Connect Garmin, finish, then quit and reopen the app. [Garmin connection](docs/garmin-auth.md) has the details.
 5. **Import your data.** Open Sync and choose Sync latest, then Import older data for your history. A long history can take several runs.
@@ -74,13 +79,13 @@ You need:
 | DeepSeek             | An API key                            | Billed by DeepSeek per use                                                                                                                                      |
 | OpenRouter           | An API key                            | Privacy and reliability depend on the model. [OpenRouter](docs/local-runtime.md#opt-in-openrouter-chat)                                                         |
 | Anthropic API        | A Claude Console API key              | Billed per use, or from the monthly API credits of a Max, Ultra or Team plan. [Anthropic API](docs/local-runtime.md#anthropic-api-console-key-and-plan-credits) |
-| Ollama               | Ollama running on this Mac            | Chat requests stay on your Mac. You install and manage Ollama and its models yourself                                                                           |
+| Ollama               | Ollama running on this computer       | Chat requests stay on your computer. You install and manage Ollama and its models yourself                                                                      |
 
 There is no default model and no automatic fallback. How well the trainer works depends on the model: it must call tools reliably, which small local models may not do.
 
 ### Upgrading
 
-There is no auto-update. Quit the app, then run the install command again; it replaces the app and leaves your data alone. Retain a compatible prior app and verified database/settings backups. The app is named Outbeat; versions up to 0.1.6 were named _AI Trainer for Garmin Connect_ (up to 0.1.4, _Garmin Trainer_). The installer removes those earlier apps after installing Outbeat, which uses the same data and settings; remove the old Dock pin or Login Item once. A copy installed by hand is not replaced automatically: do not run both names together. See [installing a release](docs/release.md#installing-a-published-release--only-after-an-actual-authorized-release).
+There is no auto-update. Quit the app, then install the new release the same way: on a Mac run the install command again, on Windows run the new installer over the old one. Either way the app is replaced and your data is left alone. Retain a compatible prior app and verified database/settings backups. The app is named Outbeat; versions up to 0.1.6 were named _AI Trainer for Garmin Connect_ (up to 0.1.4, _Garmin Trainer_). On a Mac, the installer removes those earlier apps after installing Outbeat, which uses the same data and settings; remove the old Dock pin or Login Item once. Upgrading from the old _Garmin Trainer_ Windows program is not supported. A copy installed by hand is not replaced automatically: do not run both names together. See [installing a release](docs/release.md#installing-a-published-release--only-after-an-actual-authorized-release).
 
 **Check the selected release notes before replacing an existing app.** An unchanged database format needs no migration; a changed format needs a manual upgrade first. The app never upgrades your database on its own, and today the upgrade runs from a source checkout of that version. Back up your database, then follow [database upgrades](docs/release.md#existing-database-upgrades-and-recovery).
 
@@ -122,20 +127,20 @@ Compare seven days side by side, or switch to weekly and monthly averages: sleep
 
 ## Privacy
 
-- **Stored on your Mac:** your Garmin data, chats, plans and profile, in a database file at a location you choose. The app has no account, telemetry or server of its own.
+- **Stored on your computer:** your Garmin data, chats, plans and profile, in a database file at a location you choose. The app has no account, telemetry or server of its own.
 - **Sent to Garmin:** read-only requests to Garmin's Personal API with your key. The app never asks for your Garmin email, password or verification code.
-- **Sent to the AI model:** your question plus bounded context: your profile, the conversation and the data the trainer looks up for it. With supported models, requested activity-panel images (including route maps) may also be sent. With a cloud provider this leaves your Mac. Chat titles and memory use a model you select separately, even when chat uses local Ollama. Your Garmin key, the database file and raw activity files are never sent.
+- **Sent to the AI model:** your question plus bounded context: your profile, the conversation and the data the trainer looks up for it. With supported models, requested activity-panel images (including route maps) may also be sent. With a cloud provider this leaves your computer. Chat titles and memory use a model you select separately, even when chat uses local Ollama. Your Garmin key, the database file and raw activity files are never sent.
 - **Sent to OpenTopoMap:** opening an activity with a route loads map tiles, so the map server sees which area you are viewing.
-- **Your API keys stay on your Mac** in a settings file that only your macOS user can open. Like many developer tools' config files, it is not encrypted, so it is as safe as your Mac account and your backups. [Key storage](docs/garmin-auth.md#storage-and-privacy)
+- **Your API keys stay on your computer** in a settings file that only your user account can open. Like many developer tools' config files, it is not encrypted, so it is as safe as your user account and your backups. [Key storage](docs/garmin-auth.md#storage-and-privacy)
 - **Memory across chats is off by default.** When it is on, deleting a chat does not clear what the trainer already remembered; clear it in Memory. [Memory](docs/memory.md)
 - **Local debug traces** can contain your chats and Garmin data. Do not share them.
 
-Run the app only for yourself on your own Mac. It has no sign-in of its own, and other programs running as your macOS user can reach it, so do not expose it to a network or through a tunnel. Chats and profile, Garmin data, plans and memory are deleted separately; read [data lifecycle](docs/source-beta-readiness.md#local-data-lifecycle) before deleting anything.
+Run the app only for yourself on your own computer. It has no sign-in of its own, and other programs running as your user can reach it, so do not expose it to a network or through a tunnel. Chats and profile, Garmin data, plans and memory are deleted separately; read [data lifecycle](docs/source-beta-readiness.md#local-data-lifecycle) before deleting anything.
 
 ## Status and limits
 
-- **Early software.** Version 0.1.x, built by one developer.
-- **Apple Silicon Macs and Windows 11 x64.** Each release page lists the platforms it includes. The Windows installer is checked automatically on Windows 11 and Windows Server 2025; Windows 10 and Windows on ARM are not supported. See [Windows limits](docs/windows.md).
+- **Early software.** Version 0.x, built by one developer.
+- **Apple Silicon Macs and Windows 11 x64.** Every release includes both. The Windows installer is checked automatically on Windows 11 and Windows Server 2025 before release; Windows 10 and Windows on ARM are not supported. See [Windows limits](docs/windows.md).
 - **Unsigned.** The downloads are not signed or notarized, so macOS and Windows SmartScreen may warn before the first start.
 - **Garmin's Personal API is new.** It may change, keys can expire or be revoked, and its rate limits are not fully documented. [Garmin access risk](docs/garmin-risk.md)
 - **Personal use only.** Garmin offers the Personal API to individuals for their own data. Hosting this app for other people or sharing a key is not supported.
@@ -146,7 +151,7 @@ Found a bug? Open an [issue](../../issues). Never paste keys, debug traces or da
 
 ## Build from source
 
-Install Git, Node 22 or later with npm, the Xcode Command Line Tools, Rust and Python 3.12 ([pinned versions](docs/validation.md#local-tool-setup)).
+On a Mac, install Git, Node 22 or later with npm, the Xcode Command Line Tools, Rust and Python 3.12 ([pinned versions](docs/validation.md#local-tool-setup)).
 
 ```bash
 git clone https://github.com/eye1/ai-garmin-trainer.git
@@ -155,6 +160,8 @@ npm ci
 npm run desktop:build
 open 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Outbeat.app'
 ```
+
+On Windows, build on a Windows 11 x64 PC: see [Windows build](docs/windows.md#build-from-source-windows-x64-host).
 
 The app is configured only in its Settings; `.env.example` documents variables for maintenance scripts, not for the app. [Desktop](docs/desktop.md) covers the build, private storage and recovery, and how to [use an existing database](docs/desktop.md#explicit-private-state-adoption).
 

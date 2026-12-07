@@ -42,7 +42,7 @@ Catalog max 32 entries, durable ID 80/model ID 256/optional legacy name 80 chara
 
 ### Provider-failure record
 
-Native creates `<private app data>/diagnostics` (0700, no-follow; isolated runs use their run's `app-data`) and passes it to the backend. Each title or memory provider failure appends one JSON line to `provider-failures.jsonl` (0600): time, purpose, stage, category, validated status, request/response IDs, elapsed time, provider, model ID, attempt and outcome. It never holds prompts, titles, summaries, replies, raw errors, account data, tokens or paths. The file rotates at 512 KiB to one `.1` file and drops lines older than 30 days at startup or rotation; a write failure never affects the operation. Settings → Diagnostics → **Show diagnostics in Finder** reveals only that fixed folder (isolated runs report it without opening Finder).
+Native creates `<private app data>/diagnostics` (0700, no-follow; isolated runs use their run's `app-data`) and passes it to the backend. Each title or memory provider failure appends one JSON line to `provider-failures.jsonl` (0600): time, purpose, stage, category, validated status, request/response IDs, elapsed time, provider, model ID, attempt and outcome. It never holds prompts, titles, summaries, replies, raw errors, account data, tokens or paths. The file rotates at 512 KiB to one `.1` file and drops lines older than 30 days at startup or rotation; a write failure never affects the operation. Settings → Diagnostics → **Show diagnostics folder** opens only that fixed folder in Finder (isolated runs report it without opening it). On Windows the app cannot open the folder yet and reports that it could not open.
 
 ### History and memory controls
 

@@ -115,18 +115,18 @@ describe("trusted local desktop settings UI", () => {
     const original = invoke.getMockImplementation()!;
     invoke.mockImplementation(async (command, args) =>
       command === "reveal_diagnostics"
-        ? "Opened the diagnostics folder in Finder."
+        ? "Opened the diagnostics folder."
         : original(command, args),
     );
     fireEvent.click(
       within(document.getElementById("diagnostics-section")!).getByRole(
         "button",
-        { name: "Show diagnostics in Finder" },
+        { name: "Show diagnostics folder" },
       ),
     );
     await waitFor(() =>
       expect(document.getElementById("diagnostics-status")?.textContent).toBe(
-        "Opened the diagnostics folder in Finder.",
+        "Opened the diagnostics folder.",
       ),
     );
     expect(invoke.mock.calls.map(([name]) => name)).toContain(
