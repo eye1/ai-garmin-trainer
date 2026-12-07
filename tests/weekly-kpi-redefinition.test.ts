@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrateDatabase } from "../src/lib/db/migrations";
 import { createWeeklyStore } from "../src/lib/db/weekly-repository";
 import { createWeekly } from "../src/lib/weekly/application";
@@ -383,6 +383,12 @@ describe("previous-week recipes", () => {
 });
 
 describe("post-save resulting total", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+  });
+  afterEach(() => vi.useRealTimers());
+
   function ports(): TrainerToolPorts {
     const { weekly, measurements } = setup();
     const unused = () => {

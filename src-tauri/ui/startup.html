@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Outbeat</title>
+    <link rel="stylesheet" href="startup.css" />
+    <script defer src="startup.js"></script>
+  </head>
+  <body>
+    <main>
+      <img src="startup-icon.png" width="56" height="56" alt="Outbeat" />
+      <div id="progress" role="status">
+        <p id="stage">Checking settings</p>
+        <span class="progress-bar" aria-hidden="true"></span>
+      </div>
+      <section id="error" hidden>
+        <div role="alert">
+          <h1>Outbeat couldn't start</h1>
+          <p id="detail"></p>
+        </div>
+        <div class="actions">
+          <button type="button" id="open-settings">Open Settings</button>
+          <button type="button" id="quit">Quit</button>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

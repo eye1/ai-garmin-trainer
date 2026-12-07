@@ -13,7 +13,7 @@
       <p id="status" role="status">Checking saved settings…</p>
       <nav id="wizard" hidden aria-label="First-run setup">
         <p id="step-heading" tabindex="-1"></p>
-        <p>1. Data → 2. Provider → 3. Connect Garmin or continue → 4. Review</p>
+        <p>1. Data → 2. Provider → 3. Connect Garmin → 4. Review</p>
       </nav>
       <dialog
         id="chatgpt-welcome"
@@ -276,13 +276,16 @@
           <p id="connection-status" role="status" tabindex="-1">
             Not connected
           </p>
-          <p>
+          <p id="garmin-required" class="helper" hidden>
+            Outbeat needs your Garmin Personal API key to start.
+          </p>
+          <p id="garmin-benefit">
             Connect for fresh Garmin data and coaching grounded in it.
-            Configured-provider chat and saved/offline history remain available
-            without Garmin.
           </p>
           <button type="button" id="connect">Connect Garmin</button>
-          <button type="button" id="connect-later" hidden>Back</button>
+          <button type="button" id="garmin-back" hidden>
+            Back — keep saved connection
+          </button>
           <div id="garmin-key-section" hidden>
             <ol id="garmin-key-steps" class="helper">
               <li>
@@ -292,9 +295,11 @@
                   >Create a Personal API key in Garmin Connect</a
                 >.
               </li>
-              <li>Paste it here; it is stored privately on this device.</li>
-              <li>
-                Save, then quit and reopen Trainer to use the new connection.
+              <li id="garmin-paste-help">
+                Paste it here; it is stored privately on this device.
+              </li>
+              <li id="garmin-apply-help">
+                Save, then quit and reopen Outbeat to use the new key.
               </li>
             </ol>
             <label class="provider-key" id="garmin-key-label"
@@ -390,12 +395,10 @@
         <section id="review" hidden aria-label="Review setup">
           <h2>Review and open Trainer</h2>
           <p id="review-summary"></p>
+          <p id="review-garmin" role="status" hidden></p>
           <p>
-            Finish validates local configuration and private keys, not remote
-            funding, model availability, Garmin key validity or network access.
-            No automatic provider call, Garmin sync or fallback. Only selected
-            Ollama chat needs its separately managed daemon and model; nothing
-            is installed or started.
+            Finish checks your Garmin key and local setup. It doesn't call your
+            model provider or start a manual sync.
           </p>
           <p>
             Cancellation retains any database or settings already committed.

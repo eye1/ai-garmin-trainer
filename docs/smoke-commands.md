@@ -50,7 +50,7 @@ Follow the [build/run card](synthetic-sync-smoke.md). Twelve operations use the 
 
 `npm run smoke:history -- --scratch "$scratch" --input-file "$selection" --bundle "$bundle"`
 
-Blank Create and populated Use existing, Finish, saved launch and optional limit Save/restart; Sync remains keyless idle. [Setup contract](smoke/sync.md#bounded-ordinary-history-setup-and-copied-token-sync). For refusal of an authored v1 settings file, use `--refuse-v1` instead of `--input-file` ([recovery contract](smoke/settings.md#ordinary-v1-settings-refusal)).
+Blank Create and populated Use existing, Finish, saved launch and optional limit Save/restart; Sync remains keyless idle. Opt in with `--garmin-startup` for the required-key route, fixture-backed checks and startup/error captures (macOS). [Setup contract](smoke/sync.md#bounded-ordinary-history-setup-and-copied-token-sync). For refusal of an authored v1 settings file, use `--refuse-v1` instead of `--input-file` ([recovery contract](smoke/settings.md#ordinary-v1-settings-refusal)).
 
 ## dependency-guidance — Ordinary authored missing/rejected/rate-limited/healthy connection presentation
 

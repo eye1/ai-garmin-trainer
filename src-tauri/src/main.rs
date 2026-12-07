@@ -9,6 +9,7 @@ mod chat_catalog;
 mod chatgpt;
 #[cfg(any(debug_assertions, not(feature = "release-probe")))]
 mod dev_bridge;
+mod garmin_key_check;
 #[cfg(any(debug_assertions, not(feature = "release-probe")))]
 mod history_setup;
 mod isolated_run;
@@ -23,6 +24,7 @@ mod settings;
 mod setup_smoke;
 #[cfg(any(debug_assertions, feature = "release-probe"))]
 mod smoke_config;
+mod startup;
 mod supervisor;
 mod system_open;
 #[cfg(target_os = "macos")]
@@ -42,6 +44,9 @@ use tauri_plugin_dialog::DialogExt;
 struct Runtime {
     service: Mutex<Option<supervisor::Service>>,
     quitting: AtomicBool,
+    shutdown_complete: AtomicBool,
+    startup: Mutex<startup::Stage>,
+    require_garmin: AtomicBool,
     status: Mutex<String>,
     settings_write: Mutex<()>,
     live_unknown: AtomicBool,
@@ -357,7 +362,11 @@ fn window_hresult(error: &(dyn std::error::Error + 'static)) -> Option<i32> {
     None
 }
 
-fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
+fn launch(
+    app: &tauri::AppHandle,
+    checked_revision: Option<&str>,
+    keep_setup: bool,
+) -> Result<String, &'static str> {
     let runtime = app.state::<Runtime>();
     let mut guard = runtime
         .service
@@ -369,10 +378,7 @@ fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
     if guard.is_some() {
         return Ok("Runtime already started; quit before changing its configuration.".into());
     }
-    status(
-        app,
-        "Starting owned local backend; checking configuration, database and resources…",
-    );
+    startup::set(app, startup::Stage::StartingOutbeat);
     let _write = runtime
         .settings_write
         .lock()
@@ -382,6 +388,9 @@ fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
     }
     let path = settings_path(app)?;
     let startup_revision = settings::revision(&path)?;
+    if checked_revision.is_some_and(|checked| checked != startup_revision) {
+        return Err("Settings changed while Outbeat was starting. Quit and reopen to use the saved settings.");
+    }
     let mut snapshot = if let Some(run) = app.try_state::<std::sync::Arc<isolated_run::Admission>>()
     {
         run.provider_activation(&path)?
@@ -412,15 +421,24 @@ fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
         snapshot.push(b'\n');
     }
     let diagnostics = diagnostics_directory(app).ok();
+    let cancel = if checked_revision.is_none() {
+        &runtime.onboarding_cancel
+    } else {
+        &runtime.quitting
+    };
     let result = supervisor::Service::start(
         &resources(app)?,
         &mut snapshot,
         &runtime.quitting,
-        &runtime.onboarding_cancel,
+        cancel,
         diagnostics.as_deref(),
     );
     snapshot.fill(0);
     let mut service = result?;
+    if runtime.quitting.load(Ordering::SeqCst) || cancel.load(Ordering::SeqCst) {
+        return Err("Startup cancelled. No automatic retry.");
+    }
+    startup::set(app, startup::Stage::Opening);
     service.live.startup_revision = startup_revision.clone();
     service.live.revision = startup_revision;
     let origin = format!("http://127.0.0.1:{}", service.port);
@@ -476,7 +494,7 @@ fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
     let probe_app = app.clone();
     let trainer = window
         .title(title)
-        .visible(!cfg!(target_os = "macos"))
+        .visible(false)
         .inner_size(1280.0, 850.0)
         .on_navigation(move |url| {
             #[cfg(all(feature = "release-probe", not(debug_assertions)))]
@@ -505,21 +523,39 @@ fn launch(app: &tauri::AppHandle) -> Result<String, &'static str> {
             }
             "Cannot create desktop window."
         })?;
-    #[cfg(target_os = "macos")]
-    {
-        let handle = app.clone();
-        app.run_on_main_thread(move || {
-            window_geometry::install(&handle);
-            let _ = trainer.show();
-        })
-        .map_err(|_| "Cannot show desktop window.")?;
-    }
-    #[cfg(not(target_os = "macos"))]
-    let _ = trainer;
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        if handle.state::<Runtime>().quitting.load(Ordering::SeqCst) {
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        window_geometry::install(&handle);
+        if trainer.show().is_ok() {
+            if let Some(window) = handle.get_webview_window("startup") {
+                let _ = window.hide();
+            }
+            if keep_setup {
+                let _ = startup::show_settings(&handle);
+            } else {
+                if !startup::isolated(&handle) {
+                    let _ = trainer.set_focus();
+                }
+                if let Some(window) = handle.get_webview_window("setup") {
+                    let _ = window.hide();
+                }
+            }
+        } else {
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Ok(mut service) = handle.state::<Runtime>().service.lock() {
+                    service.take();
+                }
+                let _ = trainer.destroy();
+                startup::error(&handle, "Cannot show desktop window.");
+            });
+        }
+    })
+    .map_err(|_| "Cannot show desktop window.")?;
     *guard = Some(service);
-    if let Some(setup) = app.get_webview_window("setup") {
-        let _ = setup.hide();
-    }
     Ok("Ready. Runtime owns its loopback backend; originals were not relocated.".into())
 }
 
@@ -528,6 +564,12 @@ fn settings_closed(app: &tauri::AppHandle) {
         let runtime = app.state::<Runtime>();
         let _control = runtime.chatgpt_control.lock().ok();
         runtime.chatgpt_context.fetch_add(2, Ordering::SeqCst);
+        if matches!(
+            runtime.onboarding.try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        ) {
+            runtime.onboarding_cancel.store(true, Ordering::SeqCst);
+        }
         if let Ok(owner) = runtime.chatgpt.lock() {
             if let Some(owner) = owner.as_ref() {
                 owner.cancel();
@@ -612,6 +654,15 @@ fn setup_status(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<S
         .lock()
         .map_err(|_| "Status unavailable.".to_string())?;
     Ok(saved.clone())
+}
+
+#[tauri::command]
+fn setup_requires_garmin(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<bool, String> {
+    setup_only(&window)?;
+    Ok(app.state::<Runtime>().require_garmin.load(Ordering::SeqCst))
 }
 
 #[tauri::command]
@@ -709,11 +760,11 @@ async fn save_settings(
                 "Use Finish for this first-run session. Ordinary saves never launch a backend.",
             );
         }
-        let mut service = runtime.service.try_lock().ok();
+        runtime.onboarding_cancel.store(false, Ordering::SeqCst);
         let _write = runtime.settings_write.lock().map_err(|_| "Settings ownership unavailable.")?;
         if runtime.quitting.load(Ordering::SeqCst) { return Err("App is quitting."); }
         if runtime.live_unknown.load(Ordering::SeqCst) {
-            let reconciled = service.as_mut().and_then(|guard| guard.as_mut()).map(|owned| owned.reconcile_live()).unwrap_or(false);
+            let reconciled = runtime.service.try_lock().ok().and_then(|mut guard| guard.as_mut().map(|owned| owned.reconcile_live())).unwrap_or(false);
             if !reconciled { return Err("Previous live outcome remains unknown. Reload to reconcile or explicitly quit/reopen before another Save; no retry performed."); }
             runtime.live_unknown.store(false, Ordering::SeqCst);
         }
@@ -721,8 +772,12 @@ async fn save_settings(
         if let Some(run) = app.try_state::<std::sync::Arc<isolated_run::Admission>>() {
             run.confine(&fields)?;
         }
-        if runtime.quitting.load(Ordering::SeqCst) { return Err("App is quitting; no new Save committed."); }
-        let committed = settings::save_confirmed(&settings_path(&app)?, settings::SaveInput { fields, ..input })?;
+        let path = settings_path(&app)?;
+        settings::check_revision(&path, &input.expected_revision)?;
+        let garmin_warning = garmin_key_check::before_commit(&app, &input.garmin_key, false)?;
+        if runtime.quitting.load(Ordering::SeqCst) || runtime.onboarding_cancel.load(Ordering::SeqCst) { return Err("Save cancelled; no new settings were saved."); }
+        let mut service = runtime.service.try_lock().ok();
+        let committed = settings::save_confirmed(&path, settings::SaveInput { fields, ..input })?;
         let mut restart_required = false;
         let result = (|| {
             let path = settings_path(&app)?;
@@ -736,6 +791,9 @@ async fn save_settings(
             ) || (committed.garmin_changed && service.as_ref().and_then(|guard| guard.as_ref()).map(|owned| owned.live.pending_garmin(&saved)).unwrap_or(true)));
             if runtime.quitting.load(Ordering::SeqCst) { return Ok(vec![(" Saved; live fields not applied because the app is quitting.", true)]); }
             let Some(owned) = service.as_mut().and_then(|guard| guard.as_mut()) else {
+                if runtime.require_garmin.load(Ordering::SeqCst) && committed.durable && committed.garmin_changed && saved.garmin_api_key.is_some() {
+                    return Ok(vec![(" Quit and reopen Outbeat to start.", false)]);
+                }
                 return Ok(vec![(" Saved; live fields not applied: owned backend absent or busy. No start/restart or retry performed.", true)]);
             };
             let subscription_warning = if saved.chat_catalog.as_ref().map(|catalog| catalog.entries.iter().any(|entry| entry.provider == "chatgpt")).unwrap_or(false) {
@@ -757,7 +815,8 @@ async fn save_settings(
             };
             Ok::<Vec<(&'static str, bool)>, &'static str>(vec![(outcome, !applied), (pending, !restart_required), (subscription_warning, true)])
         })();
-        let suffixes = result.unwrap_or_else(|_| vec![(" Saved; committed state retained, live outcome unknown. Reload before another action; no rollback or retry.", true)]);
+        let mut suffixes = result.unwrap_or_else(|_| vec![(" Saved; committed state retained, live outcome unknown. Reload before another action; no rollback or retry.", true)]);
+        if let Some(warning) = garmin_warning { suffixes.push((warning, true)); }
         Ok(settings::save_result(committed.message, committed.durable, restart_required, &suffixes))
         })();
         if let Ok(mut failure) = runtime.setup_failure.lock() {
@@ -780,7 +839,9 @@ fn read_onboarding(
         .onboarding
         .try_lock()
         .map_err(|_| "Setup operation is still active; do not retry.")?;
-    Ok(state.as_ref().ok_or("Setup state unavailable.")?.snapshot())
+    let mut snapshot = state.as_ref().ok_or("Setup state unavailable.")?.snapshot();
+    snapshot.requires_garmin = startup::garmin_required(&app);
+    Ok(snapshot)
 }
 #[tauri::command]
 fn cancel_onboarding(
@@ -806,7 +867,7 @@ async fn finish_onboarding(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     input: onboarding::FinishInput,
-) -> Result<String, String> {
+) -> Result<onboarding::FinishResult, String> {
     setup_only(&window)?;
     if let Some(run) = app.try_state::<std::sync::Arc<isolated_run::Admission>>() {
         if !run.accepts_finish(&input) {
@@ -822,7 +883,7 @@ async fn finish_onboarding(
         if !state.eligible || state.id != input.id || runtime.quitting.load(Ordering::SeqCst) { return Err("First-run eligibility refused; existing installations are never overwritten.".into()); }
         if runtime.service.try_lock().map(|service| service.is_some()).unwrap_or(true) { return Err("Runtime already started or starting; no live configuration switch.".into()); }
         runtime.onboarding_cancel.store(false, Ordering::SeqCst);
-        let result = (|| -> Result<String, &'static str> {
+        let result = (|| -> Result<onboarding::FinishResult, &'static str> {
             let write = runtime.settings_write.try_lock().map_err(|_| "Settings operation already active.")?;
             let path = settings_path(&app)?;
             let mut message = String::new();
@@ -838,6 +899,8 @@ async fn finish_onboarding(
                 if !validated.ok { return Err("Setup validation refused."); }
                 let target = PathBuf::from(validated.fields.get("DATABASE_PATH").ok_or("Select a database.")?);
                 if let Some(db) = &state.database { db.verify(&target)?; }
+                let warning = garmin_key_check::before_commit(&app, &input.settings.garmin_key, startup::garmin_required(&app))?;
+                if runtime.quitting.load(Ordering::SeqCst) || runtime.onboarding_cancel.load(Ordering::SeqCst) { return Err("Setup cancelled; no new settings were saved."); }
                 if fresh {
                     if let Some(run) = app.try_state::<std::sync::Arc<isolated_run::Admission>>() {
                         run.initialize_created_database(|| {
@@ -850,16 +913,22 @@ async fn finish_onboarding(
                 }
                 if runtime.onboarding_cancel.load(Ordering::SeqCst) || runtime.quitting.load(Ordering::SeqCst) { return Err("Setup cancelled; committed outputs remain available for explicit retry."); }
                 let fields = onboarding::validate(&resources(&app)?, &validated.fields, &runtime.onboarding_cancel, &runtime.quitting)?;
+                if runtime.quitting.load(Ordering::SeqCst) || runtime.onboarding_cancel.load(Ordering::SeqCst) { return Err("Setup cancelled; no new settings were saved."); }
                 message = settings::save_new(&path, settings::SaveInput { fields, ..input.settings })?;
                 state.settings_committed = true;
+                state.garmin_warning = warning;
                 state.saved_settings = Some(onboarding::OwnedSettings::capture(&path)?);
             }
             state.saved_settings.as_ref().ok_or("Settings committed but identity unavailable. Preserve state and reopen explicitly.")?.verify(&path)?;
             drop(write);
             if runtime.onboarding_cancel.load(Ordering::SeqCst) { return Err("Setup cancelled after settings commit. Retry opens only the saved configuration."); }
-            let ready = launch(&app)?;
+            let ready = launch(&app, None, state.garmin_warning.is_some()).inspect_err(|message| {
+                if !runtime.onboarding_cancel.load(Ordering::SeqCst) && !runtime.quitting.load(Ordering::SeqCst) {
+                    startup::error(&app, message);
+                }
+            })?;
             state.eligible = false;
-            Ok(format!("{ready} {message}"))
+            Ok(onboarding::FinishResult { message: format!("{ready} {message}{}", state.garmin_warning.unwrap_or_default()), warning: state.garmin_warning.map(str::trim) })
         })();
         if let Ok(mut failure) = runtime.setup_failure.lock() { *failure = result.as_ref().err().copied(); }
         result.map_err(|error| format!("{error} Database committed: {}. Settings committed: {}. Retry reconciles saved state; no automatic recreation or rollback.", state.database.is_some(), state.settings_committed))
@@ -968,8 +1037,10 @@ fn main() {
     }
     if !isolated {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            let window = app
-                .get_webview_window("trainer")
+            let window = ["startup", "trainer", "setup"]
+                .into_iter()
+                .filter_map(|label| app.get_webview_window(label))
+                .find(|window| window.is_visible().unwrap_or(false))
                 .or_else(|| app.get_webview_window("setup"));
             if let Some(window) = window {
                 let _ = window.show();
@@ -1000,6 +1071,10 @@ fn main() {
         chatgpt_connect,
         chatgpt_action,
         chatgpt_context,
+        setup_requires_garmin,
+        startup::startup_status,
+        startup::startup_open_settings,
+        startup::startup_quit,
         dev_bridge::smoke_result
     ]);
     #[cfg(all(not(debug_assertions), feature = "release-probe"))]
@@ -1021,7 +1096,11 @@ fn main() {
         chatgpt_connections,
         chatgpt_connect,
         chatgpt_action,
-        chatgpt_context
+        chatgpt_context,
+        setup_requires_garmin,
+        startup::startup_status,
+        startup::startup_open_settings,
+        startup::startup_quit
     ]);
     let app = builder.on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -1031,6 +1110,9 @@ fn main() {
                     settings_closed(app);
                     if app.get_webview_window("trainer").is_some() { let _ = window.hide(); }
                     else { app.exit(0); }
+                } else if window.label() == "startup" {
+                    api.prevent_close();
+                    app.exit(0);
                 } else if window.label() == "trainer" {
                     let runtime = app.state::<Runtime>();
                     let running = runtime.service.try_lock().map(|guard| guard.is_some()).unwrap_or(true);
@@ -1069,18 +1151,27 @@ fn main() {
                 }
                 setup.build()?;
             }
-            let settings = settings_path(app.handle()).map_err(std::io::Error::other)?;
+            let settings = settings_path(app.handle());
             #[cfg(target_os = "macos")]
-            window_geometry::initialize(app.handle(), &settings);
+            if let Ok(path) = &settings { window_geometry::initialize(app.handle(), path); }
             let root = if let Some(run) = app.try_state::<std::sync::Arc<isolated_run::Admission>>() {
                 if run.descriptor.history_setup.is_some() { run.descriptor.root.clone() }
                 else { run.descriptor.root.join("app-data") }
             } else { app.path().app_data_dir()?.join("private") };
             let _ = app.state::<Runtime>().private_root.set(root.clone());
-            let state = onboarding::State::new(&settings, root);
-            let launch_saved = !state.eligible;
+            let state = onboarding::State::new(settings.as_deref().ok(), root);
+            let eligible = state.eligible;
             *app.state::<Runtime>().onboarding_id.lock().map_err(|_| std::io::Error::other("Setup identity unavailable"))? = state.id.clone();
             *app.state::<Runtime>().onboarding.lock().map_err(|_| std::io::Error::other("Setup state unavailable"))? = Some(state);
+            if !isolated {
+                WebviewWindowBuilder::new(app, "setup", WebviewUrl::App("index.html".into()))
+                    .title("Outbeat — Settings").inner_size(900.0, 820.0)
+                    .visible(false)
+                    .on_navigation(|url| startup::local_document(url, "/index.html"))
+                    .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+                    .build()?;
+            }
+            startup::build_window(app.handle())?;
             #[cfg(target_os = "macos")]
             {
                 let app_menu = tauri::menu::SubmenuBuilder::new(app, "Outbeat")
@@ -1103,43 +1194,21 @@ fn main() {
                     eprintln!("About window could not open.");
                 }
                 if event.id().as_ref() == "configuration" {
-                    if let Some(setup) = app.get_webview_window("setup") { let _ = setup.show(); let _ = setup.set_focus(); }
+                    let _ = startup::show_settings(app);
                 }
             });
             let signal_handle = app.handle().clone();
-            ctrlc::set_handler(move || { stop_runtime(&signal_handle); signal_handle.exit(0); })?;
+            ctrlc::set_handler(move || signal_handle.exit(0))?;
             if app.try_state::<std::sync::Arc<isolated_run::Admission>>().map(|run| cfg!(windows) || run.descriptor.history_setup.is_some()).unwrap_or(false) {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
                     isolated_run::wait_for_owner_loss(&mut std::io::stdin());
                     handle.state::<Runtime>().onboarding_cancel.store(true, Ordering::SeqCst);
-                    stop_runtime(&handle);
                     handle.exit(0);
                 });
             }
             let handle = app.handle().clone();
-            std::thread::spawn(move || {
-                if let Ok(path) = settings_path(&handle) {
-                    if launch_saved && path.exists() {
-                        match launch(&handle) {
-                            Ok(message) => status(&handle, &message),
-                            Err(message) => {
-                                #[cfg(windows)]
-                                if handle.try_state::<std::sync::Arc<isolated_run::Admission>>().is_some() {
-                                    eprintln!("Isolated runtime startup refused: {message}");
-                                }
-                                status(&handle, message);
-                                if let Some(run) = handle.try_state::<std::sync::Arc<isolated_run::Admission>>() {
-                                    if !run.refusal_only() || message != settings::UNSUPPORTED_V1 {
-                                        stop_runtime(&handle);
-                                        handle.exit(1);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            });
+            std::thread::spawn(move || startup::open(&handle, settings, eligible));
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(std::time::Duration::from_millis(250));
@@ -1154,9 +1223,8 @@ fn main() {
                     if guard.as_mut().map(|service| service.exited()).unwrap_or(false) {
                         guard.take();
                         drop(guard);
-                        if let Some(window) = handle.get_webview_window("trainer") { let _ = window.close(); }
-                        if let Some(window) = handle.get_webview_window("setup") { let _ = window.show(); }
-                        status(&handle, "Local backend exited. Work may be interrupted; saved turns/checkpoints remain. Inspect ownership and reopen explicitly; no automatic retry.");
+                        startup::error(&handle, "Local backend exited. Work may be interrupted; saved turns/checkpoints remain. Inspect ownership and reopen explicitly; no automatic retry.");
+                        if let Some(window) = handle.get_webview_window("trainer") { let _ = window.destroy(); }
                     }
                 };
             });
@@ -1165,14 +1233,23 @@ fn main() {
         .build(context)
         .expect("Native desktop initialization failed");
     app.run(|handle, event| {
-        if let tauri::RunEvent::ExitRequested { api, .. } = event {
-            #[cfg(target_os = "macos")]
-            window_geometry::tick(handle, true);
+        if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
             let runtime = handle.state::<Runtime>();
-            if !runtime.quitting.swap(true, Ordering::SeqCst) {
+            if !runtime.shutdown_complete.load(Ordering::SeqCst) {
                 api.prevent_exit();
-                stop_runtime(handle);
-                handle.exit(0);
+                if !runtime.quitting.swap(true, Ordering::SeqCst) {
+                    #[cfg(target_os = "macos")]
+                    window_geometry::tick(handle, true);
+                    let handle = handle.clone();
+                    std::thread::spawn(move || {
+                        stop_runtime(&handle);
+                        handle
+                            .state::<Runtime>()
+                            .shutdown_complete
+                            .store(true, Ordering::SeqCst);
+                        handle.exit(code.unwrap_or(0));
+                    });
+                }
             }
         } else if let tauri::RunEvent::Exit = event {
             stop_runtime(handle);

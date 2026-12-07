@@ -246,6 +246,29 @@ describe("dev bridge observation key parity", () => {
     }
   });
 
+  it("matches the local historySettings renderer and native boolean observation schema", () => {
+    const path = "src-tauri/debug/history-setup.js";
+    const file = ts.createSourceFile(
+      path,
+      readFileSync(path, "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.JS,
+    );
+    const js = observedKeys(file, "observe").top;
+    const native = readFileSync("src-tauri/src/history_setup.rs", "utf8");
+    const struct = native.match(/^struct Observation \{([\s\S]*?)^}/m)?.[1];
+    expect(struct, "historySettings native observation schema").toBeDefined();
+    const rust = new Set(
+      [...struct!.matchAll(/(\w+): bool,/g)].map(([, key]) =>
+        key.replace(/_([a-z])/g, (_, char: string) => char.toUpperCase()),
+      ),
+    );
+    expect(compare(rust, js), "historySettings keys").toEqual({
+      rustOnly: [],
+      smokeOnly: [],
+    });
+  });
   it("fails loudly rather than passing on an unresolved bridge arm", () => {
     expect(() => bridgeKeys("NoSuchCommand")).toThrow(/not found/);
   });

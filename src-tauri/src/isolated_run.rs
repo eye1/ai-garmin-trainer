@@ -34,6 +34,7 @@ pub enum HistorySetup {
     CreateNew,
     UseExisting,
     RefuseV1,
+    GarminStartup,
 }
 
 #[derive(Deserialize)]
@@ -97,11 +98,20 @@ pub fn intent(args: &[std::ffi::OsString]) -> Result<Option<PathBuf>, &'static s
     Ok(Some(PathBuf::from(&args[1])))
 }
 
+pub const AUTHORED_GARMIN_KEY: &str = "synthetic-history-personal-api-key";
+
 impl Descriptor {
+    pub fn garmin_startup(&self) -> bool {
+        matches!(self.history_setup, Some(HistorySetup::GarminStartup))
+    }
+
     fn validate(&self, path: &Path) -> Result<(), &'static str> {
         if matches!(self.history_setup, Some(HistorySetup::RefuseV1))
             && (!cfg!(target_os = "macos") || self.garmin_fixture.is_some())
         {
+            return Err(DENIED);
+        }
+        if self.garmin_startup() && (!cfg!(target_os = "macos") || self.garmin_fixture.is_none()) {
             return Err(DENIED);
         }
         if self.demo_replay_port.is_some_and(|port| {
@@ -472,7 +482,13 @@ impl Admission {
         if self.descriptor.history_setup.is_none()
             || self.refusal_only()
             || self.confine(&input.fields).is_err()
-            || !matches!(input.garmin_key, settings::KeyUpdate::Unchanged)
+            || !match &input.garmin_key {
+                settings::KeyUpdate::Unchanged => true,
+                settings::KeyUpdate::Replace { value } => {
+                    self.descriptor.garmin_startup() && value == AUTHORED_GARMIN_KEY
+                }
+                settings::KeyUpdate::Clear => false,
+            }
             || !input
                 .keys
                 .values()
@@ -608,7 +624,7 @@ impl Admission {
                 Some(HistorySetup::CreateNew),
                 crate::onboarding::Selection::CreateNew
             ) | (
-                Some(HistorySetup::UseExisting),
+                Some(HistorySetup::UseExisting | HistorySetup::GarminStartup),
                 crate::onboarding::Selection::UseExisting
             )
         ) && self.accepts_history_settings(&input.settings)
@@ -729,6 +745,11 @@ impl Admission {
         if ![2, 3].contains(&saved.version)
             || (self.descriptor.history_setup.is_some() && !saved.keys.is_empty())
             || (saved.garmin_api_key.is_some() && self.descriptor.garmin_fixture.is_none())
+            || (self.descriptor.garmin_startup()
+                && saved
+                    .garmin_api_key
+                    .as_deref()
+                    .is_some_and(|key| key != AUTHORED_GARMIN_KEY))
         {
             return Err(DENIED);
         }
@@ -1484,7 +1505,7 @@ pin.close()
             run.provider_activation(&legacy).err(),
             Some(settings::UNSUPPORTED_V1)
         );
-        assert!(!crate::onboarding::State::new(&run.settings(), root.clone()).eligible);
+        assert!(!crate::onboarding::State::new(Some(&run.settings()), root.clone()).eligible);
         let config = crate::dev_bridge::Config {
             run_id: run.descriptor.run_id.clone(),
             token: run.descriptor.capability.clone(),

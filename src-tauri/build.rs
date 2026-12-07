@@ -25,6 +25,7 @@ fn main() {
         for (source, name) in [
             ("permissions/setup.toml", "setup.toml"),
             ("permissions/about.toml", "about.toml"),
+            ("permissions/startup.toml", "startup.toml"),
             ("permissions/isolated.toml", "isolated.toml"),
             ("debug/smoke-permission.toml", "smoke.toml"),
         ] {

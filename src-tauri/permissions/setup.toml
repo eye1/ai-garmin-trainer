@@ -1,4 +1,4 @@
 [[permission]]
 identifier = "allow-desktop-settings"
 description = "Trusted local settings only: validated allowlisted settings, hide-only Settings close while Trainer exists, private provider files and explicit legacy adoption and private bounded Garmin login. Never granted to trainer/remote origins."
-commands.allow = ["setup_status", "read_memory_status", "read_settings", "save_settings", "settings_close", "choose_path", "open_garmin_key_page", "reveal_diagnostics", "read_onboarding", "finish_onboarding", "cancel_onboarding", "chatgpt_connections", "chatgpt_connect", "chatgpt_action", "chatgpt_context"]
+commands.allow = ["setup_status", "setup_requires_garmin", "read_memory_status", "read_settings", "save_settings", "settings_close", "choose_path", "open_garmin_key_page", "reveal_diagnostics", "read_onboarding", "finish_onboarding", "cancel_onboarding", "chatgpt_connections", "chatgpt_connect", "chatgpt_action", "chatgpt_context"]

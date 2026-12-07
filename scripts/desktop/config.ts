@@ -48,7 +48,7 @@ export function adoptConfiguration(snapshot: unknown): void {
   updateInitialEnv(process.env);
 }
 
-function garminFixture(
+export function garminFixture(
   snapshot: unknown,
 ): { origin: string; capability: string } | undefined {
   const frame =

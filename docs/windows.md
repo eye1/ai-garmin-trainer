@@ -138,15 +138,15 @@ An operator installs and exercises the **exact candidate installer** on real x64
 1. Get the candidate installer and its `.sha256` from the release task (the verified export of the `windows.yml` run); compare `Get-FileHash -Algorithm SHA256 <installer>` with it.
 2. Run the installer. Note what SmartScreen shows for the unsigned installer and continue only through its own "More info → Run anyway"; never disable protection.
 3. Install completes without elevation; Outbeat appears in the Start menu.
-4. First run opens Settings; save them.
-5. ChatGPT sign-in opens the default browser and completes.
-6. Enter a Garmin Personal API key (see the key choice below).
+4. First run opens Settings at the Data step.
+5. In Provider, ChatGPT sign-in opens the default browser and completes.
+6. Enter a Garmin Personal API key (see the key choice below) and Finish opens Trainer.
 7. Sync latest completes.
 8. Send one chat message and get an answer.
 9. Save a weekly plan.
 10. Open the Health and Activity views.
 11. Typing, copy and paste work in chat and Settings.
-12. Quit (File → Exit) and reopen; the saved chat, plan and settings are there.
+12. Quit (File → Exit) and reopen; the startup window hands off to Trainer without opening Settings. The saved chat, plan and settings are there.
 13. After quitting, Task Manager shows no Outbeat, `node.exe` or WebView2 process left from the app.
 
 **Garmin key choice.** On a Microsoft-hosted Cloud PC the operator chooses between their own key (risk accepted) and a separate key revoked afterwards; record the choice, never the key.
@@ -157,7 +157,7 @@ An operator installs and exercises the **exact candidate installer** on real x64
 
 A release needs a new hands-on check when, since the last hands-on-tested release, any of these happened:
 
-- Windows-specific code changed: native Windows modules, the installer template (`src-tauri/windows/installer.nsi`), or process, path or private-state platform code.
+- Native Windows behavior changed: Windows modules, the installer template (`src-tauri/windows/installer.nsi`), platform process/path/private state, or shared startup/window behavior that changes what Windows users see or do.
 - A Windows bug was reported that the automated checks cannot reproduce.
 - Microsoft shipped a new major Windows 11 feature update (for example 25H2 → 26H2).
 

@@ -422,7 +422,7 @@ it("drives only actual Connect/Back/cancel/Save controls without entering a key"
   });
   expect(controller.__trainerSetupSmoke("later").ok).toBe(false);
   expect(controller.__trainerSetupSmoke("connect").formVisible).toBe(true);
-  expect(document.getElementById("connect-later")?.textContent).toBe(
+  expect(document.getElementById("garmin-back")?.textContent?.trim()).toBe(
     "Back — keep saved connection",
   );
   expect(controller.__trainerSetupSmoke("later").formVisible).toBe(false);
@@ -819,7 +819,7 @@ it("refuses private/arbitrary actions and never reads secrets, paths or copied t
 it.each(["capture", "captureWide", "captureNarrow"])(
   "verifies contextual Back visibility and copy for %s before capturing",
   (action) => {
-    const back = document.getElementById("connect-later")!;
+    const back = document.getElementById("garmin-back")!;
     expect(back.hidden).toBe(true);
     expect(controller.__trainerSetupSmoke(action).ok).toBe(true);
     controller.__trainerSetupSmokeRestore();

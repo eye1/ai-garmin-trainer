@@ -48,6 +48,7 @@ async function setup(
   historyLimit = "",
   summaryModel = "unselected",
   settingsError?: string,
+  requiresGarmin = false,
 ) {
   document.documentElement.innerHTML = readFileSync(
     "src-tauri/ui/index.html",
@@ -107,11 +108,14 @@ async function setup(
         return {
           id: "task-operation",
           eligible: !saved,
+          requiresGarmin,
           database: "/private/task-copy/trainer.sqlite",
           databaseCommitted: false,
           settingsCommitted: saved,
         };
       if (command === "setup_status") return "";
+      if (command === "setup_requires_garmin")
+        return requiresGarmin && !firstRun;
       if (command === "auth_status") return { state: "idle", id: "none" };
       if (command === "finish_onboarding" || command === "save_settings") {
         savedFields =
@@ -121,7 +125,7 @@ async function setup(
           "Settings committed. Live fields applied for subsequent operations; captured work is unchanged. Other saved settings are pending explicit quit/reopen.";
         return command === "save_settings"
           ? { message, restartRequired: true }
-          : message;
+          : { message, warning: null };
       }
       throw Error("Unexpected native capability");
     },
@@ -416,6 +420,27 @@ it("reports pending readiness without authorizing a premature mutation", () => {
     ready: false,
   });
   expect(window.__trainerHistorySetup("finish").ok).toBe(false);
+});
+it("captures the required first-run Garmin surface only while the key field is empty", async () => {
+  await setup(true, "", "unselected", undefined, true);
+  expect(window.__trainerHistorySetup("useExisting").ok).toBe(true);
+  expect(window.__trainerHistorySetup("next").ok).toBe(true);
+  expect(window.__trainerHistorySetup("next").ok).toBe(true);
+  expect(window.__trainerHistorySetup("observe")).toMatchObject({
+    garminRequired: true,
+    garminWaitingForKey: true,
+  });
+  expect(window.__trainerHistorySetup("next").ok).toBe(false);
+  expect(window.__trainerHistorySetup("captureGarmin").ok).toBe(true);
+  expect(
+    getComputedStyle(document.getElementById("DATABASE_PATH")!).visibility,
+  ).toBe("hidden");
+  window.__trainerHistoryRestore();
+  expect(window.__trainerHistorySetup("garminFixtureKey").ok).toBe(true);
+  expect(window.__trainerHistorySetup("captureGarmin").ok).toBe(false);
+  expect(window.__trainerHistorySetup("observe").garminWaitingForKey).toBe(
+    false,
+  );
 });
 it("drives genuine no-date first-run semantics through the real setup owner, without auth", async () => {
   const invoke = await setup(true);

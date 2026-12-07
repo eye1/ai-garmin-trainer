@@ -8,17 +8,9 @@
   },
   "app": {
     "withGlobalTauri": true,
-    "windows": [
-      {
-        "label": "setup",
-        "title": "Outbeat — Settings",
-        "width": 900,
-        "height": 820
-      }
-    ],
     "security": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ipc: http://ipc.localhost",
-      "capabilities": ["setup", "about"]
+      "capabilities": ["setup", "about", "startup"]
     }
   },
   "bundle": {

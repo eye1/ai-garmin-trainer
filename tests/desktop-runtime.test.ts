@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { activateConfiguration } from "./desktop-configuration-fixture";
@@ -22,6 +22,10 @@ import {
 } from "../src/lib/db/writer-ownership";
 import { migrateDatabase } from "../src/lib/db/migrations";
 import { SUMMARY_DEADLINE_MS } from "../src/lib/memory/summary-policy";
+import {
+  integrationChildTimeoutMs,
+  integrationTimeoutMs,
+} from "./test-timeouts";
 
 const directories: string[] = [];
 const releases: Array<() => void> = [];
@@ -36,6 +40,56 @@ afterEach(() => {
   for (const release of releases.splice(0)) release();
   for (const path of directories.splice(0))
     rmSync(path, { recursive: true, force: true });
+});
+
+describe("bundled Garmin key check", () => {
+  it.each([
+    [200, true, "verified"],
+    [401, false, "key-rejected"],
+    [429, false, "inconclusive"],
+    [503, false, "inconclusive"],
+    [0, false, "inconclusive"],
+    [404, false, "inconclusive"],
+  ])(
+    "maps wire status %s without echoing private input",
+    (status, ok, state) => {
+      const note = "synthetic-key-for-desktop-check";
+      const preload = `globalThis.fetch = async (input, init) => {
+      const url = new URL(input);
+      if (url.origin !== 'http://127.0.0.1:49123' || new Headers(init.headers).get('x-trainer-fixture') !== 'f'.repeat(64)) {
+        process.exit(91);
+      }
+      if (init.method === 'POST') {
+        if (new Headers(init.headers).get('authorization') !== 'ApiKey ${note}') process.exit(92);
+        if (!${status}) throw new Error('test network refusal');
+        return new Response('synthetic-only-bearer', {status: ${status || 200}});
+      }
+      return Response.json({});
+    };`;
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--import",
+          `data:text/javascript,${encodeURIComponent(preload)}`,
+          "scripts/desktop/runtime.ts",
+          "--check-garmin-key",
+        ],
+        {
+          input: `${JSON.stringify({ garminKey: note, garminFixture: { origin: "http://127.0.0.1:49123", capability: "f".repeat(64) } })}\n`,
+          encoding: "utf8",
+          timeout: integrationChildTimeoutMs,
+        },
+      );
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+      expect(JSON.parse(result.stdout)).toEqual({ ok, state });
+      expect(result.stdout).not.toContain(note);
+    },
+    integrationTimeoutMs,
+  );
 });
 
 describe("desktop reference boundary", () => {

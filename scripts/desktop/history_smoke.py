@@ -35,6 +35,8 @@ from history_fixture import AUTHORED_SUMMARY_IDS, data_start
 def setup_modes(args):
     if args.refuse_v1:
         return ['refuse-v1']
+    if getattr(args, 'garmin_startup', False):
+        return ['garmin-startup']
     return (
         ['use-existing']
         if args.dependency_guidance or args.synthetic_sync
@@ -573,14 +575,14 @@ class HistoryRun(OrdinaryRun):
             lambda value: value['windowVisible'] is True and value['ready'], label + ': reopened'
         )
 
-    def wait_settings(self, predicate, label):
+    def wait_settings(self, predicate, label, previous_failure=None):
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             value = self.settings_action('observe')
             if predicate(value):
                 return value
             failure = value.get('setupFailure')
-            if failure:
+            if failure and failure != previous_failure:
                 if not isinstance(failure, str) or len(failure) > 512:
                     raise ValueError('Native settings failure schema refused')
                 private_json(
@@ -595,7 +597,7 @@ class HistoryRun(OrdinaryRun):
         )
         raise TimeoutError('History setup readiness assertion failed')
 
-    def setup_start(self):
+    def setup_start(self, *, expected='first-run'):
         refusal = self.descriptor['historySetup'] == 'refuse-v1'
         self.before_start()
         if self.child is not None or listening(self.config['port']):
@@ -620,10 +622,21 @@ class HistoryRun(OrdinaryRun):
                 or identity['backendPid'] is not None
             ):
                 raise ValueError('Owned Settings identity or backend absence refused')
+            if expected == 'startup-error':
+                return
             self.wait_settings(
                 lambda value: value.get('windowReady') is True, 'owned local Settings document'
             )
-            self.settings_action('open')
+            if expected == 'required-key':
+                self.wait_settings(
+                    lambda value: (
+                        value['ready'] and value['garminRequired'] and value['garminFocused']
+                    ),
+                    'automatic Settings route, with the key field focused',
+                )
+                return
+            if self.descriptor['historySetup'] != 'garmin-startup':
+                self.settings_action('open')
             if refusal:
                 self.wait_settings(
                     lambda value: (
@@ -725,6 +738,122 @@ class HistoryRun(OrdinaryRun):
                     raise RuntimeError('Native Finish failed: ' + failure)
             time.sleep(0.1)
         raise TimeoutError('Finish/backend deadline; inspect commit state, no Finish replay')
+
+    def garmin_startup(self):
+        from history_fixture import SYNTHETIC_KEY
+
+        _attach_fixture(self)
+        images = []
+
+        def capture(label, action='captureGarmin'):
+            images.append({'scenario': label, **self.settings_action(action), 'boot': self.boot})
+
+        self.setup_start()
+        self.settings_action('useExisting')
+        self.settings_action('next')
+        self.settings_action('next')
+        self.wait_settings(
+            lambda value: value['garminStep'] and value['garminWaitingForKey'],
+            'first-run key requirement blocks Next',
+        )
+        capture('first-run-garmin')
+        self.settings_action('garminFixtureKey')
+        self.settings_action('next')
+        self.settings_action('finish')
+        self.wait_backend()
+        if _saved(self.root).get('garminApiKey') != SYNTHETIC_KEY or synthetic_calls(self) != {
+            'token': 1,
+            'profile-settings': 1,
+            'heart-rate-zones': 1,
+        }:
+            raise ValueError('Accepted Finish did not use only the owned Garmin check')
+        self.stop()
+
+        root = _stopped_synthetic(self)
+        saved = _saved(root)
+        del saved['garminApiKey']
+        saved['fields']['GARMIN_AUTO_SYNC'] = 'false'
+        _publish_settings(root, saved, 'required-key')
+        path = root / 'config/settings-v3.json'
+        missing_key = path.read_bytes()
+        before = synthetic_calls(self)
+        self.setup_start(expected='required-key')
+        if synthetic_calls(self) != before:
+            raise ValueError('Keyless launch unexpectedly called Garmin')
+        capture('required-key-settings')
+
+        self.fixture.set_preset('rejected-key')
+        self.settings_action('garminFixtureKey')
+        self.settings_action('save')
+        rejected = self.wait_settings(
+            lambda value: (
+                value['ready']
+                and value['saveRejected']
+                and (value.get('setupFailure') or '').startswith(
+                    'Garmin rejected the Personal API key'
+                )
+            ),
+            'rejected Save refuses before publishing',
+        )['setupFailure']
+        if path.read_bytes() != missing_key:
+            raise ValueError('Rejected key changed settings bytes')
+
+        self.fixture.set_preset('rate-limited')
+        self.settings_action('garminFixtureKey')
+        self.settings_action('save')
+        self.wait_settings(
+            lambda value: value['ready'] and value['garminWarning'],
+            'inconclusive check saves with warning',
+            previous_failure=rejected,
+        )
+        if _saved(root).get('garminApiKey') != SYNTHETIC_KEY:
+            raise ValueError('Inconclusive check did not save the key')
+        identity = self.http('/identity')
+        if not self.accept_identity(identity) or any(
+            identity[key] is not None for key in ('origin', 'backendPid')
+        ):
+            raise ValueError('Save must not start Trainer in the gated session')
+        self.settings_action('dismissRestart')
+        self.stop()
+
+        before = synthetic_calls(self)
+        self.start(self.binary)
+        state = self.settings_action('observeStartup')
+        if not state['trainerVisible'] or state['startupVisible'] or state['settingsVisible']:
+            raise ValueError('Startup did not hand off to Trainer alone')
+        if synthetic_calls(self) != before:
+            raise ValueError('Saved-key startup unexpectedly checked Garmin')
+        progress = root / 'screenshots' / f'capture-{self.boot}.png'
+        if not progress.is_file():
+            raise ValueError('Missing actual startup progress capture')
+        images.append({'scenario': 'startup-progress', 'capture': str(progress), 'boot': self.boot})
+        self.stop()
+
+        root = _stopped_synthetic(self)
+        saved = _saved(root)
+        saved['fields']['OLLAMA_BASE_URL'] = 'invalid-local-setting'
+        _publish_settings(root, saved, 'startup-error')
+        self.setup_start(expected='startup-error')
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            error = self.settings_action('observeStartup')
+            if error['error'] and error['startupVisible']:
+                break
+            time.sleep(0.1)
+        else:
+            raise TimeoutError('Startup error did not become visible')
+        if error['settingsVisible'] or error['trainerVisible']:
+            raise ValueError('Startup failure must not open Settings or Trainer automatically')
+        capture('startup-error', 'captureStartupError')
+        self.settings_action('openStartupSettings')
+        self.wait_settings(lambda value: value['windowVisible'], 'Open Settings from startup error')
+        identity = self.http('/identity')
+        if not self.accept_identity(identity) or any(
+            identity[key] is not None for key in ('origin', 'backendPid')
+        ):
+            raise ValueError('Open Settings must not retry startup')
+        self.stop()
+        return images
 
     def onboarding(self):
         self.setup_start()
@@ -1878,7 +2007,7 @@ def main():
     )
     parser.add_argument(
         '--input-file',
-        help='Owner-private database-only selection.json from smoke:prepare; required except --refuse-v1',
+        help='Owner-private database-only selection.json from smoke:prepare; omitted for --refuse-v1 or --garmin-startup',
     )
     parser.add_argument(
         '--bundle',
@@ -1894,6 +2023,11 @@ def main():
         '--dependency-guidance',
         action='store_true',
         help='Four fixed synthetic connection-recovery scenarios against the owned fixture, no account calls',
+    )
+    parser.add_argument(
+        '--garmin-startup',
+        action='store_true',
+        help='Required-key gate, check outcomes and startup captures against the owned fixture',
     )
     parser.add_argument(
         '--synthetic-sync',
@@ -1921,12 +2055,22 @@ def main():
         help='Only authored keyless v1 Settings recovery, with one masked image and no input file',
     )
     args = parser.parse_args()
+    if args.garmin_startup and any(
+        (
+            args.refuse_v1,
+            args.synthetic_sync,
+            args.dependency_guidance,
+            args.release_record,
+            args.input_file,
+        )
+    ):
+        parser.error('--garmin-startup is a separate ordinary authored-fixture scope')
     if args.refuse_v1 and any(
         (args.input_file, args.release_record, args.dependency_guidance, args.synthetic_sync)
     ):
         parser.error('--refuse-v1 uses only its own authored input and the ordinary bundle')
-    if not args.refuse_v1 and not args.input_file:
-        parser.error('--input-file is required outside --refuse-v1')
+    if not (args.refuse_v1 or args.garmin_startup or args.input_file):
+        parser.error('--input-file is required outside the self-prepared authored scopes')
     if args.dependency_guidance and args.synthetic_sync:
         parser.error('Dependency evidence is synthetic-only and cannot combine execution scopes')
     if args.snow_hr_no_sync_captures and not args.synthetic_sync:
@@ -1937,7 +2081,7 @@ def main():
         parser.error('--no-external-tools applies only to the synthetic Sync scopes')
     os.umask(0o077)
     scratch = private_directory(resources.configure(canonical(args.scratch)))
-    if args.refuse_v1:
+    if args.refuse_v1 or args.garmin_startup:
         from smoke_input import prepare
 
         task_id = Path(os.environ.get('PIVAN_TASK_PATH', 'local')).name.split('-')[0]
@@ -2036,6 +2180,9 @@ def history_scenario(
             if mode == 'refuse-v1':
                 receipt['captures'].append(run.v1_refusal())
                 continue
+            if mode == 'garmin-startup':
+                receipt['captures'].extend(run.garmin_startup())
+                continue
             receipt['captures'].extend(run.onboarding())
             if mode == 'create-new':
                 resources.file_created(run.database)
@@ -2045,6 +2192,10 @@ def history_scenario(
         run = runs[-1]
         if args.refuse_v1:
             receipt['realGarmin'] = 'not exercised: refusal-only Settings scope'
+        elif getattr(args, 'garmin_startup', False):
+            receipt['realGarmin'] = (
+                'not exercised: required-key and startup checks used the owned fixture'
+            )
         elif args.dependency_guidance:
             prepare_synthetic_history(run)
             run.dependency_guidance()

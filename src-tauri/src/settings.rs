@@ -169,7 +169,7 @@ fn valid_secret(value: &str) -> bool {
             .iter()
             .any(|word| ["replace", "placeholder", "changeme"].contains(word))
 }
-fn valid_garmin_key(value: &str) -> bool {
+pub fn valid_garmin_key(value: &str) -> bool {
     (8..=4096).contains(&value.len())
         && value.bytes().all(|b| b.is_ascii_graphic())
         && valid_secret(value)
@@ -300,7 +300,7 @@ pub fn revision(path: &Path) -> Result<String, &'static str> {
         }
     }
 }
-fn check_revision(path: &Path, expected: &str) -> Result<(), &'static str> {
+pub fn check_revision(path: &Path, expected: &str) -> Result<(), &'static str> {
     if revision(path)? != expected {
         return Err("Settings changed since this form was loaded. Reload before saving; no changes published.");
     }
@@ -1339,7 +1339,7 @@ mod tests {
             private_store::publish(&path, &bytes, None).unwrap();
             let active = selected(&root);
             assert_eq!(active, path);
-            assert!(!crate::onboarding::State::new(&active, root.clone()).eligible);
+            assert!(!crate::onboarding::State::new(Some(&active), root.clone()).eligible);
             assert_eq!(load(&active).err(), Some(refusal));
             assert_eq!(snapshot(&active, false).err(), Some(refusal));
             assert_eq!(activation(&active).err(), Some(refusal));

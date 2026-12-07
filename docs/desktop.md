@@ -12,7 +12,7 @@ npm run desktop:build
 open 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Outbeat.app'
 ```
 
-Bundle runs outside checkout. `desktop:dev` rebuilds production resources and opens native development host, not HMR/browser server. Rebuild changes; quit/reopen startup-only settings. Native Settings/error HTML works without backend and retains startup status. Maintenance CLIs neither serve nor configure desktop.
+Bundle runs outside checkout. `desktop:dev` rebuilds production resources and opens native development host, not HMR/browser server. Rebuild changes; quit/reopen startup-only settings. Native startup and Settings HTML work without the backend. Maintenance CLIs neither serve nor configure desktop.
 
 Build uses `--no-sign --no-binary-patching`; never disable Gatekeeper/sign/install to bypass errors. Build with the pinned rustup 1.98.0 toolchain ([setup](validation.md#local-tool-setup)); Homebrew rustc fails to load proc-macros (E0463) at Tauri's macOS deployment target. [Nightly](validation.md#change-gated-native-nightly) reuses one production backend build with assembler-only `desktop:assemble`; this is not release packaging/ordinary smoke. Assemble-only requires same inputs; `desktop:resources` builds and assembles.
 
@@ -54,17 +54,17 @@ History limit On reveals required YYYY-MM-DD; Off hides/disables, preserves togg
 
 ### First-run commit and retry
 
-Native captures genuine absence once; corrupt/unsupported/crashed installations do not become blank. Finish validates required config before DB creation, commits DB/settings separately and waits owned readiness, with no cloud/login/explicit Sync/fallback. Eligible hourly latest work starts only after backend readiness. Duplicate operations serialize.
+Native captures genuine absence once; corrupt/unsupported/crashed installations do not become blank. Finish validates local config and [checks the required Garmin key](garmin-auth.md#key-presence-and-replacement) before DB creation, then commits DB/settings separately and waits for owned readiness. No cloud model call, login or explicit Sync. Eligible hourly latest work starts only after backend readiness. Duplicate operations serialize.
 
 Cancel/quit is not rollback. Retry reconciles exact committed DB identity or opens committed settings only. After DB-only commit/relaunch, select retained file as existing. Unknown versions remain untouched; use compatible build/forward fix, not deletion/permissions/env fallback.
 
 ### Save and live activation
 
-Save commits privately **before** live-applying only catalog/three shared provider-key slots. Require exact boot/generation/revision acknowledgment; admitted work retains its captured snapshot and Trainer choice is never rewritten. Everything else waits explicit quit/reopen.
+Save [checks a newly entered Garmin key](garmin-auth.md#key-presence-and-replacement), then commits privately **before** live-applying only catalog/three shared provider-key slots. Require exact boot/generation/revision acknowledgment; admitted work retains its captured snapshot and Trainer choice is never rewritten. Everything else waits explicit quit/reopen.
 
 No backend/busy/refusal means saved/not-applied; deadline/disconnect means saved/live outcome unknown. Reload reconciles metadata without replay. Unresolved uncertainty refuses another write; stale/invalid/precommit failure preserves prior bytes.
 
-Restart notice requires confirmed durable commit and a field changed by this Save still differing from effective startup. Default-equivalent/repeated/live-only Saves with old pending state, or restoration to active values, do not prompt. Unknown commit/projection/failed reload suppresses notice but retains warnings. One notice dialog shows restart copy, a native `warning` (fixed allowlisted sentences, also kept in the status text) or both; it focuses OK, traps Tab, dismisses via OK/Escape, restores focus and never restarts. Dismissing it, or a clean ordinary Save or successful Cancel, closes Settings through `settings_close`: setup-only, hide-only, sharing the window-close cleanup, refused (Settings stays open) when Trainer is absent and never quitting. Close/reload clears a stale notice without closing. First-run Finish keeps separate same-session behavior and never closes.
+Restart notice requires confirmed durable commit and a field changed by this Save still differing from effective startup. Default-equivalent/repeated/live-only Saves with old pending state, or restoration to active values, do not prompt. Unknown commit/projection/failed reload suppresses notice but retains warnings. One notice dialog shows restart copy, a native `warning` (fixed allowlisted sentences, also kept in the status text) or both; it focuses OK, traps Tab, dismisses via OK/Escape, restores focus and never restarts. Dismissing it, or a clean ordinary Save or successful Cancel, closes Settings through `settings_close`: setup-only, hide-only, sharing the window-close cleanup, refused (Settings stays open) when Trainer is absent and never quitting. Close/reload clears a stale notice without closing. First-run Finish opens Trainer on readiness; an inconclusive key warning stays visible in Settings.
 
 ### Older settings files
 
@@ -96,7 +96,7 @@ Saved conversation selection resolves beyond sidebar paging, otherwise stable mo
 
 ## Integrations and GUI execution
 
-Cleared backend PATH=/usr/bin:/bin; official Garmin HTTPS/FIT needs no external tools. [Garmin connection](garmin-auth.md) owns native key entry/startup-only activation/Verify/recovery. Legacy token files stay unread/unchanged; offline views work without key. Draft cancellation preserves saved connection/provider drafts. Browser key creation is operator-only; Key saved proves configuration, not validity. Never paste keys in chat.
+Cleared backend PATH=/usr/bin:/bin; official Garmin HTTPS/FIT needs no external tools. [Garmin connection](garmin-auth.md) owns native key entry/startup-only activation/Verify/recovery. Legacy token files stay unread and unchanged. Draft cancellation preserves saved connection/provider drafts. Browser key creation is operator-only; Key saved proves configuration, not validity. Never paste keys in chat.
 
 Provider/chat/memory choices remain independent; missing key/funding/model/network/auth never silently substitutes. Ollama stays operator-owned. Debug can contain private context; redacted archives are not unrestricted model evidence.
 
@@ -104,7 +104,9 @@ Provider/chat/memory choices remain independent; missing key/funding/model/netwo
 
 Native owns one fresh process group/ephemeral 127.0.0.1 listener (Windows [Job Object](windows.md#windows-mechanisms)). Private random readiness identity plus composition/DB-lease proof precedes Trainer; HTTP 200 is insufficient. Reject foreign Host/Origin/cross-site requests. Loopback is single-user, not protection from same-user processes.
 
-Only local setup has Settings/auth IPC. Trainer/remote pages have none except admitted smoke's closed correlated results. Fixed ChatGPT usage opener is not generic; external navigation/new windows refuse. Second launch focuses singleton and ignores arguments, no second writer. Startup bound 90s, actionable setup on failure without hidden retry.
+On launch, blank or unreadable/unsupported settings open Settings. Missing Garmin key presence opens Settings at Garmin without starting the backend; [Garmin connection](garmin-auth.md) owns key validity. Otherwise a small startup window shows progress until the Trainer window opens. Startup is bounded at 90s. A startup failure or backend exit shows safe detail, **Open Settings** and **Quit**, without retrying. Closing startup before readiness quits the owned app.
+
+Only local setup has Settings/auth IPC; local startup can read progress, open Settings and quit. Trainer/remote pages have none except admitted smoke's closed correlated results. Fixed ChatGPT usage opener is not generic; external navigation/new windows refuse. Second launch focuses the visible singleton window and ignores arguments, no second writer.
 
 Quit stops hourly admission/timers and cooperatively cancels automatic Sync. It drains HTTP/Next≤5s and bounds owned-group termination≤8s; never stop Ollama/unrelated listeners. Host death closes liveness pipe. Cancellation is not rollback: committed turns/plans/checkpoints persist; unfinished work may remain. Force-kill or power loss releases the writer lock with the process. Relaunch reads stored state.
 

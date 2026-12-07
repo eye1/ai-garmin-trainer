@@ -371,7 +371,7 @@ describe("trusted local desktop settings UI", () => {
     );
     expect(dialog.open).toBe(false);
     await firstRun();
-    for (let i = 0; i < 3; i++) fireEvent.click(input("next"));
+    review();
     fireEvent.submit(document.getElementById("settings")!);
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith(
@@ -466,12 +466,25 @@ describe("trusted local desktop settings UI", () => {
     (call.input as { garminKey?: unknown; settings?: { garminKey?: unknown } })
       .garminKey ??
     (call.input as { settings: { garminKey?: unknown } }).settings.garminKey;
+  it("opens the required-key route at the masked input and keeps other settings reachable", async () => {
+    await waitFor(() =>
+      expect(listeners["desktop-requires-garmin"]).toBeDefined(),
+    );
+    listeners["desktop-requires-garmin"]({ payload: "" });
+    expect(visible("garmin-required")).toBe(true);
+    expect(document.activeElement).toBe(input("GARMIN_API_KEY"));
+    expect(input("GARMIN_API_KEY").type).toBe("password");
+    expect(visible("DATABASE_PATH")).toBe(true);
+    expect(invoke.mock.calls.some(([name]) => name === "save_settings")).toBe(
+      false,
+    );
+  });
   it("has one compact Garmin owner: status, connect, private key control and fixed key link only", () => {
     const garmin = document.getElementById("garmin-fields")!;
     expect(garmin.querySelectorAll("fieldset")).toHaveLength(0);
     expect(document.querySelector("form form")).toBeNull();
     expect(visible("garmin-key-section")).toBe(false);
-    expect(visible("connect-later")).toBe(false);
+    expect(visible("garmin-back")).toBe(false);
     expect(
       (document.getElementById("garmin-privacy") as HTMLDetailsElement).open,
     ).toBe(false);
@@ -486,18 +499,18 @@ describe("trusted local desktop settings UI", () => {
     expect(visible("garmin-key-section")).toBe(true);
     expect(document.activeElement).toBe(key);
     expect(visible("connect")).toBe(false);
-    expect(input("connect-later").textContent).toBe(
+    expect(input("garmin-back").textContent?.trim()).toBe(
       "Back — keep saved connection",
     );
     const copy = garmin.textContent!.replace(/\s+/g, " ");
     expect(copy).toContain("Create a Personal API key in Garmin Connect");
-    expect(copy).toContain("Save, then quit and reopen Trainer");
+    expect(copy).toContain("Save, then quit and reopen Outbeat");
     expect(copy).not.toMatch(/email|MFA|uvx|Python|unofficial|sign-in/i);
     expect(
       (document.getElementById("garmin-key-link") as HTMLAnchorElement).href,
     ).toBe("https://connect.garmin.com/app/settings/personalApiToken");
-    input("connect-later").focus();
-    fireEvent.click(input("connect-later"));
+    input("garmin-back").focus();
+    fireEvent.click(input("garmin-back"));
     expect(visible("garmin-key-section")).toBe(false);
     expect(document.activeElement?.id).toBe("connect");
   });
@@ -528,7 +541,7 @@ describe("trusted local desktop settings UI", () => {
       target: { value: "synthetic-personal-key" },
     });
     expect(document.getElementById("connection-status")?.textContent).toContain(
-      "New key entered — pending Save, then quit and reopen",
+      "New key entered. Save checks it with Garmin before saving.",
     );
     expect(document.getElementById("GARMIN_API_KEY-status")?.textContent).toBe(
       "Replacement pending Save",
@@ -557,7 +570,7 @@ describe("trusted local desktop settings UI", () => {
     fireEvent.input(input("GARMIN_API_KEY"), {
       target: { value: "synthetic-draft-key" },
     });
-    fireEvent.click(input("connect-later"));
+    fireEvent.click(input("garmin-back"));
     expect(input("GARMIN_API_KEY").value).toBe("");
     expect(document.getElementById("connection-status")?.textContent).toContain(
       "Key saved",
@@ -1013,6 +1026,7 @@ describe("trusted local desktop settings UI", () => {
         return {
           fields: {},
           keys: {},
+          garmin: "not configured",
           saved: false,
           running: false,
           chatCatalog: { version: 1, entries: [], defaultEntryId: null },
@@ -1049,7 +1063,8 @@ describe("trusted local desktop settings UI", () => {
     expect(document.querySelectorAll(".catalog-row input")).toHaveLength(4);
     expect(document.body.textContent).not.toContain("Name (optional)");
     fireEvent.click(input("next"));
-    fireEvent.click(input("connect-later"));
+    enterGarminKey();
+    fireEvent.click(input("next"));
     fireEvent.submit(document.getElementById("settings")!);
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith(
@@ -1075,35 +1090,70 @@ describe("trusted local desktop settings UI", () => {
     const reviewCopy = document
       .getElementById("review")
       ?.textContent?.replace(/\s+/g, " ");
-    expect(reviewCopy).toContain("Only selected Ollama chat needs");
+    expect(reviewCopy).toContain(
+      "Finish checks your Garmin key and local setup",
+    );
     expect(reviewCopy).not.toMatch(/embedding|extraction/i);
   });
-  it("continues without Garmin while retaining provider draft and starting no login", async () => {
+  it("requires a typed Garmin key while retaining the provider draft and starting no login", async () => {
     await firstRun();
     fireEvent.input(input("OPENAI_API_KEY"), {
       target: { value: "synthetic-provider" },
     });
     fireEvent.click(document.getElementById("next")!);
     fireEvent.click(document.getElementById("next")!);
-    expect(visible("connect-later")).toBe(true);
-    expect(document.getElementById("connect-later")?.textContent).toBe(
-      "Continue without Garmin",
-    );
-    fireEvent.click(document.getElementById("connect-later")!);
-    expect(document.getElementById("review")?.hidden).toBe(false);
-    expect(document.getElementById("review-summary")?.textContent).toContain(
-      "Garmin: not connected",
+    expect(visible("garmin-back")).toBe(false);
+    expect(visible("GARMIN_API_KEY")).toBe(true);
+    expect(input("next").disabled).toBe(true);
+    fireEvent.click(input("next"));
+    expect(visible("review")).toBe(false);
+    enterGarminKey();
+    expect(input("next").disabled).toBe(false);
+    fireEvent.click(input("next"));
+    expect(visible("review")).toBe(true);
+    expect(input("review-summary").textContent).toContain(
+      "Garmin: new key pending Finish",
     );
     expect(input("OPENAI_API_KEY").value).toBe("synthetic-provider");
     expect(invoke.mock.calls.some(([name]) => name === "start_auth")).toBe(
       false,
     );
   });
-  function review() {
-    for (let index = 0; index < 3; index++)
-      fireEvent.click(document.getElementById("next")!);
+  it("keeps an inconclusive Finish warning visible without echoing the key", async () => {
+    await firstRun();
+    review();
+    const original = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, args) => {
+      if (command === "finish_onboarding")
+        return {
+          message: "First-run settings committed.",
+          warning:
+            "Garmin couldn't check the key. It was saved; use Sync → Verify connection later.",
+        };
+      return original(command, args);
+    });
+    fireEvent.submit(input("settings"));
+    await waitFor(() => expect(visible("save-warning")).toBe(true));
+    expect(input("save-warning").textContent).toContain(
+      "use Sync → Verify connection later.",
+    );
+    expect(document.body.textContent).not.toContain(
+      "synthetic-test-garmin-key",
+    );
+    expect(input("GARMIN_API_KEY").value).toBe("");
+  });
+  function enterGarminKey() {
+    fireEvent.input(input("GARMIN_API_KEY"), {
+      target: { value: "synthetic-test-garmin-key" },
+    });
   }
-  it("guides blank data/provider/optional-Garmin/review with private defaults and explicit intents", async () => {
+  function review() {
+    fireEvent.click(input("next"));
+    fireEvent.click(input("next"));
+    enterGarminKey();
+    fireEvent.click(input("next"));
+  }
+  it("guides blank data/provider/Garmin/review with private defaults and explicit intents", async () => {
     await firstRun();
     expect(input("DATABASE_PATH").value).toBe("/private/task/new ü.sqlite");
     expect(input("GARMIN_HISTORY_START_DATE").value).toBe("");
@@ -1122,7 +1172,7 @@ describe("trusted local desktop settings UI", () => {
     review();
     expect(document.getElementById("review")?.hidden).toBe(false);
     expect(document.getElementById("review-summary")?.textContent).toContain(
-      "Garmin: not connected",
+      "Garmin: new key pending Finish",
     );
     expect(document.getElementById("save")?.textContent).toBe(
       "Finish and open Trainer",
@@ -1151,6 +1201,10 @@ describe("trusted local desktop settings UI", () => {
           settings: {
             fields: { DATABASE_PATH: "/private/task/new ü.sqlite" },
             keys: { OPENAI_API_KEY: { intent: "unchanged" } },
+            garminKey: {
+              intent: "replace",
+              value: "synthetic-test-garmin-key",
+            },
           },
         },
       }),
@@ -1778,7 +1832,7 @@ describe("trusted local desktop settings UI", () => {
           "Edits cancelled.",
         ),
       );
-      for (let i = 0; i < 3; i++) fireEvent.click(input("next"));
+      review();
       fireEvent.submit(document.getElementById("settings")!);
       await waitFor(() =>
         expect(invoke).toHaveBeenCalledWith(

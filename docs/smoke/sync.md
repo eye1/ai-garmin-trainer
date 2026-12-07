@@ -12,7 +12,13 @@ Setup requires genuinely absent run settings; invalid/legacy state is not blank-
 
 Finite native Settings actions permit only descriptor-matching DB selection, keyless defaults and automatic blank/fixed 2024-01-01 limit. Wait for actual window/document readiness and settled native runtime before one Open; HTTP/SSR/CSS is insufficient. Browser required-date/active-field validation stays enabled. Finish failure is retained without retry; bounded failure text is native static vocabulary, never renderer/vendor text. Restart-notice dismissal clicks only focused OK and neither restarts nor repeats Save.
 
-Default: blank Create and populated Existing → Finish/hydrated Trainer → direct relaunch → limit Save with running backend unchanged → explicit restart → clear limit → restart. Captures scroll real Data/Review/history areas and mask paths/keys/status/unrelated content. No general Settings/trainer callback/path/value/eval/auth/adoption/picker grant.
+Default (admitted keyless exemption): blank Create and populated Existing → Finish/hydrated Trainer → direct relaunch → limit Save with running backend unchanged → explicit restart → clear limit → restart. Captures scroll real Data/Review/history areas and mask paths/keys/status/unrelated content. No general Settings/trainer callback/path/value/eval/auth/adoption/picker grant.
+
+### Required Garmin key and startup
+
+`npm run smoke:history -- --scratch "$scratch" --bundle "$bundle" --garmin-startup` uses the ordinary macOS artifact and prepares its own authored copy (no `--input-file`). Its pinned history scope requires the existing owned loopback fixture and enforces the same key gate as normal launch. It allows only the fixed synthetic key in the local masked field, never an arbitrary value, and cannot call Garmin. First run requires that field and checks an accepted key at Finish. A stopped keyless restart must show Settings at Garmin without starting Trainer. Rejected Save must preserve the settings bytes; inconclusive Save must show its warning and leave launch to the next explicit reopen. That launch must show progress then hand off to Trainer without probing Garmin. A deliberately invalid local activation exercises the startup error and Open Settings without retry.
+
+Inspect the four changed surfaces: first-run Garmin, required-key Settings, startup progress and startup error. The Settings captures retain only safe labels and an empty masked field. Startup has no data-bearing controls; the fixture-only progress capture runs before backend startup to preserve the otherwise brief state. This is not trusted input, default-window focus, real Garmin or Windows evidence.
 
 ### Sync control
 
