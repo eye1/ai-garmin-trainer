@@ -555,6 +555,24 @@ it("shows first-success plan disclosure once with acknowledgment and focus retur
     expect(document.activeElement).toBe(byId("chatgpt-models")),
   );
 });
+it("reopens the saved-account chooser after Settings closes and invalidates its context", async () => {
+  listeners["desktop-settings-closed"]();
+  invoke.mockClear();
+  listeners["desktop-settings-opened"]?.();
+  await waitFor(() =>
+    expect(byId<HTMLButtonElement>("chatgpt-switch").disabled).toBe(false),
+  );
+  await openSwitch();
+  expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+    "chatgpt_context",
+    "chatgpt_connections",
+    "chatgpt_connections",
+  ]);
+  expect(invoke).toHaveBeenLastCalledWith("chatgpt_connections", {
+    switching: true,
+  });
+  expect(byId<HTMLSelectElement>("chatgpt-account").value).toBe(id);
+});
 it("Switch account starts no authorization until an explicit saved-or-new choice is continued", async () => {
   await openSwitch();
   expect(

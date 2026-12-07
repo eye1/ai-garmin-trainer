@@ -103,7 +103,9 @@ fn show(app: &tauri::AppHandle, label: &str) -> Result<(), &'static str> {
 }
 
 pub fn show_settings(app: &tauri::AppHandle) -> Result<(), &'static str> {
-    show(app, "setup")
+    show(app, "setup")?;
+    let _ = app.emit_to("setup", "desktop-settings-opened", ());
+    Ok(())
 }
 
 pub fn error(app: &tauri::AppHandle, message: &'static str) {

@@ -535,7 +535,9 @@ async function beginChatgptSwitch() {
   if (chatgptPending || busy || chatgptContext === null) return;
   const epoch = settingsEpoch;
   let message;
+  chatgptPending = true;
   setBusy(true);
+  renderChatgpt("Loading saved ChatGPT accounts…");
   try {
     const choices = await invoke("chatgpt_connections", { switching: true });
     if (epoch !== settingsEpoch) return;
@@ -547,6 +549,7 @@ async function beginChatgptSwitch() {
       "Saved connection choices unavailable. Reload before switching; no new registration was started.";
   } finally {
     if (epoch === settingsEpoch) {
+      chatgptPending = false;
       setBusy(false);
       renderChatgpt(message);
       byId(
@@ -1433,15 +1436,26 @@ async function initialize() {
   });
   await window.__TAURI__.event.listen("desktop-settings-closed", () => {
     settingsEpoch++;
+    const chatgptWasPending = chatgptPending;
     chatgptPending = false;
     chatgptAuthorizing = false;
     chatgptContext = null;
+    chatgptSwitchChoices = null;
     chatgptWelcomeRegistration = null;
     if (chatgptWelcome.open) chatgptWelcome.close();
     closeRestart();
     clearSecrets();
     garminOpen = false;
     renderConnection();
+    if (chatgptWasPending) setBusy(false);
+    renderChatgpt("Connection status unavailable. Reopen Settings.");
+  });
+  await window.__TAURI__.event.listen("desktop-settings-opened", async () => {
+    if (chatgptContext !== null) return;
+    const epoch = settingsEpoch;
+    renderChatgpt("Loading saved ChatGPT connection…");
+    if ((await refreshChatgpt()) && epoch === settingsEpoch)
+      showChatgptWelcome();
   });
   const message = await invoke("setup_status");
   if (message && !byId("settings").hidden) status.textContent = message;

@@ -526,11 +526,14 @@ def chatgpt_presentation(run, captures):
                 **run.command({'type': 'settings', 'action': 'captureChatgpt' + size}),
             }
         )
+    run.command({'type': 'settings', 'action': 'cancel'})
+    reopen(run, 'reconcile ChatGPT after Settings closes')
+    wait_settings(run, lambda value: value['chatgptReady'], 'reloaded fictional connection')
     run.command({'type': 'settings', 'action': 'chatgptSwitch'})
     wait_settings(
         run,
         lambda value: value['chatgptReady'] and value['chatgptChoosing'],
-        'retained registration selected before any authorization',
+        'retained registration selected after reopening, before any authorization',
     )
     for scenario, action in [('retained-choice', None), ('new-registration-choice', 'chatgptNew')]:
         if action:

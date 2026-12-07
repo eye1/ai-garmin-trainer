@@ -223,7 +223,7 @@ pub fn execute(app: &tauri::AppHandle, config: &Config, action: Action) -> Resul
             if !local(&window) {
                 return Err("Foreign Settings window".into());
             }
-            window.show().map_err(|_| "Settings unavailable")?;
+            crate::startup::show_settings(app)?;
         } else {
             let loaded = Arc::new(AtomicBool::new(false));
             app.manage(Document {
