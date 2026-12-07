@@ -14,7 +14,7 @@ Save then quit/reopen memory configuration. Native On does not undo immediate Tr
 
 ### Generated summary and editing
 
-Show/Hide reveals complete saved text and generated-only scalar count; disclosure lasts for this app lifetime. Edit opens a full-window labelled scrolling editor with visible Save/Cancel. Standard native Edit menu/⌘A/⌘C applies, no separate copy control. Save replaces generated text under current-state comparison, not preferences; a later history update replaces it **including direct edits**.
+Show/Hide reveals complete saved text and generated-only scalar count; disclosure lasts for this app lifetime. Edit opens a full-window labelled scrolling editor with visible Save/Cancel. Standard select-all and copy apply (Edit menu/⌘A/⌘C on macOS, Ctrl+A/C on Windows), no separate copy control. Save replaces generated text under current-state comparison, not preferences; a later history update replaces it **including direct edits**.
 
 ### Densify summary
 
