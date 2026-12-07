@@ -2,7 +2,7 @@
 
 Windows 11 x64 is a supported platform. Every regular release ships an unsigned per-user installer, `Outbeat-<version>-windows-x64-setup.exe`, next to the macOS ARM64 DMG, built once by GitHub Actions from the same merged commit. Releases up to 0.1.4 used the _Garmin Trainer_ name; upgrading from that legacy Windows program is not supported.
 
-**Tested basis.** Each release's exact installer passes automated GitHub-hosted checks on Windows 11 (ARM runner, the x64 app under emulation) and Windows Server 2025 x64, plus an upgrade from the previous Outbeat Windows release when one exists. An operator runs the [hands-on check](#hands-on-windows-11-check) on real x64 Windows 11 when a [re-test trigger](#hands-on-re-test-triggers) applies; release notes claim a hands-on test only for a release that actually had one.
+**Tested basis.** Each release's exact installer passes automated GitHub-hosted checks on Windows 11 (ARM runner, the x64 app under emulation) and Windows Server 2025 x64, plus an upgrade from the previous Outbeat Windows release when one exists. An operator runs the [hands-on check](#hands-on-windows-11-check) on real x64 Windows 11 when a [re-test trigger](#hands-on-re-test-triggers) applies, unless the operator waives it for that release; release notes claim a hands-on test only for a release that actually had one.
 
 **Not supported:** Windows 10, Windows on ARM as a target platform (the ARM runner only emulates the x64 app), code signing, auto-update, upgrades from the legacy _Garmin Trainer_ Windows program, and existing-database migration through the source CLI on Windows. A release that includes Windows and changes the database schema stops for a separate operator decision.
 
@@ -157,7 +157,7 @@ An operator installs and exercises the **exact candidate installer** on real x64
 
 ### Hands-on re-test triggers
 
-A release needs a new hands-on check when, since the last hands-on-tested release, any of these happened:
+A release needs a new hands-on check when, since the last hands-on-tested release, any of these happened. The operator may waive it for a specific release, recorded in the release task; a waived release sets `windowsHandsOn: false`, makes no hands-on claim and relies on the automated checks:
 
 - Native Windows behavior changed: Windows modules, the installer template (`src-tauri/windows/installer.nsi`), platform process/path/private state, or shared startup/window behavior that changes what Windows users see or do.
 - A Windows bug was reported that the automated checks cannot reproduce.
