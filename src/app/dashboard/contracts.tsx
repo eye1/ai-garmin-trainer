@@ -342,6 +342,7 @@ export type ActivityListItem = {
   date: string;
   startedAt: string;
   durationSec: number | null;
+  calories: number | null;
   distanceMeters: number | null;
   snowRunDistanceMeters?: number | null;
   elevationGainMeters: number | null;
@@ -373,7 +374,6 @@ export type ActivityDashboardPayload = {
   supplement?: ActivitySupplement;
   terrainSections?: import("@/lib/analytics/terrain-sections").TerrainAnalysis;
   activity: ActivityListItem & {
-    calories: number | null;
     maxHeartRate: number | null;
     steps: number | null;
     elevationLossMeters: number | null;

@@ -65,6 +65,25 @@ function isFiniteMetric(value: number | null | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+function activityListSummary(activity: ActivityListItem): string {
+  const duration = durationLabel(activity.durationSec);
+  if (activity.sport === "strength_training") {
+    return isFiniteMetric(activity.calories)
+      ? `${numberLabel(activity.calories)} kcal · ${duration}`
+      : duration;
+  }
+
+  const snowDistance = activity.snowRunDistanceMeters;
+  const distance =
+    activity.sport === "resort_skiing" ||
+    activity.sport === "resort_snowboarding"
+      ? isFiniteMetric(snowDistance) && snowDistance >= 0
+        ? distanceLabel(snowDistance)
+        : "—"
+      : distanceLabel(activity.distanceMeters);
+  return `${distance} · ${duration}`;
+}
+
 function elevationReadout(
   point: ActivityDashboardPayload["charts"]["points"][number],
 ) {
@@ -607,17 +626,7 @@ export function ActivityView({
                         {activity.date} · {activityTypeLabel(activity.sport)}
                       </small>
                     </span>
-                    <span>
-                      {activity.sport === "resort_skiing" ||
-                      activity.sport === "resort_snowboarding"
-                        ? typeof activity.snowRunDistanceMeters === "number" &&
-                          Number.isFinite(activity.snowRunDistanceMeters) &&
-                          activity.snowRunDistanceMeters >= 0
-                          ? distanceLabel(activity.snowRunDistanceMeters)
-                          : "—"
-                        : distanceLabel(activity.distanceMeters)}{" "}
-                      · {durationLabel(activity.durationSec)}
-                    </span>
+                    <span>{activityListSummary(activity)}</span>
                   </button>
                 ))}
                 {isActivityListLoadingMore ? (

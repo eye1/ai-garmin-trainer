@@ -28,6 +28,7 @@ export async function GET(request: Request) {
         date: activity.startedAt.toISOString().slice(0, 10),
         startedAt: activity.startedAt.toISOString(),
         durationSec: activity.durationSec,
+        calories: activity.calories,
         distanceMeters: activity.distanceMeters,
         snowRunDistanceMeters: activity.snowRunDistanceMeters,
         elevationGainMeters: activity.elevationGainMeters,

@@ -463,6 +463,23 @@ describe("numerical Trainer dashboard overview", () => {
 });
 
 describe("activity dashboard repository and routes", () => {
+  it("returns recorded and missing calories on activity list rows", async () => {
+    await seedActivities();
+    const { getDatabase } = await import("../src/lib/db/connection");
+    getDatabase()
+      .prepare("update activity set calories = null where garmin_id = ?")
+      .run("222222");
+    const route = await import("../src/app/api/activities/route");
+    const response = await route.GET(
+      new Request("http://local.test/api/activities"),
+    );
+    expect(response.status).toBe(200);
+    expect((await response.json()).activities).toMatchObject([
+      { garminId: "222222", calories: null },
+      { garminId: "111111", calories: 640 },
+    ]);
+  });
+
   it("projects stored run totals separately from session distance in list pages and API", async () => {
     await seedActivities();
     const { getDatabase } = await import("../src/lib/db/connection");
