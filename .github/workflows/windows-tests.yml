@@ -1,0 +1,213 @@
+name: Windows x64 tests
+
+on:
+  workflow_call:
+    inputs:
+      source_sha:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TESTED_SOURCE: ${{ inputs.source_sha }}
+  CI: "true"
+  NEXT_TELEMETRY_DISABLED: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  checks:
+    name: Contracts and JS/TS
+    runs-on: windows-2025
+    timeout-minutes: 45
+    outputs:
+      started: ${{ steps.start.outputs.utc }}
+      finished: ${{ steps.finish.outputs.utc }}
+    steps:
+      - name: Record start
+        id: start
+        run: '"utc=$((Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"))" >> $env:GITHUB_OUTPUT'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact source and x64 host
+        run: |
+          if ((git rev-parse HEAD) -cne $env:TESTED_SOURCE) { throw 'Checked-out source differs from tested source' }
+          if ($env:RUNNER_ARCH -ne 'X64') { throw 'Windows x64 runner required' }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.5
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Install locked dependencies
+        run: npm ci --no-fund
+      - name: Release and identity contract tests
+        id: contracts
+        working-directory: scripts/desktop
+        run: >-
+          python -m unittest platform_files_test platform_target_test release_set_test release_test release_cli_test
+          release_preflight_test windows_release_test windows_release_export_test redistribution_test windows_app_smoke_test
+          windows_upgrade_test
+          smoke_build_test.PreparationTests.test_tree_identity_matches_original_walk_and_keeps_every_current_byte
+          smoke_build_test.PreparationTests.test_tree_hash_failure_and_cancellation_never_supply_reusable_identity
+      - name: Focused Windows JS/TS tests
+        id: javascript
+        run: >-
+          npx vitest run tests/desktop-platform.test.ts tests/desktop-runtime.test.ts
+          tests/desktop-settings.test.ts tests/desktop-onboarding.test.ts
+          tests/tool-runtime-ownership.test.ts tests/persistence-ownership.test.ts
+          tests/activity-images.test.ts tests/chatgpt-oauth.test.mjs
+          tests/ci-profiles.test.ts tests/windows-app-smoke.test.ts tests/native-smoke-dom.test.tsx
+          --test-timeout=60000
+      - name: Record actual test coverage
+        if: ${{ always() }}
+        id: finish
+        env:
+          CONTRACTS_RESULT: ${{ steps.contracts.outcome }}
+          JAVASCRIPT_RESULT: ${{ steps.javascript.outcome }}
+        run: |
+          "utc=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))" >> $env:GITHUB_OUTPUT
+          "Contracts: $env:CONTRACTS_RESULT; JS/TS: $env:JAVASCRIPT_RESULT." >> $env:GITHUB_STEP_SUMMARY
+
+  native:
+    name: Resources and native
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.98.0
+    outputs:
+      started: ${{ steps.start.outputs.utc }}
+      finished: ${{ steps.finish.outputs.utc }}
+    steps:
+      - name: Record start
+        id: start
+        run: '"utc=$((Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"))" >> $env:GITHUB_OUTPUT'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact source and x64 host
+        run: |
+          if ((git rev-parse HEAD) -cne $env:TESTED_SOURCE) { throw 'Checked-out source differs from tested source' }
+          if ($env:RUNNER_ARCH -ne 'X64') { throw 'Windows x64 runner required' }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.5
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain install failed' }
+          rustc -vV; cargo --version
+      - name: Restore third-party Rust dependencies only
+        id: rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          shared-key: windows-tests-${{ runner.os }}-x86_64-pc-windows-msvc-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          workspaces: src-tauri
+          cache-bin: "false"
+          cache-all-crates: "false"
+          cache-workspace-crates: "false"
+          cache-on-failure: "false"
+      - name: Build production resources and warm Rust dependencies on a cache miss
+        id: resources
+        env:
+          RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+        run: |
+          $warm = $null
+          try {
+            if ($env:RUST_CACHE_HIT -ne 'true') {
+              # Use an isolated source snapshot so Tauri cannot read resources while assembly writes them.
+              $snapshot = Join-Path $env:RUNNER_TEMP 'rust-warmup'
+              $archive = "$snapshot.zip"
+              git archive --format=zip --output=$archive HEAD src-tauri
+              if ($LASTEXITCODE -ne 0) { throw 'Rust warmup source snapshot failed' }
+              Expand-Archive -LiteralPath $archive -DestinationPath $snapshot
+              $manifest = Join-Path $snapshot 'src-tauri/Cargo.toml'
+              $target = Join-Path $env:GITHUB_WORKSPACE 'src-tauri/target'
+              $warm = Start-Job -ArgumentList $manifest, $target -ScriptBlock {
+                param($manifest, $target)
+                $ErrorActionPreference = 'Stop'
+                $env:CARGO_TARGET_DIR = $target
+                $env:TAURI_CONFIG = '{"bundle":{"resources":[]}}'
+                cargo test --locked --manifest-path $manifest --no-run
+                if ($LASTEXITCODE -ne 0) { throw "Rust warmup failed (cargo exit $LASTEXITCODE)" }
+              }
+            }
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            npm ci --no-fund
+            if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+            npm run desktop:resources
+            if ($LASTEXITCODE -ne 0) { throw 'Windows resources build failed' }
+            "npm install and production resources: $($timer.Elapsed.TotalSeconds) s"
+          } finally {
+            if ($null -ne $warm) {
+              try {
+                Wait-Job -Job $warm | Out-Null
+                Receive-Job -Job $warm -ErrorAction Continue
+                if ($warm.State -ne 'Completed') { throw 'Rust dependency warmup did not complete successfully' }
+              } finally {
+                Remove-Job -Job $warm -Force
+              }
+            }
+          }
+      - name: Locked native Windows tests (with assembled resources)
+        id: native
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Remove first-party artifacts before cache save
+        run: cargo clean --manifest-path src-tauri/Cargo.toml -p garmin-trainer-desktop
+      - name: Record actual native coverage
+        if: ${{ always() }}
+        id: finish
+        env:
+          RESOURCES_RESULT: ${{ steps.resources.outcome }}
+          NATIVE_RESULT: ${{ steps.native.outcome }}
+        run: |
+          "utc=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))" >> $env:GITHUB_OUTPUT
+          "Resources: $env:RESOURCES_RESULT; native tests: $env:NATIVE_RESULT." >> $env:GITHUB_STEP_SUMMARY
+
+  verdict:
+    name: Tests verdict
+    needs: [checks, native]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Record verdict job start
+        run: printf 'VERDICT_START=%s\n' "$(date -u +%FT%TZ)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+      - name: Require both jobs to pass
+        env:
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          CHECKS_START: ${{ needs.checks.outputs.started }}
+          CHECKS_END: ${{ needs.checks.outputs.finished }}
+          NATIVE_RESULT: ${{ needs.native.result }}
+          NATIVE_START: ${{ needs.native.outputs.started }}
+          NATIVE_END: ${{ needs.native.outputs.finished }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TESTED_SOURCE"
+          result=failed
+          if [ "$CHECKS_RESULT" = success ] && [ "$NATIVE_RESULT" = success ]; then result=passed; fi
+          {
+            printf '### Windows x64 tests: %s\n\nSource: `%s`\n\n' "$result" "$TESTED_SOURCE"
+            printf '| Job | Result | First step (UTC) | Verdict/summary step (UTC) |\n| --- | --- | --- | --- |\n'
+            printf '| Contracts and JS/TS | %s | %s | %s |\n' "${CHECKS_RESULT:-missing}" "${CHECKS_START:--}" "${CHECKS_END:--}"
+            printf '| Resources and native | %s | %s | %s |\n' "${NATIVE_RESULT:-missing}" "${NATIVE_START:--}" "${NATIVE_END:--}"
+            printf '| Tests verdict | %s | %s | %s |\n' "$result" "$VERDICT_START" "$(date -u +%FT%TZ)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$CHECKS_RESULT" = success && test "$NATIVE_RESULT" = success
