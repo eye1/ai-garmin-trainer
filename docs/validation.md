@@ -29,7 +29,7 @@ Checks never install/rewrite; missing tools fail. Keep actual Cargo/rustc/enviro
 
 ## Windows jobs
 
-[Windows](windows.md#on-demand-execution) owns the manual-only selected-SHA `windows.yml`: a Server 2025 x64 build and, in parallel, its tests; then in parallel the Server 2025 x64 installed scenario, the same installer's installed scenario on Windows 11 (ARM runner, x64 emulation), the upgrade check from the previous Outbeat Windows release, an optional release export and an always-run verdict. PR/push never allocates it and it stays non-required. Per scenario host only [six masked synthetic images plus manifest](windows.md#installed-app-scenario-and-narrow-evidence-exception) get three-day upload; the run-scoped candidate hand-over keeps one day; default-off release export is separate. Automated evidence does not cover Windows 10, Windows on ARM as a target, trusted input/full chrome/default onboarding/real integration or source-CLI migration. [Release](release.md#dual-platform-candidate-and-publication-procedure) owns candidate qualification. With `release_export=true`, the [rendered disclosure preflight](release.md#rendered-disclosure-preflight) checks the cut's Windows notes and baseline/schema context before expensive preparation.
+[Windows](windows.md#on-demand-execution) owns the manual-only, non-required `windows.yml` release checks. Its parallel tests are shared with the [Windows nightly](#windows-tests-nightly). Per scenario host only [six masked synthetic images plus manifest](windows.md#installed-app-scenario-and-narrow-evidence-exception) get three-day upload; the run-scoped candidate hand-over keeps one day; default-off release export is separate. Automated evidence does not cover Windows 10, Windows on ARM as a target, trusted input/full chrome/default onboarding/real integration or source-CLI migration. [Release](release.md#dual-platform-candidate-and-publication-procedure) owns candidate qualification. With `release_export=true`, the [rendered disclosure preflight](release.md#rendered-disclosure-preflight) checks the cut's Windows notes and baseline/schema context before expensive preparation.
 
 ### Windows timing and comparison
 
@@ -42,6 +42,16 @@ A representative bounded comparison freezes an instrumented baseline and a final
 The [separate manual development feedback path](windows.md#proposed-manual-development-feedback-path-design-only) is a maintained design only, not a fast release mode or implemented workflow. Full installed qualification remains unchanged.
 
 ## Change-gated native nightly
+
+### Windows tests nightly
+
+`nightly-windows.yml` runs at 04:41 UTC or on manual dispatch, only on `main`. PRs and pushes do not allocate Windows. The Linux gate compares the selected SHA to the newest bounded-history run that actually allocated a Windows runner, regardless of outcome. It considers added, modified and deleted paths and both sides of renames. No baseline, incomplete comparison or a known non-ancestor allocates conservatively; denied, malformed or oversized metadata fails visibly without allocating. The gate alone needs Actions read access. Its summary gives the reason and prior outcome: unchanged or irrelevant paths skip even after a failure, and a skip is not a pass. Manual dispatch cannot force an unchanged retry.
+
+The path set in [`scripts/ci/nightly_gate.py`](../scripts/ci/nightly_gate.py) covers Tauri, desktop and CI tooling, Windows workflow and JS build/dependency inputs, local database/platform code, dashboard code exercised by the tests, and enrolled focused tests and helpers. Validate checks that enrolled tests and tracked source with Windows markers stay inside it.
+
+Both callers run the same [Windows tests](windows.md#on-demand-execution) against the exact selected SHA. On a Rust cache miss, a separate compile overlaps production resource assembly; the final locked tests build the app crate against the assembled resources. The always-run tests verdict records outcomes and step timestamps. Only two successful Windows jobs produce a pass. The nightly has no installer, installed scenario, export or upload.
+
+### macOS nightly
 
 Nightly macOS runs 02:17UTC or manual main. Linux metadata gate allocates macOS for first/changed SHA; unchanged skips after an allocated attempt even failed/cancelled/timed-out, or carried successful unchanged decision. Preallocation cancellation is not attempt. Manual cannot force unchanged retry: inspect/repair/new revision. A skip is cost avoidance, not green.
 
@@ -58,7 +68,11 @@ rustup run 1.98.0 npm run desktop:test:native
 rustup run 1.98.0 npm run smoke:quick -- --scratch '/absolute/canonical/private-task-scratch' --resources-ready
 ```
 
-Assembler-only follows same-input successful build. Resources-ready verifies fingerprint/all hashes or refuses, never silently rebuilds; other commands retain full meaning. Superseded PR/ref runs cancel; nightly serializes without cancelling allocated work. Actions are pinned/installs locked. Only nightly/Windows npm tarball caches by lockfile, no Validate cache or cached node_modules/app/build/SQLite. [Owned disposition](smoke/ownership.md#preparation-reuse-and-owned-disposal) follows settlement/evidence; macOS images remain local. Record actual stages, not inferred later success.
+Assembler-only follows same-input successful build. Resources-ready verifies fingerprint/all hashes or refuses, never silently rebuilds; other commands retain full meaning. Superseded PR/ref runs cancel; nightly serializes without cancelling allocated work. Actions are pinned and installs locked. [Owned disposition](smoke/ownership.md#preparation-reuse-and-owned-disposal) follows settlement/evidence; macOS images remain local. Record actual stages, not inferred later success.
+
+### Dependency-cache boundary
+
+Nightly and Windows workflows cache npm downloads by lockfile. Only shared Windows tests also cache Cargo registry/git downloads and third-party compiled dependencies, keyed by OS, x64 target, Rust toolchain and `src-tauri/Cargo.lock`. The app crate is rebuilt, never restored from cache. No Validate cache or cached `node_modules`, `.next`, assembled resources, release output or app/SQLite state.
 
 ### Deterministic checks and diagnostics
 

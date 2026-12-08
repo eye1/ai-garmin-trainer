@@ -51,17 +51,17 @@ Keep the build's npm environment, through plain `npm run` (not `-s`); direct `re
 
 ## On-demand execution
 
-`windows.yml` is manual-only and non-required in protection; PRs/pushes allocate nothing. Ubuntu Validate/macOS nightly triggers are unchanged. One dispatch runs every check; `build` and `tests` start together, then the three installed checks run in parallel on the built installer:
+`windows.yml` is manual-only and non-required in protection; PRs/pushes allocate nothing. One dispatch runs every check; `build` and the shared `tests` workload start together, then the three installed checks run in parallel on the built installer. The [Windows nightly](validation.md#windows-tests-nightly) calls only the shared tests, without the installer or installed checks.
 
-| Job       | Runner           | Needs   | Does                                                                                                                               |
-| --------- | ---------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `build`   | `windows-2025`   | —       | Build, package with payload verification, backend smoke and the candidate hand-over                                                |
-| `tests`   | `windows-2025`   | —       | Release/identity contract tests, production resources probe, focused JS/TS tests and locked native tests                           |
-| `server`  | `windows-2025`   | `build` | The [installed scenario](#installed-app-scenario-and-narrow-evidence-exception) on Server 2025 x64                                 |
-| `win11`   | `windows-11-arm` | `build` | The same installed scenario on Windows 11 with the **same x64 installer** under emulation                                          |
-| `upgrade` | `windows-2025`   | `build` | The [upgrade check](#upgrade-check) from the previous Outbeat Windows release                                                      |
-| `export`  | `windows-2025`   | all     | Only with `release_export=true`; see [release export](#explicit-exact-candidate-release-export)                                    |
-| `verdict` | `ubuntu-24.04`   | all     | Always runs: each job's actual result, runner label and timing in the run summary; any failed, skipped or cancelled check fails it |
+| Job       | Runner                                  | Needs   | Does                                                                                                                                                      |
+| --------- | --------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `build`   | `windows-2025`                          | —       | Build, package with payload verification, backend smoke and the candidate hand-over                                                                       |
+| `tests`   | 2 × `windows-2025`, then `ubuntu-24.04` | —       | Release/identity contracts and focused JS/TS in one job; production resources probe and locked native tests in parallel; both must pass the tests verdict |
+| `server`  | `windows-2025`                          | `build` | The [installed scenario](#installed-app-scenario-and-narrow-evidence-exception) on Server 2025 x64                                                        |
+| `win11`   | `windows-11-arm`                        | `build` | The same installed scenario on Windows 11 with the **same x64 installer** under emulation                                                                 |
+| `upgrade` | `windows-2025`                          | `build` | The [upgrade check](#upgrade-check) from the previous Outbeat Windows release                                                                             |
+| `export`  | `windows-2025`                          | all     | Only with `release_export=true`; see [release export](#explicit-exact-candidate-release-export)                                                           |
+| `verdict` | `ubuntu-24.04`                          | all     | Always runs: each job's actual result, runner label and timing in the run summary; any failed, skipped or cancelled check fails it                        |
 
 `build` hands its exact verified release triple to `server`, `win11`, `upgrade` and `export` through a run-scoped artifact kept one day (no private data). Consumers accept it only when the record names the tested source and current version and the installer's extracted payload reproduces the record's payload identity with x64 binaries; this is portable identity, not producer admission. Nothing is built on the ARM runner; its x64 Node and Python run only the scenario harness.
 

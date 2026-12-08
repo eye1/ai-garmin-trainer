@@ -1,0 +1,45 @@
+name: Nightly Windows tests
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  change-gate:
+    name: Linux change gate
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      should_run: ${{ steps.gate.outputs.should_run }}
+      source_sha: ${{ steps.gate.outputs.source_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify gate source
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - id: gate
+        name: Bounded changed-path decision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/ci/nightly_gate.py windows
+
+  tests:
+    needs: change-gate
+    if: ${{ github.ref == 'refs/heads/main' && needs.change-gate.outputs.should_run == 'true' }}
+    uses: ./.github/workflows/windows-tests.yml
+    with:
+      source_sha: ${{ needs.change-gate.outputs.source_sha }}
