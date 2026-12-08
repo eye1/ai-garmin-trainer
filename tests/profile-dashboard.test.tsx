@@ -2373,6 +2373,34 @@ describe("strength activity detail visibility", () => {
   });
 
   it.each([
+    ["strength_training", 312, 3480, "312 kcal · 58m"],
+    ["strength_training", null, 3480, "58m"],
+    ["strength_training", Infinity, 3480, "58m"],
+    ["strength_training", 0, null, "0 kcal · Unavailable"],
+    ["hiking", 312, 3480, "0.00 km · 58m"],
+  ])(
+    "summarizes %s with calories %s and duration %s as %s",
+    (sport, calories, durationSec, expected) => {
+      const data = sparseStrength();
+      Object.assign(data.activity, {
+        sport,
+        calories,
+        durationSec,
+        distanceMeters: 0,
+      });
+      render(
+        React.cloneElement(detailView(data), {
+          activityDashboard: null,
+          activityDashboardState: "idle",
+        }),
+      );
+      const list = screen.getByRole("list", { name: "Synced activities" });
+      const row = within(list).getByRole("listitem");
+      expect(row.lastElementChild?.textContent).toBe(expected);
+    },
+  );
+
+  it.each([
     ["strength_training", "strength training"],
     ["gravel_cycling", "gravel cycling"],
     ["hiking", "hiking"],
