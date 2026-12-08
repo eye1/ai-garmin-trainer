@@ -19,7 +19,7 @@ You need a Garmin Connect account and one AI model provider.
   curl -fsSL https://raw.githubusercontent.com/eye1/ai-garmin-trainer/main/install.sh | bash
   ```
 
-- **Windows 11 (x64):** download `Outbeat-<version>-windows-x64-setup.exe` from the [latest release](../../releases/latest) and run it.
+- **Windows 11 (x64):** download `Outbeat-<version>-windows-x64-setup.exe` from the [latest release](../../releases/latest) and run it. The installer is unsigned, so Edge or Windows may warn first: see [installation step 1](#installation).
 
 Then follow the [installation steps](#installation).
 
@@ -66,7 +66,7 @@ You need:
 
      [`install.sh`](install.sh) downloads the [latest release](../../releases/latest), verifies its published checksum and copies the app to Applications. It needs no `sudo` and does not touch your data. To install the DMG by hand instead, see the [release guide](docs/release.md).
 
-   - **Windows 11:** download `Outbeat-<version>-windows-x64-setup.exe` from the [latest release](../../releases/latest) and run it. It installs for your user only, without administrator rights, and needs the Microsoft Edge WebView2 Runtime that Windows 11 includes. SmartScreen may warn because the installer is unsigned; never turn off Windows protection to get past it. [Windows notes](docs/windows.md)
+   - **Windows 11:** download `Outbeat-<version>-windows-x64-setup.exe` from the [latest release](../../releases/latest) and run it. It installs for your user only, without administrator rights, and needs the Microsoft Edge WebView2 Runtime that Windows 11 includes. Because the installer is unsigned, Edge may say it "isn't commonly downloaded" and offer only Delete: open the arrow next to **Delete** and choose **Keep anyway**. If Windows then shows "Windows protected your PC", choose **More info**, then **Run anyway**. Never turn off Windows protection to get past these warnings. [Windows notes](docs/windows.md)
 
 2. **Open the app:** from Applications on a Mac, or from the Start menu on Windows.
 3. **Follow the first-run Settings.** Create a new database, then add a model provider. [Settings](docs/settings.md#first-run-and-settings) explains each step.

@@ -136,7 +136,7 @@ Before implementation, prove manual least privilege, immutable source, useful wo
 An operator installs and exercises the **exact candidate installer** on real x64 Windows 11 (a rented Windows 365 Cloud PC or another real PC). The PC never builds or produces assets. Run every item and record pass or fail:
 
 1. Get the candidate installer and its `.sha256` from the release task (the verified export of the `windows.yml` run); compare `Get-FileHash -Algorithm SHA256 <installer>` with it.
-2. Run the installer. Note what SmartScreen shows for the unsigned installer and continue only through its own "More info → Run anyway"; never disable protection.
+2. Run the installer. Note what SmartScreen shows for the unsigned installer and continue only through its own options: Edge's download check (Delete arrow → Keep anyway) and, when launching, "More info → Run anyway"; never disable protection. Only a browser download carries the mark that triggers these checks; record an uploaded or copied installer as "not shown (not downloaded)", not as a pass.
 3. Install completes without elevation; Outbeat appears in the Start menu. Before testing further, confirm this is the candidate build. Windows has no About window, so run `(Get-Content "$env:LOCALAPPDATA\Outbeat\resources\provenance.json" | ConvertFrom-Json).source` in PowerShell and check that it equals the candidate's source SHA (on macOS, About → Build shows its first seven characters). A different value means an earlier install is still in place: reinstall the candidate.
 4. First run opens Settings at the Data step.
 5. In Provider, ChatGPT sign-in opens the default browser and completes.
