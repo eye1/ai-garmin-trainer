@@ -334,7 +334,10 @@
       });
       for (const button of document.querySelectorAll("[data-copy]")) {
         button.addEventListener("click", async () => {
-          const text = document.getElementById(button.dataset.copy).textContent;
+          const text = document
+            .getElementById(button.dataset.copy)
+            .textContent.replace(/\s+/g, " ")
+            .trim();
           await navigator.clipboard.writeText(text);
           button.textContent = "Copied";
           setTimeout(() => (button.textContent = "Copy"), 2000);
