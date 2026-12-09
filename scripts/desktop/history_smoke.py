@@ -1391,7 +1391,7 @@ class HistoryRun(OrdinaryRun):
         activity = (TRIMMED_ACTIVITY_ID,)
         with contextlib.closing(readonly(self.database)) as db:
             stream = db.execute(
-                'select count(*), min(elapsed_sec), max(elapsed_sec), max(speed_mps) '
+                'select count(*), min(elapsed_sec), max(elapsed_sec), max(speed_mps), max(distance_meters) '
                 'from activity_stream_point where garmin_id=?',
                 activity,
             ).fetchone()
@@ -1401,14 +1401,14 @@ class HistoryRun(OrdinaryRun):
                 activity,
             ).fetchone()
             original = db.execute(
-                "select json_array_length(payload_json,'$.records') from garmin_raw_payload "
+                "select json_array_length(payload_json,'$.records'), json_extract(payload_json,'$.records[9].distance') from garmin_raw_payload "
                 "where source_tool='official_activity_fit' and subject_type='activity_detail' and subject_id=?",
                 activity,
             ).fetchall()
         if (
-            stream != (8, 0, 60, 2.0)
+            stream != (8, 0, 60, 2.0, 80)
             or zones != (5, 45, 'garmin_official_activity', 'garmin_official_activity')
-            or original != [(10,)]
+            or original != [(10, 640)]
         ):
             raise ValueError(
                 'Authored trim did not persist the kept stream, summary zones and original archive'

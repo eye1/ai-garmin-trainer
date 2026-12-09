@@ -2912,7 +2912,8 @@
       );
       const speed = (n) =>
         `${n.toLocaleString(undefined, { maximumFractionDigits: 1 })} km/h`;
-      if (range?.textContent !== `${speed(3.6)}–${speed(7.2)}`) return null;
+      // The speed chart plots a 60-second cumulative-distance average, not FIT speed samples.
+      if (range?.textContent !== `${speed(4.3)}–${speed(5.8)}`) return null;
     } else if (action === "trim-route") {
       if (
         panel.querySelector(".route-map-marker.start text")?.textContent !==

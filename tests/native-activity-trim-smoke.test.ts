@@ -44,7 +44,7 @@ beforeEach(() => {
       <div class="activity-chart-grid">
         <figure aria-label="Heart rate chart"><svg><polyline /></svg></figure>
         <figure aria-label="Elevation profile chart"><svg><polyline /></svg></figure>
-        <figure aria-label="Speed chart"><figcaption><span>3.6 km/h–7.2 km/h</span></figcaption><svg><polyline /></svg></figure>
+        <figure aria-label="Speed chart"><figcaption><span>4.3 km/h–5.8 km/h</span></figcaption><svg><polyline /></svg></figure>
       </div>
     </main>`;
   document

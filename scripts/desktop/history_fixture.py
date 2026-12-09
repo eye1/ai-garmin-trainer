@@ -262,9 +262,14 @@ def fit_file(sport_code, *, trimmed_day=None):
         ]
     body = _message(0, 0, [(0, 0x00, 'B', 4), (4, 0x86, 'I', base)])
     for index, (offset, heart, speed) in enumerate(records):
+        distance_cm = (
+            index * 300
+            if trimmed_day is None
+            else (0, 600, 1400, 2400, 3200, 6300, 7500, 8000, 33000, 64000)[index]
+        )
         fields = [
             (253, 0x86, 'I', base + offset),
-            (5, 0x86, 'I', index * 300),
+            (5, 0x86, 'I', distance_cm),
             (78, 0x86, 'I', (1000 + index) * 5),
             (73, 0x86, 'I', speed),
             (3, 0x02, 'B', heart),
