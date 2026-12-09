@@ -35,10 +35,13 @@ const eslint = new ESLint({
     },
   },
 });
-async function rules(code: string, filePath: string) {
+async function messages(code: string, filePath: string) {
   const [result] = await eslint.lintText(code, { filePath });
   expect(result.fatalErrorCount).toBe(0);
-  return result.messages.map((message) => message.ruleId);
+  return result.messages;
+}
+async function rules(code: string, filePath: string) {
+  return (await messages(code, filePath)).map((message) => message.ruleId);
 }
 
 const storageFile = "src/lib/db/connection.ts";
@@ -256,6 +259,43 @@ describe("typed async enforcement", () => {
     expect(
       await rules("Promise.resolve();", "scripts/probe.mjs"),
     ).not.toContain("@typescript-eslint/no-floating-promises");
+  });
+});
+
+describe("handled rejections", () => {
+  const rule = "async/no-discarded-rejection";
+  it.each([
+    "Promise.resolve().catch(() => undefined);",
+    "Promise.resolve().catch(() => void 0);",
+    "Promise.resolve().catch(() => {});",
+    "Promise.resolve()['catch'](function () { return undefined; });",
+    "Promise.resolve().catch(() => { /* no handling */ });",
+    "Promise.resolve().then(undefined, () => { /* no handling */ });",
+    "try { throw new Error(); } catch { /* no handling */ }",
+  ])("rejects %s with a fix and documentation link", async (code) => {
+    expect(await messages(code, testProbe)).toContainEqual(
+      expect.objectContaining({
+        ruleId: rule,
+        message: expect.stringMatching(
+          /Handle or report.*#typed-asynchronous-work/,
+        ),
+      }),
+    );
+  });
+
+  it.each([
+    "export const value = () => Promise.resolve(1).catch(() => null);",
+    "Promise.resolve().catch((error: unknown) => console.error(error));",
+    "Promise.resolve().then(() => {}, (error: unknown) => console.error(error));",
+    "export function read() { try { return JSON.parse('{}'); } catch { return null; } }",
+  ])("allows handling or an explicit fallback: %s", async (code) => {
+    expect(await rules(code, testProbe)).not.toContain(rule);
+  });
+
+  it("also checks untyped JavaScript", async () => {
+    expect(
+      await rules("Promise.resolve().catch(() => {});", "scripts/probe.mjs"),
+    ).toContain(rule);
   });
 });
 

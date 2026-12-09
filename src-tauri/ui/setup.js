@@ -847,7 +847,8 @@ function renderSummaryModels(
     });
   }
   if (!choices.some((choice) => choice.value === value)) {
-    let label = "Unavailable saved choice — reselect explicitly";
+    const unavailableLabel = "Unavailable saved choice — reselect explicitly";
+    let label = unavailableLabel;
     if (value === "gpt-6-luna") label = "OpenAI / gpt-6-luna — fixed model";
     else {
       try {
@@ -860,7 +861,7 @@ function renderSummaryModels(
         )
           label = `${providers[saved.provider]} / ${saved.modelId} — unavailable; reselect explicitly`;
       } catch {
-        /* Unsupported records stay explicit, never a default. */
+        label = unavailableLabel;
       }
     }
     choices.push({ value, label });

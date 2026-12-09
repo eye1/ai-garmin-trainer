@@ -167,6 +167,7 @@ const groups = [
     ["redaction", "provider-failure", "local-failure"],
   ],
   ["diagnostics", "adapter", "lib/diagnostics", ["doctor", "failure-log"]],
+  ["transport", "adapter", "lib", ["stream-cleanup"]],
   [
     "garmin",
     "domain",

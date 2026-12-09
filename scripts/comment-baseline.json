@@ -1,14 +1,1 @@
-{
-  "scripts/desktop/runtime.ts": 1,
-  "src-tauri/debug/smoke.js": 1,
-  "src-tauri/ui/setup.js": 1,
-  "src/lib/ai/chatgpt-transport.ts": 2,
-  "src/lib/ai/orchestrator.ts": 1,
-  "src/lib/chat/conversation-compaction.ts": 1,
-  "src/lib/chat/conversations.ts": 1,
-  "src/lib/garmin/auto-sync-lifetime.ts": 1,
-  "src/lib/memory/summary-composition.ts": 2,
-  "src/lib/memory/summary-densify.ts": 1,
-  "src/lib/memory/summary-lifetime.ts": 2,
-  "tests/native-smoke-dom.test.tsx": 1
-}
+{}

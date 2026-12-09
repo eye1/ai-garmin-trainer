@@ -22,7 +22,7 @@ A new exemption needs a tool that reads the comment, and is added to `scripts/ch
 
 The baseline holds the comments that remain. It only goes down: `npm run comments:lower` lowers counts and drops cleared files, and never raises a count or adds a file. Lower the baseline in the same change that removes a comment. Raising it, or adding a file, needs an explicit decision recorded with the change.
 
-Every entry now left in the baseline is the only content of an otherwise-empty `catch` or promise-rejection block, where ESLint `no-empty` rejects the empty form. Removing one needs a code change that gives the block a body.
+Comments do not satisfy the [rejection lint rule](#typed-asynchronous-work).
 
 ## Lint selection
 
@@ -30,7 +30,7 @@ ESLint 10 uses Next 16 core-web-vitals/React hooks, TypeScript recommended, no e
 
 ## Typed asynchronous work
 
-TS/TSX application, tests and tooling use the actual tsconfig project. `no-floating-promises` (`ignoreVoid:false`), `no-misused-promises` including JSX/void callbacks, and `await-thenable` are errors. JS/MJS/CJS are untyped. Await/return promises for sequencing; background work needs a meaningful rejection handler, not bare `void` or empty catch. `async/no-void-promise` also rejects concise-arrow promise erasure, not synchronous void expressions. UI final rejection boundaries expose sanitized unexpected-failure status, not response bodies. SQLite stays synchronous.
+TS/TSX application, tests and tooling use the actual tsconfig project. `no-floating-promises` (`ignoreVoid:false`), `no-misused-promises` including JSX/void callbacks, and `await-thenable` are errors. JS/MJS/CJS are untyped. Await or return promises for sequencing. `async/no-discarded-rejection` rejects discard-only `.catch` handlers and statement-less catch or rejection blocks; handlers may map failure to a fallback value. `async/no-void-promise` also rejects concise-arrow promise erasure, not synchronous void expressions. UI final rejection boundaries expose sanitized unexpected-failure status, not response bodies. SQLite stays synchronous.
 
 `CI=true npx vitest run tests/guardrails.test.ts` exercises real configured lint with successive overlays/imported types. Its long-lived API disables automatic single-run inference so overlays remain current; production CLI retains the optimization. Cold project setup has 30 seconds in `beforeAll`; probes retain five-second timeouts. Setup failure still fails. Lint needs no generated Next files, so it runs alone; the runner generates types before the static checks start, so type-aware lint and Knip never read declarations while typegen writes them.
 

@@ -77,6 +77,7 @@ export function createKpiMeasurements(
   newId: () => string,
 ) {
   let tail: Promise<unknown> = Promise.resolve();
+  const keepMeasurementQueueOpen = () => undefined;
   const waiting = new Map<string, Promise<MeasurementRefresh>>();
 
   function timeZoneOf(weekStart: string, fallback: string): string {
@@ -199,7 +200,7 @@ export function createKpiMeasurements(
       return measure(weekStart, timeZone);
     });
     waiting.set(key, work);
-    tail = work.catch(() => undefined);
+    tail = work.catch(keepMeasurementQueueOpen);
     return work;
   }
 

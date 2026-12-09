@@ -113,11 +113,11 @@ function readRebuildInspection(selection?: SummaryRebuildSelection) {
     selection,
   );
   const boot = live.boot;
-  let configured = false;
+  let configured;
   try {
     configured = Boolean(summaryConfiguration(env));
   } catch {
-    /* Exact saved selection stays unavailable. */
+    configured = false;
   }
   const capability = configured && Boolean(boot);
   return {
@@ -406,7 +406,7 @@ export async function tickCrossChatSummary(identity: string): Promise<void> {
         Number(env.SUMMARY_CHAR_LIMIT),
       );
   } catch {
-    /* The engine records unavailable configuration, never fallback. */
+    generation = null;
   }
   const engine = createSummaryEngine({
     storage: summaryStorage,

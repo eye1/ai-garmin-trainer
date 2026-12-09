@@ -5,6 +5,10 @@ export function autoSyncLifetime(): { stopping: boolean } {
   return (owner.__trainerAutoSyncLifetimeV1 ??= { stopping: false });
 }
 
+export function deferToAutoSyncSettlement(): undefined {
+  return undefined;
+}
+
 export function createAutoSyncSchedule(
   tick: (signal: AbortSignal) => Promise<void>,
 ) {
@@ -18,12 +22,12 @@ export function createAutoSyncSchedule(
     try {
       await tick(active.signal);
     } catch {
-      // Durable settlement/admission owns recovery, not transport retries.
+      return deferToAutoSyncSettlement();
     } finally {
       active = undefined;
       if (!stopped)
         timer = setTimeout(() => {
-          run().catch(() => undefined);
+          run().catch(deferToAutoSyncSettlement);
         }, 30_000);
     }
   };

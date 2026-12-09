@@ -1,4 +1,5 @@
 import { SUMMARY_DEBOUNCE_MS } from "./summary-policy";
+import { noteLocalFailure } from "../diagnostics/local-failure";
 import type { createSummaryDensify } from "./summary-densify";
 
 type SummaryLifetime = {
@@ -38,9 +39,9 @@ export function createSummarySchedule(tick: () => Promise<boolean>) {
     clearTimeout(timer);
     due = next;
     timer = setTimeout(() => {
-      run().catch(() => {
-        /* run handles transport failure; no uncertain replay. */
-      });
+      run().catch((error: unknown) =>
+        noteLocalFailure("Run scheduled memory catch-up", error),
+      );
     }, delay);
   };
   const run = async () => {
@@ -57,7 +58,7 @@ export function createSummarySchedule(tick: () => Promise<boolean>) {
     try {
       backlog = await tick();
     } catch {
-      /* Persistent engine status, not timer retries, owns provider recovery. */
+      backlog = false;
     } finally {
       running = false;
       schedule(backlog || pendingWake ? SUMMARY_DEBOUNCE_MS : 30000);

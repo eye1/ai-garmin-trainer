@@ -33,7 +33,7 @@ export async function compactConversation(
     try {
       observe?.(reason, stage);
     } catch {
-      /* Observation cannot change an already committed publication. */
+      return;
     }
   };
   const fail = (reason: CompactionReason): false => {

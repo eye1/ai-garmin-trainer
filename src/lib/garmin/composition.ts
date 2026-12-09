@@ -144,7 +144,9 @@ async function measuredAfterSync<T extends { status: string }>(
   if (result.status === "completed")
     await kpiMeasurements
       .refresh(Intl.DateTimeFormat().resolvedOptions().timeZone)
-      .catch(() => undefined);
+      .catch((error: unknown) =>
+        noteLocalFailure("Refresh weekly measurements after sync", error),
+      );
   return result;
 }
 export const runGarminSync = ((onProgress, options) =>

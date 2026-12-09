@@ -544,11 +544,11 @@
     return card;
   }
   function healthObservation() {
-    let comparison = null;
+    let comparison;
     try {
       comparison = healthComparison();
     } catch {
-      /* Not mounted/ready. */
+      comparison = null;
     }
     const healthButtons = document.querySelectorAll(
       ".health-daily-actions button",

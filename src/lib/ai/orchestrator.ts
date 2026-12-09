@@ -188,7 +188,7 @@ function emitStatus(
   try {
     input.onStatus?.(message, counters);
   } catch {
-    // Progress copy is best-effort and must not affect chat orchestration.
+    return;
   }
 }
 

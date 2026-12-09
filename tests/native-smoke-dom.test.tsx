@@ -259,7 +259,7 @@ function composerFixture(eligibility?: "mixed" | "empty", preview = false) {
         });
         await response.body!.getReader().read();
       } catch {
-        // The finite preview ends by aborting its renderer-only response.
+        return;
       } finally {
         setStreaming(false);
       }

@@ -678,8 +678,9 @@ it("shows no Refresh without recipes and a compact status when a measurement fai
   );
   function View() {
     const weekly = useWeeklyFeature();
+    const keepProgressFixtureInteractive = () => undefined;
     const run = (work: Promise<unknown>) => {
-      work.catch(() => undefined);
+      work.catch(keepProgressFixtureInteractive);
     };
     return (
       <>
