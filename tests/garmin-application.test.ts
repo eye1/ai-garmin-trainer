@@ -106,6 +106,7 @@ function fixture() {
       journal.push("write:detail");
     }),
     upsertActivityHrZoneTime: vi.fn(),
+    replaceTrimmedActivityDetail: vi.fn(),
     upsertDailyExtras: vi.fn(() => 0),
     upsertActivityListExtras: vi.fn(() => 0),
     upsertFitActivityExtras: vi.fn(() => ({ lapsMatched: false })),

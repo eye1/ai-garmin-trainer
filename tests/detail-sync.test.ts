@@ -56,6 +56,65 @@ describe("detail sync state", () => {
     expect(repo.listActivityIdsNeedingDetail()).not.toContain("1");
     expect(repo.listActivityIdsNeedingDetail()).not.toContain("2");
   });
+  it("removes previously stored zones when clipped samples cannot support replacement zones", async () => {
+    const repo = await repository();
+    const { getDatabase } = await import("../src/lib/db/connection");
+    const { replaceTrimmedActivityDetail, upsertActivityHrZoneTime } =
+      await import("../src/lib/db/activity-detail-repository");
+    const id = "467";
+    repo.upsertActivities([
+      normalizeActivity({
+        activityId: id,
+        activityType: "walking",
+        startTimeLocal: "2026-07-01T12:00:00Z",
+      }),
+    ]);
+    upsertActivityHrZoneTime({
+      garminId: id,
+      fetchedAt: new Date(),
+      status: "available",
+      source: "garmin_official_fit",
+      sourceTotalSeconds: 100,
+      buckets: [{ zone: 2, seconds: 100, sourceLowerBpm: 120 }],
+    });
+    const detail = normalizeActivityDetail(id, {
+      records: [{ timestamp: "2026-07-01T12:00:00Z" }],
+    });
+    const reason = {
+      status: "unavailable",
+      reason: "activity-trimmed",
+    } as const;
+    replaceTrimmedActivityDetail(
+      detail,
+      {
+        snowSplits: { ...reason, rows: [] },
+        lapZones: [],
+        lapZoneStatus: reason,
+        laps: [],
+        session: {
+          avgCadenceCpm: null,
+          maxCadenceCpm: null,
+          totalCycles: null,
+          avgVerticalOscillationCm: null,
+          avgStanceTimeMs: null,
+          avgStanceTimeBalancePct: null,
+          avgVerticalRatioPct: null,
+          avgStepLengthM: null,
+          avgGradeAdjustedSpeedMps: null,
+        },
+      },
+      null,
+    );
+    expect(
+      getDatabase()
+        .prepare("select zone from activity_hr_zone_time where garmin_id=?")
+        .all(id),
+    ).toEqual([]);
+    expect(
+      repo.getActivityDetailForAnalytics(id).availability?.recordCount,
+    ).toBe(1);
+  });
+
   it("persists activity effort fields additively and preserves refreshed values across sparse sync rows", async () => {
     const repo = await repository();
     repo.upsertActivities([

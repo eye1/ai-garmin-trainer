@@ -2872,15 +2872,105 @@
       !metadata.children.length;
     return { entries, chosen, title, metadata, ready };
   }
+  const trimPanels = {
+    "trim-charts": ".activity-chart-grid",
+    "trim-route": ".route-map-card",
+    "trim-zones": ".hr-zone-card",
+  };
+  const trimTitle = "Authored trimmed walk";
+  let trimScene = null;
+  function trimmedRow() {
+    const rows = [...document.querySelectorAll(".activity-list-item")].filter(
+      (row) =>
+        visible(row) && row.querySelector("strong")?.textContent === trimTitle,
+    );
+    return rows.length === 1 && !rows[0].disabled ? rows[0] : null;
+  }
+  function trimmedActivityRegion(action) {
+    const heading = document.querySelector(".selected-activity-heading");
+    if (
+      heading?.querySelector("h2")?.textContent !== trimTitle ||
+      !heading.querySelector("p")?.textContent.endsWith(" · Garmin ID 83381")
+    )
+      return null;
+    if (!Object.hasOwn(trimPanels, action)) return null;
+    const matches = [...document.querySelectorAll(trimPanels[action])].filter(
+      visible,
+    );
+    if (matches.length !== 1) return null;
+    const panel = matches[0];
+    if (action === "trim-charts") {
+      const labels = ["Heart rate", "Elevation profile", "Speed"];
+      if (
+        !labels.every((label) =>
+          panel.querySelector(`figure[aria-label="${label} chart"] polyline`),
+        )
+      )
+        return null;
+      const range = panel.querySelector(
+        'figure[aria-label="Speed chart"] figcaption span',
+      );
+      const speed = (n) =>
+        `${n.toLocaleString(undefined, { maximumFractionDigits: 1 })} km/h`;
+      if (range?.textContent !== `${speed(3.6)}–${speed(7.2)}`) return null;
+    } else if (action === "trim-route") {
+      if (
+        panel.querySelector(".route-map-marker.start text")?.textContent !==
+          "Start" ||
+        panel.querySelector(".route-map-marker.finish text")?.textContent !==
+          "Finish" ||
+        !/source points 8;\s*plotted points 8;/.test(
+          panel.querySelector(".visually-hidden")?.textContent || "",
+        )
+      )
+        return null;
+    } else {
+      const rows = [...panel.querySelectorAll(".hr-zone-row p")].map(
+        (row) => row.textContent,
+      );
+      if (
+        rows.length !== 5 ||
+        !rows[3]?.startsWith("30s · ") ||
+        !rows[4]?.startsWith("15s · ") ||
+        !rows.slice(0, 3).every((text) => text.startsWith("0s · ")) ||
+        panel.textContent.includes("Recorded HR time differs")
+      )
+        return null;
+    }
+    return panel;
+  }
+  function revealTrimmedActivity() {
+    const panel = trimmedActivityRegion(trimScene);
+    if (!panel) throw Error("Authored trimmed panel required");
+    const mark = (node) => node.setAttribute("data-smoke-reveal", "");
+    globalThis.__trainerCaptureMask.revealPath([panel], { mark });
+    mark(panel);
+    for (const node of panel.querySelectorAll("*")) {
+      if (!node.closest(".route-map-tiles, .visually-hidden")) mark(node);
+    }
+  }
   function labelsObservation(action) {
-    const state = labelElements();
+    const trim =
+      ["trim-observe", "trim-select"].includes(action) ||
+      Object.hasOwn(trimPanels, action);
+    const panel = trim ? trimmedActivityRegion(action) : null;
+    const rect = panel?.getBoundingClientRect();
+    const state = trim ? null : labelElements();
     return {
       ok: true,
       action,
       trustedInput: false,
-      choicesReady: state.entries.every((entry) => entry.valid),
-      ready: !!state.ready,
-      contained: document.documentElement.scrollWidth <= innerWidth,
+      choicesReady: state
+        ? state.entries.every((entry) => entry.valid)
+        : !!trimmedRow(),
+      ready: state ? !!state.ready : !!panel,
+      contained:
+        document.documentElement.scrollWidth <= innerWidth &&
+        (!rect ||
+          (rect.top >= 0 &&
+            rect.bottom <= innerHeight &&
+            rect.left >= 0 &&
+            rect.right <= innerWidth)),
     };
   }
   async function labelsAction(command) {
@@ -2892,6 +2982,9 @@
         "list",
         "collapse",
         "expand",
+        "trim-observe",
+        "trim-select",
+        ...Object.keys(trimPanels),
         ...Object.keys(labelSports),
       ].includes(command.action)
     )
@@ -2909,6 +3002,15 @@
         wantCollapsed
       )
         toggle[0].click();
+    } else if (command.action === "trim-select") {
+      const row = trimmedRow();
+      if (!row) throw Error("Authored trimmed activity unavailable");
+      trimScene = null;
+      row.click();
+    } else if (Object.hasOwn(trimPanels, command.action)) {
+      const panel = trimmedActivityRegion(command.action);
+      trimScene = panel ? command.action : null;
+      panel?.scrollIntoView({ block: "center", behavior: "instant" });
     } else if (command.action === "list") {
       const state = labelElements();
       const list = state.chosen?.row?.closest(".activity-list");
@@ -2917,7 +3019,7 @@
       list.scrollTop +=
         state.chosen.row.getBoundingClientRect().top -
         list.getBoundingClientRect().top;
-    } else if (command.action !== "observe") {
+    } else if (!["observe", "trim-observe"].includes(command.action)) {
       const state = labelElements();
       const entry = state.entries.find((item) => item.key === command.action);
       if (
@@ -4778,6 +4880,9 @@
         throw Error("Unsafe weekly KPI capture");
     } else if (command.view === "activityLabels") {
       if (!labelElements().ready) throw Error("Unsafe Activity capture");
+    } else if (command.view === "trimmedActivity") {
+      if (!trimmedActivityRegion(trimScene))
+        throw Error("Unsafe trimmed Activity capture");
     } else if (command.view === "snowRuns") {
       if (
         snowNavigation
@@ -5037,6 +5142,7 @@
       else revealSnowRuns();
     }
     if (command.view === "activityLabels") revealActivityLabels();
+    if (command.view === "trimmedActivity") revealTrimmedActivity();
     if (command.view === "weeklyKpis") {
       if (weeklyKpiRegion()) revealWeeklyKpis();
       else {

@@ -37,6 +37,7 @@ export type Account = {
   dataStartsAt?: string;
   days: Map<string, AccountDay>;
   activities: Array<Record<string, unknown>>;
+  activitySummaries: Map<string, Record<string, unknown>>;
   files: Map<string, Uint8Array>;
   weighIns: Array<{ calendarDate: string; grams: number }>;
   failPaths: Map<string, number>;
@@ -48,6 +49,7 @@ export function newAccount(): Account {
   return {
     days: new Map(),
     activities: [],
+    activitySummaries: new Map(),
     files: new Map(),
     weighIns: [],
     failPaths: new Map(),
@@ -215,10 +217,12 @@ export function accountApi(account: Account) {
       return json(inRange.slice(start, start + limit));
     },
     "GET /activity-service/activity/*": (request) => {
-      const id = request.path.split("/").at(-1);
-      const row = account.activities.find(
-        (item) => String(item.activityId) === id,
-      );
+      const failure = account.failPaths.get("activity-summary");
+      if (failure) return json({}, failure);
+      const id = request.path.split("/").at(-1)!;
+      const row =
+        account.activitySummaries.get(id) ??
+        account.activities.find((item) => String(item.activityId) === id);
       return row ? json(row) : json({ error: "NOT_FOUND" }, 404);
     },
     "GET /download-service/files/activity/*": (request) => {

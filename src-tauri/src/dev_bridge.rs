@@ -62,6 +62,11 @@ impl Config {
             .map(|a| a.verify().is_ok())
             .unwrap_or(true)
     }
+    fn trimmed_fixture(&self) -> bool {
+        self.ordinary.as_ref().is_some_and(|run| {
+            run.descriptor.garmin_fixture.is_some() && !run.descriptor.garmin_startup()
+        })
+    }
     pub(crate) fn permits(&self, command: &Command) -> bool {
         if self.ordinary.as_ref().is_some_and(|run| run.refusal_only()) {
             use crate::history_setup::Action;
@@ -87,6 +92,14 @@ impl Config {
             Command::Sync { .. } => self.ordinary.as_ref().is_some_and(|run| {
                 run.descriptor.history_setup.is_some() && !run.descriptor.garmin_startup()
             }),
+            Command::ActivityLabels { action } if activity_labels::trim_action(action) => {
+                self.trimmed_fixture()
+            }
+            Command::CaptureView { view, .. } | Command::InspectView { view, .. }
+                if view == "trimmedActivity" =>
+            {
+                self.trimmed_fixture()
+            }
             #[cfg(debug_assertions)]
             Command::CaptureDebug {}
             | Command::DebugKey { .. }
@@ -327,6 +340,7 @@ impl Command {
                     "terrain",
                     "snowRuns",
                     "activityLabels",
+                    "trimmedActivity",
                     "weeklyKpis",
                 ]
                 .contains(&view.as_str())

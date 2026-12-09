@@ -10,6 +10,7 @@ from history_fixture import (
     ENDPOINTS,
     SYNTHETIC_KEY,
     TOKEN_PATH,
+    TRIMMED_ACTIVITY_ID,
     Fixture,
     activity_ids,
     data_start,
@@ -153,6 +154,38 @@ class AuthoredPersonalApiFixture(unittest.TestCase):
         self.assertEqual((status, body[:4]), (200, b'PK\x03\x04'))
         status, _ = self.request('GET', '/download-service/files/activity/999', bearer)
         self.assertEqual(status, 404)
+
+    def test_trimmed_walk_is_opt_in_with_distinct_wall_and_timer_time(self):
+        _, day, _ = activity_ids('trimmed-activity')[0]
+        headers = {'Authorization': 'Bearer ' + self.token()}
+        query = {
+            'startDate': day.isoformat(),
+            'endDate': day.isoformat(),
+            'start': '0',
+            'limit': '100',
+        }
+        _, (status, body, _) = self.fixture.route(
+            'GET',
+            '/activitylist-service/activities/search/activities',
+            query,
+            headers,
+            'trimmed-activity',
+        )
+        self.assertEqual(status, 200)
+        [row] = json.loads(body)
+        self.assertEqual(
+            (row['activityId'], row['elapsedDuration'], row['duration']),
+            (int(TRIMMED_ACTIVITY_ID), 60, 45),
+        )
+        for preset, expected in [('known', 404), ('new-activity', 404), ('trimmed-activity', 200)]:
+            _, (status, _, _) = self.fixture.route(
+                'GET',
+                '/download-service/files/activity/' + TRIMMED_ACTIVITY_ID,
+                {},
+                headers,
+                preset,
+            )
+            self.assertEqual(status, expected)
 
     def test_preexisting_authored_summaries_have_bounded_baseline_files_not_listed_history(
         self,

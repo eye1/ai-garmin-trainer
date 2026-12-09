@@ -10,6 +10,10 @@ import {
 } from "../src/lib/garmin/official-zip";
 import { normalizeActivityDetail } from "../src/lib/garmin/detail-normalize";
 import { buildFit, buildZip } from "./official-fit-fixture";
+import {
+  activityTrimSummary,
+  clipActivityFit,
+} from "../src/lib/garmin/official-trim";
 
 const NOW = new Date("2026-09-21T12:00:00Z");
 
@@ -63,6 +67,131 @@ describe("ZIP/FIT admission", () => {
         buildZip(Uint8Array.from(new Array(64).fill(7)), { method: 0 }),
       ),
     ).toThrowError(/not-a-fit/);
+  });
+});
+
+describe("official activity trim window", () => {
+  const startedAt = new Date("2026-09-20T07:00:00Z");
+  const from = (sec: number) =>
+    new Date(startedAt.getTime() + sec * 1000).toISOString();
+  it("uses UTC and elapsed time rather than timer time or local time", () => {
+    const fields = {
+      startTimeGMT: "2026-09-20 07:00:00",
+      startTimeLocal: "2026-09-20 09:00:00",
+      elapsedDuration: 20,
+      duration: 12,
+      endTimeGMT: from(20),
+    };
+    for (const summary of [
+      fields,
+      { summaryDTO: { ...fields, startTimeGMT: "2026-09-20T07:00:00.000" } },
+    ])
+      expect(activityTrimSummary(summary)?.window).toEqual({
+        start: startedAt.getTime(),
+        end: startedAt.getTime() + 20000,
+      });
+    expect(
+      activityTrimSummary({ ...fields, elapsedDuration: null }),
+    ).toBeNull();
+    expect(
+      activityTrimSummary({ ...fields, startTimeGMT: "2026-02-30 07:00:00" }),
+    ).toBeNull();
+    expect(
+      activityTrimSummary({ ...fields, endTimeGMT: from(900) }),
+    ).toBeNull();
+  });
+
+  it("uses a three-second tolerance and flags a non-overlapping window without emptying the fit", async () => {
+    const fit = await decodeActivityFit(
+      buildFit({ startedAt, records: [{ at: 0 }, { at: 5 }, { at: 10 }] }),
+    );
+    const clip = (start: number, elapsedDuration: number) =>
+      clipActivityFit(
+        fit,
+        activityTrimSummary({ startTimeGMT: from(start), elapsedDuration })!,
+      );
+    expect(clip(3, 5)).toEqual({ kind: "unchanged" });
+    expect(clip(4, 6).kind).toBe("trimmed");
+    expect(clip(0, 6).kind).toBe("trimmed");
+    expect(clip(20, 5)).toEqual({ kind: "mismatch" });
+  });
+
+  it("rebases clipped records, recomputes crossing laps, and drops whole-recording extras", async () => {
+    const fit = await decodeActivityFit(
+      buildFit({
+        startedAt,
+        records: [0, 5, 10, 15, 20, 25, 30].map((at) => ({
+          at,
+          hr: at === 30 ? 200 : 120,
+          speedMmps: at === 30 ? 15000 : 3000,
+        })),
+        laps: [0, 5, 15, 20, 25].map((startOffset, index) => ({
+          index,
+          startOffset,
+          elapsedMs: index === 1 ? 10000 : 5000,
+        })),
+        sessionZones: [0, 1, 2, 3, 4, 5],
+        sessionCadence: { avg: 86 },
+      }),
+    );
+    const before = JSON.stringify(fit);
+    const result = clipActivityFit(
+      fit,
+      activityTrimSummary({
+        startTimeGMT: from(8),
+        elapsedDuration: 14,
+        distance: 19,
+        maxHR: 129,
+      })!,
+    );
+    expect(result.kind).toBe("trimmed");
+    if (result.kind !== "trimmed") throw new Error("Expected trim");
+    const { detail, extras, zoneSeconds } = result.fit;
+    expect(
+      normalizeActivityDetail("test", detail).stream.map(
+        ({ elapsedSec, distanceMeters }) => [elapsedSec, distanceMeters],
+      ),
+    ).toEqual([
+      [0, 0],
+      [5, 3],
+      [10, 6],
+    ]);
+    expect(detail.session).toMatchObject({
+      total_distance_m: 19,
+      total_elapsed_time_s: 14,
+      total_timer_time_s: 10,
+      max_hr_bpm: 129,
+      min_hr_bpm: 120,
+      max_speed_mps: 3,
+      total_ascent_m: 2,
+    });
+    expect(
+      detail.laps.map(({ lap_number, start_time, total_elapsed_time_s }) => [
+        lap_number,
+        start_time,
+        total_elapsed_time_s,
+      ]),
+    ).toEqual([
+      [2, from(8), 7],
+      [3, from(15), 5],
+      [4, from(20), 2],
+    ]);
+    expect(detail.laps[0]).toMatchObject({
+      avg_heart_rate_bpm: 120,
+      total_distance_m: 3,
+    });
+    expect(extras).toMatchObject({
+      lapZones: [],
+      lapZoneStatus: { status: "unavailable", reason: "activity-trimmed" },
+      snowSplits: {
+        rows: [],
+        status: "unavailable",
+        reason: "activity-trimmed",
+      },
+      session: { avgCadenceCpm: null },
+    });
+    expect(zoneSeconds).toBeNull();
+    expect(JSON.stringify(fit)).toBe(before);
   });
 });
 

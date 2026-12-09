@@ -4,7 +4,8 @@ import { FitBaseType, FitEncoder } from "fit-file-parser/encoder";
 const BASE = 1_000_000_000;
 
 type FitOptions = {
-  records?: Array<{ at: number; hr?: number }>;
+  startedAt?: Date;
+  records?: Array<{ at: number; hr?: number; speedMmps?: number }>;
   sessionZones?: number[];
   lapZones?: number[];
   highBoundaries?: number[];
@@ -35,6 +36,7 @@ type FitOptions = {
   laps?: Array<{
     index: number;
     startOffset: number;
+    elapsedMs?: number;
     cadence?: number;
     fractionalCadence128?: number;
     cycles?: number;
@@ -61,9 +63,12 @@ function u32(values: number[]): Uint8Array {
 
 export function buildFit(options: FitOptions = {}): Uint8Array {
   const encoder = new FitEncoder();
+  const base = options.startedAt
+    ? (options.startedAt.getTime() - Date.UTC(1989, 11, 31)) / 1000
+    : BASE;
   encoder.writeMessage(0, [
     { number: 0, size: 1, baseType: FitBaseType.Enum, value: 4 },
-    { number: 4, size: 4, baseType: FitBaseType.Uint32, value: BASE },
+    { number: 4, size: 4, baseType: FitBaseType.Uint32, value: base },
   ]);
   const records = options.records ?? [
     { at: 0, hr: 120 },
@@ -76,7 +81,7 @@ export function buildFit(options: FitOptions = {}): Uint8Array {
         number: 253,
         size: 4,
         baseType: FitBaseType.Uint32,
-        value: BASE + point.at,
+        value: base + point.at,
       },
       { number: 5, size: 4, baseType: FitBaseType.Uint32, value: index * 300 },
       {
@@ -89,7 +94,7 @@ export function buildFit(options: FitOptions = {}): Uint8Array {
         number: 73,
         size: 4,
         baseType: FitBaseType.Uint32,
-        value: 3000 + index,
+        value: point.speedMmps ?? 3000 + index,
       },
     ];
     if (point.hr !== undefined)
@@ -101,12 +106,12 @@ export function buildFit(options: FitOptions = {}): Uint8Array {
       });
     encoder.writeMessage(20, fields);
   });
-  const end = BASE + (records.at(-1)?.at ?? 0) + 1;
+  const end = base + (records.at(-1)?.at ?? 0) + 1;
   if (!options.laps)
     encoder.writeMessage(19, [
       { number: 253, size: 4, baseType: FitBaseType.Uint32, value: end },
       { number: 254, size: 2, baseType: FitBaseType.Uint16, value: 0 },
-      { number: 2, size: 4, baseType: FitBaseType.Uint32, value: BASE },
+      { number: 2, size: 4, baseType: FitBaseType.Uint32, value: base },
       { number: 7, size: 4, baseType: FitBaseType.Uint32, value: 5000 },
     ]);
   for (const lap of options.laps ?? []) {
@@ -117,9 +122,14 @@ export function buildFit(options: FitOptions = {}): Uint8Array {
         number: 2,
         size: 4,
         baseType: FitBaseType.Uint32,
-        value: BASE + lap.startOffset,
+        value: base + lap.startOffset,
       },
-      { number: 7, size: 4, baseType: FitBaseType.Uint32, value: 5000 },
+      {
+        number: 7,
+        size: 4,
+        baseType: FitBaseType.Uint32,
+        value: lap.elapsedMs ?? 5000,
+      },
     ];
     if (lap.cadence !== undefined)
       fields.push({
@@ -176,13 +186,13 @@ export function buildFit(options: FitOptions = {}): Uint8Array {
       [254, split.index, 2, FitBaseType.Uint16],
       [
         9,
-        split.start === undefined ? undefined : BASE + split.start,
+        split.start === undefined ? undefined : base + split.start,
         4,
         FitBaseType.Uint32,
       ],
       [
         27,
-        split.end === undefined ? undefined : BASE + split.end,
+        split.end === undefined ? undefined : base + split.end,
         4,
         FitBaseType.Uint32,
       ],
@@ -210,7 +220,7 @@ export function buildFit(options: FitOptions = {}): Uint8Array {
     encoder.writeMessage(18, [
       { number: 253, size: 4, baseType: FitBaseType.Uint32, value: end },
       { number: 254, size: 2, baseType: FitBaseType.Uint16, value: index },
-      { number: 2, size: 4, baseType: FitBaseType.Uint32, value: BASE },
+      { number: 2, size: 4, baseType: FitBaseType.Uint32, value: base },
       { number: 7, size: 4, baseType: FitBaseType.Uint32, value: 5000 },
       {
         number: 5,
@@ -252,7 +262,7 @@ export function buildFit(options: FitOptions = {}): Uint8Array {
     ]);
   if (options.zonesTarget)
     encoder.writeMessage(7, [
-      { number: 253, size: 4, baseType: FitBaseType.Uint32, value: BASE },
+      { number: 253, size: 4, baseType: FitBaseType.Uint32, value: base },
       ...(options.zonesTarget.max
         ? [
             {

@@ -404,6 +404,22 @@ export function upsertFitActivityExtras(
   return { lapsMatched };
 }
 
+/** Called inside the detail replacement transaction. Other writes preserve
+ * usable FIT data on an unavailable read and must not clear these columns. */
+export function replaceTrimmedFitExtras(
+  garminId: string,
+  extras: FitActivityExtras,
+  db: Db,
+): void {
+  db.prepare(
+    `update activity_extra_metrics set ${FIT_COLUMNS.map(([column]) => `${column}=null`).join(", ")} where garmin_id = ?`,
+  ).run(garminId);
+  db.prepare("delete from activity_snow_split where garmin_id = ?").run(
+    garminId,
+  );
+  upsertFitActivityExtras(garminId, extras, db);
+}
+
 export function recordExtraCoverage(
   entries: ExtraCoverage[],
   db: Db = getDatabase(),

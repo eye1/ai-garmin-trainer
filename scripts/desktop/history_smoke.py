@@ -29,7 +29,7 @@ from native_smoke import (
 from ordinary_smoke import OrdinaryRun, private_directory
 from release_smoke import audit
 from release_artifact import candidate_preparation
-from history_fixture import AUTHORED_SUMMARY_IDS, data_start
+from history_fixture import AUTHORED_SUMMARY_IDS, TRIMMED_ACTIVITY_ID, data_start
 
 
 def setup_modes(args):
@@ -1387,6 +1387,67 @@ class HistoryRun(OrdinaryRun):
             return {'captureOmitted': True, 'reason': 'Snow HR review; no Sync image proof claimed'}
         return self.command({'type': 'captureView', 'view': 'sync', 'preset': preset})
 
+    def capture_trimmed_activity(self):
+        activity = (TRIMMED_ACTIVITY_ID,)
+        with contextlib.closing(readonly(self.database)) as db:
+            stream = db.execute(
+                'select count(*), min(elapsed_sec), max(elapsed_sec), max(speed_mps) '
+                'from activity_stream_point where garmin_id=?',
+                activity,
+            ).fetchone()
+            zones = db.execute(
+                'select count(*), sum(seconds), min(source), max(source) '
+                'from activity_hr_zone_time where garmin_id=?',
+                activity,
+            ).fetchone()
+            original = db.execute(
+                "select json_array_length(payload_json,'$.records') from garmin_raw_payload "
+                "where source_tool='official_activity_fit' and subject_type='activity_detail' and subject_id=?",
+                activity,
+            ).fetchall()
+        if (
+            stream != (8, 0, 60, 2.0)
+            or zones != (5, 45, 'garmin_official_activity', 'garmin_official_activity')
+            or original != [(10,)]
+        ):
+            raise ValueError(
+                'Authored trim did not persist the kept stream, summary zones and original archive'
+            )
+        self.command({'type': 'setViewport', 'preset': 'wide'})
+        self.command({'type': 'click', 'target': 'Activities'})
+        self.wait(lambda state: state['view'] == 'Activities', 'trimmed Activity dashboard')
+        until = time.monotonic() + 10
+        while time.monotonic() < until:
+            if self.command({'type': 'activityLabels', 'action': 'trim-observe'})['choicesReady']:
+                break
+            time.sleep(0.2)
+        else:
+            raise TimeoutError('Authored trimmed activity did not appear')
+        self.command({'type': 'activityLabels', 'action': 'trim-select'})
+        self.command({'type': 'activityLabels', 'action': 'collapse'})
+        images = []
+        for preset in ('wide', 'narrow'):
+            self.command({'type': 'setViewport', 'preset': preset})
+            for panel in ('charts', 'route', 'zones'):
+                observation = self.command({'type': 'activityLabels', 'action': f'trim-{panel}'})
+                if not observation['ready'] or not observation['contained']:
+                    raise ValueError(
+                        f'Trimmed Activity {panel} {preset} was not ready and contained: {observation}'
+                    )
+                images.append(
+                    {
+                        'scenario': f'trimmed-activity-{panel}-{preset}',
+                        **self.command(
+                            {'type': 'captureView', 'view': 'trimmedActivity', 'preset': preset}
+                        ),
+                    }
+                )
+        self.command({'type': 'click', 'target': 'Back to chat'})
+        self.wait(lambda state: state['view'] == 'Trainer', 'return from trimmed Activity')
+        self.command({'type': 'click', 'target': 'Sync'})
+        self.wait(lambda state: state['view'] == 'Sync', 'return to Sync after trim capture')
+        return images
+
     def synthetic_sync(self):
         """Official-path latest refreshes and two explicit historical operations.
 
@@ -1597,7 +1658,8 @@ class HistoryRun(OrdinaryRun):
         if getattr(self, 'auto_sync', False):
             self.hourly_auto_sync()
         self.stop()
-        prepare_latest_preset(self, 'new-activity')
+        trim = getattr(self, 'trimmed_activity', False)
+        prepare_latest_preset(self, 'trimmed-activity' if trim else 'new-activity')
         self.start(self.binary)
         self.command({'type': 'setViewport', 'preset': 'wide'})
         self.command({'type': 'click', 'target': 'Sync'})
@@ -1609,7 +1671,8 @@ class HistoryRun(OrdinaryRun):
             or changed['dataAfter']['officialZoneRows']
             != changed['dataBefore']['officialZoneRows'] + 5
             or changed['dataAfter']['extraRows']['activity_lap_hr_zone_time']
-            != changed['dataBefore']['extraRows']['activity_lap_hr_zone_time'] + 7
+            != changed['dataBefore']['extraRows']['activity_lap_hr_zone_time'] + (0 if trim else 7)
+            or (trim and changed['requestCounts'].get('activity-summary', 0))
             or changed['requestCounts'].get('profile-settings', 0)
         ):
             raise ValueError('Changed newest activity bypassed FIT/cadence contract')
@@ -1631,6 +1694,8 @@ class HistoryRun(OrdinaryRun):
                     **self.synthetic_sync_capture(preset),
                 }
             )
+        if trim:
+            images.extend(self.capture_trimmed_activity())
         discovery = self.automatic_discovery()
         recovery = self.recover_truncated_discovery()
         for outcome in ('settled', 'failed'):
@@ -2035,6 +2100,11 @@ def main():
         help='Finite authored loopback Personal API data on stopped owned copies; no account calls',
     )
     parser.add_argument(
+        '--trimmed-activity',
+        action='store_true',
+        help='Synthetic Sync only: use a trimmed walk for the new-activity case and capture its rendered detail',
+    )
+    parser.add_argument(
         '--snow-hr-no-sync-captures',
         action='store_true',
         help='Synthetic Sync only: retain operations/assertions but omit unrelated Sync PNGs for Snow HR review',
@@ -2075,6 +2145,8 @@ def main():
         parser.error('Dependency evidence is synthetic-only and cannot combine execution scopes')
     if args.snow_hr_no_sync_captures and not args.synthetic_sync:
         parser.error('--snow-hr-no-sync-captures requires --synthetic-sync')
+    if args.trimmed_activity and not args.synthetic_sync:
+        parser.error('--trimmed-activity requires --synthetic-sync')
     if args.auto_sync and not args.synthetic_sync:
         parser.error('--auto-sync requires --synthetic-sync')
     if args.no_external_tools and not (args.synthetic_sync or args.dependency_guidance):
@@ -2205,6 +2277,7 @@ def history_scenario(
             receipt['realGarmin'] = 'unavailable: no private input or fresh login authority'
         elif args.synthetic_sync:
             run.auto_sync = args.auto_sync
+            run.trimmed_activity = args.trimmed_activity
             prepare_synthetic_history(run)
             run.start(run.binary)
             run.synthetic_sync()

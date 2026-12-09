@@ -24,7 +24,10 @@ import zlib
 
 SYNTHETIC_KEY = 'synthetic-history-personal-api-key'
 DATA_START_DAYS = 300
-PRESETS = frozenset(('known', 'partial-today', 'new-activity', 'rejected-key', 'rate-limited'))
+TRIMMED_ACTIVITY_ID = '83381'
+PRESETS = frozenset(
+    ('known', 'partial-today', 'new-activity', 'trimmed-activity', 'rejected-key', 'rate-limited')
+)
 ENDPOINTS = frozenset(
     (
         'token',
@@ -166,11 +169,13 @@ def activity_ids(preset):
     ]
     if preset == 'new-activity':
         rows.insert(0, ('83380', today, 'running'))
+    if preset == 'trimmed-activity':
+        rows.insert(0, (TRIMMED_ACTIVITY_ID, today, 'walking'))
     return rows
 
 
 def activity_row(garmin_id, day, sport):
-    return {
+    row = {
         'activityId': int(garmin_id),
         'activityName': f'Authored {sport} {garmin_id}',
         'activityType': {'typeKey': sport},
@@ -189,6 +194,22 @@ def activity_row(garmin_id, day, sport):
         'averageRunningCadenceInStepsPerMinute': 160 if sport == 'running' else None,
         'avgStrideLength': 100.5 if sport == 'running' else None,
     }
+    if garmin_id == TRIMMED_ACTIVITY_ID:
+        row.update(
+            activityName='Authored trimmed walk',
+            endTimeGMT=day.isoformat() + ' 07:01:00',
+            elapsedDuration=60,
+            duration=45,
+            distance=80,
+            averageHR=120,
+            maxHR=138,
+            hrTimeInZone_1=15,
+            hrTimeInZone_2=30,
+            hrTimeInZone_3=0,
+            hrTimeInZone_4=0,
+            hrTimeInZone_5=0,
+        )
+    return row
 
 
 def _crc16(data):
@@ -217,22 +238,48 @@ def _message(local, number, fields):
     return definition + data
 
 
-def fit_file(sport_code):
+def fit_file(sport_code, *, trimmed_day=None):
     base = 1_000_000_000
-    body = _message(0, 0, [(0, 0x00, 'B', 4), (4, 0x86, 'I', base)])
-    for index, heart in enumerate((120, 135, 150, 160)):
-        body += _message(
-            1,
-            20,
-            [
-                (253, 0x86, 'I', base + index),
-                (5, 0x86, 'I', index * 300),
-                (78, 0x86, 'I', (1000 + index) * 5),
-                (73, 0x86, 'I', 3000 + index),
-                (3, 0x02, 'B', heart),
-            ],
+    records = [(index, hr, 3000 + index) for index, hr in enumerate((120, 135, 150, 160))]
+    if trimmed_day is not None:
+        start = datetime.combine(trimmed_day, datetime.min.time(), timezone.utc) + timedelta(
+            hours=7
         )
-    end = base + 4
+        base = int((start - datetime(1989, 12, 31, tzinfo=timezone.utc)).total_seconds())
+        records = [
+            (0, 101, 1000),
+            (5, 114, 1100),
+            (10, 124, 1600),
+            (15, 137, 2000),
+            (20, 128, 1500),
+            (45, 122, 1200),
+            (55, 134, 1800),
+            (60, 120, 1000),
+            (80, 175, 14778),
+            (90, 165, 13000),
+        ]
+    body = _message(0, 0, [(0, 0x00, 'B', 4), (4, 0x86, 'I', base)])
+    for index, (offset, heart, speed) in enumerate(records):
+        fields = [
+            (253, 0x86, 'I', base + offset),
+            (5, 0x86, 'I', index * 300),
+            (78, 0x86, 'I', (1000 + index) * 5),
+            (73, 0x86, 'I', speed),
+            (3, 0x02, 'B', heart),
+        ]
+        if trimmed_day is not None:
+            # Authored zigzag; the removed tail turns away from the finish.
+            fields += [
+                (0, 0x85, 'i', int((46.1 + (index % 3) * 0.0004) * 2**31 / 180)),
+                (
+                    1,
+                    0x85,
+                    'i',
+                    int((14.2 + min(index, 7) * 0.0003 + max(0, index - 7) * 0.002) * 2**31 / 180),
+                ),
+            ]
+        body += _message(1, 20, fields)
+    end = base + records[-1][0] + 1
     body += _message(
         2,
         19,
@@ -240,7 +287,7 @@ def fit_file(sport_code):
             (253, 0x86, 'I', end),
             (254, 0x84, 'H', 0),
             (2, 0x86, 'I', base),
-            (7, 0x86, 'I', 5000),
+            (7, 0x86, 'I', 5000 if trimmed_day is None else 91000),
             (17, 0x02, 'B', 80),
         ],
     )
@@ -257,7 +304,8 @@ def fit_file(sport_code):
         ],
     )
     body += _message(4, 7, [(253, 0x86, 'I', base), (1, 0x02, 'B', 188)])
-    zones = tuple(seconds * 1000 for seconds in (0, 60, 300, 900, 420, 120))
+    session_seconds = (0, 60, 300, 900, 420, 120) if trimmed_day is None else (0, 15, 30, 0, 20, 25)
+    zones = tuple(seconds * 1000 for seconds in session_seconds)
     body += _message(
         5,
         216,
@@ -552,8 +600,14 @@ class Fixture:
             return 'activity-summary', (404, b'{}', 'application/json')
         if path.startswith('/download-service/files/activity/'):
             garmin_id = path.rsplit('/', 1)[1]
-            for candidate, _day, sport in activity_ids(preset):
+            for candidate, day, sport in activity_ids(preset):
                 if candidate == garmin_id:
+                    if garmin_id == TRIMMED_ACTIVITY_ID:
+                        return 'activity-file', (
+                            200,
+                            zipped(fit_file(11, trimmed_day=day)),
+                            'application/octet-stream',
+                        )
                     content = zipped(
                         fit_file(
                             14 if sport == 'resort_snowboarding' else 2 if sport == 'cycling' else 1

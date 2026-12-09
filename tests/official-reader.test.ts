@@ -321,6 +321,95 @@ describe("official detail and HR zone time", () => {
     expect(api.count("/download-service/files/activity/100")).toBe(1);
   });
 
+  it.each([true, false])(
+    "clips the list window without a per-activity request (summary zones: %s)",
+    async (hasSummaryZones) => {
+      const account = newAccount();
+      const startedAt = new Date("2026-11-12T06:30:00Z");
+      account.activities.push(
+        activityRow(5, "2026-11-12 07:30:00", {
+          startTimeGMT: "2026-11-12 06:30:00",
+          endTimeGMT: "2026-11-12 06:30:10",
+          elapsedDuration: 10,
+          duration: 7,
+          ...(hasSummaryZones
+            ? {
+                hrTimeInZone_1: 3,
+                hrTimeInZone_2: 2,
+                hrTimeInZone_3: 0,
+                hrTimeInZone_4: 0,
+                hrTimeInZone_5: 0,
+              }
+            : {}),
+        }),
+      );
+      account.files.set(
+        "5",
+        fitFor({
+          startedAt,
+          records: [
+            { at: 0, hr: 120 },
+            { at: 5, hr: 120 },
+            { at: 10, hr: 140 },
+            { at: 15, hr: 180 },
+          ],
+          sessionZones: [0, 25, 30, 40, 50, 60],
+          highBoundaries: [100, 115, 130, 145, 160, 175],
+        }),
+      );
+      const { reader, api, archive } = readerFor(account);
+      await reader.activityPage("2026-11-01", "2026-11-30", 0);
+      const result = await reader.activityDetail("5");
+      expect(result.detail.stream.map((p) => p.elapsedSec)).toEqual([0, 5, 10]);
+      expect(result.trimmedZones).toMatchObject({
+        source: hasSummaryZones
+          ? "garmin_official_activity"
+          : "garmin_official_estimate",
+        sourceTotalSeconds: hasSummaryZones ? 5 : 10,
+      });
+      expect(result.trimmedZones?.buckets.map((b) => b.seconds)).toEqual(
+        hasSummaryZones ? [3, 2, 0, 0, 0] : [0, 10, 0, 0, 0],
+      );
+      expect(api.count("/activity-service/activity/5")).toBe(0);
+      expect(archive.mock.calls[1][0].payload.records).toHaveLength(4);
+    },
+  );
+
+  it("returns byte-equivalent detail and zones with a full window or no window", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    try {
+      const account = newAccount();
+      const startedAt = new Date("2026-11-12T07:30:00Z");
+      account.files.set(
+        "5",
+        fitFor({ startedAt, sessionZones: [0, 10, 20, 30, 40, 50] }),
+      );
+      const before = readerFor(account).reader;
+      const expected = JSON.stringify([
+        await before.activityDetail("5"),
+        await before.activityHrZoneTime("5"),
+      ]);
+      for (const summary of [
+        { elapsedDuration: 2, duration: 1 },
+        { elapsedDuration: null, duration: 1 },
+        { elapsedDuration: 2, startTimeGMT: "2026-11-12 08:30:00" },
+      ]) {
+        account.activities = [activityRow(5, "2026-11-12 07:30:00", summary)];
+        const { reader } = readerFor(account);
+        await reader.activityPage("2026-11-01", "2026-11-30", 0);
+        expect(
+          JSON.stringify([
+            await reader.activityDetail("5"),
+            await reader.activityHrZoneTime("5"),
+          ]),
+        ).toBe(expected);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("falls back to exact activity-list buckets when the file has no zone message", async () => {
     const account = newAccount();
     account.activities.push(
