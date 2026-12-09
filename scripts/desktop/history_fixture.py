@@ -204,6 +204,7 @@ def activity_row(garmin_id, day, sport):
             distance=80,
             averageHR=120,
             maxHR=138,
+            aerobicTrainingEffect=1.1,
             hrTimeInZone_1=15,
             hrTimeInZone_2=30,
             hrTimeInZone_3=0,
