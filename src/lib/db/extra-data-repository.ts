@@ -404,8 +404,6 @@ export function upsertFitActivityExtras(
   return { lapsMatched };
 }
 
-/** Called inside the detail replacement transaction. Other writes preserve
- * usable FIT data on an unavailable read and must not clear these columns. */
 export function replaceTrimmedFitExtras(
   garminId: string,
   extras: FitActivityExtras,

@@ -587,7 +587,6 @@ export function createOfficialReader(
           payload: fit.detail,
         });
         let summary = listTrimSummaries.get(garminId);
-        // Bulk detail drains use only list rows already fetched by this reader.
         if (!summary && options?.readSummary) {
           try {
             const row = await activitySummary(garminId);

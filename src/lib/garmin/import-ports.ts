@@ -66,7 +66,6 @@ export interface GarminReader {
     fitFailure?: "invalid-original-file";
     detail: NormalizedActivityDetail;
     fitExtras?: FitActivityExtras;
-    /** Present even when trimmed records cannot support a zone estimate. */
     trimmedZones?: NormalizedActivityHrZoneTime | null;
   }>;
   activityHrZoneTime(

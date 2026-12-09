@@ -27,7 +27,6 @@ function utc(value: unknown): number | undefined {
   if (!match) return undefined;
   const time = `${match[1]}T${match[2]}`;
   const at = Date.parse(`${time}${match[3] ?? ""}Z`);
-  // Date.parse may roll invalid calendar dates into the next month.
   return Number.isFinite(at) && new Date(at).toISOString().startsWith(time)
     ? at
     : undefined;
@@ -158,8 +157,6 @@ function clippedLaps(
       result.push(lap);
       continue;
     }
-    // Only one sequential lap can cross each boundary. Do not recompute
-    // overlapping duplicate source laps or scan the stream for each of them.
     if (
       (start < window.start && crossingStart) ||
       (end > window.end && crossingEnd)

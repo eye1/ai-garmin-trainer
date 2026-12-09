@@ -275,7 +275,6 @@ def fit_file(sport_code, *, trimmed_day=None):
             (3, 0x02, 'B', heart),
         ]
         if trimmed_day is not None:
-            # Authored zigzag; the removed tail turns away from the finish.
             fields += [
                 (0, 0x85, 'i', int((46.1 + (index % 3) * 0.0004) * 2**31 / 180)),
                 (
