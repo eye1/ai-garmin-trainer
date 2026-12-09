@@ -588,7 +588,7 @@ pub fn preview(input: &SaveInput) -> Result<Vec<u8>, &'static str> {
     }
     if let KeyUpdate::Replace { value } = &input.garmin_key {
         if !valid_garmin_key(value) {
-            return Err("Enter a valid Garmin Personal API key or continue without Garmin.");
+            return Err("Enter a valid Garmin Personal API key.");
         }
     }
     frame(&next)
@@ -1057,7 +1057,10 @@ mod tests {
                 value: "has space".into(),
             },
         );
-        assert!(preview(&input).is_err());
+        assert_eq!(
+            preview(&input).unwrap_err(),
+            "Enter a valid Garmin Personal API key."
+        );
         input.garmin_key = KeyUpdate::Replace {
             value: GARMIN_KEY.into(),
         };

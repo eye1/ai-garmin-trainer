@@ -71,7 +71,7 @@ Role assignment needs review: do not label policy an adapter to pass. Graph diag
 
 ## Knip
 
-Both full-project and production Knip 6 modes block. Production does not count tests as consumers. Framework routes, desktop/OAuth helpers, native bootstraps and package/workflow/Python-invoked tools are individually modelled entrypoints in `knip.json`; orphan helpers are not blanket entries. Ollama remains externally managed.
+Both full-project and production Knip 6 modes block. Production does not count tests as consumers. Framework routes, desktop/OAuth helpers, native bootstraps and package/workflow/Python-invoked tools are individually modelled entrypoints in `knip.json`; orphan helpers are not blanket entries. Default mode can report “Remove redundant entry pattern” for production (`!`) entries that `knip --production` still needs. Remove an entry only if both modes pass without it. Ollama remains externally managed.
 
 Knip detects unused files/exports/types/dependencies and missing direct dependencies, not arbitrary dynamic reachability/security. JS/MJS is analyzed but not typechecked. Narrow `@public` reasons may model supported dynamic consumption; a test-only consumer never justifies public status, baseline or debt list. Generated/dependency/coverage/local-data/token folders and `next-env.d.ts` are excluded; credentials/private copied data never belong in fixtures.
 
