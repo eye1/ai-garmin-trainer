@@ -572,4 +572,23 @@ describe("economical CI profiles", () => {
       );
     }
   });
+
+  it("pins the Pages workflow to reviewed actions with read-only build permissions", () => {
+    const pages = read(".github/workflows/pages.yml");
+    const actions = [...pages.matchAll(/uses: ([^\s]+)/g)].map(
+      (match) => match[1],
+    );
+    expect(actions).toHaveLength(4);
+    for (const action of actions)
+      expect(action).toMatch(
+        /^actions\/(checkout|configure-pages|upload-pages-artifact|deploy-pages)@[0-9a-f]{40}$/,
+      );
+    expect(pages).toContain("contents: read");
+    expect(pages).toContain("persist-credentials: false");
+    expect(pages.match(/pages: write/g)).toHaveLength(1);
+    expect(pages.match(/id-token: write/g)).toHaveLength(1);
+    expect(pages).not.toMatch(
+      /secrets\.|write-all|contents: write|pull_request_target/,
+    );
+  });
 });

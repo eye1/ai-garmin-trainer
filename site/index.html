@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      Outbeat: your hikes, your goals, an AI trainer to talk it through
+    </title>
+    <meta
+      name="description"
+      content="A free desktop app for hikers with a Garmin watch. Set your own weekly goals, let your watch keep score and go through the week with an AI trainer. For Mac and Windows 11."
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:title"
+      content="Outbeat: an AI trainer for your Garmin hikes"
+    />
+    <meta
+      property="og:description"
+      content="Set your own weekly goals, let your Garmin watch keep score and go through the week with an AI trainer. Free for Mac and Windows 11."
+    />
+    <meta
+      property="og:url"
+      content="https://eye1.github.io/ai-garmin-trainer/"
+    />
+    <meta
+      property="og:image"
+      content="https://eye1.github.io/ai-garmin-trainer/images/share.jpg"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="icon.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#top"
+        ><img src="icon.png" alt="" width="32" height="32" />Outbeat</a
+      >
+      <nav>
+        <a href="#install">Download</a>
+        <a href="https://github.com/eye1/ai-garmin-trainer">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="hero-text">
+          <p class="eyebrow">For hikers</p>
+          <h1>Your hikes.<br />Your goals.</h1>
+          <p class="tagline">An AI trainer to talk it through.</p>
+          <p class="lead">
+            A free desktop app that plans your week with you from the data your
+            Garmin watch already records.
+          </p>
+          <div class="buttons">
+            <a class="button" href="#install-mac">Download for Mac</a>
+            <a class="button" href="#install-windows"
+              >Download for Windows 11</a
+            >
+          </div>
+          <p class="small">Works with Garmin watches. Free and open source.</p>
+        </div>
+      </section>
+
+      <section class="video" aria-label="Promo video">
+        <a
+          class="video-frame"
+          id="video"
+          href="https://youtu.be/Vc9oaMy8aYg"
+          data-embed="https://www.youtube-nocookie.com/embed/Vc9oaMy8aYg?autoplay=1"
+        >
+          <img
+            src="images/video-poster.jpg"
+            alt="Outbeat promo video: It's your data. Make it work for you."
+            width="1280"
+            height="720"
+          />
+          <span class="play">Play video (1:41)</span>
+        </a>
+      </section>
+
+      <section class="rhythm">
+        <h2>Find the rhythm of your week</h2>
+        <p>
+          Get outside often, climb more and stay consistent, with goals you set
+          yourself instead of a plan of individual workouts.
+        </p>
+        <ol class="loop">
+          <li>
+            <strong>Set your own goals.</strong> Tell the trainer what you want,
+            and it suggests goals for the week, each worth points. Anything
+            measurable works.
+          </li>
+          <li>
+            <strong>Your watch keeps score.</strong> Every sync checks your
+            goals against what your Garmin actually recorded.
+          </li>
+          <li>
+            <strong>Go through the week together.</strong> The trainer reviews
+            it with you and drafts the next one.
+          </li>
+        </ol>
+        <p class="example">
+          Weekly ascent goal 1,000 m &rarr; 1,068 m recorded &rarr; 20/20 points
+        </p>
+      </section>
+
+      <section class="feature">
+        <div>
+          <h2>Talk to your trainer.</h2>
+          <p>
+            Ask about any hike, week or season in plain words. The trainer looks
+            through everything your watch recorded and does the math.
+          </p>
+          <ul class="questions">
+            <li>
+              &ldquo;Am I actually getting fitter? Compare my heart rate on
+              similar hikes two years ago and now.&rdquo;
+            </li>
+            <li>
+              &ldquo;Yesterday&rsquo;s hike felt much harder than it should
+              have. Look at the week before it and tell me why.&rdquo;
+            </li>
+            <li>
+              &ldquo;Compare my snowboard seasons. A season runs November to
+              May.&rdquo;
+            </li>
+          </ul>
+        </div>
+        <img
+          src="screenshots/chat.png"
+          alt="Trainer chat going through last week's goals and drafting the next week"
+          loading="lazy"
+        />
+      </section>
+
+      <section class="feature reverse">
+        <div>
+          <h2>Set your own goals. Week after week.</h2>
+          <p>
+            Each goal earns points, and the week gets one score. Spot your best
+            weeks and see each goal week by week. You don&rsquo;t enter anything
+            by hand.
+          </p>
+        </div>
+        <img
+          src="screenshots/weekly-plan.png"
+          alt="This week's goals, what the watch has measured so far and the points earned"
+          loading="lazy"
+        />
+      </section>
+
+      <section class="feature">
+        <div>
+          <h2>Every hike, remembered.</h2>
+          <p>
+            Route, heart rate and pace, with each climb and descent split out.
+            Pick any part of a hike and see it on every chart. Walks, gym and
+            snow days count too.
+          </p>
+        </div>
+        <img
+          src="screenshots/terrain-sections.png"
+          alt="A hike split into climbs and descents, each with distance, ascent, grade and heart rate"
+          loading="lazy"
+        />
+      </section>
+
+      <section class="feature reverse">
+        <div>
+          <h2>And how you rest and recover, too.</h2>
+          <p>Sleep, resting heart rate and HRV sit next to your days out.</p>
+        </div>
+        <img
+          src="screenshots/health.png"
+          alt="Seven days of calories, sleep stages and sleep score side by side"
+          loading="lazy"
+        />
+      </section>
+
+      <section class="needs">
+        <h2>What you need</h2>
+        <ul>
+          <li>A Garmin watch and a Garmin Connect account.</li>
+          <li>
+            An Apple Silicon Mac (M1 or newer) or a Windows 11 PC. There is no
+            phone app.
+          </li>
+          <li>
+            An AI to talk to: sign in with your ChatGPT plan, use a key from
+            OpenAI, Anthropic, DeepSeek or OpenRouter, or run a local model with
+            Ollama.
+          </li>
+        </ul>
+      </section>
+
+      <section class="install" id="install">
+        <h2>Download</h2>
+        <div class="cards">
+          <article class="card" id="install-mac">
+            <h3>Mac</h3>
+            <ol>
+              <li>
+                Open <strong>Terminal</strong> (press &#8984; Space and type
+                Terminal).
+              </li>
+              <li>
+                Paste this line and press Return:
+                <div class="command">
+                  <code id="mac-command"
+                    >curl -fsSL
+                    https://raw.githubusercontent.com/eye1/ai-garmin-trainer/main/install.sh
+                    | bash</code
+                  >
+                  <button type="button" data-copy="mac-command">Copy</button>
+                </div>
+              </li>
+              <li>
+                Outbeat appears in your Applications folder. Open it from there.
+              </li>
+            </ol>
+            <p class="small">
+              The script downloads the latest release, checks it and copies the
+              app to Applications. It needs no password and doesn&rsquo;t touch
+              your data.
+            </p>
+          </article>
+          <article class="card" id="install-windows">
+            <h3>Windows 11</h3>
+            <ol>
+              <li>
+                Download
+                <strong>Outbeat-&hellip;-windows-x64-setup.exe</strong> from the
+                <a
+                  href="https://github.com/eye1/ai-garmin-trainer/releases/latest"
+                  >latest release</a
+                >.
+              </li>
+              <li>
+                Edge may say the file &ldquo;isn&rsquo;t commonly
+                downloaded&rdquo;. Open the arrow next to
+                <strong>Delete</strong> and choose <strong>Keep anyway</strong>.
+              </li>
+              <li>
+                Run it. If Windows shows &ldquo;Windows protected your
+                PC&rdquo;, choose
+                <strong>More info</strong>, then <strong>Run anyway</strong>.
+              </li>
+            </ol>
+            <p class="small">
+              The installer isn&rsquo;t signed, which is why these warnings
+              appear. It installs for your user only, without administrator
+              rights. Never turn off Windows protection.
+            </p>
+          </article>
+        </div>
+        <div class="then">
+          <h3>Then</h3>
+          <ol>
+            <li>
+              Follow the first-run Settings: create a database and add your AI.
+            </li>
+            <li>
+              In Garmin Connect, create a
+              <strong>Personal API key</strong> (Settings &rarr; Personal API
+              key) and paste it into Outbeat.
+            </li>
+            <li>
+              Open Sync, bring in your history and ask your first question.
+            </li>
+          </ol>
+          <p class="small">
+            Step-by-step details are in the
+            <a href="https://github.com/eye1/ai-garmin-trainer#installation"
+              >installation guide</a
+            >.
+          </p>
+        </div>
+      </section>
+
+      <section class="privacy">
+        <h2>Your data stays yours</h2>
+        <ul>
+          <li>
+            <strong>On your computer.</strong> Your Garmin history, chats and
+            plans are stored in a local database. There is no account and no
+            Outbeat server.
+          </li>
+          <li>
+            <strong>Read-only Garmin key.</strong> Outbeat uses Garmin&rsquo;s
+            official Personal API and never asks for your Garmin password. It
+            never writes anything back.
+          </li>
+          <li>
+            <strong>Only what a question needs</strong> goes to the AI you
+            choose. With a local Ollama model, chat stays on your computer.
+          </li>
+        </ul>
+        <p class="small">
+          Early software, version 0.x, built by one developer. Answers come from
+          an AI model and can be wrong; they are not medical advice.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        <a href="https://github.com/eye1/ai-garmin-trainer"
+          >Open source on GitHub</a
+        >
+        &middot; Apache-2.0 &middot;
+        <a href="https://github.com/eye1/ai-garmin-trainer/issues"
+          >Report a problem</a
+        >
+      </p>
+      <p class="small">
+        An independent project, not affiliated with or endorsed by Garmin.
+        Garmin and Garmin Connect are trademarks of Garmin Ltd. or its
+        subsidiaries. ChatGPT is a trademark of OpenAI.
+      </p>
+    </footer>
+
+    <script>
+      document.getElementById("video").addEventListener("click", (event) => {
+        event.preventDefault();
+        const link = event.currentTarget;
+        const frame = document.createElement("iframe");
+        frame.src = link.dataset.embed;
+        frame.title = "Outbeat promo video";
+        frame.allow =
+          "autoplay; encrypted-media; picture-in-picture; fullscreen";
+        frame.allowFullscreen = true;
+        link.replaceWith(frame);
+      });
+      for (const button of document.querySelectorAll("[data-copy]")) {
+        button.addEventListener("click", async () => {
+          const text = document.getElementById(button.dataset.copy).textContent;
+          await navigator.clipboard.writeText(text);
+          button.textContent = "Copied";
+          setTimeout(() => (button.textContent = "Copy"), 2000);
+        });
+      }
+    </script>
+  </body>
+</html>
