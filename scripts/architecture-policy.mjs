@@ -116,6 +116,24 @@ export const capabilityOwners = {
         "Launches the isolated analytics recipe process.",
     },
   },
+  "node:fs": {
+    packagePattern: /^(?:node:)?fs(?:\/promises)?$/,
+    owners: {
+      "lib/db/connection.ts":
+        "Creates the database directory before opening it.",
+      "lib/db/desktop-preflight.ts":
+        "Checks the candidate database file before desktop adoption.",
+      "lib/db/local-path.ts": "Resolves canonical local database paths.",
+      "lib/db/writer-ownership.ts":
+        "Opens and checks files for exclusive database writer ownership.",
+      "lib/diagnostics/doctor.ts":
+        "Checks whether the configured database exists.",
+      "lib/diagnostics/failure-log.ts":
+        "Opens and rotates the optional private failure log.",
+      "lib/local-data/activity-image-renderer.ts":
+        "Reads the rasterizer asset and installed fonts.",
+    },
+  },
   "raw network": {
     packagePattern: /^(?:(?:node:)?(?:http|https|http2|net|tls|dgram)|undici)$/,
     owners: {
