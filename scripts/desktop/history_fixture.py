@@ -38,6 +38,7 @@ ENDPOINTS = frozenset(
         'vo2-max',
         'activity-list',
         'activity-summary',
+        'trimmed-activity-summary',
         'activity-file',
         'profile-settings',
         'heart-rate-zones',
@@ -596,7 +597,12 @@ class Fixture:
             garmin_id = path.rsplit('/', 1)[1]
             for candidate, day, sport in activity_ids(preset):
                 if candidate == garmin_id:
-                    return 'activity-summary', ok(activity_row(candidate, day, sport))
+                    endpoint = (
+                        'trimmed-activity-summary'
+                        if garmin_id == TRIMMED_ACTIVITY_ID
+                        else 'activity-summary'
+                    )
+                    return endpoint, ok(activity_row(candidate, day, sport))
             return 'activity-summary', (404, b'{}', 'application/json')
         if path.startswith('/download-service/files/activity/'):
             garmin_id = path.rsplit('/', 1)[1]

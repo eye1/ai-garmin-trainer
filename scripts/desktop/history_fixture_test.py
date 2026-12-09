@@ -177,6 +177,14 @@ class AuthoredPersonalApiFixture(unittest.TestCase):
             (row['activityId'], row['elapsedDuration'], row['duration']),
             (int(TRIMMED_ACTIVITY_ID), 60, 45),
         )
+        summary_endpoint, (summary_status, _, _) = self.fixture.route(
+            'GET',
+            '/activity-service/activity/' + TRIMMED_ACTIVITY_ID,
+            {},
+            headers,
+            'trimmed-activity',
+        )
+        self.assertEqual((summary_endpoint, summary_status), ('trimmed-activity-summary', 200))
         for preset, expected in [('known', 404), ('new-activity', 404), ('trimmed-activity', 200)]:
             _, (status, _, _) = self.fixture.route(
                 'GET',

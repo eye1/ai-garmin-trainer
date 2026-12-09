@@ -1672,10 +1672,12 @@ class HistoryRun(OrdinaryRun):
             != changed['dataBefore']['officialZoneRows'] + 5
             or changed['dataAfter']['extraRows']['activity_lap_hr_zone_time']
             != changed['dataBefore']['extraRows']['activity_lap_hr_zone_time'] + (0 if trim else 7)
-            or (trim and changed['requestCounts'].get('activity-summary', 0))
+            or changed['requestCounts'].get('trimmed-activity-summary', 0)
             or changed['requestCounts'].get('profile-settings', 0)
         ):
-            raise ValueError('Changed newest activity bypassed FIT/cadence contract')
+            raise ValueError(
+                f'Changed newest activity bypassed FIT/cadence contract: {changed["requestCounts"]}'
+            )
         latest.append(changed)
         for preset in ('wide', 'narrow'):
             self.command({'type': 'setViewport', 'preset': preset})
