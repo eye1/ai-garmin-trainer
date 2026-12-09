@@ -78,6 +78,7 @@ export function createDetailImports(
     client: GarminReader,
     garminId: string,
     options: DetailRefreshOptions = {},
+    readSummary = false,
   ): Promise<DetailedBackfillResult> {
     const previous = getDetailAvailability(garminId);
     recordActivityDetailAttempt({
@@ -87,15 +88,29 @@ export function createDetailImports(
       retryable: false,
     });
     try {
-      const fetched = await client.activityDetail(garminId);
+      const fetched = readSummary
+        ? await client.activityDetail(garminId, { readSummary })
+        : await client.activityDetail(garminId);
       if (fetched.recognized) {
         const detail = fetched.detail;
-        upsertActivityDetail(detail);
-        if (fetched.fitExtras) storeFitExtras(garminId, fetched.fitExtras);
-        const storedHrZoneTime = await fetchAndStoreActivityHrZoneTime(
-          client,
-          garminId,
-        );
+        let storedHrZoneTime: boolean;
+        if (fetched.trimmedZones !== undefined) {
+          if (!fetched.fitExtras)
+            throw new Error("Trimmed FIT extras missing.");
+          store.replaceTrimmedActivityDetail(
+            detail,
+            fetched.fitExtras,
+            fetched.trimmedZones,
+          );
+          storedHrZoneTime = fetched.trimmedZones !== null;
+        } else {
+          upsertActivityDetail(detail);
+          if (fetched.fitExtras) storeFitExtras(garminId, fetched.fitExtras);
+          storedHrZoneTime = await fetchAndStoreActivityHrZoneTime(
+            client,
+            garminId,
+          );
+        }
         const detailStatus =
           detail.status === "not_requested" ? "unsupported" : detail.status;
         recordActivityDetailAttempt({
@@ -154,19 +169,20 @@ export function createDetailImports(
         detail: unsupported.unavailableReason ?? "Activity detail unsupported.",
       };
     } catch (error) {
-      store.recordExtraCoverage([
-        {
-          group: "snow_run_lift_splits",
-          subjectType: "activity",
-          subjectId: garminId,
-          status: "failed",
-          reason: "read-failed",
-        },
-      ]);
       const classified = classifyDetailError(error, report);
       const preservedPrevious = Boolean(
         previous && ["available", "partial"].includes(previous.status),
       );
+      if (!preservedPrevious)
+        store.recordExtraCoverage([
+          {
+            group: "snow_run_lift_splits",
+            subjectType: "activity",
+            subjectId: garminId,
+            status: "failed",
+            reason: "read-failed",
+          },
+        ]);
       if (!classified.retryable && !preservedPrevious) {
         upsertActivityDetail(
           normalizeUnsupportedActivityDetail(garminId, classified.message),
@@ -204,7 +220,7 @@ export function createDetailImports(
     const client = createReader();
     try {
       await client.start();
-      return await fetchAndStoreActivityDetail(client, garminId, options);
+      return await fetchAndStoreActivityDetail(client, garminId, options, true);
     } finally {
       client.close();
     }

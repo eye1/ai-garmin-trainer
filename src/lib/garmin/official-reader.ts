@@ -27,6 +27,11 @@ import {
 } from "./official-fit";
 import { FitAdmissionError } from "./official-zip";
 import {
+  activityTrimSummary,
+  clipActivityFit,
+  type ActivityTrimSummary,
+} from "./official-trim";
+import {
   officialActivityListExtras,
   officialDailyExtras,
   parseVo2Range,
@@ -153,6 +158,7 @@ export function createOfficialReader(
   >();
   const archived = new Set<string>();
   const listZones = new Map<string, number[]>();
+  const listTrimSummaries = new Map<string, ActivityTrimSummary>();
   const decodes = new Map<string, Promise<DecodedOrganic>>();
 
   function range(key: string, load: () => Promise<Maps>): Promise<Maps> {
@@ -315,6 +321,63 @@ export function createOfficialReader(
     return normalizeActivity(officialActivityPayload(list));
   }
 
+  async function activitySummary(garminId: string): Promise<Row | null> {
+    const payload = await client.json(
+      `/activity-service/activity/${encodeURIComponent(garminId)}`,
+      undefined,
+      "activity-summary",
+    );
+    if (!payload || typeof payload !== "object" || Array.isArray(payload))
+      return null;
+    const summary = payload as Row;
+    return String(summary.activityId) === garminId ? summary : null;
+  }
+
+  function summaryZones(
+    garminId: string,
+    seconds: number[],
+    fetchedAt: Date,
+    fit?: DecodedActivityFit,
+  ): NormalizedActivityHrZoneTime {
+    const buckets = ([1, 2, 3, 4, 5] as const).map((zone) => {
+      const lower = fit?.boundaries?.highBoundaries[zone - 1];
+      return {
+        zone,
+        seconds: Math.round(seconds[zone - 1]),
+        sourceLowerBpm: lower === undefined ? null : Math.round(lower),
+      };
+    });
+    return {
+      garminId,
+      fetchedAt,
+      source: "garmin_official_activity",
+      status: "available",
+      sourceTotalSeconds: buckets.reduce(
+        (sum, bucket) => sum + bucket.seconds,
+        0,
+      ),
+      buckets,
+    };
+  }
+
+  function trimmedZones(
+    garminId: string,
+    fit: DecodedActivityFit,
+    summary: ActivityTrimSummary,
+  ) {
+    const now = clock();
+    const listed = listHrZoneSeconds(summary.fields);
+    if (listed) {
+      const zones = summaryZones(garminId, listed, now, fit);
+      if (
+        zones.sourceTotalSeconds <=
+        (summary.window.end - summary.window.start) / 1000
+      )
+        return zones;
+    }
+    return estimatedZoneTime(garminId, fit, now);
+  }
+
   const reader: GarminReader & { requestStats(): OfficialRequestStats } = {
     source: "garmin_official",
     hintSource: "official_daily_summaries",
@@ -409,6 +472,8 @@ export function createOfficialReader(
           extras.push(officialActivityListExtras(activity.garminId, item));
           const zones = listHrZoneSeconds(item);
           if (zones) listZones.set(activity.garminId, zones);
+          const summary = activityTrimSummary(item);
+          if (summary) listTrimSummaries.set(activity.garminId, summary);
         }
         const hasMore = list.length >= limit;
         return {
@@ -421,15 +486,8 @@ export function createOfficialReader(
 
     activityEffort: (garminId) =>
       guarded(async () => {
-        const payload = await client.json(
-          `/activity-service/activity/${encodeURIComponent(garminId)}`,
-          undefined,
-          "activity-summary",
-        );
-        if (!payload || typeof payload !== "object" || Array.isArray(payload))
-          return null;
-        const activity = normalizedList(payload as Row);
-        return activity.garminId === garminId ? activity : null;
+        const summary = await activitySummary(garminId);
+        return summary ? normalizedList(summary) : null;
       }),
 
     fitBaseline: (garminIds) =>
@@ -511,7 +569,7 @@ export function createOfficialReader(
       return (await reader.dailyHealthEvidence!(date)).day;
     },
 
-    activityDetail: (garminId) =>
+    activityDetail: (garminId, options) =>
       guarded(async () => {
         const fit = await decoded(garminId);
         if ("missing" in fit)
@@ -528,6 +586,31 @@ export function createOfficialReader(
           subjectId: garminId,
           payload: fit.detail,
         });
+        let summary = listTrimSummaries.get(garminId);
+        if (!summary && options?.readSummary) {
+          try {
+            const row = await activitySummary(garminId);
+            summary = row ? (activityTrimSummary(row) ?? undefined) : undefined;
+          } catch (error) {
+            if (!(
+              error instanceof OfficialApiError && error.kind === "not-found"
+            ))
+              throw error;
+          }
+        }
+        const clipped = clipActivityFit(fit, summary);
+        if (clipped.kind === "mismatch")
+          deps.reportFailure?.(
+            "Compare activity summary to original recording",
+            officialProtocol("The summary window contains no timed records."),
+          );
+        if (clipped.kind === "trimmed" && summary)
+          return {
+            recognized: true,
+            detail: normalizeActivityDetail(garminId, clipped.fit.detail),
+            fitExtras: clipped.fit.extras,
+            trimmedZones: trimmedZones(garminId, clipped.fit, summary),
+          };
         return {
           recognized: true,
           detail: normalizeActivityDetail(garminId, fit.detail),
@@ -544,22 +627,7 @@ export function createOfficialReader(
           if (exact) return exact;
         }
         const listed = listZones.get(garminId);
-        if (listed)
-          return {
-            garminId,
-            fetchedAt,
-            source: "garmin_official_activity",
-            status: "available",
-            sourceTotalSeconds: listed.reduce(
-              (sum, value) => sum + Math.round(value),
-              0,
-            ),
-            buckets: listed.map((seconds, index) => ({
-              zone: (index + 1) as 1 | 2 | 3 | 4 | 5,
-              seconds: Math.round(seconds),
-              sourceLowerBpm: null,
-            })),
-          };
+        if (listed) return summaryZones(garminId, listed, fetchedAt);
         return "missing" in fit
           ? null
           : estimatedZoneTime(garminId, fit, fetchedAt);

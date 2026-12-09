@@ -1,11 +1,23 @@
 use super::exact_keys;
 use serde_json::Value;
 
+pub(super) fn trim_action(action: &str) -> bool {
+    [
+        "trim-observe",
+        "trim-select",
+        "trim-charts",
+        "trim-route",
+        "trim-zones",
+    ]
+    .contains(&action)
+}
+
 pub(super) fn valid(action: &str) -> bool {
     [
         "observe", "strength", "gravel", "hiking", "list", "collapse", "expand",
     ]
     .contains(&action)
+        || trim_action(action)
 }
 
 pub(super) fn safe_result(action: &str, value: &Value, ordinary: bool) -> bool {
@@ -31,7 +43,18 @@ mod tests {
     #[test]
     fn activity_labels_are_closed_ordinary_boolean_only() {
         for action in [
-            "observe", "strength", "gravel", "hiking", "list", "collapse", "expand",
+            "observe",
+            "strength",
+            "gravel",
+            "hiking",
+            "list",
+            "collapse",
+            "expand",
+            "trim-observe",
+            "trim-select",
+            "trim-charts",
+            "trim-route",
+            "trim-zones",
         ] {
             let command = Command::ActivityLabels {
                 action: action.into(),
@@ -65,5 +88,11 @@ mod tests {
             preset: "narrow".into()
         }
         .valid());
+        let capture = Command::CaptureView {
+            view: "trimmedActivity".into(),
+            preset: "wide".into(),
+        };
+        assert!(capture.valid());
+        assert!(!config().permits(&capture));
     }
 }

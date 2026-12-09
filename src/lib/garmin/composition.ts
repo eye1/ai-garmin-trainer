@@ -28,6 +28,7 @@ import {
   getActivityDetailAttempt,
   listActivityIdsNeedingDetail,
   recordActivityDetailAttempt,
+  replaceTrimmedActivityDetail,
   upsertActivityDetail,
   upsertActivityHrZoneTime,
 } from "../db/activity-detail-repository";
@@ -120,6 +121,7 @@ const imports = createGarminImports({
     recordSyncRun,
     saveCheckpoints,
     upsertActivities,
+    replaceTrimmedActivityDetail,
     upsertActivityDetail,
     upsertActivityHrZoneTime,
     upsertDailyHealth,

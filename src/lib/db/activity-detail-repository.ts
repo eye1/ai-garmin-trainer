@@ -9,6 +9,8 @@ import type {
   NormalizedActivityDetail,
 } from "../garmin/detail-types";
 import { bool } from "./storage-rows";
+import type { FitActivityExtras } from "../garmin/extra-types";
+import { replaceTrimmedFitExtras } from "./extra-data-repository";
 
 export function upsertActivityDetail(detail: NormalizedActivityDetail): void {
   const db = getDatabase();
@@ -110,6 +112,22 @@ export function upsertActivityHrZoneTime(
         sourceTotalSeconds: detail.sourceTotalSeconds,
       });
     }
+  })();
+}
+
+export function replaceTrimmedActivityDetail(
+  detail: NormalizedActivityDetail,
+  extras: FitActivityExtras,
+  zones: NormalizedActivityHrZoneTime | null,
+): void {
+  const db = getDatabase();
+  db.transaction(() => {
+    upsertActivityDetail(detail);
+    replaceTrimmedFitExtras(detail.garminId, extras, db);
+    db.prepare("delete from activity_hr_zone_time where garmin_id = ?").run(
+      detail.garminId,
+    );
+    if (zones) upsertActivityHrZoneTime(zones);
   })();
 }
 

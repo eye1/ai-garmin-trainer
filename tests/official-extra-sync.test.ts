@@ -206,6 +206,8 @@ async function harness(account: Account) {
       upsertActivities: activities.upsertActivities,
       upsertActivityDetail: activityDetails.upsertActivityDetail,
       upsertActivityHrZoneTime: activityDetails.upsertActivityHrZoneTime,
+      replaceTrimmedActivityDetail:
+        activityDetails.replaceTrimmedActivityDetail,
       upsertDailyHealth: dailyHealth.upsertDailyHealth,
       upsertDailyExtras: (days) => extra.upsertDailyExtras(days),
       upsertActivityListExtras: (items) =>
@@ -701,6 +703,8 @@ describe("additional Garmin groups through foreground Sync", () => {
         getDetailAvailability: (id) =>
           local.getActivityDetailForAnalytics(id).availability,
         upsertActivityDetail: activityDetails.upsertActivityDetail,
+        replaceTrimmedActivityDetail:
+          activityDetails.replaceTrimmedActivityDetail,
         recordActivityDetailAttempt:
           activityDetails.recordActivityDetailAttempt,
         upsertFitActivityExtras: (id, value) =>

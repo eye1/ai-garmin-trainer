@@ -217,6 +217,7 @@ const groups = [
       "official-client",
       "official-error",
       "official-fit",
+      "official-trim",
       "snow-splits",
       "official-normalize",
       "official-extra-normalize",

@@ -100,6 +100,8 @@ async function harness(account: Account, options: { limit?: string } = {}) {
       upsertActivities: activities.upsertActivities,
       upsertActivityDetail: activityDetails.upsertActivityDetail,
       upsertActivityHrZoneTime: activityDetails.upsertActivityHrZoneTime,
+      replaceTrimmedActivityDetail:
+        activityDetails.replaceTrimmedActivityDetail,
       upsertDailyHealth: dailyHealth.upsertDailyHealth,
       upsertDailyExtras: (days) => extraRepo.upsertDailyExtras(days),
       upsertActivityListExtras: (items) =>
@@ -163,6 +165,140 @@ function populate(account: Account) {
 }
 
 describe("official reader composed with import and SQLite", () => {
+  it("force-refreshes an already stored paused and trimmed activity as one replacement", async () => {
+    const account = newAccount();
+    const startedAt = new Date("2026-09-20T07:00:00Z");
+    const row = activityRow(9049, "2026-09-20 09:00:00", {
+      startTimeGMT: "2026-09-20 07:00:00",
+      elapsedDuration: 4285,
+      duration: 2742,
+      activityType: { typeKey: "walking" },
+    });
+    account.activities.push(row);
+    account.files.set(
+      "9049",
+      fitFor({
+        startedAt,
+        records: [0, 3, 2413, 3954, 3958, 4110, 4285].map((at) => ({
+          at,
+          hr: 120,
+          speedMmps: at > 3958 ? 14778 : 1300,
+        })),
+        laps: [
+          { index: 0, startOffset: 0, elapsedMs: 2000000 },
+          { index: 1, startOffset: 2000, elapsedMs: 2200000 },
+          { index: 2, startOffset: 4200, elapsedMs: 86000 },
+        ],
+        sessionCadence: { avg: 78 },
+        sessionZones: [0, 10, 20, 2000, 40, 50],
+        highBoundaries: [100, 115, 130, 145, 160, 175],
+        lapZoneMessages: [{ reference: 1, seconds: [0, 60, 120, 60, 0, 0] }],
+        snowSplits: [
+          { index: 0, type: 0, start: 4110, end: 4285, elapsedMs: 175000 },
+        ],
+      }),
+    );
+    const h = await harness(account);
+    expect(
+      await h.imports.runGarminSync(undefined, { intent: "latest" }),
+    ).toMatchObject({ status: "completed", detailsProcessed: 1 });
+    const stream = () =>
+      h.db
+        .prepare(
+          "select elapsed_sec, speed_mps from activity_stream_point where garmin_id = '9049' order by elapsed_sec",
+        )
+        .all();
+    const coverage = () =>
+      h.db
+        .prepare(
+          "select status, reason from garmin_data_coverage where subject_id = '9049' and data_group in ('lap_hr_zones','snow_run_lift_splits') order by data_group",
+        )
+        .all();
+    const snapshot = () => [
+      stream(),
+      coverage(),
+      ...[
+        "activity_lap",
+        "activity_detail_availability",
+        "activity_hr_zone_time",
+        "activity_snow_split",
+        "activity_extra_metrics",
+        "activity_lap_hr_zone_time",
+      ].map((table) =>
+        h.db.prepare(`select * from ${table} where garmin_id='9049'`).all(),
+      ),
+    ];
+    expect(stream()).toHaveLength(7);
+    expect(
+      h.db
+        .prepare(
+          "select source from activity_hr_zone_time where garmin_id='9049' limit 1",
+        )
+        .get(),
+    ).toEqual({ source: "garmin_official_fit" });
+    account.activitySummaries.set("9049", {
+      activityId: 9049,
+      summaryDTO: {
+        startTimeGMT: "2026-09-20T07:00:00.000",
+        elapsedDuration: 3958,
+        duration: 2415,
+        distance: 2860,
+      },
+    });
+    const before = snapshot();
+    h.db.exec(
+      "create trigger refuse_zone before insert on activity_hr_zone_time begin select raise(abort, 'authored write failure'); end",
+    );
+    expect(
+      await h.imports.backfillActivityDetail("9049", { force: true }),
+    ).toMatchObject({ status: "failed", preservedPrevious: true });
+    expect(snapshot()).toEqual(before);
+    h.db.exec("drop trigger refuse_zone");
+    expect(
+      await h.imports.backfillActivityDetail("9049", { force: true }),
+    ).toMatchObject({ status: "completed", recordCount: 5, lapCount: 2 });
+    expect(stream()).toEqual(
+      [0, 3, 2413, 3954, 3958].map((elapsed_sec) => ({
+        elapsed_sec,
+        speed_mps: 1.3,
+      })),
+    );
+    expect(coverage()).toEqual(
+      Array(2).fill({ status: "unavailable", reason: "activity-trimmed" }),
+    );
+    expect(
+      h.db
+        .prepare(
+          "select count(*) as n from activity_lap_hr_zone_time where garmin_id='9049'",
+        )
+        .get(),
+    ).toEqual({ n: 0 });
+    expect(
+      h.db
+        .prepare(
+          "select count(*) as n from activity_snow_split where garmin_id='9049'",
+        )
+        .get(),
+    ).toEqual({ n: 0 });
+    expect(
+      h.db
+        .prepare(
+          "select distinct source,source_total_seconds from activity_hr_zone_time where garmin_id='9049'",
+        )
+        .all(),
+    ).toEqual([
+      { source: "garmin_official_estimate", source_total_seconds: 7 },
+    ]);
+    expect(h.api.count("/activity-service/activity/9049")).toBe(2);
+    const details = h.db
+      .prepare(
+        "select payload_json from garmin_raw_payload where source_tool='official_activity_fit' and subject_id='9049'",
+      )
+      .all() as { payload_json: string }[];
+    expect(details).toHaveLength(1);
+    expect(JSON.parse(details[0].payload_json).records).toHaveLength(7);
+  });
+
   it("unlocks hourly latest after complete paused history, preserves scoped bytes, and never retries cancelled/failed latest", async () => {
     const account = newAccount();
     populate(account);

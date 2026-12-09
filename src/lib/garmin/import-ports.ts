@@ -58,11 +58,15 @@ export interface GarminReader {
     floor?: string | null,
   ): Promise<import("./discovery-policy").StepsHint>;
   dailyHealth(date: string): Promise<NormalizedDailyHealth>;
-  activityDetail(garminId: string): Promise<{
+  activityDetail(
+    garminId: string,
+    options?: { readSummary: boolean },
+  ): Promise<{
     recognized: boolean;
     fitFailure?: "invalid-original-file";
     detail: NormalizedActivityDetail;
     fitExtras?: FitActivityExtras;
+    trimmedZones?: NormalizedActivityHrZoneTime | null;
   }>;
   activityHrZoneTime(
     garminId: string,
@@ -114,6 +118,11 @@ export interface DetailStore extends ExtraDataStore {
   upsertActivityHrZoneTime(value: NormalizedActivityHrZoneTime): void;
   getDetailAvailability(garminId: string): ActivityDetailAvailability | null;
   upsertActivityDetail(detail: NormalizedActivityDetail): void;
+  replaceTrimmedActivityDetail(
+    detail: NormalizedActivityDetail,
+    extras: FitActivityExtras,
+    zones: NormalizedActivityHrZoneTime | null,
+  ): void;
   recordActivityDetailAttempt(input: {
     garminId: string;
     force?: boolean;
