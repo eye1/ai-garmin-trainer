@@ -4,7 +4,9 @@ import sonarjs from "eslint-plugin-sonarjs";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 import architecture from "./scripts/eslint-architecture.mjs";
-import noVoidPromise from "./scripts/eslint-async.mjs";
+import noVoidPromise, {
+  noDiscardedRejection,
+} from "./scripts/eslint-async.mjs";
 import { ambientCapabilities } from "./scripts/architecture-policy.mjs";
 
 const config = [
@@ -29,8 +31,18 @@ const config = [
   {
     files: ["**/*.{js,mjs,cjs,ts,tsx}"],
     languageOptions: { globals: globals.node },
-    plugins: { sonarjs, architecture: { rules: { boundaries: architecture } } },
+    plugins: {
+      sonarjs,
+      architecture: { rules: { boundaries: architecture } },
+      async: {
+        rules: {
+          "no-void-promise": noVoidPromise,
+          "no-discarded-rejection": noDiscardedRejection,
+        },
+      },
+    },
     rules: {
+      "async/no-discarded-rejection": "error",
       "@typescript-eslint/no-explicit-any": "error",
       "@typescript-eslint/no-unused-vars": [
         "error",
@@ -51,7 +63,6 @@ const config = [
   },
   {
     files: ["**/*.{ts,tsx}"],
-    plugins: { async: { rules: { "no-void-promise": noVoidPromise } } },
     languageOptions: {
       parserOptions: {
         project: "./tsconfig.json",

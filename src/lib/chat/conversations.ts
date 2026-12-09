@@ -33,7 +33,7 @@ export function createConversationUseCases(ports: ConversationPorts) {
       try {
         validId = safeConversationId(saved);
       } catch {
-        // Invalid stored identity is stale metadata, never creation authority.
+        validId = null;
       }
     }
     const existing = validId ? ports.getConversation(validId) : null;

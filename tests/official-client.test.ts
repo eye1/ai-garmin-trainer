@@ -129,6 +129,26 @@ describe("official transport", () => {
     expect(api.count(TOKEN)).toBe(1);
   });
 
+  it("keeps the original HTTP failure if cancelling its body rejects", async () => {
+    const cancel = vi.fn(() =>
+      Promise.reject(new Error("synthetic cleanup failure")),
+    );
+    const { client } = harness({
+      [`POST ${TOKEN}`]: () => text(syntheticBearer(Date.now() + 86_400_000)),
+      [`GET ${PROBE}`]: () =>
+        new Response(new ReadableStream<Uint8Array>({ cancel }), {
+          status: 503,
+        }),
+    });
+    await expect(
+      client.json(PROBE, undefined, "profile-settings"),
+    ).rejects.toMatchObject({
+      kind: "service",
+      status: 503,
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it("reacquires once after a cached bearer is revoked server-side", async () => {
     let tokens = 0;
     let revoked = false;

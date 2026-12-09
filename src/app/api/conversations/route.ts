@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { conversations } from "@/lib/chat/conversation-composition";
 import type { StoredConversation } from "@/lib/chat/contracts";
 import { catchUpCrossChatSummary } from "@/lib/memory/summary-composition";
+import { noteLocalFailure } from "@/lib/diagnostics/local-failure";
 
 function conversationSummary(item: StoredConversation) {
   return {
@@ -39,7 +40,9 @@ export async function POST(request: Request) {
       id?: string;
       title?: string;
     };
-    await catchUpCrossChatSummary().catch(() => undefined);
+    await catchUpCrossChatSummary().catch((error: unknown) =>
+      noteLocalFailure("Catch up memory before creating a conversation", error),
+    );
     const conversation = conversations.createConversation(body);
     return NextResponse.json({
       conversation: conversationSummary(conversation),

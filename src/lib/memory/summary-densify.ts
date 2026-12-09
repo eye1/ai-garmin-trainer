@@ -177,9 +177,12 @@ export function createSummaryDensify(ports: {
                 .finally(() =>
                   abort.signal.removeEventListener("abort", interrupted),
                 )
-                .catch(() => {
-                  /* Rejection is handled by the awaiting request. */
-                });
+                .catch((error: unknown) =>
+                  noteLocalFailure(
+                    "Release summary rewrite abort listener",
+                    error,
+                  ),
+                );
             },
           );
           stage = "Validate summary rewrite";

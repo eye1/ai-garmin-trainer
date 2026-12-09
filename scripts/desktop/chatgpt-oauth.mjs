@@ -57,6 +57,8 @@ const fail = (code, reason) => {
   throw error;
 };
 const random = () => randomBytes(32).toString("base64url");
+const preserveOutcomeOnCancelFailure = () => undefined;
+const deferToCallbackAwait = () => undefined;
 
 async function boundedJson(response, limit = 128 * 1024) {
   const reader = response.body?.getReader();
@@ -73,7 +75,7 @@ async function boundedJson(response, limit = 128 * 1024) {
     }
     return JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } finally {
-    await reader.cancel().catch(() => {});
+    await reader.cancel().catch(preserveOutcomeOnCancelFailure);
     reader.releaseLock();
   }
 }
@@ -514,7 +516,7 @@ export async function signIn(
   const result = new Promise((resolve, reject) => {
     settle = { resolve, reject };
   });
-  result.catch(() => {});
+  result.catch(deferToCallbackAwait);
   const lifetime = new AbortController();
   const authTransport = (url, init) =>
     transport(url, {

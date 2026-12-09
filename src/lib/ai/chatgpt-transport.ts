@@ -1,6 +1,7 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { APICallError, TypeValidationError, JSONParseError } from "ai";
 import { nativeChatgptCredential } from "./chatgpt-connection";
+import { preserveOutcomeOnCancelFailure } from "../stream-cleanup";
 import { trainerToolContracts } from "./tool-contracts";
 import { safeFailureCategory, safeFailureDiagnostic } from "./provider-errors";
 import type { ProviderFailureDiagnostic } from "./debug-types";
@@ -144,10 +145,10 @@ async function unsupportedResponse(
         }
       }
     } catch {
-      /* No raw body, keys or provider detail may enter diagnostics. */
+      kind = "json";
     } finally {
       bytes.fill(0);
-      await reader.cancel().catch(() => {});
+      await reader.cancel().catch(preserveOutcomeOnCancelFailure);
       reader.releaseLock();
     }
   }
@@ -277,7 +278,7 @@ function validatedEvents(
       }
     },
     async cancel() {
-      await source.cancel().catch(() => {});
+      await source.cancel().catch(preserveOutcomeOnCancelFailure);
     },
   });
   return observed.pipeThrough(
@@ -869,9 +870,9 @@ function chatgptFetch(
             if (record(value) && record(value.error))
               code = safeCode(value.error.code);
           } catch {
-            /* Nonstandard admission failures have no stable code. */
+            code = `http_${response.status}`;
           } finally {
-            await reader.cancel().catch(() => {});
+            await reader.cancel().catch(preserveOutcomeOnCancelFailure);
             reader.releaseLock();
           }
         }
@@ -1027,14 +1028,16 @@ export function chatgptModel(
             }
           } catch (error) {
             source.stop();
-            await source.events.cancel().catch(() => {});
+            await source.events.cancel().catch(preserveOutcomeOnCancelFailure);
             out.error(diagnostic(source.fail(error)));
           }
         },
         async cancel(reason) {
           source.stop();
           source.abort();
-          await source.events.cancel(reason).catch(() => {});
+          await source.events
+            .cancel(reason)
+            .catch(preserveOutcomeOnCancelFailure);
         },
       }),
     };

@@ -81,12 +81,14 @@ export function useSyncFeature({
   });
   useEffect(() => {
     const timer = setInterval(() => {
-      observeSync().catch(() => undefined);
+      observeSync().catch(() => console.warn("Could not observe sync status."));
     }, 5000);
     return () => clearInterval(timer);
   }, []);
   function cancelSync() {
-    fetch("/api/sync", { method: "DELETE" }).catch(() => undefined);
+    fetch("/api/sync", { method: "DELETE" }).catch(() =>
+      console.warn("Could not send the sync cancellation request."),
+    );
     abortRef.current?.abort();
   }
 
