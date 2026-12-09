@@ -385,6 +385,18 @@ describe("capability owners", () => {
       "runtime import of node:child_process",
     ],
     [
+      "node:fs",
+      "lib/db/local-path.ts",
+      'import "node:fs";',
+      "runtime import of node:fs",
+    ],
+    [
+      "node:fs",
+      "lib/local-data/activity-image-renderer.ts",
+      'import "fs/promises";',
+      "runtime import of fs/promises",
+    ],
+    [
       "raw network",
       "lib/ai/chatgpt-connection.ts",
       'import "node:http";',
@@ -429,6 +441,8 @@ describe("capability owners", () => {
     "drizzle-orm",
     "child_process",
     "undici",
+    "fs",
+    "node:fs/promises",
     ...["http", "https", "http2", "net", "tls", "dgram"].flatMap((name) => [
       name,
       `node:${name}`,
@@ -492,7 +506,8 @@ describe("capability owners", () => {
     'function local(fetch, process, global, globalThis, require) { fetch(); process.env; const { env } = process; global.fetch(); globalThis.fetch(); require("ai"); }',
     "const fetch = () => 1; const process = { env: {} }; fetch(); process.env;",
     'import { fetch, process } from "./locals"; fetch(); process.env;',
-    'import "ai-tools"; import "drizzle-orm-extra"; import "node:fs";',
+    'import "ai-tools"; import "drizzle-orm-extra"; import "fs-extra";',
+    'import type { Stats } from "node:fs";',
   ])(
     "does not claim erased, shadowed or unrelated capability syntax: %s",
     (source) => {

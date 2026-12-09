@@ -15,4 +15,4 @@ The native host and its Node backend share private files, locks and a process tr
 ## Consequences
 
 - Tests model parent-swap and held-handle races per platform.
-- Any new private file goes through the pinned, exclusive creation path.
+- Node filesystem access is restricted by the `node:fs` group in [`capabilityOwners`](../../scripts/architecture-policy.mjs).
