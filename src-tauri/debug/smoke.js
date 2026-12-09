@@ -2954,6 +2954,10 @@
       ["trim-observe", "trim-select"].includes(action) ||
       Object.hasOwn(trimPanels, action);
     const panel = trim ? trimmedActivityRegion(action) : null;
+    const trimReady =
+      action === "trim-observe"
+        ? Object.keys(trimPanels).every(trimmedActivityRegion)
+        : !!panel;
     const rect = panel?.getBoundingClientRect();
     const state = trim ? null : labelElements();
     return {
@@ -2963,7 +2967,7 @@
       choicesReady: state
         ? state.entries.every((entry) => entry.valid)
         : !!trimmedRow(),
-      ready: state ? !!state.ready : !!panel,
+      ready: state ? !!state.ready : trimReady,
       contained:
         document.documentElement.scrollWidth <= innerWidth &&
         (!rect ||

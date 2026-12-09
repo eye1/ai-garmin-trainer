@@ -1414,6 +1414,8 @@ class HistoryRun(OrdinaryRun):
                 'Authored trim did not persist the kept stream, summary zones and original archive'
             )
         self.command({'type': 'setViewport', 'preset': 'wide'})
+        self.command({'type': 'click', 'target': 'Back to chat'})
+        self.wait(lambda state: state['view'] == 'Trainer', 'Trainer before trimmed Activity')
         self.command({'type': 'click', 'target': 'Activities'})
         self.wait(lambda state: state['view'] == 'Activities', 'trimmed Activity dashboard')
         until = time.monotonic() + 10
@@ -1424,6 +1426,19 @@ class HistoryRun(OrdinaryRun):
         else:
             raise TimeoutError('Authored trimmed activity did not appear')
         self.command({'type': 'activityLabels', 'action': 'trim-select'})
+        until = time.monotonic() + 10
+        while time.monotonic() < until:
+            if self.command({'type': 'activityLabels', 'action': 'trim-observe'})['ready']:
+                break
+            time.sleep(0.2)
+        else:
+            ready = {
+                panel: self.command({'type': 'activityLabels', 'action': f'trim-{panel}'})['ready']
+                for panel in ('charts', 'route', 'zones')
+            }
+            raise TimeoutError(
+                f'Authored trimmed Activity did not render all clipped panels: {ready}'
+            )
         self.command({'type': 'activityLabels', 'action': 'collapse'})
         images = []
         for preset in ('wide', 'narrow'):
@@ -1442,6 +1457,7 @@ class HistoryRun(OrdinaryRun):
                         ),
                     }
                 )
+        self.command({'type': 'setViewport', 'preset': 'wide'})
         self.command({'type': 'click', 'target': 'Back to chat'})
         self.wait(lambda state: state['view'] == 'Trainer', 'return from trimmed Activity')
         self.command({'type': 'click', 'target': 'Sync'})
