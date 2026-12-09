@@ -1,7 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "eslint.config.mjs!",
     "scripts/architecture-check.mjs!",
     "scripts/check-comments.mjs!",
     "scripts/backfill-garmin-extra.ts!",
