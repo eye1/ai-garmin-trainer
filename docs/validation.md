@@ -27,6 +27,8 @@ Build identity includes the environment: run `npm run desktop:build` and ordinar
 
 Checks never install/rewrite; missing tools fail. Keep actual Cargo/rustc/environment unchanged through build/smoke, not unrelated Homebrew tools. Rustfmt includes Windows; hosted Clippy is post-merge macOS only. Python/JS analysis is not typechecking.
 
+`pages.yml` deploys only the static project site in `site/` (plus four existing README screenshots) on pushes to `main` that touch it or on manual dispatch. It runs no app build or Validate job, and `tests/ci-profiles.test.ts` pins its actions and permissions.
+
 ## Windows jobs
 
 [Windows](windows.md#on-demand-execution) owns the manual-only, non-required `windows.yml` release checks. Its parallel tests are shared with the [Windows nightly](#windows-tests-nightly). Per scenario host only [six masked synthetic images plus manifest](windows.md#installed-app-scenario-and-narrow-evidence-exception) get three-day upload; the run-scoped candidate hand-over keeps one day; default-off release export is separate. Automated evidence does not cover Windows 10, Windows on ARM as a target, trusted input/full chrome/default onboarding/real integration or source-CLI migration. [Release](release.md#dual-platform-candidate-and-publication-procedure) owns candidate qualification. With `release_export=true`, the [rendered disclosure preflight](release.md#rendered-disclosure-preflight) checks the cut's Windows notes and baseline/schema context before expensive preparation.

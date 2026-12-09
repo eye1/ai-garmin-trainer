@@ -23,7 +23,7 @@ You need a Garmin Connect account and one AI model provider.
 
 Then follow the [installation steps](#installation).
 
-[Install](#installation) · [Releases](../../releases/latest) · [Watch on YouTube](https://youtu.be/Vc9oaMy8aYg) · [Privacy](#privacy) · [Status and limits](#status-and-limits)
+[Website](https://eye1.github.io/ai-garmin-trainer/) · [Install](#installation) · [Releases](../../releases/latest) · [Watch on YouTube](https://youtu.be/Vc9oaMy8aYg) · [Privacy](#privacy) · [Status and limits](#status-and-limits)
 
 _An independent open-source project, not affiliated with or endorsed by Garmin. Formerly AI Trainer for Garmin Connect._
 
