@@ -31,8 +31,11 @@ function terminate(child, signal) {
   try {
     if (process.platform === "win32") child.kill(signal);
     else process.kill(-child.pid, signal);
-  } catch {
-    return;
+  } catch (error) {
+    if (error.code !== "ESRCH")
+      process.stderr.write(
+        `Could not signal stage process: ${error.code ?? error.name}\n`,
+      );
   }
 }
 

@@ -1,7 +1,7 @@
 import { request } from "node:http";
 import { Readable } from "node:stream";
 import { applyChatgptConnections } from "../env";
-import { preserveOutcomeOnCancelFailure } from "../stream-cleanup";
+import { cancelWithoutMaskingOutcome } from "../stream-cleanup";
 import { containsControlCharacters } from "../model-settings/catalog";
 import {
   validateChatgptConnections,
@@ -209,7 +209,7 @@ export async function nativeChatgptCredential(
     throw new Error("chatgpt_connection_unavailable");
   } finally {
     bytes.fill(0);
-    await reader.cancel().catch(preserveOutcomeOnCancelFailure);
+    await cancelWithoutMaskingOutcome(reader);
     reader.releaseLock();
   }
 }

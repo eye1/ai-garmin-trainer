@@ -1,3 +1,4 @@
+import { acceptFailure } from "../diagnostics/accepted-failure";
 import { SUMMARY_DEBOUNCE_MS } from "./summary-policy";
 import { noteLocalFailure } from "../diagnostics/local-failure";
 import type { createSummaryDensify } from "./summary-densify";
@@ -57,8 +58,11 @@ export function createSummarySchedule(tick: () => Promise<boolean>) {
     let backlog = false;
     try {
       backlog = await tick();
-    } catch {
-      backlog = false;
+    } catch (error) {
+      acceptFailure(
+        "The persistent engine status records provider failures; timers must not replay",
+        error,
+      );
     } finally {
       running = false;
       schedule(backlog || pendingWake ? SUMMARY_DEBOUNCE_MS : 30000);

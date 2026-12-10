@@ -1,3 +1,4 @@
+import { acceptFailure } from "../diagnostics/accepted-failure";
 import {
   COMPACTION_TIMEOUT_MS,
   ConversationCapacityError,
@@ -32,8 +33,11 @@ export async function compactConversation(
     reported = true;
     try {
       observe?.(reason, stage);
-    } catch {
-      return;
+    } catch (error) {
+      acceptFailure(
+        "An observer failure cannot change an already committed publication",
+        error,
+      );
     }
   };
   const fail = (reason: CompactionReason): false => {

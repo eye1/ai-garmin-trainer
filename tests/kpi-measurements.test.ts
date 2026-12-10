@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authoredWeeklyKpis } from "./kpi-fixture";
 import { createWeekly } from "../src/lib/weekly/application";
 import { createKpiMeasurements } from "../src/lib/weekly/measurements";
@@ -377,4 +377,22 @@ it("does not apply a recipe whose track meaning changed, and keeps the measured 
   expect(kpiActual(read, "authored-sessions", track)?.source).not.toBe(
     "measured",
   );
+});
+
+it("reports an accepted queue failure, still rejects its caller and lets later refreshes run", async () => {
+  await establish();
+  const { measurements } = setup();
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const failed = new Error("authored measurement failure");
+  const first = vi.spyOn(execution, "run").mockRejectedValueOnce(failed);
+  await expect(measurements.refresh("UTC", week)).rejects.toBe(failed);
+  await expect(measurements.refresh("UTC", week)).resolves.toBeDefined();
+  expect(warn).toHaveBeenCalledWith(
+    "Trainer operation failed",
+    expect.objectContaining({
+      operation: expect.stringContaining("Accepted failure:"),
+    }),
+  );
+  first.mockRestore();
+  warn.mockRestore();
 });

@@ -264,6 +264,7 @@ describe("typed async enforcement", () => {
 
 describe("handled rejections", () => {
   const rule = "async/no-discarded-rejection";
+  const reason = "The caller receives this failure and later work still runs";
   it.each([
     "Promise.resolve().catch(() => undefined);",
     "Promise.resolve().catch(() => void 0);",
@@ -272,15 +273,75 @@ describe("handled rejections", () => {
     "Promise.resolve().catch(() => { /* no handling */ });",
     "Promise.resolve().then(undefined, () => { /* no handling */ });",
     "try { throw new Error(); } catch { /* no handling */ }",
+    "try { throw new Error(); } catch { return; }",
+    "const ignore = () => undefined; Promise.resolve().catch(ignore);",
+    "const ignore = () => { return; }; Promise.resolve().then(undefined, ignore);",
+    "function ignore() {} Promise.resolve().catch(ignore);",
+    "export async function f() { await Promise.resolve().catch(() => null); }",
+    "export async function f() { try { await Promise.resolve(); } catch { ignore(); } function ignore() {} }",
   ])("rejects %s with a fix and documentation link", async (code) => {
     expect(await messages(code, testProbe)).toContainEqual(
       expect.objectContaining({
         ruleId: rule,
         message: expect.stringMatching(
-          /Handle or report.*#typed-asynchronous-work/,
+          /acceptFailure.*#typed-asynchronous-work/,
         ),
       }),
     );
+  });
+
+  it("rejects an exported or imported handler that only discards", async () => {
+    mkdirSync("src/lib", { recursive: true });
+    const helper = "src/lib/eslint-guardrail-noop.ts";
+    writeFileSync(helper, "export function ignore() {}\n", { flag: "wx" });
+    try {
+      expect(
+        await rules(
+          'import { ignore } from "@/lib/eslint-guardrail-noop"; Promise.resolve().catch(ignore);',
+          libraryProbe,
+        ),
+      ).toContain(rule);
+    } finally {
+      unlinkSync(helper);
+    }
+  });
+
+  it.each([
+    `export const run = () => Promise.resolve().catch((error: unknown) => acceptFailure("${reason}", error));`,
+    `export function run() { try { return 1; } catch (error) { acceptFailure("${reason}", error); } }`,
+  ])("allows a reasoned accepted failure: %s", async (code) => {
+    expect(
+      await rules(
+        `import { acceptFailure } from "@/lib/diagnostics/accepted-failure"; ${code}`,
+        libraryProbe,
+      ),
+    ).not.toContain(rule);
+  });
+
+  it.each([
+    'acceptFailure("ignored", error)',
+    'acceptFailure("short reason", error)',
+    `acceptFailure("${reason}", new Error("other"))`,
+    `acceptFailure("${reason}")`,
+    "acceptFailure(reasonText, error)",
+  ])("rejects a weak or detached accepted failure: %s", async (call) => {
+    const code = `import { acceptFailure } from "@/lib/diagnostics/accepted-failure"; declare const reasonText: string; export function run() { try { return 1; } catch (error) { ${call}; } }`;
+    expect(await rules(code, libraryProbe)).toContain(rule);
+  });
+
+  it("rejects a handler named acceptFailure that is itself a no-op and a bare reference", async () => {
+    expect(
+      await rules(
+        `function acceptFailure(reason: string, error: unknown) {} export function run() { try { return 1; } catch (error) { acceptFailure("${reason}", error); } }`,
+        libraryProbe,
+      ),
+    ).toContain(rule);
+    expect(
+      await rules(
+        'import { acceptFailure } from "@/lib/diagnostics/accepted-failure"; Promise.resolve().catch(acceptFailure);',
+        libraryProbe,
+      ),
+    ).toContain(rule);
   });
 
   it.each([
@@ -292,10 +353,12 @@ describe("handled rejections", () => {
     expect(await rules(code, testProbe)).not.toContain(rule);
   });
 
-  it("also checks untyped JavaScript", async () => {
-    expect(
-      await rules("Promise.resolve().catch(() => {});", "scripts/probe.mjs"),
-    ).toContain(rule);
+  it("also checks untyped JavaScript, including a local named no-op", async () => {
+    for (const code of [
+      "Promise.resolve().catch(() => {});",
+      "const ignore = () => undefined; Promise.resolve().catch(ignore);",
+    ])
+      expect(await rules(code, "scripts/probe.mjs")).toContain(rule);
   });
 });
 

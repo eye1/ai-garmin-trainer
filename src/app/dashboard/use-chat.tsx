@@ -1,3 +1,4 @@
+import { acceptFailure } from "@/lib/diagnostics/accepted-failure";
 import {
   validProgressCounters,
   type TrainerProgress,
@@ -70,7 +71,11 @@ export function useChatFeature({
     const result = selectionQueueRef.current.then(work);
     selectionQueueRef.current = result.then(
       () => undefined,
-      () => undefined,
+      (error: unknown) =>
+        acceptFailure(
+          "The caller receives this selection failure and later selections still run",
+          error,
+        ),
     );
     return result;
   }

@@ -676,11 +676,11 @@ it("shows no Refresh without recipes and a compact status when a measurement fai
         : Response.json(data),
     ),
   );
+  const failures: unknown[] = [];
   function View() {
     const weekly = useWeeklyFeature();
-    const keepProgressFixtureInteractive = () => undefined;
     const run = (work: Promise<unknown>) => {
-      work.catch(keepProgressFixtureInteractive);
+      work.catch((error: unknown) => failures.push(error));
     };
     return (
       <>
@@ -699,6 +699,7 @@ it("shows no Refresh without recipes and a compact status when a measurement fai
   expect(
     await screen.findByText("Some measurements failed; last values kept."),
   ).toBeTruthy();
+  expect(failures).toEqual([]);
 });
 
 it("plots a Partial week and says Partial with the Unknown KPI in the accessible achievement text", async () => {
