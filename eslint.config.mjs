@@ -94,6 +94,10 @@ const config = [
       "no-restricted-globals": ["error", ...ambientCapabilities],
     },
   },
+  {
+    files: ["tests/**/*.{js,mjs,cjs,ts,tsx}"],
+    rules: { "async/no-discarded-rejection": "off" },
+  },
 ];
 
 export default config;

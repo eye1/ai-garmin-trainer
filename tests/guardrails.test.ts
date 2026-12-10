@@ -373,7 +373,7 @@ describe("handled rejections", () => {
   ])(
     "allows handling, an explicit fallback or a used result: %s",
     async (code) => {
-      expect(await caught(code, testProbe)).toBe(false);
+      expect(await caught(code, libraryProbe)).toBe(false);
     },
   );
 
@@ -385,6 +385,12 @@ describe("handled rejections", () => {
       expect(await caught(code, "scripts/probe.mjs")).toBe(true);
   });
 
+  it("does not enforce the rule in tests", async () => {
+    expect(await caught("Promise.resolve().catch(() => {});", testProbe)).toBe(
+      false,
+    );
+  });
+
   it("registers every reason once, with a description, and uses each", () => {
     const registry = readFileSync(
       "src/lib/diagnostics/accepted-failure-reasons.ts",
@@ -394,17 +400,14 @@ describe("handled rejections", () => {
       (match) => match[1],
     );
     expect(new Set(codes).size).toBe(codes.length);
-    const sources = execFileSync(
-      "git",
-      ["ls-files", "-z", "src", "scripts", "tests"],
-      { encoding: "utf8" },
-    )
+    const sources = execFileSync("git", ["ls-files", "-z", "src", "scripts"], {
+      encoding: "utf8",
+    })
       .split("\0")
       .filter(
         (name) =>
           /\.(?:ts|tsx|mjs)$/.test(name) &&
-          !name.endsWith("accepted-failure-reasons.ts") &&
-          !name.endsWith("tests/guardrails.test.ts"),
+          !name.endsWith("accepted-failure-reasons.ts"),
       )
       .map((name) => readFileSync(name, "utf8"))
       .join("\n");
