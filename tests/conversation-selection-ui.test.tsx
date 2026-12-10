@@ -373,7 +373,6 @@ it.each(["button", "Enter"])(
           content: "Keep it easy.",
           createdAt: date,
         },
-        memoryProposal: { status: "skipped", reason: "test" },
       },
     ];
     await act(async () =>

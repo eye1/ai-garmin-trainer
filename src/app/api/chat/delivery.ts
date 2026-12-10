@@ -13,7 +13,6 @@ import {
   CHAT_HISTORY_LIMIT,
   ChatPreparationFailure,
   type PreparedChatTurn,
-  type MemoryProposalResult,
   type ChatTurnAnswer,
 } from "@/lib/chat/turn";
 import { generateChatTurn, completeChatTurn } from "@/lib/chat/composition";
@@ -124,7 +123,6 @@ type ChatStreamEvent =
       conversationId: string;
       contextWindow: number;
       historyLimit: number;
-      memoryProposal: MemoryProposalResult;
       conversationContext?: ConversationContextObservation;
       llmDebugTracesEnabled?: boolean;
     }
@@ -156,7 +154,6 @@ function visibleDeltas(text: string): string[] {
 
 export function streamingResponse(
   input: PreparedChatTurn & {
-    memoryProposal: MemoryProposalResult;
     requestSignal: AbortSignal;
     debugTraceEnabled: boolean;
   },
@@ -221,7 +218,6 @@ export function streamingResponse(
           conversationId: input.conversationId,
           contextWindow: activeTranscriptContext(messages).length,
           historyLimit: CHAT_HISTORY_LIMIT,
-          memoryProposal: input.memoryProposal,
           ...(answer.kind === "generated" && answer.conversationContext
             ? { conversationContext: answer.conversationContext }
             : {}),
@@ -311,7 +307,6 @@ export async function jsonResponse(
               reason: step.reason,
               selection: step.selection,
             })),
-      memoryProposal: { status: "none" },
       ...(answer.kind === "generated" && answer.conversationContext
         ? { conversationContext: answer.conversationContext }
         : {}),

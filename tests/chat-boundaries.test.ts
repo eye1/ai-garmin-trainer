@@ -546,7 +546,6 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
         expect(list.at(-1)).toMatchObject({
           contextWindow: 2,
           historyLimit: 40,
-          memoryProposal: { status: "none" },
           assistantMessage: { grounding: { debugTrace } },
         });
       } else {
@@ -555,7 +554,6 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
           historyLimit: 40,
           toolEvidence: { summary: "local facts" },
           toolSteps: [],
-          memoryProposal: { status: "none" },
           assistant: {
             content: result().text,
             createdAt: "2026-09-21T10:00:00.000Z",

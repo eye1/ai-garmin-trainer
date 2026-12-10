@@ -856,7 +856,6 @@ describe("TrainerDashboard Profile hydration", () => {
       conversationId: "default",
       contextWindow: 5,
       historyLimit: 40,
-      memoryProposal: { status: "none" },
     });
     await waitFor(() => {
       expect(screen.queryByTestId("pending-thinking-indicator")).toBeNull();
@@ -933,7 +932,6 @@ describe("TrainerDashboard Profile hydration", () => {
                 content: "Finished",
                 createdAt: "2026-09-12T10:00:00Z",
               },
-              memoryProposal: { status: "none" },
             }
           : {
               type: "error",
@@ -989,7 +987,7 @@ describe("TrainerDashboard Profile hydration", () => {
     },
   );
 
-  it("uses concise user-facing wording for non-streamed completion status", async () => {
+  it("refreshes the summary after a JSON reply and shows concise completion status", async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "/api/conversations/selection")
@@ -1034,12 +1032,17 @@ describe("TrainerDashboard Profile hydration", () => {
         ).disabled,
       ).toBe(false),
     );
+    fetchMock.mockClear();
     fireEvent.click(chatControls().getByRole("button", { name: "Send" }));
 
     expect(
       await screen.findByText("Use an easy aerobic effort tomorrow."),
     ).toBeTruthy();
     expect(await screen.findByText("Chat: response complete.")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/api\/cross-chat-summary\?view=content(?:&|$)/),
+      { cache: "no-store" },
+    );
     expect(screen.queryByText(/Active chat context/i)).toBeNull();
     expect(screen.queryByText(/session lines/i)).toBeNull();
     expect(screen.queryByText(/recent local turns/i)).toBeNull();
@@ -1073,7 +1076,6 @@ describe("TrainerDashboard Profile hydration", () => {
             },
             contextWindow: 7,
             historyLimit: 40,
-            memoryProposal: { status: "none" },
           },
         ]);
       }
@@ -6325,7 +6327,6 @@ describe("TrainerDashboard memory and new chat", () => {
           messages: [],
           contextWindow: 0,
           historyLimit: 12,
-          memoryProposal: { status: "none" },
         }),
         { headers: { "content-type": "application/json" } },
       ),
@@ -6524,7 +6525,6 @@ describe("TrainerDashboard transcript scrolling", () => {
                 content: "**Final Markdown answer**",
                 createdAt: "2026-09-17T09:00:00Z",
               },
-              memoryProposal: { status: "skipped", reason: "test" },
             },
       );
       stream.close();

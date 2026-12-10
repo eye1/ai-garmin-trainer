@@ -828,10 +828,6 @@ async function postChat(message: string, conversationId?: string) {
       toolSteps?: Array<{ tool: string; status?: string; reason?: string }>;
     } | null;
     toolSteps?: Array<{ tool: string; status: string; reason?: string }>;
-    memoryProposal?:
-      | { status: "none" }
-      | { status: "pending"; id: string; value: string }
-      | { status: "skipped"; reason: string };
     llmDebugTracesEnabled?: boolean;
   }>;
 }
@@ -1361,9 +1357,8 @@ describe("chat route LLM tool orchestration", () => {
 
   it("does not create the retired pending learned-memory proposal from explicit remember intent", async () => {
     getDatabase.mockClear();
-    const payload = await postChat("remember that I prefer morning hikes");
+    await postChat("remember that I prefer morning hikes");
 
-    expect(payload.memoryProposal).toMatchObject({ status: "none" });
     expect(getDatabase).not.toHaveBeenCalled();
     const firstCall = generateText.mock.calls[0][0] as { system: string };
     expect(firstCall.system).not.toMatch(
