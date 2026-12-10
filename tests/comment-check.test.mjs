@@ -107,7 +107,7 @@ describe("Rust safety notes", () => {
   it("finds blocks, impls and function declarations even in disabled cfgs or tests", () => {
     const source = [
       "#[cfg(test)] mod tests {",
-      "  #[cfg(windows)] fn sample() {",
+      "  #[cfg(any())] fn sample() {",
       "    let value = unsafe { read() };",
       "  }",
       "  unsafe impl Send for Handle {}",
@@ -130,7 +130,7 @@ describe("Rust safety notes", () => {
       "))]",
       "#[allow(dead_code)]",
       "unsafe impl Send for Handle {}",
-      "#[cfg(windows)]",
+      "#[cfg(test)]",
       "// SAFETY: The write is single-threaded.",
       "unsafe { write() };",
       "/// # Safety",
@@ -322,7 +322,7 @@ describe("command", () => {
     );
     expect(run(good).status).toBe(0);
     const missing = run(
-      repository({ [name]: "#[cfg(windows)]\nunsafe fn call() {}\n" }, {}),
+      repository({ [name]: "#[cfg(any())]\nunsafe fn call() {}\n" }, {}),
     );
     expect(missing.status).toBe(1);
     expect(missing.stderr).toMatch(
