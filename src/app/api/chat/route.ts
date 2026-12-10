@@ -109,7 +109,6 @@ export async function POST(request: Request) {
     if (body.stream === true) {
       response = streamingResponse({
         ...turn,
-        memoryProposal: { status: "none" },
         requestSignal: request.signal,
         debugTraceEnabled,
       });

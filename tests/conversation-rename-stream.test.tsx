@@ -146,7 +146,6 @@ async function setup() {
           content: "Keep tomorrow easy.",
           createdAt: date,
         },
-        memoryProposal: { status: "skipped", reason: "test" },
       });
       await act(async () => {
         controller.close();

@@ -34,17 +34,6 @@ export type WeeklyChange = {
   contentMarkdown: string;
   asOf?: string;
 };
-export type WeeklyProposal = {
-  id: string;
-  conversationId: string;
-  turnId: string;
-  assistantId: string | null;
-  createdAt: string;
-  timeZone: string;
-  changes: WeeklyChange[];
-  expected: Record<string, string | null>;
-  applied: boolean;
-};
 export type WeeklyTurn = {
   conversationId: string;
   turnId: string;
@@ -66,10 +55,5 @@ export type WeeklyStore = {
   saveRecipe(recipe: KpiRecipe): void;
   readMeasurements(weekStart: string): KpiWeekMeasurements | null;
   saveMeasurements(state: KpiWeekMeasurements): void;
-  proposal(id: string): WeeklyProposal | null;
-  pending(conversationId: string): WeeklyProposal | null;
-  saveProposal(proposal: WeeklyProposal): void;
-  invalidate(conversationId: string): void;
-  messageExists(id: string, conversationId: string): boolean;
   isCurrentTurn(turn: WeeklyTurn): boolean;
 };

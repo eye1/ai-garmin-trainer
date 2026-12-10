@@ -752,18 +752,11 @@ export function useChatFeature({
           event.assistantMessage,
         ]);
         setLlmDebugTracesEnabled(event.llmDebugTracesEnabled === true);
-        const memorySuffix =
-          event.memoryProposal.status === "pending"
-            ? ` Pending learned-memory proposal created: ${event.memoryProposal.value}`
-            : event.memoryProposal.status === "skipped"
-              ? ` Memory not proposed: ${event.memoryProposal.reason}`
-              : "";
         const savedTrainingPlan =
           event.assistantMessage.grounding?.toolSteps?.some(
             (step) =>
               step.tool === "saveTrainingPlan" && step.status === "succeeded",
           ) ?? event.assistantMessage.grounding?.tool === "saveTrainingPlan";
-        void event.memoryProposal;
         runInBackground(loadMemories(false));
         runInBackground(loadConversations(false));
         if (savedTrainingPlan)
@@ -779,7 +772,7 @@ export function useChatFeature({
           runInBackground(loadWeekly());
         setStatus({
           kind: "ok",
-          message: `Chat: streamed response complete.${memorySuffix}`,
+          message: "Chat: streamed response complete.",
         });
         return;
       }
@@ -820,7 +813,7 @@ export function useChatFeature({
         setChatMessages(nextMessages);
         setChatPendingStatus(null);
         setLlmDebugTracesEnabled(payload.llmDebugTracesEnabled === true);
-        if (payload.memoryProposal) runInBackground(loadMemories(false));
+        runInBackground(loadMemories(false));
         runInBackground(loadConversations(false));
         if (
           payload.toolEvidence?.toolSteps?.some(

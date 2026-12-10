@@ -31,7 +31,6 @@ export class ChatPreparationFailure extends Error {
 }
 
 export const CHAT_HISTORY_LIMIT = 40;
-export type MemoryProposalResult = { status: "none" };
 
 export type PreparedChatTurn = {
   conversationId: string;

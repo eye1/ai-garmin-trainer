@@ -210,11 +210,6 @@ beforeEach(() => {
     saveMeasurements: (state) =>
       createWeeklyStore(() => db).saveMeasurements(state),
     isCurrentTurn: () => current,
-    proposal: () => null,
-    pending: () => null,
-    saveProposal: () => {},
-    invalidate: () => {},
-    messageExists: () => false,
   };
   app = createWeekly(
     store,

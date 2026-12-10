@@ -1,25 +1,9 @@
 import { describe, expect, it } from "vitest";
-import {
-  getOptionalEnv,
-  isLlmDebugTraceEnabled,
-  requireRuntimeEnv,
-} from "../src/lib/env";
+import { isLlmDebugTraceEnabled, requireRuntimeEnv } from "../src/lib/env";
 
 describe("environment", () => {
   it("keeps LLM debug traces enabled for local development visibility", () => {
-    expect(isLlmDebugTraceEnabled(getOptionalEnv({}))).toBe(true);
-    expect(
-      isLlmDebugTraceEnabled(getOptionalEnv({ LLM_DEBUG_TRACES: "false" })),
-    ).toBe(true);
-    expect(
-      isLlmDebugTraceEnabled(getOptionalEnv({ LLM_DEBUG_TRACES: "0" })),
-    ).toBe(true);
-    expect(
-      isLlmDebugTraceEnabled(getOptionalEnv({ LLM_DEBUG_TRACES: "true" })),
-    ).toBe(true);
-    expect(
-      isLlmDebugTraceEnabled(getOptionalEnv({ LLM_DEBUG_TRACES: "1" })),
-    ).toBe(true);
+    expect(isLlmDebugTraceEnabled()).toBe(true);
   });
 
   it("accepts missing/blank history limits without supplying a sentinel date", () => {

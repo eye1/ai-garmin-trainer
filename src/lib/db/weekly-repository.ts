@@ -1,5 +1,4 @@
 import type {
-  WeeklyProposal,
   WeeklyRecord,
   WeeklyStore,
   WeeklySummary,
@@ -182,32 +181,6 @@ export function createWeeklyStore(
         )
         .run(state.weekStart, JSON.stringify(state));
     },
-    proposal(id) {
-      const row = getDatabase()
-        .prepare("select proposal_json from weekly_proposal where id = ?")
-        .get(id) as { proposal_json: string } | undefined;
-      return row ? (JSON.parse(row.proposal_json) as WeeklyProposal) : null;
-    },
-    pending(conversationId) {
-      const row = getDatabase()
-        .prepare(
-          "select proposal_json from weekly_proposal where conversation_id = ?",
-        )
-        .get(conversationId) as { proposal_json: string } | undefined;
-      return row ? (JSON.parse(row.proposal_json) as WeeklyProposal) : null;
-    },
-    saveProposal(proposal) {
-      getDatabase()
-        .prepare(
-          "insert into weekly_proposal(id, conversation_id, proposal_json) values (?, ?, ?) on conflict(id) do update set proposal_json=excluded.proposal_json",
-        )
-        .run(proposal.id, proposal.conversationId, JSON.stringify(proposal));
-    },
-    invalidate(conversationId) {
-      getDatabase()
-        .prepare("delete from weekly_proposal where conversation_id = ?")
-        .run(conversationId);
-    },
     isCurrentTurn(turn) {
       const rows = getDatabase()
         .prepare(
@@ -221,15 +194,6 @@ export function createWeeklyStore(
           ? rows[1]?.role !== "assistant"
           : rows[1]?.id === turn.previousAssistantId &&
             rows[1]?.role === "assistant")
-      );
-    },
-    messageExists(id, conversationId) {
-      return Boolean(
-        getDatabase()
-          .prepare(
-            "select 1 from message where id=? and conversation_id=? and role='assistant'",
-          )
-          .get(id, conversationId),
       );
     },
   };

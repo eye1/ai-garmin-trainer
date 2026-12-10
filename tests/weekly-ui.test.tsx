@@ -68,7 +68,6 @@ it.each(
                     type: "done",
                     assistantMessage,
                     conversationId: "default",
-                    memoryProposal: { status: "none" },
                   }) + "\n",
                   { headers: { "content-type": "application/x-ndjson" } },
                 )

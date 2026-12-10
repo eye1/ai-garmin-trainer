@@ -83,7 +83,6 @@ async function setup(stream: boolean) {
             {
               type: "done",
               assistantMessage: assistant,
-              memoryProposal: { status: "none" },
             },
           ]
             .map((event) => JSON.stringify(event))
