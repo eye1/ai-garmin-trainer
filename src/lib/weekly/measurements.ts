@@ -1,3 +1,4 @@
+import { acceptFailure } from "../diagnostics/accepted-failure";
 import { addDays, validWeek, weekInterval, weeklyCalendar } from "./calendar";
 import { projectKpis, requireOpenWeek } from "./kpis";
 import { WeeklyValidationError } from "./validation-error";
@@ -77,7 +78,6 @@ export function createKpiMeasurements(
   newId: () => string,
 ) {
   let tail: Promise<unknown> = Promise.resolve();
-  const keepMeasurementQueueOpen = () => undefined;
   const waiting = new Map<string, Promise<MeasurementRefresh>>();
 
   function timeZoneOf(weekStart: string, fallback: string): string {
@@ -200,7 +200,14 @@ export function createKpiMeasurements(
       return measure(weekStart, timeZone);
     });
     waiting.set(key, work);
-    tail = work.catch(keepMeasurementQueueOpen);
+    tail = work.then(
+      () => undefined,
+      (error: unknown) =>
+        acceptFailure(
+          "The caller receives this measurement failure and later refreshes still run",
+          error,
+        ),
+    );
     return work;
   }
 

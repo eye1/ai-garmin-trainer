@@ -1,3 +1,4 @@
+import { acceptFailure } from "../diagnostics/accepted-failure";
 import type { WeeklyTurn } from "../weekly/contracts";
 import {
   currentPlanningPreload,
@@ -187,8 +188,11 @@ function emitStatus(
 ): void {
   try {
     input.onStatus?.(message, counters);
-  } catch {
-    return;
+  } catch (error) {
+    acceptFailure(
+      "A failing progress observer must not affect chat orchestration",
+      error,
+    );
   }
 }
 

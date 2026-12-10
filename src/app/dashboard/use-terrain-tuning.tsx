@@ -1,3 +1,4 @@
+import { acceptFailure } from "@/lib/diagnostics/accepted-failure";
 import { useEffect, useRef, useState } from "react";
 import type { TerrainAnalysis } from "@/lib/analytics/terrain-sections";
 import {
@@ -90,7 +91,11 @@ export function useTerrainTuning(initial: TerrainAnalysis | undefined) {
       });
       writes.current = write.then(
         () => undefined,
-        () => undefined,
+        (error: unknown) =>
+          acceptFailure(
+            "This write reports its own failure and later writes still run",
+            error,
+          ),
       );
       write
         .then(async () => {

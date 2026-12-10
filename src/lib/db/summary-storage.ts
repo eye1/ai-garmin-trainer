@@ -1,3 +1,4 @@
+import { acceptFailure } from "../diagnostics/accepted-failure";
 import { createHash, randomUUID } from "node:crypto";
 import { getDatabase } from "./connection";
 import { getTrainerProfile } from "./profile-repository";
@@ -343,7 +344,11 @@ function currentProviderFailure(c: Control, s: State) {
           (value as Record<string, unknown>).providerFailure,
         )
       : undefined;
-  } catch {
+  } catch (error) {
+    acceptFailure(
+      "Unreadable stored failure metadata is shown as absent diagnostics",
+      error,
+    );
     return undefined;
   }
 }

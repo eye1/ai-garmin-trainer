@@ -356,12 +356,18 @@ describe("owned timer lifetime", () => {
     const tick = vi.fn(async () => {
       throw new Error("unavailable");
     });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const owner = createAutoSyncSchedule(tick);
     await owner.run();
+    expect(warn).toHaveBeenCalledWith(
+      "Trainer operation failed",
+      expect.objectContaining({ operation: "Run automatic Garmin sync" }),
+    );
     await vi.advanceTimersByTimeAsync(29_999);
     expect(tick).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(tick).toHaveBeenCalledTimes(2);
     owner.stop();
+    warn.mockRestore();
   });
 });

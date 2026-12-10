@@ -57,6 +57,8 @@ const options = ts.parseJsonConfigFileContent(
 ).options;
 const allowed = new Set([
   "chat/turn.ts",
+  "diagnostics/accepted-failure.ts",
+  "diagnostics/local-failure.ts",
   "chat/ports.ts",
   "chat/context.ts",
   "chat/context-ports.ts",

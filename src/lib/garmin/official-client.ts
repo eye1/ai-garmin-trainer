@@ -1,5 +1,5 @@
 import { OfficialApiError } from "./official-error";
-import { preserveOutcomeOnCancelFailure } from "../stream-cleanup";
+import { cancelWithoutMaskingOutcome } from "../stream-cleanup";
 
 const OFFICIAL_ORIGIN = "https://personal.connectapi.garmin.com";
 const TOKEN_PATH =
@@ -84,7 +84,7 @@ async function readBounded(
       if (next.done) break;
       total += next.value.byteLength;
       if (total > maxBytes) {
-        await reader.cancel().catch(preserveOutcomeOnCancelFailure);
+        await cancelWithoutMaskingOutcome(reader);
         throw new OfficialApiError(
           "too-large",
           response.status,
@@ -196,7 +196,7 @@ export function createOfficialClient(deps: OfficialClientDeps) {
       "token",
     );
     if (response.status !== 200) {
-      await response.body?.cancel().catch(preserveOutcomeOnCancelFailure);
+      await cancelWithoutMaskingOutcome(response.body);
       const failure = statusFailure(response.status, "token");
       if (failure.kind === "key-rejected") keyRejected = true;
       throw failure;
@@ -258,12 +258,12 @@ export function createOfficialClient(deps: OfficialClientDeps) {
         options.endpoint,
       );
       if (response.status === 401 && attempt === 0 && reusedToken) {
-        await response.body?.cancel().catch(preserveOutcomeOnCancelFailure);
+        await cancelWithoutMaskingOutcome(response.body);
         bearer = null;
         continue;
       }
       if (response.status === 200 || response.status === 204) return response;
-      await response.body?.cancel().catch(preserveOutcomeOnCancelFailure);
+      await cancelWithoutMaskingOutcome(response.body);
       throw statusFailure(response.status, options.endpoint);
     }
   }

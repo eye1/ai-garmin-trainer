@@ -1,7 +1,7 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { APICallError, TypeValidationError, JSONParseError } from "ai";
 import { nativeChatgptCredential } from "./chatgpt-connection";
-import { preserveOutcomeOnCancelFailure } from "../stream-cleanup";
+import { cancelWithoutMaskingOutcome } from "../stream-cleanup";
 import { trainerToolContracts } from "./tool-contracts";
 import { safeFailureCategory, safeFailureDiagnostic } from "./provider-errors";
 import type { ProviderFailureDiagnostic } from "./debug-types";
@@ -148,7 +148,7 @@ async function unsupportedResponse(
       kind = "json";
     } finally {
       bytes.fill(0);
-      await reader.cancel().catch(preserveOutcomeOnCancelFailure);
+      await cancelWithoutMaskingOutcome(reader);
       reader.releaseLock();
     }
   }
@@ -278,7 +278,7 @@ function validatedEvents(
       }
     },
     async cancel() {
-      await source.cancel().catch(preserveOutcomeOnCancelFailure);
+      await cancelWithoutMaskingOutcome(source);
     },
   });
   return observed.pipeThrough(
@@ -872,7 +872,7 @@ function chatgptFetch(
           } catch {
             code = `http_${response.status}`;
           } finally {
-            await reader.cancel().catch(preserveOutcomeOnCancelFailure);
+            await cancelWithoutMaskingOutcome(reader);
             reader.releaseLock();
           }
         }
@@ -1028,16 +1028,14 @@ export function chatgptModel(
             }
           } catch (error) {
             source.stop();
-            await source.events.cancel().catch(preserveOutcomeOnCancelFailure);
+            await cancelWithoutMaskingOutcome(source.events);
             out.error(diagnostic(source.fail(error)));
           }
         },
         async cancel(reason) {
           source.stop();
           source.abort();
-          await source.events
-            .cancel(reason)
-            .catch(preserveOutcomeOnCancelFailure);
+          await cancelWithoutMaskingOutcome(source.events, reason);
         },
       }),
     };

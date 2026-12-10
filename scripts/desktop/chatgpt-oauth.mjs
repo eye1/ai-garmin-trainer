@@ -57,8 +57,11 @@ const fail = (code, reason) => {
   throw error;
 };
 const random = () => randomBytes(32).toString("base64url");
-const preserveOutcomeOnCancelFailure = () => undefined;
-const deferToCallbackAwait = () => undefined;
+function acceptFailure(reason, error) {
+  process.stderr.write(
+    `${JSON.stringify({ acceptedFailure: reason, errorClass: error?.name ?? "Error" })}\n`,
+  );
+}
 
 async function boundedJson(response, limit = 128 * 1024) {
   const reader = response.body?.getReader();
@@ -75,7 +78,14 @@ async function boundedJson(response, limit = 128 * 1024) {
     }
     return JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } finally {
-    await reader.cancel().catch(preserveOutcomeOnCancelFailure);
+    await reader
+      .cancel()
+      .catch((error) =>
+        acceptFailure(
+          "Stream cancellation failure must not replace the original outcome",
+          error,
+        ),
+      );
     reader.releaseLock();
   }
 }
@@ -515,8 +525,10 @@ export async function signIn(
   let settle;
   const result = new Promise((resolve, reject) => {
     settle = { resolve, reject };
-  });
-  result.catch(deferToCallbackAwait);
+  }).then(
+    (value) => ({ value }),
+    (error) => ({ error }),
+  );
   const lifetime = new AbortController();
   const authTransport = (url, init) =>
     transport(url, {
@@ -584,7 +596,9 @@ export async function signIn(
     await openBrowser(
       authorization({ ...input, redirectUri, state, nonce, verifier }),
     );
-    const callback = await result;
+    const outcome = await result;
+    if ("error" in outcome) throw outcome.error;
+    const callback = outcome.value;
     issuedClientId = callback.clientId;
     return await tokens(
       {

@@ -29,10 +29,8 @@ import {
   stopSummaryLifetime,
 } from "../../src/lib/memory/summary-lifetime";
 import { SUMMARY_DEADLINE_MS } from "../../src/lib/memory/summary-policy";
-import {
-  createAutoSyncSchedule,
-  deferToAutoSyncSettlement,
-} from "../../src/lib/garmin/auto-sync-lifetime";
+import { createAutoSyncSchedule } from "../../src/lib/garmin/auto-sync-lifetime";
+import { noteLocalFailure } from "../../src/lib/diagnostics/local-failure";
 import { pruneProviderFailureLog } from "../../src/lib/diagnostics/failure-log";
 
 const protocol = process.stdout.write.bind(process.stdout);
@@ -252,7 +250,11 @@ async function main(): Promise<void> {
   stage = "ready";
   ready = true;
   report({ type: "ready", version: 1, port: address.port });
-  autoSyncSchedule.run().catch(deferToAutoSyncSettlement);
+  autoSyncSchedule
+    .run()
+    .catch((error: unknown) =>
+      noteLocalFailure("Start automatic Garmin sync", error),
+    );
 }
 
 function readPrivateFrame(): Promise<unknown> {
