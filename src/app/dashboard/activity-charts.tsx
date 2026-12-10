@@ -146,8 +146,21 @@ type PreparedChart = {
   maxY: number;
   minY: number;
   model: ChartPlotModel;
-  polyline: string;
+  /** One SVG `points` string per run of samples not separated by a pause. */
+  segments: string[];
+  pauseBands: ChartPauseBand[];
 };
+
+type ChartPause = { startSec: number; endSec: number };
+
+type ChartPauseBand = { x: number; width: number };
+
+const NO_PAUSES: ChartPause[] = [];
+
+/** Narrowest band, in screen pixels, that still fits the "Paused" label. */
+const PAUSE_LABEL_MIN_WIDTH_PX = 56;
+const PAUSE_LABEL_FONT_PX = 11;
+const PAUSE_LABEL_BASELINE_PX = 14;
 
 function clamp(value: number, minimum: number, maximum: number) {
   return Math.min(maximum, Math.max(minimum, value));
@@ -218,6 +231,59 @@ function chartPolyline(points: ChartSeriesPoint[]) {
     .join(" ");
 }
 
+/**
+ * Splits the line wherever a pause lies between two consecutive plotted
+ * samples. A lone sample becomes a zero-length segment, which the round line
+ * cap draws as a dot, so an isolated recorded value stays visible.
+ */
+function chartSegments(points: ChartSeriesPoint[], pauses: ChartPause[]) {
+  const segments: ChartSeriesPoint[][] = [];
+  let current: ChartSeriesPoint[] = [];
+  points.forEach((point, index) => {
+    const previous = points[index - 1];
+    const crossesPause =
+      previous !== undefined &&
+      pauses.some(
+        (pause) =>
+          previous.elapsedSec <= pause.startSec &&
+          point.elapsedSec >= pause.endSec,
+      );
+    if (crossesPause) {
+      segments.push(current);
+      current = [];
+    }
+    current.push(point);
+  });
+  if (current.length > 0) segments.push(current);
+  return segments.map((segment) =>
+    chartPolyline(segment.length === 1 ? [segment[0]!, segment[0]!] : segment),
+  );
+}
+
+function chartPauseBands(
+  pauses: ChartPause[],
+  model: ChartPlotModel,
+): ChartPauseBand[] {
+  const xRange = model.domainEndSec - model.domainStartSec;
+  const plotWidth = model.plotRight - model.plotLeft;
+  const toX = (sec: number) =>
+    model.plotLeft +
+    ((clamp(sec, model.domainStartSec, model.domainEndSec) -
+      model.domainStartSec) /
+      xRange) *
+      plotWidth;
+  return pauses
+    .filter(
+      (pause) =>
+        Number.isFinite(pause.startSec) && Number.isFinite(pause.endSec),
+    )
+    .map((pause) => ({
+      x: toX(pause.startSec),
+      width: toX(pause.endSec) - toX(pause.startSec),
+    }))
+    .filter((band) => band.width > 0);
+}
+
 function chartPointsAreSortedByX(points: ChartSeriesPoint[]) {
   return points.every(
     (point, index) => index === 0 || point.x >= points[index - 1]!.x,
@@ -263,12 +329,14 @@ function prepareChart({
   valueKey,
   domainStartSec,
   domainEndSec,
+  pauses,
   readoutDetail,
 }: {
   points: ActivityDashboardPayload["charts"]["points"];
   valueKey: "heartRate" | "altitudeMeters" | "speedKmh";
   domainStartSec: number;
   domainEndSec: number | null;
+  pauses: ChartPause[];
   readoutDetail?: (
     point: ActivityDashboardPayload["charts"]["points"][number],
   ) => string | null;
@@ -305,7 +373,8 @@ function prepareChart({
     maxY,
     minY,
     model,
-    polyline: chartPolyline(chartPoints),
+    segments: chartSegments(chartPoints, pauses),
+    pauseBands: chartPauseBands(pauses, model),
   };
 }
 
@@ -349,6 +418,51 @@ export function finiteHeartRateAverage(value: number | null | undefined) {
     : null;
 }
 
+/**
+ * Shaded band over a pause. The SVG is stretched (`preserveAspectRatio="none"`),
+ * so the label is counter-scaled by the measured pixel ratio and shown only
+ * when the band is wide enough to hold it.
+ */
+function PausedBand({
+  band,
+  model,
+  markerRadii,
+}: {
+  band: ChartPauseBand;
+  model: ChartPlotModel;
+  markerRadii: { rx: number; ry: number } | null;
+}) {
+  // markerRadii is 4 screen pixels expressed in model units on each axis.
+  const unitsPerPxX = markerRadii ? markerRadii.rx / 4 : null;
+  const unitsPerPxY = markerRadii ? markerRadii.ry / 4 : null;
+  const fitsLabel =
+    unitsPerPxX !== null &&
+    band.width / unitsPerPxX >= PAUSE_LABEL_MIN_WIDTH_PX;
+  return (
+    <>
+      <rect
+        className="activity-chart-pause-band"
+        x={band.x}
+        y={model.plotTop}
+        width={band.width}
+        height={model.plotBottom - model.plotTop}
+        vectorEffect="non-scaling-stroke"
+      />
+      {fitsLabel && unitsPerPxY !== null ? (
+        <text
+          className="activity-chart-pause-label"
+          transform={`translate(${band.x + band.width / 2} ${model.plotTop}) scale(${unitsPerPxX} ${unitsPerPxY})`}
+          y={PAUSE_LABEL_BASELINE_PX}
+          fontSize={PAUSE_LABEL_FONT_PX}
+          textAnchor="middle"
+        >
+          Paused
+        </text>
+      ) : null}
+    </>
+  );
+}
+
 export function MiniLineChart({
   title,
   unit,
@@ -361,6 +475,7 @@ export function MiniLineChart({
   averageLabel,
   readoutDetail,
   note,
+  pauses = NO_PAUSES,
   selectedInterval,
   onActiveSample,
   onEnlarge,
@@ -378,6 +493,8 @@ export function MiniLineChart({
     point: ActivityDashboardPayload["charts"]["points"][number],
   ) => string | null;
   note?: string;
+  /** Recorded-sample gaps to break the line at and shade; absent in older payloads. */
+  pauses?: ChartPause[];
   selectedInterval?: TimeInterval | null;
   onActiveSample?: (
     owner: "heartRate" | "altitudeMeters" | "speedKmh",
@@ -397,9 +514,10 @@ export function MiniLineChart({
         valueKey,
         domainStartSec,
         domainEndSec,
+        pauses,
         readoutDetail,
       }),
-    [domainEndSec, domainStartSec, points, readoutDetail, valueKey],
+    [domainEndSec, domainStartSec, pauses, points, readoutDetail, valueKey],
   );
   const [markerRadii, setMarkerRadii] = useState<{
     rx: number;
@@ -482,7 +600,7 @@ export function MiniLineChart({
     );
   }
 
-  const { chartPoints, isXSorted, model, polyline } = preparedChart;
+  const { chartPoints, isXSorted, model, segments, pauseBands } = preparedChart;
   const selectedPoint = chartPoints[activeIndex ?? 0] ?? chartPoints[0]!;
   const readoutSuffix = [selectedPoint.readoutDetail, averageLine?.label]
     .filter((part): part is string => Boolean(part))
@@ -544,7 +662,7 @@ export function MiniLineChart({
         preserveAspectRatio="none"
         role="img"
         tabIndex={0}
-        aria-label={`${title} over elapsed time${selectedInterval ? "; selected terrain section highlighted" : ""}`}
+        aria-label={`${title} over elapsed time${pauseBands.length > 0 ? "; paused stretches shown" : ""}${selectedInterval ? "; selected terrain section highlighted" : ""}`}
         onPointerEnter={handlePointer}
         onPointerMove={handlePointer}
         onPointerLeave={() => selectPoint(null)}
@@ -555,6 +673,18 @@ export function MiniLineChart({
         onBlur={() => selectPoint(null)}
         onKeyDown={handleKeyDown}
       >
+        {pauseBands.length > 0 ? (
+          <g className="activity-chart-pauses" aria-hidden="true">
+            {pauseBands.map((band) => (
+              <PausedBand
+                key={`${band.x}-${band.width}`}
+                band={band}
+                model={model}
+                markerRadii={markerRadii}
+              />
+            ))}
+          </g>
+        ) : null}
         {averageLine ? (
           <g className="activity-chart-average" aria-hidden="true">
             <line
@@ -600,7 +730,13 @@ export function MiniLineChart({
             height={model.plotBottom - model.plotTop}
           />
         ) : null}
-        <polyline points={polyline} vectorEffect="non-scaling-stroke" />
+        {segments.map((segment, index) => (
+          <polyline
+            key={index}
+            points={segment}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
         {activeIndex !== null ? (
           <g className="activity-chart-cursor">
             <line

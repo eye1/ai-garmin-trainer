@@ -1666,6 +1666,20 @@ th {
   stroke-width: 3;
 }
 
+.activity-chart .activity-chart-pause-band {
+  fill: rgba(246, 236, 228, 0.1);
+  stroke: var(--faint);
+  stroke-dasharray: 3 3;
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.activity-chart .activity-chart-pause-label {
+  fill: var(--muted);
+  pointer-events: none;
+  user-select: none;
+}
+
 .activity-chart-average-line {
   stroke: rgba(246, 196, 138, 0.82);
   stroke-dasharray: 6 5;

@@ -25,6 +25,13 @@ function row(
   };
 }
 
+/** Rows every 30 s after t=0 up to and including `lastSec` (no pause under the 30 s rule). */
+function denseTo(lastSec: number): ActivityDashboardChartRow[] {
+  return Array.from({ length: lastSec / 30 }, (_, index) =>
+    row((index + 1) * 30),
+  );
+}
+
 function routePoint(index: number): ActivityDashboardRoutePoint {
   return {
     elapsedSec: index,
@@ -57,6 +64,7 @@ describe("pure activity dashboard charts", () => {
         message:
           "Speed unavailable because this activity has no normalized cumulative-distance stream samples.",
       },
+      pauses: [],
       points: [],
     });
   });
@@ -149,8 +157,13 @@ describe("pure activity dashboard charts", () => {
     const charts = buildActivityDashboardCharts(
       [
         row(0, { timestamp: timestamp(0) }),
-        row(1, { timestamp: timestamp(180) }),
-        row(2, { timestamp: timestamp(180) }),
+        row(1, { timestamp: timestamp(30) }),
+        row(2, { timestamp: timestamp(60) }),
+        row(3, { timestamp: timestamp(90) }),
+        row(4, { timestamp: timestamp(120) }),
+        row(5, { timestamp: timestamp(150) }),
+        row(6, { timestamp: timestamp(180) }),
+        row(7, { timestamp: timestamp(180) }),
       ],
       null,
     );
@@ -158,18 +171,13 @@ describe("pure activity dashboard charts", () => {
       "Chart timing is derived from record timestamps because stored elapsed samples were index-like.",
     );
     expect(charts.points.map((point) => point.elapsedSec)).toEqual([
-      0, 180, 180,
+      0, 30, 60, 90, 120, 150, 180, 180,
     ]);
-    expect(charts.points.map((point) => point.speedKmh)).toEqual([
-      null,
-      null,
-      null,
-    ]);
-    expect(charts.points.map((point) => point.gradePct)).toEqual([
-      expect.closeTo(5),
-      expect.closeTo(5),
-      expect.closeTo(5),
-    ]);
+    expect(charts.pauses).toEqual([]);
+    expect(charts.points[7].speedKmh).toBeNull();
+    expect(charts.points.map((point) => point.gradePct)).toEqual(
+      Array(8).fill(expect.closeTo(5)),
+    );
   });
 
   it.each([null, 0, -1, 0.4])(
@@ -257,25 +265,25 @@ describe("pure activity dashboard charts", () => {
     "preserves signed grade and shifted start/end 180-second windows (%s)",
     (grade) => {
       expect(ACTIVITY_DASHBOARD_GRADE_READOUT_WINDOW_SEC).toBe(180);
-      const rows = [0, 60, 120, 180, 240].map((time) =>
+      const rows = [0, 30, 60, 90, 120, 150, 180, 210, 240].map((time) =>
         row(time, { altitudeMeters: 100 + (time * 2 * grade) / 100 }),
       );
       const charts = buildActivityDashboardCharts(rows, null);
       expect(charts.points.map((point) => point.gradePct)).toEqual(
-        Array(5).fill(grade),
+        Array(9).fill(grade),
       );
     },
   );
 
   it.each([
-    [row(0), row(179)],
-    [row(0), row(180, { altitudeMeters: null })],
-    [row(0), row(180, { altitudeMeters: Infinity })],
-    [row(0), row(180, { distanceMeters: null })],
-    [row(0), row(180, { distanceMeters: Number.NaN })],
-    [row(0), row(180, { distanceMeters: 0 })],
-    [row(0), row(180, { distanceMeters: -1 })],
-    [row(0), row(120), row(60), row(180)],
+    [row(0), row(30), row(179)],
+    [row(0), ...denseTo(150), row(180, { altitudeMeters: null })],
+    [row(0), ...denseTo(150), row(180, { altitudeMeters: Infinity })],
+    [row(0), ...denseTo(150), row(180, { distanceMeters: null })],
+    [row(0), ...denseTo(150), row(180, { distanceMeters: Number.NaN })],
+    [row(0), ...denseTo(150), row(180, { distanceMeters: 0 })],
+    [row(0), ...denseTo(150), row(180, { distanceMeters: -1 })],
+    [row(0), row(30), row(60), row(90), row(120), row(60), row(150), row(180)],
   ])("rejects insufficient or unsafe grade evidence", (...rows) => {
     expect(
       buildActivityDashboardCharts(rows, null).points.every(
@@ -286,10 +294,103 @@ describe("pure activity dashboard charts", () => {
 
   it("starts grade at the last point on the window boundary, preserving duplicate-start behavior", () => {
     const charts = buildActivityDashboardCharts(
-      [row(0), row(0), row(180)],
+      [row(0), row(0), ...denseTo(180)],
       null,
     );
-    expect(charts.points.map((point) => point.gradePct)).toEqual([5, 5, 5]);
+    expect(charts.points.map((point) => point.gradePct)).toEqual(
+      Array(8).fill(5),
+    );
+  });
+
+  describe("pauses", () => {
+    it.each([
+      { gap: 30, pauses: [] },
+      { gap: 31, pauses: [{ startSec: 10, endSec: 41 }] },
+    ])("treats a $gap s sample gap as pauses $pauses", ({ gap, pauses }) => {
+      const charts = buildActivityDashboardCharts(
+        [row(0), row(10), row(10 + gap), row(20 + gap)],
+        null,
+      );
+      expect(charts.pauses).toEqual(pauses);
+    });
+
+    it("reports several pauses in order and none for an activity without gaps", () => {
+      const withGaps = buildActivityDashboardCharts(
+        [0, 10, 100, 110, 400, 410].map((time) => row(time)),
+        null,
+      );
+      expect(withGaps.pauses).toEqual([
+        { startSec: 10, endSec: 100 },
+        { startSec: 110, endSec: 400 },
+      ]);
+      expect(
+        buildActivityDashboardCharts(
+          [0, 10, 20].map((time) => row(time)),
+          null,
+        ).pauses,
+      ).toEqual([]);
+    });
+
+    it("detects pauses on the timestamp-derived display clock", () => {
+      const charts = buildActivityDashboardCharts(
+        [0, 10, 200, 210].map((seconds, index) =>
+          row(index, { timestamp: timestamp(seconds) }),
+        ),
+        null,
+      );
+      expect(charts.timeScaleStatus).toBe("timestamp_derived");
+      expect(charts.pauses).toEqual([{ startSec: 10, endSec: 200 }]);
+    });
+
+    it("is not triggered by metrics missing while samples continue", () => {
+      const charts = buildActivityDashboardCharts(
+        [0, 10, 20, 30, 40].map((time) =>
+          row(time, { heartRate: time >= 10 && time <= 30 ? null : 120 }),
+        ),
+        null,
+      );
+      expect(charts.pauses).toEqual([]);
+    });
+
+    it("does not bridge speed windows across a pause", () => {
+      const charts = buildActivityDashboardCharts(
+        [
+          row(0),
+          row(30),
+          row(60),
+          // Resumes 40 s later with 400 m covered: a bridged 60 s window would
+          // report 14.4 km/h-style values instead of the real moving speed.
+          row(100, { distanceMeters: 520 }),
+          row(110, { distanceMeters: 540 }),
+        ],
+        null,
+      );
+      expect(charts.pauses).toEqual([{ startSec: 60, endSec: 100 }]);
+      expect(charts.points.map((point) => point.speedKmh)).toEqual([
+        null,
+        7.2,
+        7.2,
+        null,
+        7.2,
+      ]);
+    });
+
+    it("does not bridge the grade window across a pause", () => {
+      const rows = [
+        ...[0, 30, 60, 90, 120, 150, 180].map((time) =>
+          row(time, { altitudeMeters: 100 + (time * 2 * 5) / 100 }),
+        ),
+        ...[300, 330, 360, 390, 420, 450, 480].map((time) =>
+          row(time, { altitudeMeters: 500 - (time * 2 * 3) / 100 }),
+        ),
+      ];
+      const charts = buildActivityDashboardCharts(rows, null);
+      expect(charts.pauses).toEqual([{ startSec: 180, endSec: 300 }]);
+      expect(charts.points.map((point) => point.gradePct)).toEqual([
+        ...Array(7).fill(expect.closeTo(5)),
+        ...Array(7).fill(expect.closeTo(-3)),
+      ]);
+    });
   });
 
   it("does not mutate frozen input or downsample charts", () => {

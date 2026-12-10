@@ -58,7 +58,14 @@ export type ActivityDashboardCharts = {
   timeScaleStatus: ActivityDashboardChartTimeScaleStatus;
   timeScaleMessage: string | null;
   speed: ActivityDashboardSpeedChart;
+  /** Recorded-sample gaps longer than the pause threshold, on the display clock. */
+  pauses: ActivityDashboardChartPause[];
   points: ActivityDashboardChartPoint[];
+};
+
+type ActivityDashboardChartPause = {
+  startSec: number;
+  endSec: number;
 };
 
 type ActivityDashboardChartSourcePoint = {
@@ -190,7 +197,65 @@ function finiteNumber(value: number | null): value is number {
   return value !== null && Number.isFinite(value);
 }
 
+/** A gap between consecutive samples longer than this is a pause (matches the HR-zone estimate gap rule). */
+const ACTIVITY_DASHBOARD_PAUSE_GAP_SEC = 30;
+
 const ACTIVITY_DASHBOARD_GRADE_READOUT_WINDOW_SEC = 180;
+
+function detectActivityDashboardPauses(
+  points: Array<{ elapsedSec: number }>,
+): ActivityDashboardChartPause[] {
+  const pauses: ActivityDashboardChartPause[] = [];
+  for (let index = 1; index < points.length; index += 1) {
+    const startSec = points[index - 1].elapsedSec;
+    const endSec = points[index].elapsedSec;
+    if (
+      Number.isFinite(startSec) &&
+      Number.isFinite(endSec) &&
+      endSec - startSec > ACTIVITY_DASHBOARD_PAUSE_GAP_SEC
+    ) {
+      pauses.push({ startSec, endSec });
+    }
+  }
+  return pauses;
+}
+
+/** Runs of consecutive points not separated by a pause, as [start, end) index ranges. */
+function pauseFreeSegments(
+  points: ActivityDashboardChartSourcePoint[],
+): Array<{ start: number; end: number }> {
+  const segments: Array<{ start: number; end: number }> = [];
+  let start = 0;
+  for (let index = 1; index <= points.length; index += 1) {
+    const isBoundary =
+      index === points.length ||
+      points[index].elapsedSec - points[index - 1].elapsedSec >
+        ACTIVITY_DASHBOARD_PAUSE_GAP_SEC;
+    if (isBoundary) {
+      if (index > start) segments.push({ start, end: index });
+      start = index;
+    }
+  }
+  return segments;
+}
+
+/** Evaluates a windowed calculation inside each pause-free segment so no window reaches across a pause. */
+function valuesWithinPauseFreeSegments(
+  points: ActivityDashboardChartSourcePoint[],
+  calculate: (
+    segmentPoints: ActivityDashboardChartSourcePoint[],
+    index: number,
+  ) => number | null,
+): Array<number | null> {
+  const values: Array<number | null> = new Array(points.length).fill(null);
+  for (const { start, end } of pauseFreeSegments(points)) {
+    const segmentPoints = points.slice(start, end);
+    for (let index = 0; index < segmentPoints.length; index += 1) {
+      values[start + index] = calculate(segmentPoints, index);
+    }
+  }
+  return values;
+}
 
 function smoothedActivityDashboardGradeReadoutPct(
   points: ActivityDashboardChartSourcePoint[],
@@ -359,8 +424,9 @@ function activityDashboardSpeedSeries(
   const sourcePointCount = points.filter((point) =>
     finiteNumber(point.distanceMeters),
   ).length;
-  const values = points.map((_, index) =>
-    distanceWindowAverageActivityDashboardSpeedKmh(points, index),
+  const values = valuesWithinPauseFreeSegments(
+    points,
+    distanceWindowAverageActivityDashboardSpeedKmh,
   );
   const pointCount = values.filter(finiteNumber).length;
   if (sourcePointCount === 0) {
@@ -490,6 +556,10 @@ export function buildActivityDashboardCharts(
 ): ActivityDashboardCharts {
   const chartTiming = chartTimingForRows(rows, activityDurationSec);
   const speedSeries = activityDashboardSpeedSeries(chartTiming.points);
+  const gradeValues = valuesWithinPauseFreeSegments(
+    chartTiming.points,
+    smoothedActivityDashboardGradeReadoutPct,
+  );
   const points = chartTiming.points.map(
     (
       { distanceMeters: _distanceMeters, gradePct: _gradePct, ...point },
@@ -498,10 +568,7 @@ export function buildActivityDashboardCharts(
       ...point,
       sourceElapsedSec: rows[index].elapsedSec,
       speedKmh: speedSeries.values[index] ?? null,
-      gradePct: smoothedActivityDashboardGradeReadoutPct(
-        chartTiming.points,
-        index,
-      ),
+      gradePct: gradeValues[index] ?? null,
     }),
   );
   const sourcePointCount = points.length;
@@ -515,6 +582,7 @@ export function buildActivityDashboardCharts(
     timeScaleStatus: chartTiming.timeScaleStatus,
     timeScaleMessage: chartTiming.timeScaleMessage,
     speed: speedSeries.metadata,
+    pauses: detectActivityDashboardPauses(chartTiming.points),
     points,
   };
 }
