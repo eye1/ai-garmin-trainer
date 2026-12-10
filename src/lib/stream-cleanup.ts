@@ -6,10 +6,5 @@ export async function cancelWithoutMaskingOutcome(
 ): Promise<void> {
   await stream
     ?.cancel(reason)
-    .catch((error: unknown) =>
-      acceptFailure(
-        "Stream cancellation failure must not replace the original outcome",
-        error,
-      ),
-    );
+    .catch((error: unknown) => acceptFailure("stream-cleanup", error));
 }

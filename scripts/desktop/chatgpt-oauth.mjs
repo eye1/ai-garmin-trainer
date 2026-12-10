@@ -80,12 +80,7 @@ async function boundedJson(response, limit = 128 * 1024) {
   } finally {
     await reader
       .cancel()
-      .catch((error) =>
-        acceptFailure(
-          "Stream cancellation failure must not replace the original outcome",
-          error,
-        ),
-      );
+      .catch((error) => acceptFailure("stream-cleanup", error));
     reader.releaseLock();
   }
 }

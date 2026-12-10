@@ -202,11 +202,7 @@ export function createKpiMeasurements(
     waiting.set(key, work);
     tail = work.then(
       () => undefined,
-      (error: unknown) =>
-        acceptFailure(
-          "The caller receives this measurement failure and later refreshes still run",
-          error,
-        ),
+      (error: unknown) => acceptFailure("caller-receives-failure", error),
     );
     return work;
   }

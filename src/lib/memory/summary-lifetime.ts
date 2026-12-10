@@ -59,10 +59,7 @@ export function createSummarySchedule(tick: () => Promise<boolean>) {
     try {
       backlog = await tick();
     } catch (error) {
-      acceptFailure(
-        "The persistent engine status records provider failures; timers must not replay",
-        error,
-      );
+      acceptFailure("timer-no-replay", error);
     } finally {
       running = false;
       schedule(backlog || pendingWake ? SUMMARY_DEBOUNCE_MS : 30000);
