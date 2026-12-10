@@ -34,10 +34,7 @@ export async function compactConversation(
     try {
       observe?.(reason, stage);
     } catch (error) {
-      acceptFailure(
-        "An observer failure cannot change an already committed publication",
-        error,
-      );
+      acceptFailure("observer-callback", error);
     }
   };
   const fail = (reason: CompactionReason): false => {

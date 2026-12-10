@@ -1,5 +1,6 @@
 import { ESLint } from "eslint";
-import { mkdirSync, writeFileSync, unlinkSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { integrationTimeoutMs } from "./test-timeouts";
@@ -264,7 +265,11 @@ describe("typed async enforcement", () => {
 
 describe("handled rejections", () => {
   const rule = "async/no-discarded-rejection";
-  const reason = "The caller receives this failure and later work still runs";
+  const AF =
+    'import { acceptFailure } from "@/lib/diagnostics/accepted-failure";';
+  const caught = (code: string, file = libraryProbe) =>
+    rules(code, file).then((found) => found.includes(rule));
+
   it.each([
     "Promise.resolve().catch(() => undefined);",
     "Promise.resolve().catch(() => void 0);",
@@ -278,9 +283,22 @@ describe("handled rejections", () => {
     "const ignore = () => { return; }; Promise.resolve().then(undefined, ignore);",
     "function ignore() {} Promise.resolve().catch(ignore);",
     "export async function f() { await Promise.resolve().catch(() => null); }",
-    "export async function f() { try { await Promise.resolve(); } catch { ignore(); } function ignore() {} }",
-  ])("rejects %s with a fix and documentation link", async (code) => {
-    expect(await messages(code, testProbe)).toContainEqual(
+    "function ignore(_e: unknown) {} export const a = Promise.resolve().catch((e) => ignore(e));",
+    "export const a = Promise.resolve().catch((e) => { void e; });",
+    "export function f() { try { return 1; } catch (e) { void e; } }",
+    "export function f() { try { return 1; } catch { const x = 1; } }",
+    "export async function f() { await Promise.allSettled([Promise.reject(1)]); }",
+    "export async function f() { Promise.allSettled([Promise.reject(1)]); }",
+  ])("rejects %s", async (code) => {
+    expect(await messages(code, libraryProbe)).toContainEqual(
+      expect.objectContaining({ ruleId: rule }),
+    );
+  });
+
+  it("names the rule, the fix and the documentation link", async () => {
+    expect(
+      await messages("Promise.resolve().catch(() => {});", libraryProbe),
+    ).toContainEqual(
       expect.objectContaining({
         ruleId: rule,
         message: expect.stringMatching(
@@ -291,57 +309,58 @@ describe("handled rejections", () => {
   });
 
   it("rejects an exported or imported handler that only discards", async () => {
-    mkdirSync("src/lib", { recursive: true });
     const helper = "src/lib/eslint-guardrail-noop.ts";
     writeFileSync(helper, "export function ignore() {}\n", { flag: "wx" });
     try {
       expect(
-        await rules(
+        await caught(
           'import { ignore } from "@/lib/eslint-guardrail-noop"; Promise.resolve().catch(ignore);',
-          libraryProbe,
         ),
-      ).toContain(rule);
+      ).toBe(true);
     } finally {
       unlinkSync(helper);
     }
   });
 
-  it.each([
-    `export const run = () => Promise.resolve().catch((error: unknown) => acceptFailure("${reason}", error));`,
-    `export function run() { try { return 1; } catch (error) { acceptFailure("${reason}", error); } }`,
-  ])("allows a reasoned accepted failure: %s", async (code) => {
+  it("rejects a handler imported into untyped JavaScript, which cannot be verified", async () => {
     expect(
-      await rules(
-        `import { acceptFailure } from "@/lib/diagnostics/accepted-failure"; ${code}`,
-        libraryProbe,
+      await caught(
+        'import { noop } from "./noop.mjs"; Promise.resolve().catch(noop);',
+        "scripts/probe.mjs",
       ),
-    ).not.toContain(rule);
+    ).toBe(true);
   });
 
   it.each([
-    'acceptFailure("ignored", error)',
-    'acceptFailure("short reason", error)',
-    `acceptFailure("${reason}", new Error("other"))`,
-    `acceptFailure("${reason}")`,
+    `${AF} export const run = () => Promise.resolve().catch((error: unknown) => acceptFailure("caller-receives-failure", error));`,
+    `${AF} export function run() { try { return 1; } catch (error) { acceptFailure("observer-callback", error); } }`,
+  ])("allows a registered accepted failure: %s", async (code) => {
+    expect(await caught(code)).toBe(false);
+  });
+
+  it.each([
+    'acceptFailure("not-a-registered-code", error)',
+    'acceptFailure("this is fine and safe", error)',
+    'acceptFailure("observer-callback", new Error("other"))',
+    'acceptFailure("observer-callback")',
     "acceptFailure(reasonText, error)",
-  ])("rejects a weak or detached accepted failure: %s", async (call) => {
-    const code = `import { acceptFailure } from "@/lib/diagnostics/accepted-failure"; declare const reasonText: string; export function run() { try { return 1; } catch (error) { ${call}; } }`;
-    expect(await rules(code, libraryProbe)).toContain(rule);
-  });
+  ])(
+    "rejects an unregistered or detached accepted failure: %s",
+    async (call) => {
+      const code = `${AF} declare const reasonText: string; export function run() { try { return 1; } catch (error) { ${call}; } }`;
+      expect(await caught(code)).toBe(true);
+    },
+  );
 
-  it("rejects a handler named acceptFailure that is itself a no-op and a bare reference", async () => {
+  it("rejects a no-op named acceptFailure and a bare reference", async () => {
     expect(
-      await rules(
-        `function acceptFailure(reason: string, error: unknown) {} export function run() { try { return 1; } catch (error) { acceptFailure("${reason}", error); } }`,
-        libraryProbe,
+      await caught(
+        'function acceptFailure(reason: string, error: unknown) {} export function run() { try { return 1; } catch (error) { acceptFailure("observer-callback", error); } }',
       ),
-    ).toContain(rule);
-    expect(
-      await rules(
-        'import { acceptFailure } from "@/lib/diagnostics/accepted-failure"; Promise.resolve().catch(acceptFailure);',
-        libraryProbe,
-      ),
-    ).toContain(rule);
+    ).toBe(true);
+    expect(await caught(`${AF} Promise.resolve().catch(acceptFailure);`)).toBe(
+      true,
+    );
   });
 
   it.each([
@@ -349,16 +368,48 @@ describe("handled rejections", () => {
     "Promise.resolve().catch((error: unknown) => console.error(error));",
     "Promise.resolve().then(() => {}, (error: unknown) => console.error(error));",
     "export function read() { try { return JSON.parse('{}'); } catch { return null; } }",
-  ])("allows handling or an explicit fallback: %s", async (code) => {
-    expect(await rules(code, testProbe)).not.toContain(rule);
-  });
+    "export function read() { try { return 1; } catch (error) { throw new Error('wrapped', { cause: error }); } }",
+    "export async function f() { const r = await Promise.allSettled([Promise.resolve(1)]); return r.length; }",
+  ])(
+    "allows handling, an explicit fallback or a used result: %s",
+    async (code) => {
+      expect(await caught(code, testProbe)).toBe(false);
+    },
+  );
 
   it("also checks untyped JavaScript, including a local named no-op", async () => {
     for (const code of [
       "Promise.resolve().catch(() => {});",
       "const ignore = () => undefined; Promise.resolve().catch(ignore);",
     ])
-      expect(await rules(code, "scripts/probe.mjs")).toContain(rule);
+      expect(await caught(code, "scripts/probe.mjs")).toBe(true);
+  });
+
+  it("registers every reason once, with a description, and uses each", () => {
+    const registry = readFileSync(
+      "src/lib/diagnostics/accepted-failure-reasons.ts",
+      "utf8",
+    );
+    const codes = [...registry.matchAll(/^\s+"([a-z-]+)":/gm)].map(
+      (match) => match[1],
+    );
+    expect(new Set(codes).size).toBe(codes.length);
+    const sources = execFileSync(
+      "git",
+      ["ls-files", "-z", "src", "scripts", "tests"],
+      { encoding: "utf8" },
+    )
+      .split("\0")
+      .filter(
+        (name) =>
+          /\.(?:ts|tsx|mjs)$/.test(name) &&
+          !name.endsWith("accepted-failure-reasons.ts") &&
+          !name.endsWith("tests/guardrails.test.ts"),
+      )
+      .map((name) => readFileSync(name, "utf8"))
+      .join("\n");
+    for (const code of codes)
+      expect(sources, `unused reason ${code}`).toContain(`"${code}"`);
   });
 });
 

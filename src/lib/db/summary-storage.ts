@@ -345,10 +345,7 @@ function currentProviderFailure(c: Control, s: State) {
         )
       : undefined;
   } catch (error) {
-    acceptFailure(
-      "Unreadable stored failure metadata is shown as absent diagnostics",
-      error,
-    );
+    acceptFailure("stored-metadata-unreadable", error);
     return undefined;
   }
 }

@@ -29,6 +29,7 @@ const allowed = new Set([
   "ai/provider-errors.ts",
   "diagnostics/provider-failure.ts",
   "diagnostics/accepted-failure.ts",
+  "diagnostics/accepted-failure-reasons.ts",
   "diagnostics/local-failure.ts",
   "ai/tool-analytics.ts",
   "ai/tool-contracts.ts",

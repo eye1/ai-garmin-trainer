@@ -91,11 +91,7 @@ export function useTerrainTuning(initial: TerrainAnalysis | undefined) {
       });
       writes.current = write.then(
         () => undefined,
-        (error: unknown) =>
-          acceptFailure(
-            "This write reports its own failure and later writes still run",
-            error,
-          ),
+        (error: unknown) => acceptFailure("caller-receives-failure", error),
       );
       write
         .then(async () => {

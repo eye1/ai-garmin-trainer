@@ -260,10 +260,7 @@ function composerFixture(eligibility?: "mixed" | "empty", preview = false) {
         });
         await response.body!.getReader().read();
       } catch (error) {
-        acceptFailure(
-          "The finite preview ends by aborting its renderer-only response",
-          error,
-        );
+        acceptFailure("preview-abort", error);
       } finally {
         setStreaming(false);
       }

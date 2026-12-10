@@ -189,10 +189,7 @@ function emitStatus(
   try {
     input.onStatus?.(message, counters);
   } catch (error) {
-    acceptFailure(
-      "A failing progress observer must not affect chat orchestration",
-      error,
-    );
+    acceptFailure("observer-callback", error);
   }
 }
 
