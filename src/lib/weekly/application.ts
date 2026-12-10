@@ -11,7 +11,6 @@ import type { KpiChange, KpiRead, KpiProgress } from "./kpi-contracts";
 import type {
   WeeklyChange,
   WeeklyDocument,
-  WeeklyProposal,
   WeeklyRead,
   WeeklyRecord,
   WeeklyStore,
@@ -22,9 +21,6 @@ import {
   TRAINING_PLAN_TITLE_MAX_LENGTH,
 } from "../training-plan/limits";
 
-function renderWeeklyProposal(proposal: WeeklyProposal): string {
-  return `## Weekly draft — not saved\nProposal: ${proposal.id}\nCalendar basis: ${proposal.timeZone}\n\n${proposal.changes.map((change) => `### ${change.kind === "plan" ? "Plan" : "Review"}: ${change.weekStart} – ${addDays(change.weekStart, 6)}\n${change.kind === "review" ? `As of: ${change.asOf}\n` : ""}Title: ${change.title}\n\n${change.contentMarkdown}`).join("\n\n---\n\n")}\n\nConfirm this exact proposal to save ${proposal.changes.length === 2 ? "both documents together" : "this document"}, or ask for changes. Nothing above has been saved as a weekly artifact.`;
-}
 export function createWeekly(
   store: WeeklyStore,
   clock: () => Date,
@@ -140,84 +136,6 @@ export function createWeekly(
           );
       }
     }
-  }
-  function propose(
-    changes: WeeklyChange[],
-    turn: WeeklyTurn,
-    snapshots: WeeklyRead[],
-  ): WeeklyProposal {
-    if (!changes.length)
-      throw new Rejection(
-        "invalid_weekly_bundle",
-        "changes",
-        "a proposal needs at least one change",
-      );
-    validateChanges(changes, turn);
-    return store.transaction(() => {
-      const expected: WeeklyProposal["expected"] = {};
-      for (const change of changes) {
-        const snapshot = snapshots.find(
-          (s) => s.weekStart === change.weekStart,
-        );
-        if (!snapshot)
-          throw new Rejection(
-            "prior_complete_week_read_required",
-            "changes.weekStart",
-            `read ${change.weekStart} before proposing`,
-          );
-        const current = read(change.weekStart).record;
-        if (JSON.stringify(current) !== JSON.stringify(snapshot.record))
-          throw new Rejection(
-            "week_changed_read_again",
-            "changes.weekStart",
-            `week ${change.weekStart} changed after it was read; read it again`,
-          );
-        expected[change.weekStart] = current?.revision ?? null;
-      }
-      store.invalidate(turn.conversationId);
-      const proposal: WeeklyProposal = {
-        id: newId(),
-        conversationId: turn.conversationId,
-        turnId: turn.turnId,
-        assistantId: null,
-        createdAt: clock().toISOString(),
-        timeZone: turn.timeZone,
-        changes,
-        expected,
-        applied: false,
-      };
-      store.saveProposal(proposal);
-      return proposal;
-    });
-  }
-  function bindDisplayed(
-    turnId: string,
-    conversationId: string,
-    assistantId: string,
-    text: string,
-  ) {
-    const proposal = store.pending(conversationId);
-    if (
-      proposal &&
-      proposal.turnId === turnId &&
-      text.includes(renderWeeklyProposal(proposal))
-    ) {
-      store.saveProposal({ ...proposal, assistantId });
-    }
-  }
-  function pending(turn: WeeklyTurn): WeeklyProposal | null {
-    const proposal = store.pending(turn.conversationId);
-    if (
-      !proposal ||
-      proposal.applied ||
-      !proposal.assistantId ||
-      proposal.assistantId !== turn.previousAssistantId ||
-      !store.messageExists(proposal.assistantId, turn.conversationId) ||
-      !store.isCurrentTurn(turn) ||
-      clock().getTime() - Date.parse(proposal.createdAt) > 86400000
-    )
-      return null;
-    return proposal;
   }
   function saveChanges(changes: WeeklyChange[], timeZone: string) {
     const reviewedRevisions = new Map(
@@ -427,35 +345,6 @@ export function createWeekly(
       };
     });
   }
-  function apply(id: string, turn: WeeklyTurn) {
-    return store.transaction(() => {
-      const proposal = pending(turn);
-      if (!proposal || proposal.id !== id)
-        throw new Rejection(
-          "proposal_unavailable_or_already_applied",
-          "proposal",
-          "no matching pending proposal exists for this turn",
-        );
-      if (proposal.timeZone !== turn.timeZone)
-        throw new Rejection(
-          "calendar_changed_reconfirm",
-          "proposal",
-          "the calendar changed since the proposal; reconfirm",
-        );
-      validateChanges(proposal.changes, turn);
-      for (const [week, revision] of Object.entries(proposal.expected)) {
-        if ((store.read(week)?.revision ?? null) !== revision)
-          throw new Rejection(
-            "week_changed_reconfirm",
-            "proposal",
-            `week ${week} changed since the proposal; reconfirm`,
-          );
-      }
-      const result = saveChanges(proposal.changes, proposal.timeZone);
-      store.saveProposal({ ...proposal, applied: true });
-      return result;
-    });
-  }
   function context(turn: WeeklyTurn) {
     const calendar = weeklyCalendar(clock(), turn.timeZone);
     const current = store.read(calendar.weekStart);
@@ -483,10 +372,6 @@ export function createWeekly(
     progress,
     saveKpis,
     save,
-    propose,
-    bindDisplayed,
-    pending,
-    apply,
     context,
   };
 }

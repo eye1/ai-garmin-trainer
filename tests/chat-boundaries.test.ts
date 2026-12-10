@@ -29,7 +29,6 @@ const f = vi.hoisted(() => ({
     assessments: [],
     availableSets: [],
   })),
-  bindWeekly: vi.fn(),
   counts: vi.fn(),
   details: vi.fn(),
   orchestrate:
@@ -47,7 +46,6 @@ vi.mock("@/lib/chat/title-adapter", () => ({
 vi.mock("@/lib/weekly/composition", () => ({
   weekly: {
     context: f.weeklyContext,
-    bindDisplayed: f.bindWeekly,
     read: f.weeklyRead,
     readKpis: f.weeklyKpis,
   },
@@ -321,7 +319,6 @@ describe("chat application production wiring", () => {
       "context",
       expect.stringContaining("device-local"),
     );
-    expect(f.bindWeekly).not.toHaveBeenCalled();
     expect(f.orchestrate.mock.calls[0][0].system).toHaveProperty(
       "context",
       expect.not.stringContaining("exact pending draft"),
