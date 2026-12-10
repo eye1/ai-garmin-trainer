@@ -243,6 +243,37 @@ describe("Activity widget enlarge modal", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it.each(["Heart rate", "Elevation profile", "Speed"])(
+    "shows the %s pause band inline and in the enlarged chart",
+    (title) => {
+      const dashboard = payload();
+      dashboard.charts.points = [0, 10, 20, 200, 210].map((elapsedSec) => ({
+        elapsedSec,
+        sourceElapsedSec: elapsedSec,
+        heartRate: 100 + elapsedSec / 10,
+        altitudeMeters: 200 + elapsedSec / 10,
+        speedKmh: 5,
+        gradePct: null,
+      }));
+      dashboard.charts.domainEndSec = 210;
+      dashboard.charts.pauses = [{ startSec: 20, endSec: 200 }];
+      render(view(dashboard));
+      const inline = screen.getByRole("img", {
+        name: `${title} over elapsed time; paused stretches shown`,
+      });
+      expect(inline.querySelectorAll("polyline")).toHaveLength(2);
+      expect(inline.querySelector(".activity-chart-pause-band")).not.toBeNull();
+      fireEvent.click(enlargeButton(title)!);
+      const enlarged = within(dialog()!).getByRole("img", {
+        name: `${title} over elapsed time; paused stretches shown`,
+      });
+      expect(enlarged.querySelectorAll("polyline")).toHaveLength(2);
+      expect(
+        enlarged.querySelector(".activity-chart-pause-label")?.textContent,
+      ).toBe("Paused");
+    },
+  );
+
   it("closes on Escape without letting the dashboard's window handler see it", () => {
     const windowEscape = vi.fn();
     window.addEventListener("keydown", windowEscape);

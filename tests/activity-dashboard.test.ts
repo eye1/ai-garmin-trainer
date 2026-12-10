@@ -612,8 +612,10 @@ describe("activity dashboard repository and routes", () => {
           },
         ],
         records: Array.from({ length: 12 }, (_, index) => ({
-          timestamp: `2026-08-01T07:${index.toString().padStart(2, "0")}:00Z`,
-          elapsed_time_s: index * 60,
+          timestamp: new Date(
+            Date.UTC(2026, 7, 1, 7, 0, index * 30),
+          ).toISOString(),
+          elapsed_time_s: index * 30,
           distance: index * 100,
           heart_rate_bpm: 130 + index,
           speed_mps: index === 0 ? 0 : 2 + index / 10,
@@ -660,7 +662,7 @@ describe("activity dashboard repository and routes", () => {
       },
     });
     expect(dashboard?.charts.points[0].speedKmh).toBeNull();
-    expect(dashboard?.charts.points[1].speedKmh).toBeCloseTo(6, 6);
+    expect(dashboard?.charts.points[1].speedKmh).toBeCloseTo(12, 6);
     expect(
       dashboard?.charts.points.slice(0, 3).map((point) => point.gradePct),
     ).toEqual([3, 3, 3]);
@@ -696,11 +698,11 @@ describe("activity dashboard repository and routes", () => {
       status: "available",
       zoneStatus: "garmin_configured",
       timeSource: "local_stream",
-      classifiedSeconds: 660,
-      sourceTotalSeconds: 660,
+      classifiedSeconds: 330,
+      sourceTotalSeconds: 330,
       buckets: expect.arrayContaining([
-        expect.objectContaining({ zone: 2, seconds: 600 }),
-        expect.objectContaining({ zone: 3, seconds: 60 }),
+        expect.objectContaining({ zone: 2, seconds: 300 }),
+        expect.objectContaining({ zone: 3, seconds: 30 }),
       ]),
     });
     const serialized = JSON.stringify(dashboard);
@@ -738,15 +740,15 @@ describe("activity dashboard repository and routes", () => {
       hasGrade: false,
       hasPower: false,
       hasRecovery: false,
-      recordCount: 4,
+      recordCount: 8,
       lapCount: 0,
       unavailableReason: null,
       session: null,
       derived: null,
       laps: [],
-      stream: Array.from({ length: 4 }, (_, index) => ({
+      stream: Array.from({ length: 8 }, (_, index) => ({
         timestamp: new Date(
-          Date.UTC(2026, 7, 1, 7, index * 15, 0),
+          Date.UTC(2026, 7, 1, 7, 0, index * 30),
         ).toISOString(),
         elapsedSec: index,
         distanceMeters: index * 900,
@@ -765,28 +767,29 @@ describe("activity dashboard repository and routes", () => {
     const dashboard = repo.getActivityDashboardDetail("111111");
 
     expect(dashboard?.charts.points.map((point) => point.elapsedSec)).toEqual([
-      0, 900, 1800, 2700,
+      0, 30, 60, 90, 120, 150, 180, 210,
     ]);
-    expect(dashboard?.charts.points.map((point) => point.gradePct)).toEqual([
-      1, 1, 1, 1,
-    ]);
+    expect(dashboard?.charts.pauses).toEqual([]);
+    expect(dashboard?.charts.points.map((point) => point.gradePct)).toEqual(
+      Array(8).fill(expect.closeTo(1)),
+    );
     expect(dashboard?.charts).toMatchObject({
       domainStartSec: 0,
       domainEndSec: 3600,
       timeScaleStatus: "timestamp_derived",
     });
     expect(dashboard?.charts.timeScaleMessage).toMatch(/record timestamps/);
-    expect(JSON.stringify(dashboard)).not.toContain("2026-08-01T07:15");
+    expect(JSON.stringify(dashboard)).not.toContain("2026-08-01T07:00:30");
   });
 
   it("uses the named 180-second distance-altitude window for selected chart grade readouts", async () => {
     const repo = await seedActivities();
     repo.upsertActivityDetail(
       normalizeActivityDetail("111111", {
-        records: Array.from({ length: 7 }, (_, index) => ({
-          elapsed_time_s: index * 60,
-          distance: index * 100,
-          altitude_m: 1000 + index * 3,
+        records: Array.from({ length: 13 }, (_, index) => ({
+          elapsed_time_s: index * 30,
+          distance: index * 50,
+          altitude_m: 1000 + index * 1.5,
           grade_pct: index % 2 === 0 ? -25 : 40,
         })),
       }),
@@ -794,64 +797,48 @@ describe("activity dashboard repository and routes", () => {
 
     const dashboard = repo.getActivityDashboardDetail("111111");
 
-    expect(dashboard?.charts.points.map((point) => point.gradePct)).toEqual([
-      3, 3, 3, 3, 3, 3, 3,
-    ]);
+    expect(dashboard?.charts.points.map((point) => point.gradePct)).toEqual(
+      Array(13).fill(expect.closeTo(3)),
+    );
   });
 
   it("reports positive negative and zero smoothed grade while rejecting unsafe evidence", async () => {
     const repo = await seedActivities();
-    repo.upsertActivityDetail(
-      normalizeActivityDetail("111111", {
-        records: [
-          { elapsed_time_s: 0, distance: 0, altitude_m: 1000 },
-          { elapsed_time_s: 60, distance: 100, altitude_m: 1006 },
-          { elapsed_time_s: 120, distance: 200, altitude_m: 1012 },
-          { elapsed_time_s: 180, distance: 300, altitude_m: 1018 },
-          { elapsed_time_s: 240, distance: 400, altitude_m: 1012 },
-          { elapsed_time_s: 300, distance: 500, altitude_m: 1006 },
-          { elapsed_time_s: 360, distance: 600, altitude_m: 1000 },
-        ],
-      }),
-    );
-
-    expect(
+    const gradeOf = () =>
       repo
         .getActivityDashboardDetail("111111")
-        ?.charts.points.map((point) => point.gradePct),
-    ).toEqual([6, 6, 3, 0, -3, -6, -6]);
-
+        ?.charts.points.map((point) => point.gradePct);
+    const altitudes = [
+      1000, 1003, 1006, 1009, 1012, 1015, 1018, 1015, 1012, 1009, 1006, 1003,
+      1000,
+    ];
+    const records = (
+      overrides: Record<number, { distance?: number | null }> = {},
+    ) =>
+      altitudes.map((altitude_m, index) => ({
+        elapsed_time_s: index * 30,
+        distance: index * 50,
+        altitude_m,
+        ...overrides[index],
+      }));
     repo.upsertActivityDetail(
-      normalizeActivityDetail("111111", {
-        records: [
-          { elapsed_time_s: 0, distance: 0, altitude_m: 1000 },
-          { elapsed_time_s: 60, distance: 100, altitude_m: 1006 },
-          { elapsed_time_s: 120, distance: null, altitude_m: 1012 },
-          { elapsed_time_s: 180, distance: 300, altitude_m: 1018 },
-        ],
-      }),
+      normalizeActivityDetail("111111", { records: records() }),
     );
-    expect(
-      repo
-        .getActivityDashboardDetail("111111")
-        ?.charts.points.map((point) => point.gradePct),
-    ).toEqual([null, null, null, null]);
+    expect(gradeOf()).toEqual([6, 6, 6, 6, 4, 2, 0, -2, -4, -6, -6, -6, -6]);
 
     repo.upsertActivityDetail(
       normalizeActivityDetail("111111", {
-        records: [
-          { elapsed_time_s: 0, distance: 0, altitude_m: 1000 },
-          { elapsed_time_s: 60, distance: 100, altitude_m: 1006 },
-          { elapsed_time_s: 120, distance: 90, altitude_m: 1012 },
-          { elapsed_time_s: 180, distance: 300, altitude_m: 1018 },
-        ],
+        records: records({ 4: { distance: null } }),
       }),
     );
-    expect(
-      repo
-        .getActivityDashboardDetail("111111")
-        ?.charts.points.map((point) => point.gradePct),
-    ).toEqual([null, null, null, null]);
+    expect(gradeOf()?.slice(0, 8)).toEqual(Array(8).fill(null));
+
+    repo.upsertActivityDetail(
+      normalizeActivityDetail("111111", {
+        records: records({ 4: { distance: 90 } }),
+      }),
+    );
+    expect(gradeOf()?.slice(0, 7)).toEqual(Array(7).fill(null));
 
     repo.upsertActivityDetail(
       normalizeActivityDetail("111111", {
@@ -861,11 +848,7 @@ describe("activity dashboard repository and routes", () => {
         ],
       }),
     );
-    expect(
-      repo
-        .getActivityDashboardDetail("111111")
-        ?.charts.points.map((point) => point.gradePct),
-    ).toEqual([null, null]);
+    expect(gradeOf()).toEqual([null, null]);
   });
 
   it("labels sample-index-only chart timing instead of stretching it to activity duration", async () => {
@@ -1016,7 +999,7 @@ describe("activity dashboard repository and routes", () => {
         records: [
           { elapsed_time_s: 0, distance: 0, heart_rate_bpm: 130 },
           { elapsed_time_s: 30, distance: 90, heart_rate_bpm: 132 },
-          { elapsed_time_s: 70, distance: 210, heart_rate_bpm: 134 },
+          { elapsed_time_s: 60, distance: 180, heart_rate_bpm: 134 },
         ],
       }),
     );

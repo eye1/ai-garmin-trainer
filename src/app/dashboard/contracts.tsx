@@ -403,6 +403,7 @@ export type ActivityDashboardPayload = {
       pointCount: number;
       message: string;
     };
+    pauses?: Array<{ startSec: number; endSec: number }>;
     points: Array<{
       elapsedSec: number;
       sourceElapsedSec?: number;

@@ -462,6 +462,7 @@ export function ActivityView({
       onActiveSample: handleActiveSample,
       domainStartSec: activityDashboard.charts.domainStartSec,
       domainEndSec: activityDashboard.charts.domainEndSec,
+      pauses: activityDashboard.charts.pauses,
       selectedInterval: chartInterval,
       onEnlarge,
     };
