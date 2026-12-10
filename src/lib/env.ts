@@ -78,7 +78,6 @@ const optionalEnvSchema = z.object({
       "Summary character limit must be 1000–20000.",
     )
     .default("6000"),
-  LLM_DEBUG_TRACES: z.string().default("false"),
 });
 
 export type AppEnv = z.infer<typeof optionalEnvSchema>;
@@ -97,9 +96,7 @@ export function hasConfiguredSecret(value: string | undefined): boolean {
   return Boolean(configuredSecret(value));
 }
 
-export function isLlmDebugTraceEnabled(
-  _env: AppEnv = getOptionalEnv(),
-): boolean {
+export function isLlmDebugTraceEnabled(): boolean {
   return true;
 }
 

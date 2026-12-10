@@ -856,7 +856,6 @@ describe("chat route LLM tool orchestration", () => {
   beforeEach(() => {
     messages = [];
     selectedProvider = "deepseek";
-    delete process.env.LLM_DEBUG_TRACES;
     generateText.mockReset().mockImplementation(generateResponse);
     runGarminSync.mockClear();
     backfillActivityDetail.mockClear();
@@ -1001,27 +1000,6 @@ describe("chat route LLM tool orchestration", () => {
       providerCalls: expect.any(Array),
       toolSteps: [expect.objectContaining({ tool: "getSyncStatus" })],
     });
-    expect(messages.at(-1)?.grounding).toHaveProperty("debugTrace");
-  });
-
-  it("persists and returns bounded debug traces even when the env flag is false", async () => {
-    process.env.LLM_DEBUG_TRACES = "false";
-
-    const payload = await postChat(
-      "What is my sync status and detail coverage?",
-    );
-
-    expect(payload.llmDebugTracesEnabled).toBe(true);
-    expect(payload.assistant.grounding?.debugTrace).toMatchObject({
-      schemaVersion: 1,
-      provider: "deepseek",
-      model: "deepseek-chat",
-      providerCalls: expect.any(Array),
-      toolSteps: [expect.objectContaining({ tool: "getSyncStatus" })],
-    });
-    expect(JSON.stringify(payload.assistant.grounding?.debugTrace)).toContain(
-      "getSyncStatus",
-    );
     expect(payload.assistant.content).not.toContain("Tool step");
     expect(messages.at(-1)?.grounding).toHaveProperty("debugTrace");
   });
