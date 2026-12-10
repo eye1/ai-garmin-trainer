@@ -29,7 +29,6 @@ const f = vi.hoisted(() => ({
     assessments: [],
     availableSets: [],
   })),
-  bindWeekly: vi.fn(),
   counts: vi.fn(),
   details: vi.fn(),
   orchestrate:
@@ -47,7 +46,6 @@ vi.mock("@/lib/chat/title-adapter", () => ({
 vi.mock("@/lib/weekly/composition", () => ({
   weekly: {
     context: f.weeklyContext,
-    bindDisplayed: f.bindWeekly,
     read: f.weeklyRead,
     readKpis: f.weeklyKpis,
   },
@@ -321,7 +319,6 @@ describe("chat application production wiring", () => {
       "context",
       expect.stringContaining("device-local"),
     );
-    expect(f.bindWeekly).not.toHaveBeenCalled();
     expect(f.orchestrate.mock.calls[0][0].system).toHaveProperty(
       "context",
       expect.not.stringContaining("exact pending draft"),
@@ -549,7 +546,6 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
         expect(list.at(-1)).toMatchObject({
           contextWindow: 2,
           historyLimit: 40,
-          memoryProposal: { status: "none" },
           assistantMessage: { grounding: { debugTrace } },
         });
       } else {
@@ -558,7 +554,6 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
           historyLimit: 40,
           toolEvidence: { summary: "local facts" },
           toolSteps: [],
-          memoryProposal: { status: "none" },
           assistant: {
             content: result().text,
             createdAt: "2026-09-21T10:00:00.000Z",

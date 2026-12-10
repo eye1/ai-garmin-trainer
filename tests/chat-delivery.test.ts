@@ -105,7 +105,6 @@ it("emits all final deltas before requesting completion and done after completio
     const response = streamingResponse({
       ...turn,
       debugTraceEnabled: true,
-      memoryProposal: { status: "none" },
       requestSignal: new AbortController().signal,
     });
     await response.text();
@@ -155,7 +154,6 @@ it("does not complete when enqueue/encoding fails during delta delivery", async 
     const response = streamingResponse({
       ...turn,
       debugTraceEnabled: false,
-      memoryProposal: { status: "none" },
       requestSignal: new AbortController().signal,
     });
     const body = await response.text();
@@ -190,7 +188,6 @@ it("suppresses invalidated undelivered prose while reporting only actual complet
     },
     abandon,
     debugTraceEnabled: false,
-    memoryProposal: { status: "none" },
     requestSignal: new AbortController().signal,
   });
   const text = await response.text();

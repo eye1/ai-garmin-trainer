@@ -86,7 +86,6 @@ it.each(["JSON", "NDJSON"])(
         : streamingResponse({
             ...turn,
             debugTraceEnabled: false,
-            memoryProposal: { status: "none" },
             requestSignal: new AbortController().signal,
           });
     const body = await response.text();
@@ -153,7 +152,6 @@ it.each(["JSON", "NDJSON"])(
         : streamingResponse({
             ...turn,
             debugTraceEnabled: false,
-            memoryProposal: { status: "none" },
             requestSignal: new AbortController().signal,
           });
     const body = await response.text();

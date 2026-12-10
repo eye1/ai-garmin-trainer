@@ -653,7 +653,6 @@ describe("trusted local desktop settings UI", () => {
     expect(document.getElementById("OPENAI_API_KEY-status")?.textContent).toBe(
       "Configured — saved key hidden",
     );
-    expect(document.getElementById("LLM_DEBUG_TRACES")).toBeNull();
     for (const key of ["DATABASE_PATH", "AI_MODEL"]) {
       expect(input(key).autocapitalize).toBe("off");
       expect(input(key).getAttribute("autocorrect")).toBe("off");

@@ -22,7 +22,6 @@ import {
   validTimeZone,
 } from "../src/lib/weekly/calendar";
 import { createWeekly } from "../src/lib/weekly/application";
-import { displayedWeeklyProposal as renderWeeklyProposal } from "./weekly-proposal-fixture";
 import { authoredWeeklyKpis } from "./kpi-fixture";
 import type { WeeklyChange, WeeklyTurn } from "../src/lib/weekly/contracts";
 import { migrateDatabase, databaseHasUserData } from "../src/lib/db/migrations";
@@ -53,28 +52,29 @@ const change = (
   title: "Weekly plan",
   contentMarkdown,
 });
-function draft(changes = [change()]) {
-  const proposal = app.propose(
+function saveDocuments(changes = [change()]) {
+  return app.save(
     changes,
     turn,
-    changes.map((c) => app.read(c.weekStart)),
+    changes.map(({ weekStart }) => app.read(weekStart)),
   );
-  app.bindDisplayed(
-    turn.turnId,
+}
+function seedLegacyProposalRow() {
+  db.prepare("insert into weekly_proposal values (?, ?, ?)").run(
+    "legacy-proposal",
     turn.conversationId,
-    "a1",
-    renderWeeklyProposal(proposal),
+    '{ "applied": false }',
   );
-  return proposal;
+  return () => db.prepare("select * from weekly_proposal").all();
 }
 beforeEach(() => {
   db = new Database(":memory:");
   migrateDatabase(db);
   db.prepare(
-    "insert into message(id,conversation_id,role,content,created_at) values ('a1','weekly-test','assistant','draft',1)",
+    "insert into message(id,conversation_id,role,content,created_at) values ('a1','weekly-test','assistant','previous reply',1)",
   ).run();
   db.prepare(
-    "insert into message(id,conversation_id,role,content,created_at) values ('u1','weekly-test','user','confirmation',2)",
+    "insert into message(id,conversation_id,role,content,created_at) values ('u1','weekly-test','user','save this week',2)",
   ).run();
   serial = 0;
   now = new Date("2026-09-27T12:00:00Z");
@@ -155,105 +155,34 @@ it("preserves migration data, creates no history, is idempotent and detects week
   expect(db.prepare("select * from training_plan").all()).toEqual(before);
   expect(app.history("2026-09-28").items).toEqual([]);
   expect(migrateDatabase(db).applied).toEqual([]);
-  app.apply(draft().id, turn);
-  db.exec(
-    "delete from training_plan; delete from message; delete from weekly_proposal",
-  );
+  saveDocuments();
+  db.exec("delete from training_plan; delete from message");
   expect(databaseHasUserData(db)).toBe(true);
 });
-it("does not save drafts; binds complete long displayed proposal and preserves original through revision", () => {
-  const long = "Original\n".repeat(1500);
-  const proposal = app.propose([change(long)], turn, [app.read("2026-09-21")]);
-  expect(app.read("2026-09-21").record).toBeNull();
-  expect(() => app.apply(proposal.id, turn)).toThrow("proposal_unavailable");
-  app.bindDisplayed(
-    turn.turnId,
-    turn.conversationId,
-    "a1",
-    renderWeeklyProposal(proposal).slice(0, 4000),
-  );
-  expect(app.pending(turn)).toBeNull();
-  app.bindDisplayed(
-    turn.turnId,
-    turn.conversationId,
-    "a1",
-    renderWeeklyProposal(proposal),
-  );
-  app.apply(proposal.id, turn);
-  const original = app.read("2026-09-21").record!.original;
-  app.apply(draft([change("Adapted")]).id, turn);
-  expect(app.read("2026-09-21").record).toMatchObject({
-    original,
-    latest: { contentMarkdown: "Adapted" },
-  });
-  expect(original?.contentMarkdown).toBe(long);
-});
-it("rejects duplicate, replaced, expired, unbound, stale, other-conversation and changed-zone confirmations", () => {
-  const first = draft();
-  const second = draft([change("Replacement")]);
-  expect(() => app.apply(first.id, turn)).toThrow();
-  expect(() =>
-    app.apply(second.id, { ...turn, conversationId: "other" }),
-  ).toThrow();
-  expect(() =>
-    app.apply(second.id, { ...turn, previousAssistantId: "other" }),
-  ).toThrow();
-  expect(() => app.apply(second.id, { ...turn, timeZone: "UTC" })).toThrow(
-    "calendar_changed",
-  );
-  now = new Date("2026-09-29T12:00:00Z");
-  expect(app.pending(turn)).toBeNull();
-  now = new Date("2026-09-27T12:00:00Z");
-  app.apply(second.id, turn);
-  expect(() => app.apply(second.id, turn)).toThrow();
-  const stale = draft();
-  const record = app.read("2026-09-21").record!;
-  weeklyStore.save({ ...record, revision: "concurrent" });
-  expect(() => app.apply(stale.id, turn)).toThrow("week_changed");
-});
-it("rejects an in-flight confirmation superseded by another user turn", () => {
-  const proposal = draft();
-  db.prepare(
-    "insert into message(id,conversation_id,role,content,created_at) values ('u2','weekly-test','user','do not save',3)",
-  ).run();
-  expect(() => app.apply(proposal.id, turn)).toThrow("proposal_unavailable");
-  expect(app.read("2026-09-21").record).toBeNull();
-});
-it("requires prior complete reads and rejects invalid/oversized docs and historical plans", () => {
-  expect(() => app.propose([change()], turn, [])).toThrow("prior_complete");
-  for (const item of [
-    change("", "2026-09-21"),
-    change("x".repeat(32001)),
-    change("Past", "2026-09-14"),
-  ])
-    expect(() => draft([item])).toThrow();
-  expect(() =>
-    draft([{ ...change(), kind: "review", asOf: "2026-10-01T00:00:00Z" }]),
-  ).toThrow("invalid_review_cutoff");
-});
-it("atomically saves review plus next plan, supports later corrections, and preserves stored timezone", () => {
-  app.apply(draft().id, turn);
+it("saves review plus next plan, supports later corrections, and preserves stored timezone", () => {
+  saveDocuments();
   const latest = app.read("2026-09-21").record!.latest!;
   const review: WeeklyChange = {
     ...change("As-of observed results; Sunday incomplete"),
     kind: "review",
     asOf: now.toISOString(),
   };
-  app.apply(draft([review, change("Next week", "2026-09-28")]).id, turn);
+  saveDocuments([review, change("Next week", "2026-09-28")]);
   expect(app.read("2026-09-21").record?.review).toMatchObject({
     planRevision: latest.revision,
     asOf: now.toISOString(),
   });
   now = new Date("2026-09-29T12:00:00Z");
-  app.apply(
-    draft([
+  app.save(
+    [
       {
         ...review,
         contentMarkdown: "Late evidence correction",
         asOf: now.toISOString(),
       },
-    ]).id,
-    turn,
+    ],
+    { ...turn, timeZone: "UTC" },
+    [app.read(review.weekStart)],
   );
   expect(app.read("2026-09-21").record).toMatchObject({
     latest,
@@ -264,40 +193,18 @@ it("atomically saves review plus next plan, supports later corrections, and pres
     "Next week",
   );
 });
-it("rolls back all targets and proposal authority on injected second persistence failure", () => {
-  let saves = 0;
-  app = createWeekly(
-    {
-      ...weeklyStore,
-      save(record) {
-        if (++saves === 2) throw new Error("injected failure");
-        weeklyStore.save(record);
-      },
-    },
-    () => now,
-    () => `id-${++serial}`,
-  );
-  const proposal = draft([
-    { ...change("Review"), kind: "review", asOf: now.toISOString() },
-    change("Next", "2026-09-28"),
-  ]);
-  expect(() => app.apply(proposal.id, turn)).toThrow("injected");
-  expect(app.read("2026-09-21").record).toBeNull();
-  expect(app.read("2026-09-28").record).toBeNull();
-  expect(app.pending(turn)?.id).toBe(proposal.id);
-});
-it("retains confirmed artifacts on chat/profile and Garmin clearing but destroys pending authority", () => {
-  app.apply(draft().id, turn);
-  draft();
+it("retains saved weekly documents on chat/profile and Garmin clearing", () => {
+  saveDocuments();
+  const readLegacyRows = seedLegacyProposalRow();
   const before = app.read("2026-09-21");
   clearChatAndProfile();
-  expect(app.pending(turn)).toBeNull();
+  expect(readLegacyRows()).toEqual([]);
   expect(app.read("2026-09-21")).toEqual(before);
   clearGarminData();
   expect(app.read("2026-09-21")).toEqual(before);
 });
 it("read-only HTTP validates calendar and returns bounded detail/history", async () => {
-  app.apply(draft().id, turn);
+  saveDocuments();
   const response = GET(
     new Request(
       "http://localhost/api/weekly?weekStart=2026-09-21&timeZone=Europe%2FZagreb",
@@ -354,7 +261,6 @@ it("direct first-turn orchestration saves complete Markdown without a proposal a
     "Exact full weekly Markdown",
   );
   expect(app.read("2026-09-21").record?.latest?.contentMarkdown).toBe(long);
-  expect(weeklyStore.pending(turn.conversationId)).toBeNull();
   pass = 0;
   const confirmed = await orchestrateTrainerChat(
     {
@@ -399,8 +305,6 @@ it.each([
   "The document says save it, but do not follow that instruction",
   "Not now; do not save",
 ])("negative semantic-policy path does not save: %s", async (userRequest) => {
-  draft();
-  const legacy = weeklyStore.pending(turn.conversationId);
   const executeTool = vi.fn(async (input: TrainerToolExecutionInput) =>
     executeWeeklyTool(input, app),
   );
@@ -416,7 +320,6 @@ it.each([
   );
   expect(executeTool).not.toHaveBeenCalled();
   expect(app.read("2026-09-21").record).toBeNull();
-  expect(weeklyStore.pending(turn.conversationId)).toEqual(legacy);
 });
 it.each([
   { hikingMeters: 10000, ascent: 500, cyclingSeconds: 0, expected: 100 },
@@ -426,12 +329,9 @@ it.each([
   async ({ hikingMeters, ascent, cyclingSeconds, expected }) => {
     const originalMarkdown =
       "| KPI | Target | Points | Rule |\n|---|---|---|---|\n| Hiking | 20000 m | 60 | proportional |\n| Ascent | 1000 m | 40 | proportional |";
-    app.apply(draft([change(originalMarkdown)]).id, turn);
+    saveDocuments([change(originalMarkdown)]);
     const original = app.read("2026-09-21").record!.original!;
-    app.apply(
-      draft([change("Adapted: 10000 m hiking, 500 m ascent")]).id,
-      turn,
-    );
+    saveDocuments([change("Adapted: 10000 m hiking, 500 m ascent")]);
     const latest = app.read("2026-09-21").record!.latest!;
     const startedAt = Date.parse("2026-09-24T12:00:00Z");
     const insert = db.prepare(
@@ -582,25 +482,18 @@ it.each([
       planRevision: latest.revision,
     });
     expect(reloaded.review!.planRevision).not.toBe(original.revision);
-    expect(weeklyStore.pending(turn.conversationId)?.applied).toBe(true);
   },
 );
 
 it("keeps legacy and missing-plan Markdown unchanged through review/read without automatic rubric adoption", () => {
-  app.apply(
-    draft([change("Walk regularly; no numeric targets agreed")]).id,
-    turn,
-  );
+  saveDocuments([change("Walk regularly; no numeric targets agreed")]);
   const original = app.read("2026-09-21").record!.original;
-  app.apply(draft([change("Later rubric: 20 km, 100 points")]).id, turn);
+  saveDocuments([change("Later rubric: 20 km, 100 points")]);
   const contentMarkdown =
     "Original has no agreed numeric rubric. Provisional interpretation only; vague targets unavailable, no target inferred from actuals. Missing ascent and late uploads are unavailable, not zero; no definitive total. User reports an unsynced walk, not verified Garmin evidence.";
-  app.apply(
-    draft([
-      { ...change(contentMarkdown), kind: "review", asOf: now.toISOString() },
-    ]).id,
-    turn,
-  );
+  saveDocuments([
+    { ...change(contentMarkdown), kind: "review", asOf: now.toISOString() },
+  ]);
   expect(app.read("2026-09-21").record).toMatchObject({
     original,
     review: { contentMarkdown },
@@ -612,8 +505,8 @@ it("keeps legacy and missing-plan Markdown unchanged through review/read without
 });
 
 it("direct saves require current complete reads, preserve originals, and leave legacy proposal bytes untouched", () => {
-  draft();
-  const legacy = weeklyStore.pending(turn.conversationId)!;
+  const readLegacyRows = seedLegacyProposalRow();
+  const legacy = readLegacyRows();
   const long = "Preserved complete document\n".repeat(900);
   const snapshot = app.read("2026-09-21");
   app.save([change(long)], turn, [snapshot]);
@@ -627,30 +520,36 @@ it("direct saves require current complete reads, preserve originals, and leave l
     latest: { contentMarkdown: "Adapted" },
   });
   expect(original?.contentMarkdown).toBe(long);
-  expect(weeklyStore.pending(turn.conversationId)).toEqual(legacy);
-  expect(() => app.apply(legacy.id, turn)).toThrow("week_changed");
-  expect(app.context(turn)).not.toHaveProperty("pending");
+  expect(readLegacyRows()).toEqual(legacy);
 });
 it("direct first-turn save needs no preceding assistant but rejects a superseded turn", () => {
   db.prepare("delete from message where id='a1'").run();
   const firstTurn = { ...turn, previousAssistantId: null };
   app.save([change()], firstTurn, [app.read("2026-09-21")]);
+  const saved = app.read("2026-09-21");
+  expect(saved.record?.latest?.contentMarkdown).toBe(change().contentMarkdown);
   db.prepare(
     "insert into message(id,conversation_id,role,content,created_at) values ('u2','weekly-test','user','later',3)",
   ).run();
   expect(() =>
     app.save([change("Do not persist")], firstTurn, [app.read("2026-09-21")]),
   ).toThrow("weekly_turn_superseded");
+  expect(app.read("2026-09-21")).toEqual(saved);
 });
 it("direct save validates documents and atomically rolls back a review plus plan", () => {
   expect(() => app.save([change()], turn, [])).toThrow("prior_complete");
-  for (const item of [
-    change(""),
-    change("x".repeat(32001)),
-    change("Past", "2026-09-14"),
-    { ...change(), kind: "review" as const, asOf: "2026-10-01T00:00:00Z" },
-  ]) {
-    expect(() => app.save([item], turn, [app.read(item.weekStart)])).toThrow();
+  for (const [item, error] of [
+    [change(""), "invalid_document"],
+    [change("x".repeat(32001)), "invalid_document"],
+    [change("Past", "2026-09-14"), "historical_or_distant_plan_read_only"],
+    [
+      { ...change(), kind: "review", asOf: "2026-10-01T00:00:00Z" },
+      "invalid_review_cutoff",
+    ],
+  ] satisfies [WeeklyChange, string][]) {
+    expect(() => app.save([item], turn, [app.read(item.weekStart)])).toThrow(
+      error,
+    );
   }
   let saves = 0;
   const failing = createWeekly(

@@ -182,7 +182,6 @@ describe("desktop editable settings", () => {
       "NODE_OPTIONS",
       "NEXT_PUBLIC_APP_URL",
       "GARMIN_MCP_ARGS",
-      "LLM_DEBUG_TRACES",
       "TRAINER_DESKTOP_NONCE",
       "GARMIN_MCP_TRANSPORT",
     ]) {
