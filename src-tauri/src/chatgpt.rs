@@ -169,6 +169,7 @@ fn read_helper(stdout: impl Read, open: impl FnOnce(&str) -> bool) -> Option<Vec
     let opened = frame.kind == "browser"
         && crate::system_open::authorization_url(&frame.url)
         && open(&frame.url);
+    // SAFETY: This is an exclusive String borrow; replacing every byte with NUL preserves UTF-8.
     unsafe { frame.url.as_bytes_mut().fill(0) };
     if !opened {
         return None;

@@ -14,7 +14,7 @@ import {
   lowerBaseline,
   unexemptedComments,
 } from "../scripts/check-comments.mjs";
-import { scanComments } from "../scripts/comment-scanner.mjs";
+import { scanComments, scanRustSafety } from "../scripts/comment-scanner.mjs";
 
 const checker = path.resolve("scripts/check-comments.mjs");
 const roots = [];
@@ -100,6 +100,84 @@ describe("comment scanner", () => {
       "/* in */",
       "// yes",
     ]);
+  });
+});
+
+describe("Rust safety notes", () => {
+  it("finds blocks, impls and function declarations even in disabled cfgs or tests", () => {
+    const source = [
+      "#[cfg(test)] mod tests {",
+      "  #[cfg(any())] fn sample() {",
+      "    let value = unsafe { read() };",
+      "  }",
+      "  unsafe impl Send for Handle {}",
+      '  pub unsafe extern "C" fn call() {}',
+      "}",
+    ].join("\n");
+    expect(scanRustSafety(source).missing).toEqual([
+      { line: 3, kind: "block" },
+      { line: 5, kind: "impl" },
+      { line: 6, kind: "fn" },
+    ]);
+  });
+
+  it("accepts direct, multiline, and attribute-separated notes and Safety docs", () => {
+    const source = [
+      "// SAFETY: The handle stays open.",
+      "// The caller owns it for the duration of this call.",
+      "#[cfg(any(",
+      '  windows, target_os = "macos"',
+      "))]",
+      "#[allow(dead_code)]",
+      "unsafe impl Send for Handle {}",
+      "#[cfg(test)]",
+      "// SAFETY: The write is single-threaded.",
+      "unsafe { write() };",
+      "/// # Safety",
+      "///",
+      "/// The caller must pass a live pointer.",
+      "#[cfg(test)]",
+      "pub unsafe fn call() {}",
+    ].join("\n");
+    expect(scanRustSafety(source).missing).toEqual([]);
+    expect(scanRustSafety(source).docNotes.size).toBe(3);
+  });
+
+  it("does not borrow a note across a blank line, code, or a second unsafe site", () => {
+    const source = [
+      "// SAFETY: live pointer.",
+      "",
+      "unsafe { read() };",
+      "// SAFETY: live pointer.",
+      "let unrelated = 1;",
+      "unsafe { read() };",
+      "// SAFETY: live pointer.",
+      "unsafe { read() }; unsafe { write() };",
+      "/// # Safety",
+      "unsafe fn empty_docs() {}",
+      "// SAFETY:  ",
+      "unsafe impl Sync for Handle {}",
+    ].join("\n");
+    expect(scanRustSafety(source).missing).toEqual([
+      { line: 3, kind: "block" },
+      { line: 6, kind: "block" },
+      { line: 8, kind: "block" },
+      { line: 10, kind: "fn" },
+      { line: 12, kind: "impl" },
+    ]);
+  });
+
+  it("ignores literals, nested comments, raw identifiers, extern blocks and function pointer types", () => {
+    const source = [
+      'const _: &str = "unsafe { ignored() }";',
+      'const _: &[u8] = br############"unsafe impl Foo for Baz {}"############;',
+      "/* outer /* unsafe fn hidden() {} */ */",
+      "fn r#unsafe() {}",
+      "fn áunsafe() {}",
+      'unsafe extern "C" { fn c_call(); }',
+      'type Handler = unsafe extern "C" fn();',
+    ].join("\n");
+    expect(scanRustSafety(source).missing).toEqual([]);
   });
 });
 
@@ -230,6 +308,26 @@ describe("command", () => {
     const failing = run(repository({ "a.ts": "const a = 1;\n// new\n" }, {}));
     expect(failing.status).toBe(1);
     expect(failing.stderr).toContain("a.ts:2: comment not allowed");
+  });
+
+  it("checks exact native source scope and exempts a real Safety doc section", () => {
+    const name = "src-tauri/src/check.rs";
+    const good = repository(
+      {
+        [name]:
+          "/// # Safety\n/// The caller owns the pointer.\nunsafe fn call() {}\n",
+        "src-tauri/tests/other.rs": "unsafe fn outside() {}\n",
+      },
+      {},
+    );
+    expect(run(good).status).toBe(0);
+    const missing = run(
+      repository({ [name]: "#[cfg(any())]\nunsafe fn call() {}\n" }, {}),
+    );
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toMatch(
+      /src-tauri\/src\/check\.rs:2: rust-safety-note: add .*# Safety/,
+    );
   });
 
   it("lowers the baseline in place and keeps the check green", () => {

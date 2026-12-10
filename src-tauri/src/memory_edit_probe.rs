@@ -56,6 +56,7 @@ pub fn copy_authored_summary(window: &tauri::WebviewWindow, run_id: &str) -> Res
         let expected = expected.clone();
         let (tx, rx) = mpsc::sync_channel(1);
         window.with_webview(move |_| {
+            // SAFETY: Tauri queues on the AppKit thread; the system pasteboard stays live during its changeCount query.
             let result = unsafe {
                 let board: *mut AnyObject = msg_send![class!(NSPasteboard), generalPasteboard];
                 let count: isize = msg_send![board, changeCount];

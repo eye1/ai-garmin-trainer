@@ -2,7 +2,11 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMMENT_EXTENSIONS, scanComments } from "./comment-scanner.mjs";
+import {
+  COMMENT_EXTENSIONS,
+  scanComments,
+  scanRustSafety,
+} from "./comment-scanner.mjs";
 
 export const BASELINE_PATH = "scripts/comment-baseline.json";
 const MAX_REPORTED = 40;
@@ -35,7 +39,7 @@ function isDirective(comment, lineNumber) {
   return TOOL_DIRECTIVES.some((pattern) => pattern.test(body));
 }
 
-export function unexemptedComments(files) {
+export function unexemptedComments(files, rustDocs = {}) {
   const scanned = scanComments(files);
   const result = {};
   for (const [name, comments] of Object.entries(scanned)) {
@@ -43,6 +47,7 @@ export function unexemptedComments(files) {
     const kept = [];
     let safetyEnd = -2;
     for (const comment of comments) {
+      if (rustDocs[name]?.has(comment.start)) continue;
       const standalone = lines[comment.line - 1].trimStart().startsWith("//");
       if (
         name.endsWith(".rs") &&
@@ -123,7 +128,19 @@ function main() {
   const baseline = JSON.parse(
     readFileSync(path.join(root, BASELINE_PATH), "utf8"),
   );
-  const found = unexemptedComments(readSources(root, trackedSources(root)));
+  const files = readSources(root, trackedSources(root));
+  const safetyProblems = [];
+  const rustDocs = {};
+  for (const [name, text] of Object.entries(files)) {
+    if (!name.startsWith("src-tauri/src/") || !name.endsWith(".rs")) continue;
+    const { missing, docNotes } = scanRustSafety(text);
+    rustDocs[name] = docNotes;
+    for (const { line, kind } of missing)
+      safetyProblems.push(
+        `${name}:${line}: rust-safety-note: add a preceding // SAFETY: <invariant> for this unsafe ${kind}${kind === "fn" ? " (or a # Safety doc section)" : ""}`,
+      );
+  }
+  const found = unexemptedComments(files, rustDocs);
   if (lower) {
     const lowered = lowerBaseline(found, baseline);
     writeFileSync(
@@ -131,10 +148,13 @@ function main() {
       `${JSON.stringify(lowered, null, 2)}\n`,
     );
   }
-  const problems = compareToBaseline(
-    found,
-    lower ? lowerBaseline(found, baseline) : baseline,
-  );
+  const problems = [
+    ...safetyProblems,
+    ...compareToBaseline(
+      found,
+      lower ? lowerBaseline(found, baseline) : baseline,
+    ),
+  ];
   for (const problem of problems.slice(0, MAX_REPORTED)) console.error(problem);
   if (problems.length > MAX_REPORTED)
     console.error(`... ${problems.length - MAX_REPORTED} more`);

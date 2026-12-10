@@ -86,6 +86,7 @@ pub struct Killer {
 impl Killer {
     pub fn terminate(&self) {
         #[cfg(unix)]
+        // SAFETY: The child PID names its process group; kill takes only that integer group and a valid signal number.
         unsafe {
             libc::kill(-self.group, libc::SIGTERM);
         }
@@ -94,6 +95,7 @@ impl Killer {
     }
     pub fn kill(&self) {
         #[cfg(unix)]
+        // SAFETY: The supervised child created this process group; SIGKILL and the group ID are by-value arguments.
         unsafe {
             libc::kill(-self.group, libc::SIGKILL);
         }
@@ -177,13 +179,17 @@ mod windows {
     };
 
     fn job() -> io::Result<OwnedHandle> {
+        // SAFETY: Null requests default security attributes and a new unnamed job; no user buffers are passed.
         let handle = unsafe { CreateJobObjectW(null(), null()) };
         if handle.is_null() {
             return Err(io::Error::last_os_error());
         }
+        // SAFETY: A successful CreateJobObjectW result is new and not yet owned by another Rust value.
         let job = unsafe { OwnedHandle::from_raw_handle(handle as _) };
+        // SAFETY: These limit fields are integer counters and flags; their zero bit patterns are valid.
         let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { zeroed() };
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        // SAFETY: job holds the handle, and limits points to initialized storage of the stated Win32 record size.
         if unsafe {
             SetInformationJobObject(
                 handle,
@@ -198,30 +204,38 @@ mod windows {
         Ok(job)
     }
     fn resume(pid: u32) -> io::Result<()> {
+        // SAFETY: TH32CS_SNAPTHREAD requests the thread list; the ignored process ID is zero and no pointers are passed.
         let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
         if snapshot == INVALID_HANDLE_VALUE {
             return Err(io::Error::last_os_error());
         }
+        // SAFETY: The invalid sentinel was rejected; this OwnedHandle takes the fresh snapshot exactly once.
         let snapshot = unsafe { OwnedHandle::from_raw_handle(snapshot as _) };
+        // SAFETY: THREADENTRY32 contains integer fields; set dwSize before passing the valid zeroed record to Win32.
         let mut entry: THREADENTRY32 = unsafe { zeroed() };
         entry.dwSize = size_of::<THREADENTRY32>() as u32;
         let mut threads = Vec::new();
         let mut more =
+            // SAFETY: The snapshot stays open and entry is correctly sized writable storage with dwSize set.
             unsafe { Thread32First(snapshot.as_raw_handle() as HANDLE, &mut entry) } != 0;
         while more {
             if entry.th32OwnerProcessID == pid {
                 threads.push(entry.th32ThreadID);
             }
+            // SAFETY: The borrowed snapshot is alive and entry is the live writable thread-enumeration record.
             more = unsafe { Thread32Next(snapshot.as_raw_handle() as HANDLE, &mut entry) } != 0;
         }
         let [thread] = threads[..] else {
             return Err(io::Error::other("unexpected suspended thread set"));
         };
+        // SAFETY: The thread ID came from enumeration and OpenThread takes only integers.
         let handle = unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, thread) };
         if handle.is_null() {
             return Err(io::Error::last_os_error());
         }
+        // SAFETY: OpenThread returned a non-null handle with suspend/resume access; it has not been closed.
         let resumed = unsafe { ResumeThread(handle) };
+        // SAFETY: The raw thread handle is uniquely owned here and is closed exactly once after ResumeThread.
         unsafe { CloseHandle(handle) };
         if resumed == u32::MAX {
             return Err(io::Error::last_os_error());
@@ -233,6 +247,7 @@ mod windows {
         let mut child = command
             .creation_flags(CREATE_SUSPENDED | CREATE_NO_WINDOW)
             .spawn()?;
+        // SAFETY: job and the suspended child own live handles until assignment returns.
         let assigned = unsafe {
             AssignProcessToJobObject(
                 job.as_raw_handle() as HANDLE,
@@ -252,12 +267,14 @@ mod windows {
         Ok((child, job))
     }
     pub fn terminate(job: &OwnedHandle) {
+        // SAFETY: The OwnedHandle keeps the job object live throughout this operation.
         unsafe {
             TerminateJobObject(job.as_raw_handle() as HANDLE, 1);
         }
     }
     pub fn share(child: &Child, job: &OwnedHandle) -> io::Result<()> {
         let mut duplicate: HANDLE = null_mut();
+        // SAFETY: The live job and child handles stay borrowed and duplicate is writable; the new handle is in the child.
         if unsafe {
             DuplicateHandle(
                 GetCurrentProcess(),
@@ -313,6 +330,7 @@ mod tests {
 
     #[cfg(unix)]
     fn alive(pid: u32) -> bool {
+        // SAFETY: Signal zero queries a PID without delivering a signal; no pointer is passed.
         unsafe { libc::kill(pid as i32, 0) == 0 }
     }
     #[cfg(windows)]
@@ -321,12 +339,15 @@ mod tests {
         use windows_sys::Win32::System::Threading::{
             GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
         };
+        // SAFETY: OpenProcess receives only the scalar PID and a read-only query access mask.
         let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
         if handle.is_null() {
             return false;
         }
         let mut code = 0u32;
+        // SAFETY: The successful OpenProcess handle is still live and code is writable u32 storage.
         let ok = unsafe { GetExitCodeProcess(handle, &mut code) } != 0;
+        // SAFETY: This test owns the unwrapped process handle and closes it once after the query.
         unsafe { CloseHandle(handle) };
         ok && code == STILL_ACTIVE as u32
     }

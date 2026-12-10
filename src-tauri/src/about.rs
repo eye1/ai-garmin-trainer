@@ -56,6 +56,7 @@ pub(crate) fn bundle_metadata(app: &tauri::AppHandle) -> Result<Metadata, String
         .and_then(|root| std::fs::read(root.join("provenance.json")).ok())
         .and_then(|bytes| build_label(&bytes))
         .unwrap_or_else(|| "Unavailable".into());
+    // SAFETY: NSBundle supplies the live main bundle; these fixed Info.plist keys are strings.
     unsafe {
         let bundle: *mut AnyObject = msg_send![class!(NSBundle), mainBundle];
         Ok(Metadata {
@@ -81,6 +82,7 @@ pub(crate) fn document(url: &tauri::Url) -> bool {
 #[cfg(target_os = "macos")]
 pub(crate) fn activation_policy() -> isize {
     use objc2::{class, msg_send, runtime::AnyObject};
+    // SAFETY: Callers run on the AppKit thread and query the process-owned NSApplication singleton.
     unsafe {
         let application: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
         msg_send![application, activationPolicy]

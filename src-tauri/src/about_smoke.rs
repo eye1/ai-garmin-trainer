@@ -54,9 +54,6 @@ fn evaluate(window: &tauri::WebviewWindow, action: &Action) -> Result<Observatio
     let (tx, rx) = mpsc::sync_channel(1);
     window
         .with_webview(move |webview| {
-            // SAFETY: AppKit policy is read on the WebView's main thread.
-            // Only the existing operator-authorized presentNaming route makes
-            // an isolated ordinary process Regular (0); quiet runs are Accessory.
             let policy = crate::about::activation_policy();
             if activates_browser && !browser_allowed(&Action::Repository, policy) {
                 let _ = tx.try_send(Err(

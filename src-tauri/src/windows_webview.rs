@@ -144,6 +144,7 @@ mod tests {
     }
     #[test]
     fn memory_stream_is_exact_and_bounded_before_allocation() {
+        // SAFETY: A null HGLOBAL asks COM to allocate a new owned stream; the test uses it on this thread until drop.
         unsafe {
             let stream = CreateStreamOnHGlobal(HGLOBAL::default(), true).unwrap();
             assert!(stream_png(&stream).is_err());
