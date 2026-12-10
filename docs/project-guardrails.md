@@ -16,7 +16,7 @@ Exempt, in this exact functional form only:
 - `@public <reason>` for Knip dynamic contracts;
 - `# noqa: <code>` with an optional reason and `# fmt: skip|off|on`;
 - `/* turbopackIgnore: true */`;
-- `// SAFETY: <reason>` on Rust `unsafe`, with its continuation lines.
+- Every Rust `unsafe` block, impl and function in `src-tauri/src` needs a preceding `// SAFETY: <invariant>` note (with continuation lines), or a `# Safety` doc section for an unsafe function. [`npm run comments`](../scripts/check-comments.mjs) checks all configurations, including tests.
 
 A new exemption needs a tool that reads the comment, and is added to `scripts/check-comments.mjs`, its tests and this list.
 

@@ -54,6 +54,7 @@ fn probe_viewport(
         .with_webview(move |webview| {
             let completion =
                 block2::RcBlock::new(move |result: *mut AnyObject, error: *mut AnyObject| {
+                    // SAFETY: The WebKit callback supplies live objects on its thread; copy UTF-8 only from a checked NSString.
                     let value = unsafe {
                         let is_string: bool =
                             !result.is_null() && msg_send![result, isKindOfClass: class!(NSString)];
@@ -73,6 +74,7 @@ fn probe_viewport(
                     };
                     let _ = tx.try_send(value);
                 });
+            // SAFETY: Tauri provides the live WKWebView on its thread; the CString lives through dispatch and WebKit copies the block.
             unsafe {
                 let view = webview.inner().cast::<AnyObject>();
                 let text: *mut AnyObject =

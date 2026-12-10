@@ -12,7 +12,7 @@ const TS_KINDS = new Map([
 ]);
 
 const C_LIKE = new Map([
-  [".rs", scanRust],
+  [".rs", (text) => scanRust(text).found],
   [".swift", scanSwift],
   [".css", scanCss],
 ]);
@@ -144,37 +144,145 @@ function rawStringEnd(text, index, prefixLength) {
   return end === -1 ? text.length : end + close.length;
 }
 
-function scanRust(text) {
+function scanRust(text, keepTokens = false) {
   const { found, add } = collector(text);
-  const isIdentifier = (c) => c !== undefined && /[A-Za-z0-9_]/.test(c);
+  const lineAt = lineLocator(text);
+  const tokens = [];
+  const identifier = /(?:r#)?[\p{XID_Start}_][\p{XID_Continue}]*/uy;
+  const rawString = /(?:[bc])?r#*"/y;
   let i = 0;
   while (i < text.length) {
+    const start = i;
     const c = text[i];
-    if (text.startsWith("//", i)) {
-      const end = lineEnd(text, i);
-      add(i, end);
-      i = end;
+    let value = c;
+    rawString.lastIndex = i;
+    identifier.lastIndex = i;
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    } else if (text.startsWith("//", i)) {
+      i = lineEnd(text, i);
+      add(start, i);
+      continue;
     } else if (text.startsWith("/*", i)) {
-      const end = blockEnd(text, i, true);
-      add(i, end);
-      i = end;
+      i = blockEnd(text, i, true);
+      add(start, i);
+      continue;
     } else if (c === '"') i = skipQuoted(text, i, '"');
     else if (c === "'") {
       if (text[i + 1] === "\\") i = skipQuoted(text, i, "'");
       else {
-        const length = String.fromCodePoint(text.codePointAt(i + 1)).length;
+        const length = (text.codePointAt(i + 1) ?? 0) > 0xffff ? 2 : 1;
         i += text[i + 1 + length] === "'" ? length + 2 : 1;
       }
-    } else if (
-      !isIdentifier(text[i - 1]) &&
-      /^(?:b|c)?r#*"/.test(text.slice(i, i + 12))
-    ) {
-      const prefix = text[i] === "r" ? 1 : 2;
-      const end = rawStringEnd(text, i, prefix);
-      i = end === -1 ? i + 1 : end;
-    } else i++;
+    } else if (rawString.test(text)) {
+      const end = rawStringEnd(text, i, c === "r" ? 1 : 2);
+      i = end === -1 ? text.length : end;
+      value = '"';
+    } else {
+      const word = identifier.exec(text)?.[0];
+      if (word) value = word;
+      i += value.length;
+    }
+    if (keepTokens) tokens.push({ value, line: lineAt(start) });
   }
-  return found;
+  return { found, tokens };
+}
+
+function rustUnsafeKind(tokens, index) {
+  let next = index + 1;
+  const at = (offset) => tokens[offset]?.value;
+  if (at(next) === "{") return "block";
+  if (at(next) === "impl") return "impl";
+  if (at(next) === "extern") {
+    next++;
+    if (at(next) === '"') next++;
+  }
+  if (at(next) === "fn" && /^(?:r#)?[\p{XID_Start}_]/u.test(at(next + 1) ?? ""))
+    return "fn";
+}
+
+function rustSafetyAnchor(tokens, index) {
+  const line = tokens[index].line;
+  let first = index;
+  while (tokens[first - 1]?.line === line) first--;
+  let at = first;
+  while (tokens[at - 1]?.value === "]") {
+    let depth = 1;
+    let i = at - 2;
+    for (; i >= 0; i--) {
+      if (tokens[i].value === "]") depth++;
+      if (tokens[i].value === "[" && --depth === 0) break;
+    }
+    if (tokens[i - 1]?.value !== "#") break;
+    at = i - 1;
+  }
+  if (at !== first && tokens[at - 1]?.line === tokens[at].line) return line;
+  return tokens[at].line;
+}
+
+function attachedRustNote(comments, line, kind) {
+  const last = comments.get(line - 1);
+  if (!last) return;
+  if (kind === "fn" && /^\/\/\/(?!\/)/.test(last.text)) {
+    const section = [];
+    let hasInvariant = false;
+    for (let i = line - 1; i > 0; i--) {
+      const comment = comments.get(i);
+      const body = /^\/\/\/(?!\/)(.*)/.exec(comment?.text ?? "")?.[1].trim();
+      if (body === undefined) break;
+      section.push(comment);
+      if (body === "# Safety") return hasInvariant ? section : undefined;
+      if (body.startsWith("#")) break;
+      if (body) hasInvariant = true;
+    }
+  } else {
+    for (let i = line - 1; i > 0; i--) {
+      const comment = comments.get(i);
+      if (!/^\/\/(?![/!])/.test(comment?.text ?? "")) break;
+      if (/^\/\/\s*SAFETY:/.test(comment.text))
+        return /^\/\/\s*SAFETY:\s+\S/.test(comment.text)
+          ? [comment]
+          : undefined;
+    }
+  }
+}
+
+export function scanRustSafety(text) {
+  const { found, tokens } = scanRust(text, true);
+  const lines = text.split("\n");
+  const comments = new Map(
+    found
+      .filter(
+        (comment) =>
+          comment.text.startsWith("//") &&
+          lines[comment.line - 1].trimStart().startsWith("//"),
+      )
+      .map((comment) => [comment.line, comment]),
+  );
+  const used = new Set();
+  const docNotes = new Set();
+  const missing = [];
+  for (const [index, token] of tokens.entries()) {
+    if (token.value !== "unsafe") continue;
+    const kind = rustUnsafeKind(tokens, index);
+    if (!kind) continue;
+    const anchor = rustSafetyAnchor(tokens, index);
+    const note =
+      attachedRustNote(comments, token.line, kind) ??
+      (anchor !== token.line
+        ? attachedRustNote(comments, anchor, kind)
+        : undefined);
+    const start = note?.at(-1).start;
+    if (start === undefined || used.has(start)) {
+      missing.push({ line: token.line, kind });
+    } else {
+      used.add(start);
+      for (const comment of note)
+        if (comment.text.startsWith("///")) docNotes.add(comment.start);
+    }
+  }
+  return { missing, docNotes };
 }
 
 function scanSwift(text) {

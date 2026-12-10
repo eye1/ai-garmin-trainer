@@ -175,10 +175,12 @@ mod os {
         if fd < 0 {
             Err(io::Error::last_os_error())
         } else {
+            // SAFETY: The callers pass fresh openat results; a nonnegative fd transfers to this sole File owner.
             Ok(unsafe { File::from_raw_fd(fd) })
         }
     }
     fn me() -> u32 {
+        // SAFETY: getuid reads the current process identity and takes no pointer arguments.
         unsafe { libc::getuid() }
     }
     fn from_std(m: &fs::Metadata) -> Meta {
@@ -230,6 +232,7 @@ mod os {
     }
     pub fn open_dir_at(dir: &File, name: &OsStr) -> io::Result<File> {
         let name = c(name)?;
+        // SAFETY: The borrowed directory fd and terminated CString are live through openat; no mode is required.
         opened(unsafe {
             libc::openat(
                 dir.as_raw_fd(),
@@ -240,6 +243,7 @@ mod os {
     }
     pub fn create_dir_at(dir: &File, name: &OsStr) -> io::Result<()> {
         let name = c(name)?;
+        // SAFETY: The borrowed directory fd and terminated component live through mkdirat; the mode is valid.
         if unsafe { libc::mkdirat(dir.as_raw_fd(), name.as_ptr(), 0o700) } != 0 {
             return Err(io::Error::last_os_error());
         }
@@ -247,6 +251,7 @@ mod os {
     }
     pub fn open_at(dir: &File, name: &OsStr) -> io::Result<File> {
         let name = c(name)?;
+        // SAFETY: The directory fd and CString are borrowed for this call; read-only openat takes no mode.
         opened(unsafe {
             libc::openat(
                 dir.as_raw_fd(),
@@ -257,6 +262,7 @@ mod os {
     }
     pub fn create_at(dir: &File, name: &OsStr) -> io::Result<File> {
         let name = c(name)?;
+        // SAFETY: The fd and terminated CString live through openat, and O_CREAT is paired with an explicit mode.
         opened(unsafe {
             libc::openat(
                 dir.as_raw_fd(),
@@ -269,6 +275,7 @@ mod os {
     pub fn exists_at(dir: &File, name: &OsStr) -> io::Result<bool> {
         let name = c(name)?;
         let mut meta = std::mem::MaybeUninit::<libc::stat>::uninit();
+        // SAFETY: The fd/CString remain live and meta gives fstatat a writable, aligned stat slot.
         if unsafe {
             libc::fstatat(
                 dir.as_raw_fd(),
@@ -293,6 +300,7 @@ mod os {
         replace: bool,
     ) -> io::Result<()> {
         let (from, to) = (c(from)?, c(to)?);
+        // SAFETY: Both CStrings remain terminated and live; the pinned directory fd is held for both path arguments.
         if unsafe {
             libc::renameatx_np(
                 dir.as_raw_fd(),
@@ -312,6 +320,7 @@ mod os {
             return Err(io::ErrorKind::Other.into());
         }
         let name = c(name)?;
+        // SAFETY: The directory remains pinned, and name is a terminated CString live through unlinkat.
         if unsafe { libc::unlinkat(dir.as_raw_fd(), name.as_ptr(), 0) } != 0 {
             return Err(io::Error::last_os_error());
         }
@@ -322,10 +331,12 @@ mod os {
     }
     pub struct Lock(());
     pub fn try_lock(dir: &File) -> Option<Lock> {
+        // SAFETY: dir holds the live descriptor through the nonblocking exclusive flock call.
         (unsafe { libc::flock(dir.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0)
             .then_some(Lock(()))
     }
     pub fn unlock(dir: &File) {
+        // SAFETY: The live borrowed fd is the same directory descriptor used to acquire the flock.
         unsafe {
             libc::flock(dir.as_raw_fd(), libc::LOCK_UN);
         }
@@ -338,7 +349,7 @@ mod os {
     use std::ffi::{c_void, OsStr};
     use std::fs::File;
     use std::io;
-    use std::mem::{size_of, zeroed};
+    use std::mem::{offset_of, size_of, zeroed};
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::path::{Component, Path, Prefix};
@@ -363,9 +374,9 @@ mod os {
     use windows_sys::Win32::Security::{
         AclSizeInformation, CreateWellKnownSid, EqualSid, GetAce, GetAclInformation, GetLengthSid,
         GetTokenInformation, TokenOwner, TokenUser, WinBuiltinAdministratorsSid, WinLocalSystemSid,
-        ACCESS_ALLOWED_ACE, ACL, ACL_SIZE_INFORMATION, DACL_SECURITY_INFORMATION, INHERIT_ONLY_ACE,
-        OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, TOKEN_OWNER,
-        TOKEN_QUERY, TOKEN_USER,
+        ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_SIZE_INFORMATION, DACL_SECURITY_INFORMATION,
+        INHERIT_ONLY_ACE, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+        SECURITY_ATTRIBUTES, SID, TOKEN_OWNER, TOKEN_QUERY, TOKEN_USER,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, FileBasicInfo, FileIdInfo, FlushFileBuffers, GetDriveTypeW,
@@ -378,7 +389,7 @@ mod os {
         WRITE_DAC, WRITE_OWNER,
     };
     use windows_sys::Win32::System::SystemServices::{
-        ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE,
+        ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE, SID_MAX_SUB_AUTHORITIES, SID_REVISION,
     };
     use windows_sys::Win32::System::Threading::{
         CreateMutexW, GetCurrentProcess, OpenProcessToken,
@@ -406,6 +417,7 @@ mod os {
         text.encode_wide().chain(Some(0)).collect()
     }
     fn os_error(status: i32) -> io::Error {
+        // SAFETY: RtlNtStatusToDosError accepts the integer NTSTATUS value and retains no references.
         io::Error::from_raw_os_error(unsafe { RtlNtStatusToDosError(status) } as i32)
     }
     fn handle(file: &File) -> HANDLE {
@@ -421,10 +433,13 @@ mod os {
         user_sddl: String,
     }
     fn copy_sid(sid: PSID) -> Vec<u8> {
+        // SAFETY: Callers pass live, valid token or Windows-allocated SIDs while their backing buffers are held.
         let length = unsafe { GetLengthSid(sid) } as usize;
+        // SAFETY: GetLengthSid sizes the initialized SID bytes; the backing allocation lives through the copy.
         unsafe { std::slice::from_raw_parts(sid as *const u8, length) }.to_vec()
     }
     fn token_sid(class: i32) -> Option<Vec<u8>> {
+        // SAFETY: The token query fills aligned, bounded storage; copy its class-specific SID before releasing the buffer.
         unsafe {
             let mut token: HANDLE = null_mut();
             if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
@@ -461,6 +476,7 @@ mod os {
     fn well_known(kind: i32) -> Option<Vec<u8>> {
         let mut buffer = vec![0u8; 68];
         let mut length = buffer.len() as u32;
+        // SAFETY: The writable SID buffer and its initialized in/out byte count live through the call; no domain SID is supplied.
         (unsafe { CreateWellKnownSid(kind, null_mut(), buffer.as_mut_ptr() as PSID, &mut length) }
             != 0)
             .then(|| {
@@ -470,20 +486,26 @@ mod os {
     }
     fn string_sid(text: &str) -> Option<Vec<u8>> {
         let mut sid: PSID = null_mut();
+        // SAFETY: The temporary wide SID string is NUL-terminated and the out slot is writable for the call.
         if unsafe { ConvertStringSidToSidW(wide(OsStr::new(text)).as_ptr(), &mut sid) } == 0 {
             return None;
         }
         let copied = copy_sid(sid);
+        // SAFETY: Conversion allocated this SID via LocalAlloc; the copy owns its bytes and the original is freed once.
         unsafe { LocalFree(sid as _) };
         Some(copied)
     }
     fn sid_text(sid: &[u8]) -> Option<String> {
         let mut text: *mut u16 = null_mut();
+        // SAFETY: sid holds a full validated SID, and text is a writable output slot for the allocated wide string.
         if unsafe { ConvertSidToStringSidW(sid.as_ptr() as PSID, &mut text) } == 0 {
             return None;
         }
+        // SAFETY: Successful conversion returned a live NUL-terminated UTF-16 allocation; scanning stops at the terminator.
         let length = (0..).take_while(|&i| unsafe { *text.add(i) } != 0).count();
+        // SAFETY: The initialized wide-string prefix was measured above and remains live through the UTF-16 copy.
         let value = String::from_utf16(unsafe { std::slice::from_raw_parts(text, length) }).ok();
+        // SAFETY: The converted string is a Windows LocalAlloc result; no borrow to it survives the copy.
         unsafe { LocalFree(text as _) };
         value
     }
@@ -503,7 +525,26 @@ mod os {
         .as_ref()
     }
     fn equal(sid: PSID, expected: &[u8]) -> bool {
+        // SAFETY: GetSecurityInfo's live descriptor owns the owner SID; expected owns a complete comparison SID.
         unsafe { EqualSid(sid, expected.as_ptr() as PSID) != 0 }
+    }
+
+    fn allowed_ace_payload(bytes: &[u8]) -> Option<(u32, &[u8])> {
+        let sid_at = offset_of!(ACCESS_ALLOWED_ACE, SidStart);
+        let mask = u32::from_ne_bytes(
+            bytes
+                .get(offset_of!(ACCESS_ALLOWED_ACE, Mask)..sid_at)?
+                .try_into()
+                .ok()?,
+        );
+        let sid = bytes.get(sid_at..)?;
+        let revision = u32::from(*sid.get(offset_of!(SID, Revision))?);
+        let count = u32::from(*sid.get(offset_of!(SID, SubAuthorityCount))?);
+        if revision != SID_REVISION || count > SID_MAX_SUB_AUTHORITIES {
+            return None;
+        }
+        let length = offset_of!(SID, SubAuthority) + count as usize * size_of::<u32>();
+        Some((mask, sid.get(..length)?))
     }
 
     fn security(object: HANDLE) -> (bool, bool, bool) {
@@ -512,6 +553,7 @@ mod os {
         };
         let (mut owner, mut dacl, mut descriptor): (PSID, *mut ACL, PSECURITY_DESCRIPTOR) =
             (null_mut(), null_mut(), null_mut());
+        // SAFETY: object is borrowed from a live File; the requested output slots are writable and unused slots are null.
         if unsafe {
             GetSecurityInfo(
                 object,
@@ -536,7 +578,9 @@ mod os {
             if dacl.is_null() {
                 return (owned, false, false);
             }
+            // SAFETY: ACL_SIZE_INFORMATION contains only integer fields, for which zero is valid.
             let mut size: ACL_SIZE_INFORMATION = unsafe { zeroed() };
+            // SAFETY: dacl is a checked non-null ACL in the live descriptor; size is aligned storage of the exact API size.
             if unsafe {
                 GetAclInformation(
                     dacl,
@@ -551,25 +595,46 @@ mod os {
             let (mut restricted, mut ancestor) = (true, trusted_owner);
             for index in 0..size.AceCount {
                 let mut ace: *mut c_void = null_mut();
+                // SAFETY: The descriptor keeps dacl alive, index is below AceCount, and ace is a writable out pointer.
                 if unsafe { GetAce(dacl, index, &mut ace) } == 0 {
                     return (owned, false, false);
                 }
-                let ace = unsafe { &*(ace as *const ACCESS_ALLOWED_ACE) };
-                if u32::from(ace.Header.AceFlags) & INHERIT_ONLY_ACE != 0 {
+                let Some(remaining) = (ace as usize)
+                    .checked_sub(dacl as usize)
+                    .filter(|&offset| offset >= size_of::<ACL>())
+                    .and_then(|offset| (size.AclBytesInUse as usize).checked_sub(offset))
+                    .filter(|&bytes| bytes >= size_of::<ACE_HEADER>())
+                else {
+                    return (owned, false, false);
+                };
+                // SAFETY: GetAce points into the live descriptor's ACL. The checked used range covers the integer-only header.
+                let header = unsafe { ace.cast::<ACE_HEADER>().read_unaligned() };
+                let length = usize::from(header.AceSize);
+                if !(size_of::<ACE_HEADER>()..=remaining).contains(&length) {
+                    return (owned, false, false);
+                }
+                if u32::from(header.AceFlags) & INHERIT_ONLY_ACE != 0 {
                     continue;
                 }
-                match u32::from(ace.Header.AceType) {
+                match u32::from(header.AceType) {
                     ACCESS_DENIED_ACE_TYPE => {}
                     ACCESS_ALLOWED_ACE_TYPE => {
-                        let sid = &ace.SidStart as *const u32 as PSID;
-                        let private = equal(sid, &sids.user)
-                            || equal(sid, &sids.owner)
-                            || equal(sid, &sids.system)
-                            || equal(sid, &sids.admins);
+                        // SAFETY: The initialized entry lies wholly within the live ACL's used range, and the slice cannot outlive it.
+                        let bytes = unsafe { std::slice::from_raw_parts(ace.cast::<u8>(), length) };
+                        let Some((mask, sid)) = allowed_ace_payload(bytes) else {
+                            return (owned, false, false);
+                        };
+                        let private = [
+                            sids.user.as_slice(),
+                            &sids.owner,
+                            &sids.system,
+                            &sids.admins,
+                        ]
+                        .contains(&sid);
                         restricted &= private;
                         if !private
-                            && !equal(sid, &sids.installer)
-                            && ace.Mask & REPLACE_RIGHTS != 0
+                            && sid != sids.installer.as_slice()
+                            && mask & REPLACE_RIGHTS != 0
                         {
                             ancestor = false;
                         }
@@ -582,12 +647,15 @@ mod os {
             }
             (owned, restricted, ancestor)
         })();
+        // SAFETY: GetSecurityInfo allocated the descriptor for LocalFree; all ACE and SID borrows have ended.
         unsafe { LocalFree(descriptor as _) };
         result
     }
 
     pub fn id(file: &File) -> io::Result<FileId> {
+        // SAFETY: FILE_ID_INFO contains an integer and a byte array, both valid in the zero state.
         let mut info: FILE_ID_INFO = unsafe { zeroed() };
+        // SAFETY: The File keeps its handle alive and info is an aligned output buffer of exactly FILE_ID_INFO size.
         if unsafe {
             GetFileInformationByHandleEx(
                 handle(file),
@@ -606,9 +674,13 @@ mod os {
     }
     pub fn meta(file: &File) -> io::Result<Meta> {
         let object = handle(file);
+        // SAFETY: BY_HANDLE_FILE_INFORMATION has only integer scalars and integer FILETIME fields.
         let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { zeroed() };
+        // SAFETY: FILE_BASIC_INFO contains only integer timestamps and flags, all valid when zeroed.
         let mut basic: FILE_BASIC_INFO = unsafe { zeroed() };
+        // SAFETY: The borrowed handle stays live and info is writable storage for the full handle-information record.
         if unsafe { GetFileInformationByHandle(object, &mut info) } == 0
+            // SAFETY: The same live handle and exact-size aligned FILE_BASIC_INFO output stay valid through this query.
             || unsafe {
                 GetFileInformationByHandleEx(
                     object,
@@ -624,6 +696,7 @@ mod os {
             Kind::Other
         } else if info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
             Kind::Directory
+        // SAFETY: The File owns object throughout this handle-only query.
         } else if unsafe { GetFileType(object) } == FILE_TYPE_DISK {
             Kind::File
         } else {
@@ -651,6 +724,7 @@ mod os {
         if !local_form(path) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
+        // SAFETY: The temporary verbatim path is NUL-terminated; optional pointers are null and not dereferenced.
         let object = unsafe {
             CreateFileW(
                 verbatim(path).as_ptr(),
@@ -665,6 +739,7 @@ mod os {
         if object == INVALID_HANDLE_VALUE {
             return Err(io::Error::last_os_error());
         }
+        // SAFETY: CreateFileW succeeded, yielding a new handle owned exclusively by the temporary File.
         meta(&unsafe { File::from_raw_handle(object as _) })
     }
     pub(super) fn local_form(path: &Path) -> bool {
@@ -687,6 +762,7 @@ mod os {
         }
         let root = format!("{}:\\", char::from(drive));
         matches!(
+            // SAFETY: The wide drive-root string includes its NUL terminator and lives through GetDriveTypeW.
             unsafe { GetDriveTypeW(wide(OsStr::new(&root)).as_ptr()) },
             DRIVE_FIXED | DRIVE_REMOVABLE | DRIVE_RAMDISK
         )
@@ -705,6 +781,7 @@ mod os {
             return Err(io::ErrorKind::InvalidInput.into());
         };
         let root = format!(r"\\?\{}:\", char::from(letter));
+        // SAFETY: The temporary NUL-terminated drive root is live for CreateFileW; optional pointers are null.
         let object = unsafe {
             CreateFileW(
                 wide(OsStr::new(&root)).as_ptr(),
@@ -719,12 +796,14 @@ mod os {
         if object == INVALID_HANDLE_VALUE {
             return Err(io::Error::last_os_error());
         }
+        // SAFETY: The failure sentinel was checked, and this File takes the only ownership of the new root handle.
         Ok(unsafe { File::from_raw_handle(object as _) })
     }
 
     struct Descriptor(PSECURITY_DESCRIPTOR);
     impl Drop for Descriptor {
         fn drop(&mut self) {
+            // SAFETY: Descriptor uniquely owns the LocalAlloc result of security-descriptor conversion.
             unsafe { LocalFree(self.0 as _) };
         }
     }
@@ -733,6 +812,7 @@ mod os {
         let inherit = if directory { "OICI" } else { "" };
         let text = format!("O:{user}D:P(A;{inherit};FA;;;{user})(A;{inherit};FA;;;SY)");
         let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
+        // SAFETY: The SDDL scratch string is NUL-terminated and descriptor is a writable result slot.
         if unsafe {
             ConvertStringSecurityDescriptorToSecurityDescriptorW(
                 wide(OsStr::new(&text)).as_ptr(),
@@ -775,7 +855,9 @@ mod os {
             SecurityQualityOfService: null(),
         };
         let mut object: HANDLE = null_mut();
+        // SAFETY: The status union and Information word permit an all-zero initial representation.
         let mut status: IO_STATUS_BLOCK = unsafe { zeroed() };
+        // SAFETY: Name units, object attributes, optional descriptor and outputs stay live during the synchronous call.
         let result = unsafe {
             NtCreateFile(
                 &mut object,
@@ -794,10 +876,13 @@ mod os {
         if result < 0 {
             return Err(os_error(result));
         }
+        // SAFETY: Successful NtCreateFile supplied a fresh handle; all subsequent closes belong to the returned File.
         Ok(unsafe { File::from_raw_handle(object as _) })
     }
     fn not_link(file: File, directory: bool) -> io::Result<File> {
+        // SAFETY: All fields of this Win32 info struct are integer or integer-based FILETIME values.
         let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { zeroed() };
+        // SAFETY: The File keeps the kernel handle live and info is correctly typed writable output.
         if unsafe { GetFileInformationByHandle(handle(&file), &mut info) } == 0 {
             return Err(io::Error::last_os_error());
         }
@@ -894,6 +979,7 @@ mod os {
         let offset = std::mem::offset_of!(FILE_RENAME_INFORMATION, FileName);
         let length = offset + units.len() * 2;
         let mut buffer = vec![0u64; length.div_ceil(8) + 1];
+        // SAFETY: The u64 backing buffer aligns the fixed header and covers the UTF-16 tail; the source units do not alias it.
         unsafe {
             let info = buffer.as_mut_ptr() as *mut FILE_RENAME_INFORMATION;
             (*info).Anonymous.Flags = FILE_RENAME_FLAG_POSIX_SEMANTICS
@@ -910,7 +996,9 @@ mod os {
                 units.len(),
             );
         }
+        // SAFETY: IO_STATUS_BLOCK permits zero for the status union and integer Information value.
         let mut status: IO_STATUS_BLOCK = unsafe { zeroed() };
+        // SAFETY: The source and root handles and exact-length aligned rename record are live through the call.
         let result = unsafe {
             NtSetInformationFile(
                 handle(&moving),
@@ -940,7 +1028,9 @@ mod os {
         let info = FILE_DISPOSITION_INFORMATION_EX {
             Flags: FILE_DISPOSITION_DELETE | FILE_DISPOSITION_POSIX_SEMANTICS,
         };
+        // SAFETY: The status union and its integer Information field have a valid zero representation.
         let mut status: IO_STATUS_BLOCK = unsafe { zeroed() };
+        // SAFETY: The opened target handle remains live and the API reads a fully initialized disposition record.
         let result = unsafe {
             NtSetInformationFile(
                 handle(&target),
@@ -964,6 +1054,7 @@ mod os {
             FILE_DIRECTORY_FILE,
             None,
         )
+        // SAFETY: The closure owns the live directory File for the duration of FlushFileBuffers.
         .map(|writable| unsafe { FlushFileBuffers(handle(&writable)) } != 0)
         .unwrap_or(false)
     }
@@ -978,6 +1069,7 @@ mod os {
         let descriptor = {
             let text = format!("D:P(A;;GA;;;{user})");
             let mut value: PSECURITY_DESCRIPTOR = null_mut();
+            // SAFETY: The temporary NUL-terminated SDDL is live for conversion and value is a writable output slot.
             if unsafe {
                 ConvertStringSecurityDescriptorToSecurityDescriptorW(
                     wide(OsStr::new(&text)).as_ptr(),
@@ -996,18 +1088,38 @@ mod os {
             lpSecurityDescriptor: descriptor.0,
             bInheritHandle: 0,
         };
+        // SAFETY: The initialized attributes borrow a live security descriptor; the mutex name is NUL-terminated.
         let object = unsafe { CreateMutexW(&attributes, 0, wide(OsStr::new(&name)).as_ptr()) };
+        // SAFETY: GetLastError reads this thread’s status immediately after CreateMutexW, without pointer arguments.
         let existed = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
         if object.is_null() {
             return None;
         }
         if existed {
+            // SAFETY: CreateMutexW returned a non-null handle for the existing mutex; no RAII owner took it.
             unsafe { CloseHandle(object) };
             return None;
         }
+        // SAFETY: This fresh non-null mutex handle has not been closed or placed in another owner.
         Some(Lock(unsafe { OwnedHandle::from_raw_handle(object as _) }))
     }
     pub fn unlock(_dir: &File) {}
+
+    #[test]
+    fn allowed_entry_reads_only_the_complete_sid_within_its_bounds() {
+        let sid = well_known(WinLocalSystemSid).unwrap();
+        let sid_at = offset_of!(ACCESS_ALLOWED_ACE, SidStart);
+        let mut bytes = vec![0; sid_at];
+        bytes[offset_of!(ACCESS_ALLOWED_ACE, Mask)..sid_at]
+            .copy_from_slice(&GENERIC_READ.to_ne_bytes());
+        bytes.extend_from_slice(&sid);
+        assert_eq!(
+            allowed_ace_payload(&bytes),
+            Some((GENERIC_READ, sid.as_slice()))
+        );
+        assert_eq!(allowed_ace_payload(&bytes[..size_of::<ACE_HEADER>()]), None);
+        assert_eq!(allowed_ace_payload(&bytes[..bytes.len() - 1]), None);
+    }
 
     #[cfg(test)]
     pub(super) fn set_dacl(path: &Path, sddl: &str) {
@@ -1018,6 +1130,7 @@ mod os {
         let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
         let text = sddl.replace("{user}", &sids().unwrap().user_sddl);
         assert_ne!(
+            // SAFETY: The test passes a terminated SDDL string and a writable descriptor slot for the result.
             unsafe {
                 ConvertStringSecurityDescriptorToSecurityDescriptorW(
                     wide(OsStr::new(&text)).as_ptr(),
@@ -1031,12 +1144,14 @@ mod os {
         let descriptor = Descriptor(descriptor);
         let (mut present, mut defaulted, mut dacl) = (0, 0, null_mut());
         assert_ne!(
+            // SAFETY: The descriptor owns live security data and all three DACL outputs have writable storage.
             unsafe {
                 GetSecurityDescriptorDacl(descriptor.0, &mut present, &mut dacl, &mut defaulted)
             },
             0
         );
         assert_eq!(
+            // SAFETY: The test path is NUL-terminated; the DACL still borrows from the live descriptor.
             unsafe {
                 SetNamedSecurityInfoW(
                     wide(path.as_os_str()).as_ptr(),

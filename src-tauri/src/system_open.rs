@@ -84,6 +84,7 @@ mod windows {
 
     pub fn open(url: &str) -> Result<(), ()> {
         let url: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
+        // SAFETY: The new thread owns both terminated UTF-16 buffers through ShellExecuteExW and pairs successful COM initialization with teardown.
         std::thread::spawn(move || unsafe {
             let initialized = CoInitializeEx(
                 std::ptr::null(),

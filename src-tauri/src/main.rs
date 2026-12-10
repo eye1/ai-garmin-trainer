@@ -996,6 +996,7 @@ fn main() {
     };
     if let Some(run) = &ordinary {
         #[cfg(unix)]
+        // SAFETY: This runs at isolated-host startup; 0o077 is a valid Unix permission mask and no pointer is passed.
         unsafe {
             libc::umask(0o077);
         }

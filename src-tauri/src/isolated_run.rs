@@ -173,16 +173,20 @@ fn database_identity(path: &Path) -> Result<FileId, &'static str> {
 #[cfg(unix)]
 fn stdin_is_pipe() -> bool {
     let mut metadata = std::mem::MaybeUninit::<libc::stat>::uninit();
+    // SAFETY: The writable MaybeUninit slot has exactly the size and alignment of libc::stat.
     if unsafe { libc::fstat(libc::STDIN_FILENO, metadata.as_mut_ptr()) } != 0 {
         return false;
     }
+    // SAFETY: A successful fstat above initialized the entire stat output slot.
     unsafe { metadata.assume_init() }.st_mode & libc::S_IFMT == libc::S_IFIFO
 }
 #[cfg(windows)]
 fn stdin_is_pipe() -> bool {
     use windows_sys::Win32::Storage::FileSystem::{GetFileType, FILE_TYPE_PIPE};
     use windows_sys::Win32::System::Console::{GetStdHandle, STD_INPUT_HANDLE};
+    // SAFETY: STD_INPUT_HANDLE is a documented selector; this query takes no pointers.
     let handle = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
+    // SAFETY: GetFileType inspects a borrowed OS handle and reports invalid handles as unknown.
     !handle.is_null() && unsafe { GetFileType(handle) } == FILE_TYPE_PIPE
 }
 

@@ -36,9 +36,11 @@ struct Rect {
 unsafe impl Encode for Point {
     const ENCODING: Encoding = Encoding::Struct("CGPoint", &[Encoding::Double, Encoding::Double]);
 }
+// SAFETY: Size is repr(C), two f64 fields matching CGSize’s pair of CGFloat values on ARM64.
 unsafe impl Encode for Size {
     const ENCODING: Encoding = Encoding::Struct("CGSize", &[Encoding::Double, Encoding::Double]);
 }
+// SAFETY: Rect is repr(C) in CGRect field order, using the ABI-matched CGPoint and CGSize encodings.
 unsafe impl Encode for Rect {
     const ENCODING: Encoding = Encoding::Struct("CGRect", &[Point::ENCODING, Size::ENCODING]);
 }
@@ -226,6 +228,7 @@ pub fn initialize(app: &tauri::AppHandle, settings: &Path) {
     })));
 }
 
+// SAFETY: The caller is on the AppKit thread; NSScreen enumeration and its autoreleased objects stay on that thread.
 unsafe fn displays() -> Vec<Display> {
     let screens: *mut AnyObject = msg_send![class!(NSScreen), screens];
     let count: usize = msg_send![screens, count];
@@ -242,6 +245,7 @@ unsafe fn displays() -> Vec<Display> {
         })
         .collect()
 }
+// SAFETY: The caller must supply a live NSWindow on its AppKit thread until the geometry read finishes.
 unsafe fn observe(native: *mut AnyObject, normal_only: bool) -> Option<Record> {
     let minimized: Bool = msg_send![native, isMiniaturized];
     let zoomed: Bool = msg_send![native, isZoomed];
@@ -333,9 +337,9 @@ pub fn tick(app: &tauri::AppHandle, flush: bool) {
         return;
     };
     if let Ok(mut tracking) = state.0.lock() {
-        // SAFETY: scheduled on main thread; AppKit state cannot change mid-sample.
         sample(
             &mut tracking,
+            // SAFETY: The main-thread callback keeps the owned NSWindow live for this geometry observation.
             unsafe { observe(native, true) },
             Instant::now(),
             flush,
