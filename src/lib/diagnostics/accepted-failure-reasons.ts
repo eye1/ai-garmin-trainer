@@ -9,6 +9,4 @@ export const acceptedFailureReasons = {
     "Stored diagnostic metadata could not be read; it is reported as absent.",
   "timer-no-replay":
     "A scheduled run failed; persistent state records it and the timer must not replay it.",
-  "preview-abort":
-    "A finite preview intentionally aborts its renderer-only response.",
 } as const;

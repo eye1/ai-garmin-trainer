@@ -1,4 +1,3 @@
-import { acceptFailure } from "../src/lib/diagnostics/accepted-failure";
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -259,8 +258,8 @@ function composerFixture(eligibility?: "mixed" | "empty", preview = false) {
           signal: new AbortController().signal,
         });
         await response.body!.getReader().read();
-      } catch (error) {
-        acceptFailure("preview-abort", error);
+      } catch {
+        return;
       } finally {
         setStreaming(false);
       }
