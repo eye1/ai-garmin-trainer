@@ -146,7 +146,6 @@ type PreparedChart = {
   maxY: number;
   minY: number;
   model: ChartPlotModel;
-  /** One SVG `points` string per run of samples not separated by a pause. */
   segments: string[];
   pauseBands: ChartPauseBand[];
 };
@@ -157,7 +156,6 @@ type ChartPauseBand = { x: number; width: number };
 
 const NO_PAUSES: ChartPause[] = [];
 
-/** Narrowest band, in screen pixels, that still fits the "Paused" label. */
 const PAUSE_LABEL_MIN_WIDTH_PX = 56;
 const PAUSE_LABEL_FONT_PX = 11;
 const PAUSE_LABEL_BASELINE_PX = 14;
@@ -231,11 +229,6 @@ function chartPolyline(points: ChartSeriesPoint[]) {
     .join(" ");
 }
 
-/**
- * Splits the line wherever a pause lies between two consecutive plotted
- * samples. A lone sample becomes a zero-length segment, which the round line
- * cap draws as a dot, so an isolated recorded value stays visible.
- */
 function chartSegments(points: ChartSeriesPoint[], pauses: ChartPause[]) {
   const segments: ChartSeriesPoint[][] = [];
   let current: ChartSeriesPoint[] = [];
@@ -418,11 +411,6 @@ export function finiteHeartRateAverage(value: number | null | undefined) {
     : null;
 }
 
-/**
- * Shaded band over a pause. The SVG is stretched (`preserveAspectRatio="none"`),
- * so the label is counter-scaled by the measured pixel ratio and shown only
- * when the band is wide enough to hold it.
- */
 function PausedBand({
   band,
   model,
@@ -432,7 +420,6 @@ function PausedBand({
   model: ChartPlotModel;
   markerRadii: { rx: number; ry: number } | null;
 }) {
-  // markerRadii is 4 screen pixels expressed in model units on each axis.
   const unitsPerPxX = markerRadii ? markerRadii.rx / 4 : null;
   const unitsPerPxY = markerRadii ? markerRadii.ry / 4 : null;
   const fitsLabel =
@@ -493,7 +480,6 @@ export function MiniLineChart({
     point: ActivityDashboardPayload["charts"]["points"][number],
   ) => string | null;
   note?: string;
-  /** Recorded-sample gaps to break the line at and shade; absent in older payloads. */
   pauses?: ChartPause[];
   selectedInterval?: TimeInterval | null;
   onActiveSample?: (

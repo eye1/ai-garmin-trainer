@@ -25,7 +25,6 @@ function row(
   };
 }
 
-/** Rows every 30 s after t=0 up to and including `lastSec` (no pause under the 30 s rule). */
 function denseTo(lastSec: number): ActivityDashboardChartRow[] {
   return Array.from({ length: lastSec / 30 }, (_, index) =>
     row((index + 1) * 30),
@@ -358,8 +357,6 @@ describe("pure activity dashboard charts", () => {
           row(0),
           row(30),
           row(60),
-          // Resumes 40 s later with 400 m covered: a bridged 60 s window would
-          // report 14.4 km/h-style values instead of the real moving speed.
           row(100, { distanceMeters: 520 }),
           row(110, { distanceMeters: 540 }),
         ],

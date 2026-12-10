@@ -808,7 +808,6 @@ describe("activity dashboard repository and routes", () => {
       repo
         .getActivityDashboardDetail("111111")
         ?.charts.points.map((point) => point.gradePct);
-    // 30 s samples, 50 m apart; altitude rises 3 m per sample, then falls.
     const altitudes = [
       1000, 1003, 1006, 1009, 1012, 1015, 1018, 1015, 1012, 1009, 1006, 1003,
       1000,

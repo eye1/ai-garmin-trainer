@@ -58,7 +58,6 @@ export type ActivityDashboardCharts = {
   timeScaleStatus: ActivityDashboardChartTimeScaleStatus;
   timeScaleMessage: string | null;
   speed: ActivityDashboardSpeedChart;
-  /** Recorded-sample gaps longer than the pause threshold, on the display clock. */
   pauses: ActivityDashboardChartPause[];
   points: ActivityDashboardChartPoint[];
 };
@@ -197,7 +196,6 @@ function finiteNumber(value: number | null): value is number {
   return value !== null && Number.isFinite(value);
 }
 
-/** A gap between consecutive samples longer than this is a pause (matches the HR-zone estimate gap rule). */
 const ACTIVITY_DASHBOARD_PAUSE_GAP_SEC = 30;
 
 const ACTIVITY_DASHBOARD_GRADE_READOUT_WINDOW_SEC = 180;
@@ -220,7 +218,6 @@ function detectActivityDashboardPauses(
   return pauses;
 }
 
-/** Runs of consecutive points not separated by a pause, as [start, end) index ranges. */
 function pauseFreeSegments(
   points: ActivityDashboardChartSourcePoint[],
 ): Array<{ start: number; end: number }> {
@@ -239,7 +236,6 @@ function pauseFreeSegments(
   return segments;
 }
 
-/** Evaluates a windowed calculation inside each pause-free segment so no window reaches across a pause. */
 function valuesWithinPauseFreeSegments(
   points: ActivityDashboardChartSourcePoint[],
   calculate: (

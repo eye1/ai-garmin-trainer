@@ -403,7 +403,6 @@ export type ActivityDashboardPayload = {
       pointCount: number;
       message: string;
     };
-    /** Recorded-sample gaps over 30 s on the display clock; absent in older payloads. */
     pauses?: Array<{ startSec: number; endSec: number }>;
     points: Array<{
       elapsedSec: number;

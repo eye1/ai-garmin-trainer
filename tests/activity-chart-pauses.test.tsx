@@ -33,7 +33,6 @@ const svg = (name: string | RegExp = /^Metric over elapsed time/) =>
   screen.getByRole("img", { name });
 
 beforeEach(() => {
-  // 320x120 CSS pixels: one model unit per pixel.
   vi.spyOn(SVGElement.prototype, "getBoundingClientRect").mockReturnValue({
     x: 0,
     y: 0,
@@ -58,7 +57,6 @@ describe("Activity chart pauses", () => {
       render(chart({ valueKey, pauses: [pause] }));
       const lines = svg().querySelectorAll("polyline");
       expect(lines).toHaveLength(2);
-      // The first line ends where the pause starts, the second begins where it ends.
       const band = svg().querySelector(".activity-chart-pause-band")!;
       const bandStart = Number(band.getAttribute("x"));
       const bandEnd = bandStart + Number(band.getAttribute("width"));
@@ -165,7 +163,6 @@ describe("Activity chart pauses", () => {
         .querySelector(".activity-chart-pauses")!
         .getAttribute("aria-hidden"),
     ).toBe("true");
-    // x=100 is inside the pause band (model x 8..314): nearest sample is still recorded.
     fireEvent.pointerMove(svg(), { clientX: 100 });
     const cursor = svg().querySelector(".activity-chart-cursor line")!;
     const x = Number(cursor.getAttribute("x1"));
