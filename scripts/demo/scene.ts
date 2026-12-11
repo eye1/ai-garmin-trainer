@@ -48,6 +48,10 @@ const step = z.discriminatedUnion("type", [
   }),
   z.strictObject({ type: z.literal("enlarge-close") }),
   z.strictObject({
+    type: z.literal("route-metric"),
+    metric: z.enum(["grade", "hr-zone", "speed", "plain"]),
+  }),
+  z.strictObject({
     type: z.literal("viewport"),
     width: int(420, 1440),
     height: int(600, 960),
@@ -209,6 +213,7 @@ export function loadScene(
   let activity: Activity | undefined;
   let frames = 0;
   let view = "trainer";
+  let enlarged: string | undefined;
   let tab: z.infer<typeof planTab> | undefined;
   const weeksBefore = historyWeeks(dataset);
   const refuse = (index: number, field: string, message: string) => {
@@ -295,6 +300,15 @@ export function loadScene(
         view === "activities",
         "pace",
         'needs navigate "activities" first',
+      );
+    if (action.type === "enlarge") enlarged = action.widget;
+    if (action.type === "enlarge-close") enlarged = undefined;
+    if (action.type === "route-metric")
+      requireState(
+        index,
+        enlarged === "route",
+        "metric",
+        'needs enlarge "route" first',
       );
     if (action.type === "activity") {
       activity = dataset.activities.find((item) => item.id === action.id);

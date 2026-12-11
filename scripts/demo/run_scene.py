@@ -27,6 +27,7 @@ WAITED = {
     'progress-period': 'progress-period-state',
     'readout': 'readout-state',
     'enlarge': 'enlarge-state',
+    'route-metric': 'route-metric-state',
 }
 WAITED_ARGS = {
     'plan-tab': ('tab',),
@@ -35,6 +36,7 @@ WAITED_ARGS = {
     'progress-period': ('period',),
     'readout': (),
     'enlarge': ('widget',),
+    'route-metric': ('metric',),
 }
 
 VIEWS = {

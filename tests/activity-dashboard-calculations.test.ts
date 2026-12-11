@@ -7,7 +7,7 @@ import {
 } from "../src/lib/analytics/activity-dashboard-calculations";
 import type {
   ActivityDashboardChartRow,
-  ActivityDashboardRoutePoint,
+  ActivityDashboardRouteRow,
 } from "../src/lib/analytics/activity-dashboard-calculations";
 
 function row(
@@ -31,7 +31,7 @@ function denseTo(lastSec: number): ActivityDashboardChartRow[] {
   );
 }
 
-function routePoint(index: number): ActivityDashboardRoutePoint {
+function routePoint(index: number): ActivityDashboardRouteRow {
   return {
     elapsedSec: index,
     lat: index / 1000,
@@ -39,6 +39,16 @@ function routePoint(index: number): ActivityDashboardRoutePoint {
     altitudeMeters: index,
     gradePct: -3,
   };
+}
+
+function storedRouteFields({
+  elapsedSec,
+  lat,
+  lon,
+  altitudeMeters,
+  gradePct,
+}: ActivityDashboardRouteRow): ActivityDashboardRouteRow {
+  return { elapsedSec, lat, lon, altitudeMeters, gradePct };
 }
 
 function timestamp(seconds: number): string {
@@ -431,6 +441,7 @@ describe("pure activity dashboard routes", () => {
       simplified: false,
       bounds: null,
       points: [],
+      kmMarkers: [],
       message:
         "Route unavailable because this activity has no normalized GPS stream points.",
     });
@@ -448,7 +459,15 @@ describe("pure activity dashboard routes", () => {
         minAltitudeMeters: 0,
         maxAltitudeMeters: 0,
       },
-      points: [routePoint(0)],
+      points: [
+        {
+          ...routePoint(0),
+          distanceMeters: 0,
+          heartRateBpm: null,
+          speedKmh: null,
+        },
+      ],
+      kmMarkers: [],
       message:
         "Route unavailable because at least two normalized GPS points are needed to draw a route.",
     });
@@ -463,7 +482,7 @@ describe("pure activity dashboard routes", () => {
       minAltitudeMeters: null,
       maxAltitudeMeters: null,
     });
-    expect(route.points).toEqual(points);
+    expect(route.points.map(storedRouteFields)).toEqual(points);
     expect(route.message).toBe("Showing 3 normalized GPS stream points.");
   });
 
@@ -485,14 +504,14 @@ describe("pure activity dashboard routes", () => {
         maxPoints: 400,
         simplified: count > 400,
       });
-      expect(route.points).toEqual(
+      expect(route.points.map(storedRouteFields)).toEqual(
         Array.from(
           { length: 400 },
           (_, index) => points[Math.round((index / 399) * (count - 1))],
         ),
       );
-      expect(route.points[0]).toEqual(points[0]);
-      expect(route.points[399]).toEqual(points[count - 1]);
+      expect(storedRouteFields(route.points[0])).toEqual(points[0]);
+      expect(storedRouteFields(route.points[399])).toEqual(points[count - 1]);
       expect(route.bounds).toEqual({
         minLat: 0,
         maxLat: 80,
@@ -509,4 +528,132 @@ describe("pure activity dashboard routes", () => {
       expect(points).toEqual(before);
     },
   );
+});
+
+describe("route metrics and km markers", () => {
+  function northRow(
+    index: number,
+    overrides: Partial<ActivityDashboardRouteRow> = {},
+  ): ActivityDashboardRouteRow {
+    return {
+      elapsedSec: index * 60,
+      lat: 46 + index * 0.0045,
+      lon: 14,
+      altitudeMeters: 300 + index,
+      gradePct: 99,
+      distanceMeters: index * 500,
+      heartRate: 120 + index,
+      ...overrides,
+    };
+  }
+
+  it("uses stream distance, keeps heart rate and places a marker each km", () => {
+    const rows = Array.from({ length: 9 }, (_, index) => northRow(index));
+    const route = buildActivityDashboardRoute(rows);
+    expect(route.points.map((point) => point.distanceMeters)).toEqual(
+      rows.map((row) => row.distanceMeters),
+    );
+    expect(route.points[3].heartRateBpm).toBe(123);
+    expect(route.kmMarkers.map((marker) => marker.km)).toEqual([1, 2, 3]);
+    expect(route.kmMarkers[0]).toMatchObject({ lat: rows[2].lat, lon: 14 });
+  });
+
+  it("interpolates marker positions between samples", () => {
+    const rows = [0, 1, 2].map((index) =>
+      northRow(index, { distanceMeters: index * 800 }),
+    );
+    const [marker] = buildActivityDashboardRoute(rows).kmMarkers;
+    expect(marker.km).toBe(1);
+    expect(marker.lat).toBeCloseTo(rows[1].lat + 0.25 * 0.0045, 9);
+  });
+
+  it("falls back to GPS path length when stream distance is missing or decreasing", () => {
+    for (const broken of [null, -1]) {
+      const rows = Array.from({ length: 9 }, (_, index) =>
+        northRow(index, index === 4 ? { distanceMeters: broken } : {}),
+      );
+      const route = buildActivityDashboardRoute(rows);
+      expect(route.points[8].distanceMeters).toBeCloseTo(4003, -1);
+      expect(route.kmMarkers.map((marker) => marker.km)).toEqual([1, 2, 3, 4]);
+    }
+  });
+
+  it("widens marker spacing on long routes so about twelve markers remain", () => {
+    const spacingFor = (totalMeters: number) => {
+      const steps = 200;
+      const markers = buildActivityDashboardRoute(
+        Array.from({ length: steps + 1 }, (_, index) =>
+          northRow(index, { distanceMeters: (index / steps) * totalMeters }),
+        ),
+      ).kmMarkers;
+      return markers.length > 1
+        ? markers[1].km - markers[0].km
+        : markers[0]?.km;
+    };
+    expect(spacingFor(14_900)).toBe(1);
+    expect(spacingFor(15_000)).toBe(2);
+    expect(spacingFor(42_195)).toBe(5);
+    expect(spacingFor(120_000)).toBe(10);
+    expect(spacingFor(200_000)).toBe(20);
+    const rows = Array.from({ length: 101 }, (_, index) =>
+      northRow(index, { distanceMeters: index * 422 }),
+    );
+    const route = buildActivityDashboardRoute(rows);
+    expect(route.kmMarkers.map((marker) => marker.km)).toEqual([
+      5, 10, 15, 20, 25, 30, 35, 40,
+    ]);
+  });
+
+  it("computes markers from unsimplified points", () => {
+    const rows = Array.from({ length: 1201 }, (_, index) =>
+      northRow(index, { distanceMeters: index * 10 }),
+    );
+    const route = buildActivityDashboardRoute(rows);
+    expect(route.points).toHaveLength(400);
+    expect(route.kmMarkers.map((marker) => marker.km)).toEqual(
+      Array.from({ length: 11 }, (_, index) => index + 1),
+    );
+    expect(route.kmMarkers[0].lat).toBeCloseTo(rows[100].lat, 9);
+  });
+
+  it("matches smoothed grade and speed from the chart series by stored second", () => {
+    const chartRows = Array.from({ length: 13 }, (_, index) => ({
+      elapsedSec: index * 30,
+      timestamp: null,
+      distanceMeters: index * 100,
+      heartRate: 130,
+      altitudeMeters: 100 + index * 5,
+      gradePct: 99,
+    }));
+    const charts = buildActivityDashboardCharts(chartRows, 360);
+    const rows = chartRows.map((row, index) =>
+      northRow(index, { elapsedSec: row.elapsedSec, gradePct: 99 }),
+    );
+    const route = buildActivityDashboardRoute(rows, charts);
+    expect(route.points.map((point) => point.gradePct)).toEqual(
+      charts.points.map((point) => point.gradePct),
+    );
+    expect(route.points.map((point) => point.speedKmh)).toEqual(
+      charts.points.map((point) => point.speedKmh),
+    );
+    expect(route.points[6].gradePct).toBeCloseTo(5, 6);
+    expect(route.points[6].speedKmh).toBeCloseTo(12, 6);
+  });
+
+  it("leaves grade and speed empty for GPS points without a chart sample", () => {
+    const charts = buildActivityDashboardCharts([], null);
+    const route = buildActivityDashboardRoute(
+      [0, 1].map((index) => northRow(index)),
+      charts,
+    );
+    expect(route.points.map((point) => point.gradePct)).toEqual([null, null]);
+    expect(route.points.map((point) => point.speedKmh)).toEqual([null, null]);
+  });
+
+  it("has no markers on routes shorter than one kilometre", () => {
+    const route = buildActivityDashboardRoute(
+      [0, 1].map((index) => northRow(index)),
+    );
+    expect(route.kmMarkers).toEqual([]);
+  });
 });

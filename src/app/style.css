@@ -1849,30 +1849,20 @@ th {
   pointer-events: none;
 }
 
-.route-map-segment-halo {
+.route-map-route-halo {
   filter: url(#route-map-shadow);
-  stroke: rgba(22, 19, 28, 0.92);
+}
+
+.route-map-segment-halo {
+  stroke: #14121b;
   stroke-linecap: round;
-  stroke-width: 9;
+  stroke-opacity: 0.85;
+  stroke-width: 8.5;
 }
 
 .route-map-segment {
-  filter: url(#route-map-shadow);
-  stroke: #f6ece4;
   stroke-linecap: round;
   stroke-width: 4.6;
-}
-
-.route-map-segment.climbing {
-  stroke: #f2966b;
-}
-
-.route-map-segment.descending {
-  stroke: #c98aa0;
-}
-
-.route-map-segment.rolling {
-  stroke: #8fb58a;
 }
 
 .route-map-terrain-selection {
@@ -1914,6 +1904,167 @@ th {
   paint-order: stroke;
   stroke: rgba(22, 19, 28, 0.88);
   stroke-width: 3;
+}
+
+.route-map-km-marker circle {
+  fill: #1d1b26;
+  stroke: #f6ece4;
+  stroke-width: 1.5;
+}
+
+.route-map-km-marker text {
+  fill: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.route-map-frame {
+  position: relative;
+  min-width: 0;
+}
+
+.route-map-frame > .route-map-svg {
+  display: block;
+}
+
+.route-map-legend-slot {
+  position: absolute;
+  bottom: calc(64px + 10px);
+  left: 10px;
+  pointer-events: none;
+}
+
+.route-map-legend {
+  display: grid;
+  gap: 4px;
+  min-width: 150px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(29, 27, 38, 0.86);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.route-map-legend-title {
+  font-weight: 600;
+}
+
+.route-map-legend-ramp {
+  display: block;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.route-map-legend-ticks {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #d9cbcf;
+}
+
+.route-map-legend-zones {
+  display: flex;
+  gap: 8px;
+  color: #d9cbcf;
+}
+
+.route-map-legend-zones span {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.route-map-legend-zones i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.route-map-legend-note {
+  color: #d9cbcf;
+}
+
+.route-map-strip-slot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 64px;
+  overflow: hidden;
+  border-radius: 0 0 16px 16px;
+  background: linear-gradient(
+    180deg,
+    rgba(22, 19, 28, 0.35),
+    rgba(22, 19, 28, 0.88)
+  );
+  pointer-events: none;
+}
+
+.route-elevation-strip {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.route-elevation-strip.is-empty {
+  display: grid;
+  place-items: center;
+  color: #d9cbcf;
+  font-size: 12px;
+}
+
+.route-elevation-strip-area {
+  opacity: 0.42;
+}
+
+.route-elevation-strip-line {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.route-elevation-strip-selection {
+  fill: rgba(255, 195, 218, 0.22);
+}
+
+.route-elevation-strip-position line {
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+
+.route-elevation-strip-position .route-elevation-strip-dot {
+  stroke: #f6c48a;
+  stroke-linecap: round;
+  stroke-width: 9;
+}
+
+.route-map-metric-picker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-right: auto;
+}
+
+.route-map-metric-picker > button {
+  --navigation-button-padding: 5px 11px;
+  font-size: 12px;
+  line-height: 1.1;
+}
+
+.route-map-card
+  .route-map-metric-picker
+  > button.route-map-metric[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: rgba(242, 166, 107, 0.16);
+}
+
+.route-map-card
+  .route-map-metric-picker
+  > button.route-map-metric.is-unavailable {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .route-map-attribution {

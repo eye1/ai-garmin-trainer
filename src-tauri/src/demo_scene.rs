@@ -58,6 +58,15 @@ pub enum Widget {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
+pub enum RouteMetric {
+    Grade,
+    HrZone,
+    Speed,
+    Plain,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Table {
     ChatAnswer,
     WeeklyPoints,
@@ -111,6 +120,8 @@ pub enum Step {
     Enlarge { widget: Widget },
     EnlargeState { widget: Widget },
     EnlargeClose {},
+    RouteMetric { metric: RouteMetric },
+    RouteMetricState { metric: RouteMetric },
     Table { table: Table, axis: Axis, index: u8 },
     Scroll { region: Region, position: f64 },
     ChatText { text: String },
@@ -167,6 +178,7 @@ impl Step {
             | Self::HealthPeriodState { .. }
             | Self::ProgressPeriodState { .. }
             | Self::EnlargeState { .. }
+            | Self::RouteMetricState { .. }
             | Self::ReadoutState {} => count == Some(2) && value["ready"].is_boolean(),
             _ => count == Some(1),
         }
@@ -188,6 +200,8 @@ mod tests {
             json!({"action":"enlarge", "widget":"route"}),
             json!({"action":"enlarge-state", "widget":"zones"}),
             json!({"action":"enlarge-close"}),
+            json!({"action":"route-metric", "metric":"hr-zone"}),
+            json!({"action":"route-metric-state", "metric":"plain"}),
             json!({"action":"table", "table":"chat-answer", "axis":"column", "index":2}),
             json!({"action":"scroll", "region":"plan", "position":1}),
             json!({"action":"chat-text", "text":"How was my invented hike?"}),
@@ -216,6 +230,9 @@ mod tests {
             json!({"action":"enlarge", "widget":"arbitrary"}),
             json!({"action":"enlarge", "widget":"route", "selector":".x"}),
             json!({"action":"enlarge-close", "extra":1}),
+            json!({"action":"route-metric", "metric":"power"}),
+            json!({"action":"route-metric", "metric":"grade", "selector":".x"}),
+            json!({"action":"route-metric-state"}),
             json!({"action":"table", "table":"arbitrary", "axis":"column", "index":2}),
             json!({"action":"scroll", "region":"plan", "position":1.001}),
             json!({"action":"chat-text", "text":"🏔".repeat(257)}),
@@ -244,6 +261,9 @@ mod tests {
             Step::EnlargeState {
                 widget: Widget::Route,
             },
+            Step::RouteMetricState {
+                metric: RouteMetric::Speed,
+            },
             Step::ChatPendingState {},
             Step::HistoryWeekState {},
             Step::ActivitySearchState {},
@@ -252,6 +272,10 @@ mod tests {
             assert!(!ready.safe_result(&json!({"ok":true,"ready":true,"text":"leak"})));
         }
         assert!(!Step::TotalMark {}.safe_result(&json!({"ok":true,"ready":true})));
+        assert!(!Step::RouteMetric {
+            metric: RouteMetric::Grade
+        }
+        .safe_result(&json!({"ok":true,"ready":true})));
         assert!(Step::ChatState {}.safe_result(&json!({"ok":true,"ready":false})));
         assert!(!Step::ChatState {}.safe_result(&json!({"ok":true,"ready":"text"})));
         assert!(!Step::Snapshot {}.safe_result(&json!({"ok":true,"capture":"untrusted"})));

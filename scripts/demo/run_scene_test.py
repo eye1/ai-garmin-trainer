@@ -236,6 +236,13 @@ class StepTests(unittest.TestCase):
                 ],
             ),
             (
+                {'type': 'route-metric', 'metric': 'hr-zone'},
+                [
+                    {'action': 'route-metric', 'metric': 'hr-zone'},
+                    {'action': 'route-metric-state', 'metric': 'hr-zone'},
+                ],
+            ),
+            (
                 {'type': 'activity-search', 'text': 'snow'},
                 [
                     {'action': 'activity-search', 'text': 'snow'},
