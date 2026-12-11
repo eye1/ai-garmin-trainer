@@ -100,6 +100,13 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+function pointsFill(text: string) {
+  return screen
+    .getByText(text)
+    .closest(".weekly-kpi-points-bar")
+    ?.querySelector<HTMLElement>(".weekly-kpi-points-fill");
+}
 it("does not attribute targets, user-reported actuals or incomplete reads to Garmin", () => {
   const { rerender } = render(
     <WeeklyKpiScorecard kpis={sample} loadSet={vi.fn()} />,
@@ -339,6 +346,10 @@ it("orders a monitoring measurement of a scored KPI after scored rows and shows 
     ["Qualifying sessions · minutesMonitoring", "—"],
   ]);
   expect(screen.getByText("112.5 / 60 points · 187.5%")).toBeTruthy();
+  expect(pointsFill("112.5 / 60 points · 187.5%")?.style.width).toBe("100%");
+  for (const row of [...table.tBodies[0].rows].slice(1)) {
+    expect(row.querySelector(".weekly-kpi-points-bar")).toBeNull();
+  }
 });
 it("shows an unmapped legacy multi-measurement pool once as combined points, not split or Shared", () => {
   const data = structuredClone(sample);
@@ -348,7 +359,9 @@ it("shows an unmapped legacy multi-measurement pool once as combined points, not
   const result = data.assessments[0].items[0];
   for (const actual of result.actuals) delete actual.awardedPoints;
   result.awardedPoints = 0;
-  render(<WeeklyKpiScorecard kpis={data} loadSet={vi.fn()} />);
+  const { rerender } = render(
+    <WeeklyKpiScorecard kpis={data} loadSet={vi.fn()} />,
+  );
   const table = screen.getByRole("table") as HTMLTableElement;
   expect(
     [...table.tBodies[0].rows].map((row) => row.cells[0].textContent),
@@ -363,6 +376,12 @@ it("shows an unmapped legacy multi-measurement pool once as combined points, not
   expect(screen.queryByText("Shared")).toBeNull();
   expect(table.querySelector("[rowspan]")).toBeNull();
   expect(screen.getByText("112.5 / 100 points · 112.5%")).toBeTruthy();
+  result.awardedPoints = 25;
+  rerender(<WeeklyKpiScorecard kpis={data} loadSet={vi.fn()} />);
+  expect(pointsFill("25 / 100")?.style.width).toBe("25%");
+  result.awardedPoints = -5;
+  rerender(<WeeklyKpiScorecard kpis={data} loadSet={vi.fn()} />);
+  expect(pointsFill("-5 / 100")?.style.width).toBe("0%");
 });
 it("distinguishes empty, unassessed and incomplete latest-plan reads without obsolete fallback", () => {
   const { rerender } = render(
@@ -689,6 +708,11 @@ it("shows a complete empty outing measurement as 0 with numeric points and a ful
   expect(rows[1].cells[2].textContent).toBe("0 min");
   expect(rows[1].cells[3].textContent).toContain("0 / 10");
   expect(screen.getByText("5 / 20 points · 25%")).toBeTruthy();
+  expect(pointsFill("5 / 10")?.style.width).toBe("50%");
+  expect(pointsFill("0 / 10")?.style.width).toBe("0%");
+  expect(pointsFill("5 / 20 points · 25%")?.style.width).toBe("25%");
+  expect(pointsFill("5 / 10")?.getAttribute("aria-hidden")).toBe("true");
+  expect(screen.queryByRole("progressbar")).toBeNull();
   expect(screen.queryByText(/Partial/)).toBeNull();
 });
 
@@ -698,6 +722,7 @@ it("shows a Partial total naming the Unknown KPIs when an actual is genuinely un
   read.measured!.concepts.outing.success!.values.minutes = null;
   render(<WeeklyKpiScorecard kpis={read} loadSet={vi.fn()} />);
   expect(screen.getByText(/5 \/ 20 points · 25% · Partial/)).toBeTruthy();
+  expect(pointsFill("— / 10")?.style.width).toBe("0%");
   const unknownNote = "Unknown, counted as 0: Longest outing";
   const hidden = screen.getByText(unknownNote);
   expect(hidden.classList.contains("visually-hidden")).toBe(true);
@@ -715,5 +740,6 @@ it("shows a Partial total naming the Unknown KPIs when an actual is genuinely un
   cleanup();
   render(<WeeklyKpiScorecard kpis={read} loadSet={vi.fn()} />);
   expect(screen.getByText("Not assessed")).toBeTruthy();
+  expect(pointsFill("Not assessed")).toBeUndefined();
   expect(screen.queryByText(/Partial/)).toBeNull();
 });
