@@ -512,6 +512,8 @@ export function ActivityView({
           selectedSourceElapsedSec={mapSampleSec}
           selectedStoredElapsedInterval={storedElapsedInterval}
           viewport={routeMapViewportFor(size)}
+          heartRateZones={activityDashboard.heartRateZones.buckets}
+          expanded
         />
       );
     }

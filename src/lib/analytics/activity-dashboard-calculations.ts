@@ -20,12 +20,31 @@ type ActivityDashboardSpeedChart = {
 type ActivityDashboardChartTimeScaleStatus =
   "elapsed" | "timestamp_derived" | "sample_index_limited";
 
-export type ActivityDashboardRoutePoint = {
+export type ActivityDashboardRouteRow = {
   elapsedSec: number;
   lat: number;
   lon: number;
   altitudeMeters: number | null;
   gradePct: number | null;
+  distanceMeters?: number | null;
+  heartRate?: number | null;
+};
+
+type ActivityDashboardRoutePoint = {
+  elapsedSec: number;
+  lat: number;
+  lon: number;
+  altitudeMeters: number | null;
+  gradePct: number | null;
+  distanceMeters: number | null;
+  heartRateBpm: number | null;
+  speedKmh: number | null;
+};
+
+type ActivityDashboardRouteKmMarker = {
+  km: number;
+  lat: number;
+  lon: number;
 };
 
 type ActivityDashboardRouteBounds = {
@@ -45,6 +64,7 @@ export type ActivityDashboardRoute = {
   simplified: boolean;
   bounds: ActivityDashboardRouteBounds | null;
   points: ActivityDashboardRoutePoint[];
+  kmMarkers: ActivityDashboardRouteKmMarker[];
   message: string;
 };
 
@@ -496,15 +516,137 @@ function simplifyActivityDashboardRoute(
   });
 }
 
+const EARTH_RADIUS_METERS = 6_371_008.8;
+
+const ROUTE_KM_MARKER_MAX_COUNT = 12;
+
+const ROUTE_KM_MARKER_SPACINGS_KM = [2, 5, 10, 20, 50, 100] as const;
+
+function haversineMeters(
+  from: { lat: number; lon: number },
+  to: { lat: number; lon: number },
+): number {
+  const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+  const deltaLat = toRadians(to.lat - from.lat);
+  const deltaLon = toRadians(to.lon - from.lon);
+  const a =
+    Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(toRadians(from.lat)) *
+      Math.cos(toRadians(to.lat)) *
+      Math.sin(deltaLon / 2) ** 2;
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+function cumulativeRouteDistances(rows: ActivityDashboardRouteRow[]): number[] {
+  const streamDistances = rows.map((row) => row.distanceMeters ?? null);
+  const streamIsUsable = streamDistances.every(
+    (distance, index) =>
+      finiteNumber(distance) &&
+      (index === 0 || distance >= (streamDistances[index - 1] as number)),
+  );
+  if (streamIsUsable) {
+    const first = streamDistances[0] as number;
+    return streamDistances.map((distance) => (distance as number) - first);
+  }
+  let total = 0;
+  return rows.map((row, index) => {
+    if (index > 0) total += haversineMeters(rows[index - 1], row);
+    return total;
+  });
+}
+
+function routeKmMarkerSpacingKm(totalDistanceMeters: number): number {
+  const totalKm = totalDistanceMeters / 1000;
+  if (totalKm < 15) return 1;
+  return (
+    ROUTE_KM_MARKER_SPACINGS_KM.find(
+      (spacing) => Math.floor(totalKm / spacing) <= ROUTE_KM_MARKER_MAX_COUNT,
+    ) ?? ROUTE_KM_MARKER_SPACINGS_KM[ROUTE_KM_MARKER_SPACINGS_KM.length - 1]
+  );
+}
+
+function routeKmMarkers(
+  rows: ActivityDashboardRouteRow[],
+  distances: number[],
+): ActivityDashboardRouteKmMarker[] {
+  const total = distances[distances.length - 1] ?? 0;
+  const spacingMeters = routeKmMarkerSpacingKm(total) * 1000;
+  const markers: ActivityDashboardRouteKmMarker[] = [];
+  let index = 1;
+  for (
+    let target = spacingMeters;
+    target < total && markers.length < ROUTE_KM_MARKER_MAX_COUNT * 2;
+    target += spacingMeters
+  ) {
+    while (index < distances.length - 1 && distances[index] < target) {
+      index += 1;
+    }
+    const before = distances[index - 1];
+    const after = distances[index];
+    const fraction = after > before ? (target - before) / (after - before) : 0;
+    const from = rows[index - 1];
+    const to = rows[index];
+    markers.push({
+      km: Math.round(target / 1000),
+      lat: from.lat + (to.lat - from.lat) * fraction,
+      lon: from.lon + (to.lon - from.lon) * fraction,
+    });
+  }
+  return markers;
+}
+
+type RouteChartSeries = Pick<ActivityDashboardCharts, "points">;
+
+function chartValuesBySourceElapsed(charts: RouteChartSeries | undefined) {
+  const values = new Map<
+    number,
+    { gradePct: number | null; speedKmh: number | null }
+  >();
+  for (const point of charts?.points ?? []) {
+    if (!values.has(point.sourceElapsedSec)) {
+      values.set(point.sourceElapsedSec, {
+        gradePct: point.gradePct,
+        speedKmh: point.speedKmh,
+      });
+    }
+  }
+  return values;
+}
+
+function routePointsWithMetrics(
+  rows: ActivityDashboardRouteRow[],
+  distances: number[],
+  charts: RouteChartSeries | undefined,
+): ActivityDashboardRoutePoint[] {
+  const chartValues = chartValuesBySourceElapsed(charts);
+  return rows.map((row, index) => {
+    const chartValue = chartValues.get(row.elapsedSec);
+    const heartRate = row.heartRate ?? null;
+    return {
+      elapsedSec: row.elapsedSec,
+      lat: row.lat,
+      lon: row.lon,
+      altitudeMeters: row.altitudeMeters,
+      gradePct: charts ? (chartValue?.gradePct ?? null) : row.gradePct,
+      distanceMeters: Number.isFinite(distances[index])
+        ? distances[index]
+        : null,
+      heartRateBpm: finiteNumber(heartRate) ? heartRate : null,
+      speedKmh: chartValue?.speedKmh ?? null,
+    };
+  });
+}
+
 export function buildActivityDashboardRoute(
-  rows: ActivityDashboardRoutePoint[],
+  rows: ActivityDashboardRouteRow[],
+  charts?: RouteChartSeries,
 ): ActivityDashboardRoute {
-  const points = rows.filter(
+  const finiteRows = rows.filter(
     (point) =>
       finiteRouteCoordinate(point.lat) && finiteRouteCoordinate(point.lon),
   );
   const maxPoints = ACTIVITY_DASHBOARD_ROUTE_MAX_POINTS;
-  if (points.length === 0) {
+  if (finiteRows.length === 0) {
     return {
       status: "missing_gps",
       sourcePointCount: 0,
@@ -513,10 +655,13 @@ export function buildActivityDashboardRoute(
       simplified: false,
       bounds: null,
       points: [],
+      kmMarkers: [],
       message:
         "Route unavailable because this activity has no normalized GPS stream points.",
     };
   }
+  const distances = cumulativeRouteDistances(finiteRows);
+  const points = routePointsWithMetrics(finiteRows, distances, charts);
   if (points.length < 2) {
     return {
       status: "insufficient_points",
@@ -526,6 +671,7 @@ export function buildActivityDashboardRoute(
       simplified: false,
       bounds: activityDashboardRouteBounds(points),
       points,
+      kmMarkers: [],
       message:
         "Route unavailable because at least two normalized GPS points are needed to draw a route.",
     };
@@ -539,6 +685,7 @@ export function buildActivityDashboardRoute(
     simplified: simplifiedPoints.length < points.length,
     bounds: activityDashboardRouteBounds(points),
     points: simplifiedPoints,
+    kmMarkers: routeKmMarkers(finiteRows, distances),
     message:
       simplifiedPoints.length < points.length
         ? `Showing ${simplifiedPoints.length.toLocaleString()} representative route points from ${points.length.toLocaleString()} normalized GPS stream points.`

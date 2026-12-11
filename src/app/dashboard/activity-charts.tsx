@@ -15,6 +15,19 @@ import {
 } from "./activity-widget-modal";
 import { finiteNumberLabel } from "./formatting";
 import { offlineRouteCoordinates as routeMapCoordinates } from "../../lib/analytics/activity-route-layout";
+import {
+  defaultRouteMetric,
+  routeMetricAvailability,
+  routeMetricScale,
+  routeMetricSegmentColour,
+  type RouteMetric,
+} from "../../lib/analytics/route-metric-colour";
+import {
+  ROUTE_ELEVATION_STRIP_HEIGHT,
+  RouteElevationStrip,
+  RouteMetricLegend,
+  RouteMetricPicker,
+} from "./route-map-overlays";
 
 export function primaryBenefitLabel(value: string | null | undefined): string {
   const words = (value ?? "").split(/[_\s]+/).filter(Boolean);
@@ -772,9 +785,30 @@ type RouteMapTile = {
   y: number;
 };
 
+type RouteMapKmSvgMarker = { km: number; lat: number; lon: number } & {
+  x: number;
+  y: number;
+};
+
 type ExternalRouteMapView = {
   points: RouteMapSvgPoint[];
+  kmMarkers: RouteMapKmSvgMarker[];
   tiles: RouteMapTile[];
+};
+
+type RouteMapZoneBound = {
+  zone: 1 | 2 | 3 | 4 | 5;
+  lowerBpm: number;
+  upperBpm: number | null;
+};
+
+const ROUTE_MAP_NO_ZONES: RouteMapZoneBound[] = [];
+
+const ROUTE_MAP_ARIA_METRIC: Record<RouteMetric, string> = {
+  grade: "grade",
+  hrZone: "heart-rate zone",
+  speed: "speed",
+  plain: "a single colour",
 };
 
 type RouteMapPanOffset = {
@@ -896,13 +930,15 @@ function externalRouteMapView(
   height: number,
   zoomOffset: number,
   panOffset: RouteMapPanOffset,
+  bottomInset = 0,
 ): ExternalRouteMapView | null {
   if (!route.bounds) return null;
+  const fitHeight = height - bottomInset;
   const zoom = Math.max(
     ROUTE_MAP_MIN_ZOOM,
     Math.min(
       ROUTE_MAP_MAX_ZOOM,
-      routeMapZoom(route, width, height) + zoomOffset,
+      routeMapZoom(route, width, fitHeight) + zoomOffset,
     ),
   );
   const bounds = routeMapPixelBounds(route, zoom);
@@ -911,7 +947,7 @@ function externalRouteMapView(
   const centerX = (bounds.minX + bounds.maxX) / 2;
   const centerY = (bounds.minY + bounds.maxY) / 2;
   const originX = centerX - width / 2 - panOffset.x;
-  const originY = centerY - height / 2 - panOffset.y;
+  const originY = centerY - fitHeight / 2 - panOffset.y;
   const tileStartX = Math.floor(originX / ROUTE_MAP_TILE_SIZE);
   const tileEndX = Math.floor((originX + width) / ROUTE_MAP_TILE_SIZE);
   const tileStartY = Math.floor(originY / ROUTE_MAP_TILE_SIZE);
@@ -936,24 +972,62 @@ function externalRouteMapView(
     }
   }
 
+  const project = <Point extends { lat: number; lon: number }>(
+    point: Point,
+  ) => {
+    const worldPoint = lonLatToWorldPixel(point.lon, point.lat, zoom);
+    return { ...point, x: worldPoint.x - originX, y: worldPoint.y - originY };
+  };
   return {
     tiles,
-    points: route.points.map((point) => {
-      const worldPoint = lonLatToWorldPixel(point.lon, point.lat, zoom);
-      return {
-        ...point,
-        x: worldPoint.x - originX,
-        y: worldPoint.y - originY,
-      };
-    }),
+    points: route.points.map(project),
+    kmMarkers: (route.kmMarkers ?? []).map(project),
   };
 }
 
-function routeSegmentClass(point: RouteMapSvgPoint) {
-  if (point.gradePct === null) return "route-map-segment";
-  if (point.gradePct >= 3) return "route-map-segment climbing";
-  if (point.gradePct <= -3) return "route-map-segment descending";
-  return "route-map-segment rolling";
+function offlineRouteMapView(
+  route: ActivityDashboardPayload["route"],
+  width: number,
+  height: number,
+  zoomOffset: number,
+  panOffset: RouteMapPanOffset,
+  bottomInset: number,
+) {
+  const fitHeight = height - bottomInset;
+  return {
+    points: routeMapCoordinates(route, width, fitHeight, zoomOffset, panOffset),
+    kmMarkers: routeMapCoordinates(
+      { bounds: route.bounds, points: route.kmMarkers ?? [] },
+      width,
+      fitHeight,
+      zoomOffset,
+      panOffset,
+    ),
+  };
+}
+
+const ROUTE_MAP_KM_MARKER_MIN_GAP = 18;
+
+function visibleKmMarkers(
+  markers: RouteMapKmSvgMarker[],
+  endpoints: Array<{ x: number; y: number } | undefined>,
+  width: number,
+  height: number,
+) {
+  const kept: Array<{ x: number; y: number }> = endpoints.filter(
+    (point): point is { x: number; y: number } => !!point,
+  );
+  return markers.filter((marker) => {
+    const inside =
+      marker.x >= 0 && marker.x <= width && marker.y >= 0 && marker.y <= height;
+    const clear = kept.every(
+      (other) =>
+        Math.hypot(other.x - marker.x, other.y - marker.y) >=
+        ROUTE_MAP_KM_MARKER_MIN_GAP,
+    );
+    if (inside && clear) kept.push(marker);
+    return inside && clear;
+  });
 }
 
 function isSupportedRoutePoint(point: RouteMapSvgPoint) {
@@ -1023,15 +1097,38 @@ export function RouteMap({
   selectedSourceElapsedSec = null,
   selectedStoredElapsedInterval = null,
   viewport = { width: ROUTE_MAP_WIDTH, height: ROUTE_MAP_HEIGHT },
+  heartRateZones = ROUTE_MAP_NO_ZONES,
+  expanded = false,
   onEnlarge,
 }: {
   route: ActivityDashboardPayload["route"];
   selectedSourceElapsedSec?: number | null;
   selectedStoredElapsedInterval?: TimeInterval | null;
   viewport?: { width: number; height: number };
+  heartRateZones?: RouteMapZoneBound[];
+  expanded?: boolean;
   onEnlarge?: EnlargeHandler;
 }) {
   const { width: mapWidth, height: mapHeight } = viewport;
+  const stripInset = expanded ? ROUTE_ELEVATION_STRIP_HEIGHT : 0;
+  const metricAvailability = useMemo(
+    () => routeMetricAvailability(route.points, heartRateZones),
+    [route.points, heartRateZones],
+  );
+  const defaultMetric = defaultRouteMetric(metricAvailability);
+  const [chosenMetric, setChosenMetric] = useState<RouteMetric | null>(null);
+  const metric =
+    expanded && chosenMetric && metricAvailability[chosenMetric] === null
+      ? chosenMetric
+      : defaultMetric;
+  const metricScale = useMemo(
+    () => routeMetricScale(metric, route.points, heartRateZones),
+    [metric, route.points, heartRateZones],
+  );
+  const metricNote =
+    metric === "plain" && defaultMetric === "plain"
+      ? metricAvailability.grade
+      : null;
   const [mapBackgroundFailed, setMapBackgroundFailed] = useState(false);
   const [zoomOffset, setZoomOffset] = useState(0);
   const [panOffset, setPanOffset] =
@@ -1041,17 +1138,32 @@ export function RouteMap({
   const dragStateRef = useRef<RouteMapDragState | null>(null);
   const externalMapView = useMemo(
     () =>
-      externalRouteMapView(route, mapWidth, mapHeight, zoomOffset, panOffset),
-    [route, mapWidth, mapHeight, zoomOffset, panOffset],
+      externalRouteMapView(
+        route,
+        mapWidth,
+        mapHeight,
+        zoomOffset,
+        panOffset,
+        stripInset,
+      ),
+    [route, mapWidth, mapHeight, zoomOffset, panOffset, stripInset],
   );
   const canLoadExternalMap = route.status === "available" && !!externalMapView;
   const externalMapActive = canLoadExternalMap && !mapBackgroundFailed;
-  const localSvgPoints = useMemo(
+  const localMapView = useMemo(
     () =>
-      routeMapCoordinates(route, mapWidth, mapHeight, zoomOffset, panOffset),
-    [route, mapWidth, mapHeight, zoomOffset, panOffset],
+      offlineRouteMapView(
+        route,
+        mapWidth,
+        mapHeight,
+        zoomOffset,
+        panOffset,
+        stripInset,
+      ),
+    [route, mapWidth, mapHeight, zoomOffset, panOffset, stripInset],
   );
-  const svgPoints = externalMapActive ? externalMapView.points : localSvgPoints;
+  const activeMapView = externalMapActive ? externalMapView : localMapView;
+  const svgPoints = activeMapView.points;
   const selectedPoint = nearestSupportedRoutePoint(
     svgPoints,
     selectedSourceElapsedSec,
@@ -1062,12 +1174,19 @@ export function RouteMap({
   );
   const first = svgPoints[0];
   const last = svgPoints[svgPoints.length - 1];
+  const kmMarkers = visibleKmMarkers(
+    activeMapView.kmMarkers,
+    [first, last],
+    mapWidth,
+    mapHeight - stripInset,
+  );
   const canPanRoute = route.status === "available" && svgPoints.length >= 2;
   const panIsCentered = routeMapPanIsCentered(panOffset);
 
   const [previousRoute, setPreviousRoute] = useState(route);
   if (previousRoute !== route) {
     setPreviousRoute(route);
+    setChosenMetric(null);
     setIsDragging(false);
     setMapBackgroundFailed(false);
     setZoomOffset(0);
@@ -1150,6 +1269,13 @@ export function RouteMap({
     <section className="route-map-card" aria-label="Local GPS route map">
       <div className="route-map-card-header">
         <h2>Route map</h2>
+        {expanded && route.status === "available" && svgPoints.length >= 2 ? (
+          <RouteMetricPicker
+            metric={metric}
+            availability={metricAvailability}
+            onChange={setChosenMetric}
+          />
+        ) : null}
         {route.status === "available" && svgPoints.length >= 2 ? (
           <div
             className="route-map-controls"
@@ -1195,144 +1321,180 @@ export function RouteMap({
       </div>
       {route.status === "available" && svgPoints.length >= 2 ? (
         <>
-          <svg
-            ref={routeMapSvgRef}
-            className={[
-              "route-map-svg",
-              externalMapActive ? "external-map" : "",
-              canPanRoute ? "is-pannable" : "",
-              isDragging ? "is-dragging" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            viewBox={`0 0 ${mapWidth} ${mapHeight}`}
-            style={{ aspectRatio: `${mapWidth} / ${mapHeight}` }}
-            data-zoom-offset={zoomOffset}
-            data-pan-x={Math.round(panOffset.x)}
-            data-pan-y={Math.round(panOffset.y)}
-            data-dragging={isDragging ? "true" : "false"}
-            onPointerDown={handleRouteMapPointerDown}
-            onPointerMove={handleRouteMapPointerMove}
-            onPointerUp={(event) => endRouteMapDrag(event.pointerId)}
-            onPointerCancel={(event) => endRouteMapDrag(event.pointerId)}
-            onLostPointerCapture={(event) => endRouteMapDrag(event.pointerId)}
-            role="img"
-            aria-label={`GPS route map with OpenTopoMap background and start and finish markers${selectedPath ? "; selected terrain section highlighted" : ""}`}
-          >
-            <defs>
-              <linearGradient id="route-map-bg" x1="0" x2="1" y1="0" y2="1">
-                <stop offset="0%" stopColor="rgba(242, 166, 107, 0.16)" />
-                <stop offset="100%" stopColor="rgba(201, 138, 160, 0.08)" />
-              </linearGradient>
-              <filter
-                id="route-map-shadow"
-                x="-20%"
-                y="-20%"
-                width="140%"
-                height="140%"
-              >
-                <feDropShadow
-                  dx="0"
-                  dy="5"
-                  stdDeviation="4"
-                  floodColor="rgba(0, 0, 0, 0.42)"
+          <div className="route-map-frame">
+            <svg
+              ref={routeMapSvgRef}
+              className={[
+                "route-map-svg",
+                externalMapActive ? "external-map" : "",
+                canPanRoute ? "is-pannable" : "",
+                isDragging ? "is-dragging" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              viewBox={`0 0 ${mapWidth} ${mapHeight}`}
+              style={{ aspectRatio: `${mapWidth} / ${mapHeight}` }}
+              data-zoom-offset={zoomOffset}
+              data-pan-x={Math.round(panOffset.x)}
+              data-pan-y={Math.round(panOffset.y)}
+              data-dragging={isDragging ? "true" : "false"}
+              onPointerDown={handleRouteMapPointerDown}
+              onPointerMove={handleRouteMapPointerMove}
+              onPointerUp={(event) => endRouteMapDrag(event.pointerId)}
+              onPointerCancel={(event) => endRouteMapDrag(event.pointerId)}
+              onLostPointerCapture={(event) => endRouteMapDrag(event.pointerId)}
+              role="img"
+              aria-label={`GPS route map${externalMapActive ? " with OpenTopoMap background" : ""}, coloured by ${ROUTE_MAP_ARIA_METRIC[metric]}, with ${kmMarkers.length ? "start, finish and kilometre" : "start and finish"} markers${selectedPath ? "; selected terrain section highlighted" : ""}`}
+            >
+              <defs>
+                <linearGradient id="route-map-bg" x1="0" x2="1" y1="0" y2="1">
+                  <stop offset="0%" stopColor="rgba(242, 166, 107, 0.16)" />
+                  <stop offset="100%" stopColor="rgba(201, 138, 160, 0.08)" />
+                </linearGradient>
+                <filter
+                  id="route-map-shadow"
+                  x="-20%"
+                  y="-20%"
+                  width="140%"
+                  height="140%"
+                >
+                  <feDropShadow
+                    dx="0"
+                    dy="5"
+                    stdDeviation="4"
+                    floodColor="rgba(0, 0, 0, 0.42)"
+                  />
+                </filter>
+              </defs>
+              <rect
+                className={
+                  externalMapActive
+                    ? "route-map-ground external-map"
+                    : "route-map-ground"
+                }
+                x="0"
+                y="0"
+                width={mapWidth}
+                height={mapHeight}
+                rx="16"
+              />
+              {externalMapActive ? (
+                <g className="route-map-tiles" aria-hidden="true">
+                  {externalMapView.tiles.map((tile) => (
+                    <image
+                      key={tile.key}
+                      href={tile.href}
+                      x={tile.x}
+                      y={tile.y}
+                      width={ROUTE_MAP_TILE_SIZE}
+                      height={ROUTE_MAP_TILE_SIZE}
+                      preserveAspectRatio="xMidYMid slice"
+                      onError={() => setMapBackgroundFailed(true)}
+                    >
+                      <title>OpenTopoMap map tile unavailable</title>
+                    </image>
+                  ))}
+                </g>
+              ) : null}
+              <g className="route-map-route-halo" aria-hidden="true">
+                {svgPoints.slice(1).map((point, index) => {
+                  const previous = svgPoints[index];
+                  return (
+                    <line
+                      className="route-map-segment-halo"
+                      key={`halo-${point.elapsedSec}-${index}`}
+                      x1={previous.x}
+                      x2={point.x}
+                      y1={previous.y}
+                      y2={point.y}
+                    />
+                  );
+                })}
+              </g>
+              <g className="route-map-route-line">
+                {svgPoints.slice(1).map((point, index) => {
+                  const previous = svgPoints[index];
+                  return (
+                    <line
+                      className="route-map-segment"
+                      key={`${point.elapsedSec}-${index}`}
+                      x1={previous.x}
+                      x2={point.x}
+                      y1={previous.y}
+                      y2={point.y}
+                      stroke={routeMetricSegmentColour(
+                        metricScale,
+                        previous,
+                        point,
+                      )}
+                    />
+                  );
+                })}
+              </g>
+              {selectedPath ? (
+                <path
+                  className="route-map-terrain-selection"
+                  aria-hidden="true"
+                  d={selectedPath}
                 />
-              </filter>
-            </defs>
-            <rect
-              className={
-                externalMapActive
-                  ? "route-map-ground external-map"
-                  : "route-map-ground"
-              }
-              x="0"
-              y="0"
-              width={mapWidth}
-              height={mapHeight}
-              rx="16"
-            />
-            {externalMapActive ? (
-              <g className="route-map-tiles" aria-hidden="true">
-                {externalMapView.tiles.map((tile) => (
-                  <image
-                    key={tile.key}
-                    href={tile.href}
-                    x={tile.x}
-                    y={tile.y}
-                    width={ROUTE_MAP_TILE_SIZE}
-                    height={ROUTE_MAP_TILE_SIZE}
-                    preserveAspectRatio="xMidYMid slice"
-                    onError={() => setMapBackgroundFailed(true)}
-                  >
-                    <title>OpenTopoMap map tile unavailable</title>
-                  </image>
-                ))}
-              </g>
-            ) : null}
-            <g className="route-map-route-halo" aria-hidden="true">
-              {svgPoints.slice(1).map((point, index) => {
-                const previous = svgPoints[index];
-                return (
-                  <line
-                    className="route-map-segment-halo"
-                    key={`halo-${point.elapsedSec}-${index}`}
-                    x1={previous.x}
-                    x2={point.x}
-                    y1={previous.y}
-                    y2={point.y}
+              ) : null}
+              {kmMarkers.length ? (
+                <g className="route-map-km-markers" aria-hidden="true">
+                  {kmMarkers.map((marker) => (
+                    <g className="route-map-km-marker" key={marker.km}>
+                      <circle cx={marker.x} cy={marker.y} r="7.5" />
+                      <text x={marker.x} y={marker.y}>
+                        {marker.km}
+                      </text>
+                    </g>
+                  ))}
+                </g>
+              ) : null}
+              {first ? (
+                <g className="route-map-marker start">
+                  <circle cx={first.x} cy={first.y} r="4.5" />
+                  <text x={first.x + 7} y={first.y - 7}>
+                    Start
+                  </text>
+                </g>
+              ) : null}
+              {last ? (
+                <g className="route-map-marker finish">
+                  <circle cx={last.x} cy={last.y} r="5.5" />
+                  <text x={last.x + 7} y={last.y + 15}>
+                    Finish
+                  </text>
+                </g>
+              ) : null}
+              {selectedPoint ? (
+                <circle
+                  className="route-map-chart-position"
+                  cx={selectedPoint.x}
+                  cy={selectedPoint.y}
+                  r="6"
+                  vectorEffect="non-scaling-stroke"
+                  aria-label="Chart-selected recorded route position"
+                />
+              ) : null}
+            </svg>
+            {expanded ? (
+              <>
+                <div className="route-map-legend-slot">
+                  <RouteMetricLegend scale={metricScale} note={metricNote} />
+                </div>
+                <div className="route-map-strip-slot">
+                  <RouteElevationStrip
+                    points={route.points}
+                    scale={metricScale}
+                    selectedSourceElapsedSec={selectedSourceElapsedSec}
+                    selectedStoredElapsedInterval={
+                      selectedStoredElapsedInterval
+                    }
                   />
-                );
-              })}
-            </g>
-            <g className="route-map-route-line">
-              {svgPoints.slice(1).map((point, index) => {
-                const previous = svgPoints[index];
-                return (
-                  <line
-                    className={routeSegmentClass(point)}
-                    key={`${point.elapsedSec}-${index}`}
-                    x1={previous.x}
-                    x2={point.x}
-                    y1={previous.y}
-                    y2={point.y}
-                  />
-                );
-              })}
-            </g>
-            {selectedPath ? (
-              <path
-                className="route-map-terrain-selection"
-                aria-hidden="true"
-                d={selectedPath}
-              />
+                </div>
+              </>
             ) : null}
-            {first ? (
-              <g className="route-map-marker start">
-                <circle cx={first.x} cy={first.y} r="4.5" />
-                <text x={first.x + 7} y={first.y - 7}>
-                  Start
-                </text>
-              </g>
-            ) : null}
-            {last ? (
-              <g className="route-map-marker finish">
-                <circle cx={last.x} cy={last.y} r="5.5" />
-                <text x={last.x + 7} y={last.y + 15}>
-                  Finish
-                </text>
-              </g>
-            ) : null}
-            {selectedPoint ? (
-              <circle
-                className="route-map-chart-position"
-                cx={selectedPoint.x}
-                cy={selectedPoint.y}
-                r="6"
-                vectorEffect="non-scaling-stroke"
-                aria-label="Chart-selected recorded route position"
-              />
-            ) : null}
-          </svg>
+          </div>
           <p className="route-map-attribution">
             {externalMapActive
               ? "Map data © OpenStreetMap contributors; map style © OpenTopoMap (CC-BY-SA). Tiles may reveal route area and client IP to OpenTopoMap."

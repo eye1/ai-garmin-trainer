@@ -139,6 +139,41 @@ describe("demo scene preflight", () => {
     ).toThrow(/steps\[0\]/);
   });
 
+  it("accepts route colour steps only while the route map is enlarged", () => {
+    const steps = [
+      { type: "navigate", view: "activities" },
+      { type: "activity", id: "alpine-ridge-hike" },
+      { type: "enlarge", widget: "route" },
+      ...(["grade", "hr-zone", "speed", "plain"] as const).map((metric) => ({
+        type: "route-metric",
+        metric,
+      })),
+      still,
+    ];
+    expect(check({ ...scene, steps }).steps.length).toBe(steps.length);
+    for (const before of [
+      [],
+      [{ type: "enlarge", widget: "speed" }],
+      [{ type: "enlarge", widget: "route" }, { type: "enlarge-close" }],
+    ])
+      expect(() =>
+        check({
+          ...scene,
+          steps: [...before, { type: "route-metric", metric: "grade" }, still],
+        }),
+      ).toThrow(/route-metric|steps\[\d\]\.metric/);
+    expect(() =>
+      check({
+        ...scene,
+        steps: [
+          { type: "enlarge", widget: "route" },
+          { type: "route-metric", metric: "power" },
+          still,
+        ],
+      }),
+    ).toThrow(/steps\[1\]/);
+  });
+
   it("accepts each new step in a valid order and resolves the numeric id", () => {
     const parsed = check({
       ...real,

@@ -5204,6 +5204,33 @@
     plan: ".training-plan-content",
     health: ".health-dashboard-content",
   };
+  const demoRouteMetricLabels = {
+    grade: "Grade",
+    "hr-zone": "HR zone",
+    speed: "Speed",
+    plain: "Plain",
+  };
+  function demoRouteMetricButton(metric) {
+    const dialogs = [
+      ...document.querySelectorAll("dialog.activity-widget-dialog[open]"),
+    ];
+    if (
+      dialogs.length !== 1 ||
+      dialogs[0].getAttribute("aria-label") !== "Route map"
+    )
+      throw Error("Missing or ambiguous demo target");
+    const buttons = [
+      ...dialogs[0].querySelectorAll(
+        '[role="group"][aria-label="Route colour"] > button',
+      ),
+    ].filter(
+      (button) =>
+        visible(button) &&
+        button.textContent.trim() === demoRouteMetricLabels[metric],
+    );
+    if (buttons.length !== 1) throw Error("Missing or ambiguous demo target");
+    return buttons[0];
+  }
   const demoWidgetTitles = {
     "heart-rate": "Heart rate",
     elevation: "Elevation profile",
@@ -5667,6 +5694,28 @@
               ".activity-chart svg, .route-map-svg, .hr-zone-bars",
             ),
         };
+      }
+      case "route-metric": {
+        const button = demoRouteMetricButton(step.metric);
+        if (button.getAttribute("aria-disabled") === "true")
+          throw Error("Route metric unavailable for this activity");
+        demoClick(button);
+        await demoPaint();
+        break;
+      }
+      case "route-metric-state": {
+        const ready = (() => {
+          try {
+            return (
+              demoRouteMetricButton(step.metric).getAttribute(
+                "aria-pressed",
+              ) === "true"
+            );
+          } catch {
+            return false;
+          }
+        })();
+        return { ok: true, ready };
       }
       case "enlarge-close": {
         const close = [

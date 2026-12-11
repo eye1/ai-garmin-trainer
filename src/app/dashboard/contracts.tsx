@@ -433,7 +433,11 @@ export type ActivityDashboardPayload = {
       lon: number;
       altitudeMeters: number | null;
       gradePct: number | null;
+      distanceMeters?: number | null;
+      heartRateBpm?: number | null;
+      speedKmh?: number | null;
     }>;
+    kmMarkers?: Array<{ km: number; lat: number; lon: number }>;
     message: string;
   };
   heartRateZones: {

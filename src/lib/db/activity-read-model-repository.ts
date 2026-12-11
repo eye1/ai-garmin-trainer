@@ -17,7 +17,7 @@ import {
 } from "../analytics/activity-dashboard-calculations";
 import type {
   ActivityDashboardChartRow,
-  ActivityDashboardRoutePoint,
+  ActivityDashboardRouteRow,
 } from "../analytics/activity-dashboard-calculations";
 import { getDatabase } from "./connection";
 import type {
@@ -328,13 +328,14 @@ export function getActivityDashboardDetail(
   const routeRows = db
     .prepare(
       `select elapsed_sec as elapsedSec, lat, lon,
-              altitude_meters as altitudeMeters, grade_pct as gradePct
+              altitude_meters as altitudeMeters, grade_pct as gradePct,
+              distance_meters as distanceMeters, heart_rate as heartRate
        from activity_stream_point
        where garmin_id = ? and lat is not null and lon is not null
        order by elapsed_sec`,
     )
-    .all(garminId) as ActivityDashboardRoutePoint[];
-  const route = buildActivityDashboardRoute(routeRows);
+    .all(garminId) as ActivityDashboardRouteRow[];
+  const route = buildActivityDashboardRoute(routeRows, charts);
   const laps = db
     .prepare(
       `select lap_number as lapNumber, start_time as startTime, duration_sec as durationSec,

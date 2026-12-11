@@ -3998,7 +3998,7 @@ describe("TrainerDashboard activity charts", () => {
       ),
     ).toBeNull();
     const routeMap = screen.getByRole("img", {
-      name: "GPS route map with OpenTopoMap background and start and finish markers",
+      name: "GPS route map with OpenTopoMap background, coloured by grade, with start and finish markers",
     });
     expect(routeMap).toBeTruthy();
     expect(routeMap.getAttribute("viewBox")).toBe("0 0 420 220");

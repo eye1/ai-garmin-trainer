@@ -1,7 +1,14 @@
 import type { ActivityDashboardRoute } from "./activity-dashboard-calculations";
 
-export function offlineRouteCoordinates(
-  route: ActivityDashboardRoute,
+type RouteLayoutInput<Point extends { lat: number; lon: number }> = {
+  bounds: ActivityDashboardRoute["bounds"];
+  points: Point[];
+};
+
+export function offlineRouteCoordinates<
+  Point extends { lat: number; lon: number },
+>(
+  route: RouteLayoutInput<Point>,
   width: number,
   height: number,
   zoomOffset: number,

@@ -121,6 +121,8 @@ const NEW_STEPS: Record<string, unknown>[] = [
   { action: "enlarge", widget: "route" },
   { action: "enlarge-state", widget: "route" },
   { action: "enlarge-close" },
+  { action: "route-metric", metric: "speed" },
+  { action: "route-metric-state", metric: "speed" },
   { action: "presentation", zone: "UTC", label: "Outbeat coach" },
 ];
 
@@ -240,6 +242,55 @@ describe("demo-admitted scene actions", () => {
     expect((await demo({ action: "enlarge-close" })).ok).toBe(true);
     expect(document.querySelector("dialog")).toBeNull();
     expect((await demo({ action: "enlarge-close" })).ok).toBe(false);
+  });
+
+  it("presses a route colour button inside the enlarged route map only", async () => {
+    load();
+    const button = (label: string, disabled = false) =>
+      `<button aria-pressed="${label === "Grade"}"${disabled ? ' aria-disabled="true"' : ""}>${label}</button>`;
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div role="group" aria-label="Route colour">${button("Speed")}</div>`,
+    );
+    expect((await demo({ action: "route-metric", metric: "speed" })).ok).toBe(
+      false,
+    );
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<dialog open class="activity-widget-dialog" aria-label="Route map">
+        <div role="group" aria-label="Route colour">
+          ${button("Grade")}${button("HR zone", true)}${button("Speed")}${button("Plain")}
+        </div></dialog>`,
+    );
+    const dialog = document.querySelector("dialog")!;
+    dialog.addEventListener("click", (event) => {
+      const pressed = event.target as Element;
+      if (pressed.getAttribute("aria-disabled") === "true") return;
+      for (const other of dialog.querySelectorAll("button"))
+        other.setAttribute("aria-pressed", String(other === pressed));
+    });
+    expect(
+      (await demo({ action: "route-metric-state", metric: "speed" })).ready,
+    ).toBe(false);
+    expect((await demo({ action: "route-metric", metric: "speed" })).ok).toBe(
+      true,
+    );
+    expect(
+      (await demo({ action: "route-metric-state", metric: "speed" })).ready,
+    ).toBe(true);
+    expect(
+      (await demo({ action: "route-metric-state", metric: "grade" })).ready,
+    ).toBe(false);
+    expect((await demo({ action: "route-metric", metric: "hr-zone" })).ok).toBe(
+      false,
+    );
+    expect((await demo({ action: "route-metric", metric: "power" })).ok).toBe(
+      false,
+    );
+    dialog.remove();
+    expect(
+      (await demo({ action: "route-metric-state", metric: "speed" })).ready,
+    ).toBe(false);
   });
 
   it("types the activity search through the real input and clears it after selection", async () => {
