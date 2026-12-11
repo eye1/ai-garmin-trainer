@@ -113,14 +113,14 @@ function heartRateZoneFor(
   bpm: number,
   zones: readonly HeartRateZoneBound[],
 ): HeartRateZoneBound["zone"] | null {
+  const ordered = [...zones].sort((left, right) => left.zone - right.zone);
   return (
-    [...zones]
-      .sort((left, right) => left.zone - right.zone)
-      .find(
-        (zone) =>
-          bpm >= zone.lowerBpm &&
-          (zone.upperBpm === null || bpm <= zone.upperBpm),
-      )?.zone ?? null
+    ordered.find((zone, index) => {
+      if (bpm < zone.lowerBpm) return false;
+      if (zone.upperBpm !== null) return bpm <= zone.upperBpm;
+      const next = ordered[index + 1];
+      return !next || bpm < next.lowerBpm;
+    })?.zone ?? null
   );
 }
 

@@ -77,6 +77,19 @@ describe("HR zone colour", () => {
     expect(colour(210)).toBe(HEART_RATE_ZONE_COLOURS[5]);
   });
 
+  it("bounds open-ended zones by the next zone's lower bound", () => {
+    const lowerOnly = zones.map((zone) => ({ ...zone, upperBpm: null }));
+    const scale = routeMetricScale("hrZone", [], lowerOnly);
+    const colour = (bpm: number) =>
+      routeMetricPointColour(scale, point(null, bpm));
+    expect(colour(99)).toBe(ROUTE_METRIC_MISSING_COLOUR);
+    expect(colour(100)).toBe(HEART_RATE_ZONE_COLOURS[1]);
+    expect(colour(119.9)).toBe(HEART_RATE_ZONE_COLOURS[1]);
+    expect(colour(120)).toBe(HEART_RATE_ZONE_COLOURS[2]);
+    expect(colour(160)).toBe(HEART_RATE_ZONE_COLOURS[4]);
+    expect(colour(200)).toBe(HEART_RATE_ZONE_COLOURS[5]);
+  });
+
   it("uses the zone chart colours and a zone legend", () => {
     const scale = routeMetricScale("hrZone", [], zones);
     expect(routeMetricPointColour(scale, point(null, 160))).toBe(

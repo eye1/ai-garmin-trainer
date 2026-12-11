@@ -2055,14 +2055,15 @@ th {
 
 .route-map-card
   .route-map-metric-picker
-  > button.route-map-metric[aria-pressed="true"] {
+  > button.route-map-metric[type="button"][aria-pressed="true"] {
   border-color: var(--accent);
-  background: rgba(242, 166, 107, 0.16);
+  background: rgba(242, 166, 107, 0.2);
+  color: var(--text);
 }
 
 .route-map-card
   .route-map-metric-picker
-  > button.route-map-metric.is-unavailable {
+  > button.route-map-metric[type="button"].is-unavailable {
   cursor: not-allowed;
   opacity: 0.45;
 }
