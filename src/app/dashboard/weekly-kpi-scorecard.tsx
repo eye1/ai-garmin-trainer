@@ -90,6 +90,44 @@ function kpiPoints(
   return `${awarded == null ? "—" : kpiNumber(awarded)} / ${kpiNumber(available)}`;
 }
 
+function PointsBar({
+  percentage,
+  children,
+}: {
+  percentage: number | null;
+  children: string;
+}) {
+  const width = Math.min(100, Math.max(0, percentage ?? 0));
+  return (
+    <div className="weekly-kpi-points-bar">
+      <span
+        className="weekly-kpi-points-fill"
+        aria-hidden="true"
+        style={{ width: `${width}%` }}
+      />
+      <span className="weekly-kpi-points-label">{children}</span>
+    </div>
+  );
+}
+
+function RowPoints({
+  awarded,
+  available,
+}: {
+  awarded: number | null | undefined;
+  available: number;
+}) {
+  const percentage =
+    awarded != null && Number.isFinite(awarded) && available > 0
+      ? (awarded / available) * 100
+      : null;
+  return (
+    <PointsBar percentage={percentage}>
+      {kpiPoints(awarded, available)}
+    </PointsBar>
+  );
+}
+
 type KpiItem = NonNullable<
   ReturnType<typeof latestKpiScore>["set"]
 >["items"][number];
@@ -257,10 +295,14 @@ export function WeeklyKpiScorecard({
                         <th scope="row">{row.item.label} · combined points</th>
                         <td colSpan={2}>Saved before per-measurement points</td>
                         <td className="weekly-kpi-points">
-                          {kpiPoints(
-                            kpiAwarded(row.item, result(row.item), null),
-                            row.available,
-                          )}
+                          <RowPoints
+                            awarded={kpiAwarded(
+                              row.item,
+                              result(row.item),
+                              null,
+                            )}
+                            available={row.available}
+                          />
                         </td>
                       </tr>
                     ) : (
@@ -290,9 +332,13 @@ export function WeeklyKpiScorecard({
                       score.partial ? kpiUnknownNote(score.unknown) : undefined
                     }
                   >
-                    {score.total === null
-                      ? score.reason
-                      : `${kpiNumber(score.total)} / ${kpiNumber(score.available!)} points · ${kpiNumber(score.percentage!)}%${score.partial ? " · Partial" : ""}`}
+                    {score.total === null ? (
+                      score.reason
+                    ) : (
+                      <PointsBar percentage={score.percentage}>
+                        {`${kpiNumber(score.total)} / ${kpiNumber(score.available!)} points · ${kpiNumber(score.percentage!)}%${score.partial ? " · Partial" : ""}`}
+                      </PointsBar>
+                    )}
                     {score.partial ? " " : null}
                     {score.partial ? (
                       <span className="visually-hidden">
@@ -404,7 +450,11 @@ function TrackRow({
             : undefined
         }
       >
-        {available === null ? "—" : kpiPoints(points?.amount, available)}
+        {available === null ? (
+          "—"
+        ) : (
+          <RowPoints awarded={points?.amount} available={available} />
+        )}
         {points?.source === "automatic" ? (
           <small>
             Auto

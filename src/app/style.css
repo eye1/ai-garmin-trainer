@@ -142,6 +142,29 @@
   white-space: nowrap;
   overflow-wrap: normal;
 }
+.weekly-kpi-points-bar {
+  position: relative;
+  overflow: hidden;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--canvas);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+}
+.weekly-kpi-points-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in srgb, var(--accent) 34%, var(--panel-strong));
+}
+.weekly-kpi-points-label {
+  position: relative;
+}
+.weekly-kpi-table tfoot .weekly-kpi-points-bar {
+  padding-block: 5px;
+}
+.weekly-kpi-table tfoot .weekly-kpi-points-fill {
+  background: color-mix(in srgb, var(--accent) 43%, var(--panel-strong));
+}
 .weekly-kpi-table small {
   display: block;
   color: var(--muted);
