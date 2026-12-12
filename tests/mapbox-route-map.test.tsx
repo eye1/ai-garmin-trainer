@@ -28,9 +28,18 @@ class FakeMap {
   layers = new Map<string, Record<string, unknown>>();
   canvas = document.createElement("canvas");
   removed = false;
-  setTerrain = vi.fn();
-  setFog = vi.fn();
-  setStyle = vi.fn();
+  styleLoading = true;
+  setTerrain = vi.fn((_terrain: unknown) => {
+    if (this.styleLoading) throw new Error("Style is not done loading");
+  });
+  setFog = vi.fn((_fog: unknown) => {
+    if (this.styleLoading) throw new Error("Style is not done loading");
+  });
+  setStyle = vi.fn((_url: string, _options?: unknown) => {
+    this.styleLoading = true;
+    this.layers.clear();
+    this.sources.clear();
+  });
   easeTo = vi.fn();
   fitBounds = vi.fn();
   zoomIn = vi.fn();
@@ -47,6 +56,7 @@ class FakeMap {
   }
   off() {}
   emit(event: string, payload: unknown = {}) {
+    if (event === "style.load") this.styleLoading = false;
     for (const handler of this.handlers.get(event) ?? []) handler(payload);
   }
   remove() {
@@ -296,6 +306,8 @@ describe("Mapbox view and fallback", () => {
     expect(map.easeTo).toHaveBeenLastCalledWith(
       expect.objectContaining({ pitch: 0 }),
     );
+    expect(map.setStyle).not.toHaveBeenCalled();
+    const terrainCalls = map.setTerrain.mock.calls.length;
     fireEvent.change(screen.getByLabelText("Map style"), {
       target: { value: "standard" },
     });
@@ -303,6 +315,16 @@ describe("Mapbox view and fallback", () => {
       "mapbox://styles/mapbox/standard",
       { config: { basemap: { lightPreset: "dusk" } } },
     );
+    expect(map.setTerrain).toHaveBeenCalledTimes(terrainCalls);
+    fireEvent.click(screen.getByRole("button", { name: "3D" }));
+    fireEvent.click(screen.getByRole("button", { name: "HR zone" }));
+    expect(document.querySelector(".route-map-mapbox.is-ready")).toBeTruthy();
+    act(() => map.emit("style.load"));
+    expect(map.layers.get("trainer-route")).toBeTruthy();
+    expect(map.setTerrain).toHaveBeenLastCalledWith({
+      source: "trainer-dem",
+      exaggeration: 1.6,
+    });
     fireEvent.click(screen.getByRole("button", { name: "Speed" }));
     expect(map.setPaintProperty).toHaveBeenCalledWith(
       "trainer-route",

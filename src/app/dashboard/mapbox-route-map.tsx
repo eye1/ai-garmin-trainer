@@ -258,6 +258,8 @@ export function useMapboxRouteMap({
     outcome?.generation === generation ? outcome.state : "loading";
   const [styleGeneration, setStyleGeneration] = useState(0);
   const mapRef = useRef<MapboxMap | null>(null);
+  const appliedStyle = useRef<MapboxStyleId | null>(null);
+  const styleLoaded = useRef(false);
   const snapshot = useEffectEvent(() => ({ route, scale, style, threeD }));
   const reportFallback = useEffectEvent((reason: MapboxFallbackReason) =>
     onFallback(reason),
@@ -279,6 +281,8 @@ export function useMapboxRouteMap({
       }
       map = null;
       mapRef.current = null;
+      appliedStyle.current = null;
+      styleLoaded.current = false;
     };
     const fail = (reason: MapboxFallbackReason) => {
       if (finished) return;
@@ -328,6 +332,8 @@ export function useMapboxRouteMap({
       });
       map = created;
       mapRef.current = created;
+      appliedStyle.current = initial.style;
+      styleLoaded.current = false;
       if (typeof ResizeObserver !== "undefined") {
         resizeObserver = new ResizeObserver(() => created.resize());
         resizeObserver.observe(container);
@@ -342,8 +348,10 @@ export function useMapboxRouteMap({
       created.on("style.load", () => {
         const now = snapshot();
         try {
-          addRouteLayers(created, now.style, now.route, now.scale);
-          applyTerrain(created, now.style, now.threeD);
+          const loadedStyle = appliedStyle.current ?? now.style;
+          addRouteLayers(created, loadedStyle, now.route, now.scale);
+          applyTerrain(created, loadedStyle, now.threeD);
+          styleLoaded.current = true;
           setStyleGeneration((value) => value + 1);
         } catch (error) {
           acceptFailure("optional-map-unavailable", error);
@@ -368,42 +376,64 @@ export function useMapboxRouteMap({
     };
   }, [enabled, generation, container]);
 
+  const mutate = (change: (map: MapboxMap) => void) => {
+    const map = mapRef.current;
+    if (!map || state !== "ready" || !styleLoaded.current) return;
+    try {
+      change(map);
+    } catch (error) {
+      acceptFailure("optional-map-unavailable", error);
+    }
+  };
+
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || state !== "ready") return;
+    if (!map || state !== "ready" || appliedStyle.current === style) return;
     const selected = MAPBOX_STYLES.find((item) => item.id === style)!;
-    map.setStyle(selected.url, {
-      config:
-        style === "standard" ? { basemap: { lightPreset: "dusk" } } : undefined,
-    });
+    appliedStyle.current = style;
+    styleLoaded.current = false;
+    try {
+      map.setStyle(selected.url, {
+        config:
+          style === "standard"
+            ? { basemap: { lightPreset: "dusk" } }
+            : undefined,
+      });
+    } catch (error) {
+      acceptFailure("optional-map-unavailable", error);
+    }
   }, [style, state]);
 
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || state !== "ready" || !styleGeneration) return;
-    applyTerrain(map, style, threeD);
-    map.easeTo({ pitch: threeD ? MAPBOX_3D_PITCH : 0, duration: 600 });
-  }, [threeD, state, style, styleGeneration]);
+    mutate((map) => {
+      applyTerrain(map, appliedStyle.current ?? "outdoors", threeD);
+      map.easeTo({ pitch: threeD ? MAPBOX_3D_PITCH : 0, duration: 600 });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threeD, state, styleGeneration]);
 
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || state !== "ready" || !map.getLayer("trainer-route")) return;
-    map.setPaintProperty(
-      "trainer-route",
-      "line-gradient",
-      mapboxLineGradient(route.points, scale),
-    );
+    mutate((map) => {
+      if (map.getLayer("trainer-route"))
+        map.setPaintProperty(
+          "trainer-route",
+          "line-gradient",
+          mapboxLineGradient(route.points, scale),
+        );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scale, route, state, styleGeneration]);
 
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || state !== "ready") return;
-    map
-      .getSource(POSITION_SOURCE)
-      ?.setData(mapboxPosition(route.points, selectedSourceElapsedSec));
-    map
-      .getSource(SELECTION_SOURCE)
-      ?.setData(mapboxSelection(route.points, selectedStoredElapsedInterval));
+    mutate((map) => {
+      map
+        .getSource(POSITION_SOURCE)
+        ?.setData(mapboxPosition(route.points, selectedSourceElapsedSec));
+      map
+        .getSource(SELECTION_SOURCE)
+        ?.setData(mapboxSelection(route.points, selectedStoredElapsedInterval));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     route,
     selectedSourceElapsedSec,
