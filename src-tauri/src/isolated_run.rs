@@ -736,7 +736,7 @@ impl Admission {
         let saved = settings::load(&self.settings())?;
         if self.descriptor.demo_replay_port.is_some_and(|port| {
             saved.version != 3
-                || !saved.keys.is_empty()
+                || saved.keys.keys().any(|slot| slot != settings::MAPBOX_SLOT)
                 || saved.chat_catalog.as_ref().is_none_or(|catalog| {
                     catalog.entries.len() != 1 || catalog.entries[0].provider != "ollama"
                 })
@@ -1028,6 +1028,20 @@ pin.close()
             permits(Some(Admission::admit(&path, |_| Ok(())).unwrap())),
             cfg!(target_os = "macos")
         );
+        let demo_settings = |keys: serde_json::Value| {
+            fs::write(&settings, serde_json::to_vec(&serde_json::json!({"version":3,"keys":keys,
+                "fields":{"DATABASE_PATH":root.join("trainer.sqlite"),"AI_PROVIDER":"ollama","OLLAMA_BASE_URL":"http://127.0.0.1:44555/v1"},
+                "chatCatalog":catalog,"selectionCompatibility":{"database":null,"catalog":catalog}})).unwrap()).unwrap();
+            make_private(&settings);
+        };
+        demo_settings(serde_json::json!({"MAPBOX_ACCESS_TOKEN":"pk.synthetic-public"}));
+        assert_eq!(
+            permits(Some(Admission::admit(&path, |_| Ok(())).unwrap())),
+            cfg!(target_os = "macos")
+        );
+        demo_settings(serde_json::json!({"OPENAI_API_KEY":"synthetic-provider"}));
+        assert!(Admission::admit(&path, |_| Ok(())).is_err());
+        demo_settings(serde_json::json!({}));
         launch["historySetup"] = serde_json::json!("use-existing");
         fs::write(&path, serde_json::to_vec(&launch).unwrap()).unwrap();
         assert!(Admission::admit(&path, |_| Ok(())).is_err());

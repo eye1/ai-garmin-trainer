@@ -172,6 +172,27 @@ describe("demo scene preflight", () => {
         ],
       }),
     ).toThrow(/steps\[1\]/);
+    const mapSteps = [
+      { type: "navigate", view: "activities" },
+      { type: "activity", id: "alpine-ridge-hike" },
+      { type: "enlarge", widget: "route" },
+      { type: "map-state", expect: "mapbox" },
+      { type: "map-control", control: "satellite" },
+      { type: "map-control", control: "two-d" },
+      { type: "map-state", expect: "fallback" },
+      { type: "map-state", expect: "standard" },
+      still,
+    ];
+    expect(check({ ...scene, steps: mapSteps }).steps.length).toBe(
+      mapSteps.length,
+    );
+    for (const step of [
+      { type: "map-state", expect: "mapbox" },
+      { type: "map-control", control: "dark" },
+    ])
+      expect(() => check({ ...scene, steps: [step, still] })).toThrow(
+        /steps\[0\]/,
+      );
   });
 
   it("accepts each new step in a valid order and resolves the numeric id", () => {

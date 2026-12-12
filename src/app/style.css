@@ -1929,7 +1929,46 @@ th {
   display: block;
 }
 
+.route-map-mapbox {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.route-map-mapbox.is-ready {
+  opacity: 1;
+}
+
+.route-map-mapbox .mapboxgl-ctrl-bottom-left {
+  bottom: 64px;
+}
+
+.route-map-mapbox .mapboxgl-ctrl-bottom-right {
+  bottom: 64px;
+}
+
+.route-map-mapbox-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.route-map-style select {
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: rgba(255, 238, 224, 0.055);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
 .route-map-legend-slot {
+  z-index: 1;
   position: absolute;
   bottom: calc(64px + 10px);
   left: 10px;
@@ -1988,6 +2027,7 @@ th {
 }
 
 .route-map-strip-slot {
+  z-index: 1;
   position: absolute;
   right: 0;
   bottom: 0;

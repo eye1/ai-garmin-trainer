@@ -38,6 +38,7 @@ WAITED_ARGS = {
     'enlarge': ('widget',),
     'route-metric': ('metric',),
 }
+MAP_STATE_DEADLINE_SECONDS = 900
 
 VIEWS = {
     'trainer': 'Trainer',
@@ -169,7 +170,9 @@ class SceneRenderer:
 
     def wait_for(self, action, **data):
         slow = action in ('chat-state', 'chat-pending-state')
-        deadline = time.monotonic() + (60 if slow else 8)
+        deadline = time.monotonic() + (
+            MAP_STATE_DEADLINE_SECONDS if action == 'map-state' else 60 if slow else 8
+        )
         while time.monotonic() < deadline:
             if slow:
                 with self.replay.replay.lock:
@@ -197,6 +200,11 @@ class SceneRenderer:
             self.send('activity-select')
             self.wait_for('activity-state', id=step['garminId'])
             self.send('activity-tidy')
+        elif action == 'map-control':
+            self.send(action, **args)
+            self.wait_for('map-state', expect='mapbox')
+        elif action == 'map-state':
+            self.wait_for('map-state', expect=step['expect'])
         elif action in WAITED:
             self.send(action, **args)
             self.wait_for(WAITED[action], **{key: args[key] for key in WAITED_ARGS[action]})
@@ -395,6 +403,7 @@ def render(
             scene=execute,
             present=not quiet,
             **({'overlays': overlays, 'scene_file': scene_file} if scene.get('overlays') else {}),
+            **({'mapbox_token': scene['mapboxToken']} if scene.get('mapboxToken') else {}),
         )
         manifest = {
             'schemaVersion': 1,

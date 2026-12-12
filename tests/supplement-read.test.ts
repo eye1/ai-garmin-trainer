@@ -487,11 +487,14 @@ describe("activity dashboard route projection", () => {
         "detail",
         "heartRateZones",
         "laps",
+        "mapbox",
         "route",
         "supplement",
         "terrainSections",
       ].sort(),
     );
+    expect(body.mapbox).toEqual({ configured: false });
+    expect(JSON.stringify(body)).not.toMatch(/pk\.|MAPBOX_ACCESS_TOKEN/);
     expect(Object.keys(body.supplement).sort()).toEqual(
       [
         "bodyBatteryDelta",

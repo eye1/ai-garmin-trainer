@@ -28,6 +28,12 @@ import {
   RouteMetricLegend,
   RouteMetricPicker,
 } from "./route-map-overlays";
+import { useMapboxConfigured, useMapboxRouteMap } from "./mapbox-route-map";
+import {
+  MAPBOX_FALLBACK_NOTE,
+  MAPBOX_STYLES,
+  type MapboxStyleId,
+} from "./mapbox-route-layers";
 
 export function primaryBenefitLabel(value: string | null | undefined): string {
   const words = (value ?? "").split(/[_\s]+/).filter(Boolean);
@@ -1099,6 +1105,7 @@ export function RouteMap({
   viewport = { width: ROUTE_MAP_WIDTH, height: ROUTE_MAP_HEIGHT },
   heartRateZones = ROUTE_MAP_NO_ZONES,
   expanded = false,
+  mapboxConfigured = false,
   onEnlarge,
 }: {
   route: ActivityDashboardPayload["route"];
@@ -1107,6 +1114,7 @@ export function RouteMap({
   viewport?: { width: number; height: number };
   heartRateZones?: RouteMapZoneBound[];
   expanded?: boolean;
+  mapboxConfigured?: boolean;
   onEnlarge?: EnlargeHandler;
 }) {
   const { width: mapWidth, height: mapHeight } = viewport;
@@ -1182,6 +1190,40 @@ export function RouteMap({
   );
   const canPanRoute = route.status === "available" && svgPoints.length >= 2;
   const panIsCentered = routeMapPanIsCentered(panOffset);
+  const mapboxToken = useMapboxConfigured(
+    mapboxConfigured,
+    expanded && canPanRoute,
+  );
+  const [mapboxFailed, setMapboxFailed] = useState(false);
+  const [mapboxStyle, setMapboxStyle] = useState<MapboxStyleId>("outdoors");
+  const [mapboxThreeD, setMapboxThreeD] = useState(true);
+  const [mapboxContainer, setMapboxContainer] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const [mapboxGeneration, setMapboxGeneration] = useState(
+    mapboxToken.generation,
+  );
+  if (mapboxGeneration !== mapboxToken.generation) {
+    setMapboxGeneration(mapboxToken.generation);
+    setMapboxFailed(false);
+  }
+  const mapboxWanted =
+    expanded && canPanRoute && mapboxToken.configured && !mapboxFailed;
+  const mapbox = useMapboxRouteMap({
+    enabled: mapboxWanted,
+    generation: mapboxToken.generation,
+    container: mapboxContainer,
+    route,
+    scale: metricScale,
+    style: mapboxStyle,
+    threeD: mapboxThreeD,
+    selectedSourceElapsedSec,
+    selectedStoredElapsedInterval,
+    onFallback: () => setMapboxFailed(true),
+  });
+  const mapboxActive = mapboxWanted && mapbox.state === "ready";
+  const mapboxFallbackShown =
+    expanded && mapboxToken.configured && mapboxFailed;
 
   const [previousRoute, setPreviousRoute] = useState(route);
   if (previousRoute !== route) {
@@ -1276,6 +1318,44 @@ export function RouteMap({
             onChange={setChosenMetric}
           />
         ) : null}
+        {mapboxWanted ? (
+          <div className="route-map-mapbox-controls">
+            <label className="route-map-style">
+              <span className="visually-hidden">Map style</span>
+              <select
+                value={mapboxStyle}
+                onChange={(event) =>
+                  setMapboxStyle(event.target.value as MapboxStyleId)
+                }
+                disabled={!mapboxActive}
+              >
+                {MAPBOX_STYLES.map((style) => (
+                  <option key={style.id} value={style.id}>
+                    {style.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div
+              className="route-map-metric-picker"
+              role="group"
+              aria-label="Map view"
+            >
+              {(["2D", "3D"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className="route-map-metric"
+                  aria-pressed={mapboxThreeD === (mode === "3D")}
+                  disabled={!mapboxActive}
+                  onClick={() => setMapboxThreeD(mode === "3D")}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         {route.status === "available" && svgPoints.length >= 2 ? (
           <div
             className="route-map-controls"
@@ -1284,19 +1364,23 @@ export function RouteMap({
             <button
               type="button"
               onClick={() =>
-                setZoomOffset((current) =>
-                  Math.max(ROUTE_MAP_MIN_ZOOM_OFFSET, current - 1),
-                )
+                mapboxActive
+                  ? mapbox.zoomOut()
+                  : setZoomOffset((current) =>
+                      Math.max(ROUTE_MAP_MIN_ZOOM_OFFSET, current - 1),
+                    )
               }
-              disabled={zoomOffset <= ROUTE_MAP_MIN_ZOOM_OFFSET}
+              disabled={
+                !mapboxActive && zoomOffset <= ROUTE_MAP_MIN_ZOOM_OFFSET
+              }
               aria-label="Zoom out route map"
             >
               −
             </button>
             <button
               type="button"
-              onClick={resetRouteMapView}
-              disabled={zoomOffset === 0 && panIsCentered}
+              onClick={mapboxActive ? mapbox.fit : resetRouteMapView}
+              disabled={!mapboxActive && zoomOffset === 0 && panIsCentered}
               aria-label="Reset route map view"
             >
               Fit
@@ -1304,11 +1388,15 @@ export function RouteMap({
             <button
               type="button"
               onClick={() =>
-                setZoomOffset((current) =>
-                  Math.min(ROUTE_MAP_MAX_ZOOM_OFFSET, current + 1),
-                )
+                mapboxActive
+                  ? mapbox.zoomIn()
+                  : setZoomOffset((current) =>
+                      Math.min(ROUTE_MAP_MAX_ZOOM_OFFSET, current + 1),
+                    )
               }
-              disabled={zoomOffset >= ROUTE_MAP_MAX_ZOOM_OFFSET}
+              disabled={
+                !mapboxActive && zoomOffset >= ROUTE_MAP_MAX_ZOOM_OFFSET
+              }
               aria-label="Zoom in route map"
             >
               +
@@ -1477,6 +1565,15 @@ export function RouteMap({
                 />
               ) : null}
             </svg>
+            {mapboxWanted ? (
+              <div
+                ref={setMapboxContainer}
+                className={`route-map-mapbox${mapboxActive ? " is-ready" : ""}`}
+                role="img"
+                aria-label={`Mapbox ${mapboxThreeD ? "3D" : "2D"} route map, ${MAPBOX_STYLES.find((style) => style.id === mapboxStyle)!.label} style, coloured by ${ROUTE_MAP_ARIA_METRIC[metric]}`}
+                aria-hidden={mapboxActive ? undefined : true}
+              />
+            ) : null}
             {expanded ? (
               <>
                 <div className="route-map-legend-slot">
@@ -1496,11 +1593,15 @@ export function RouteMap({
             ) : null}
           </div>
           <p className="route-map-attribution">
-            {externalMapActive
-              ? "Map data © OpenStreetMap contributors; map style © OpenTopoMap (CC-BY-SA). Tiles may reveal route area and client IP to OpenTopoMap."
-              : mapBackgroundFailed
-                ? "OpenTopoMap tiles failed; offline route shown."
-                : "Offline route shown."}
+            {mapboxActive
+              ? "Map © Mapbox © OpenStreetMap. Map requests and usage data go to Mapbox under your token and may reveal the route area and your IP."
+              : `${mapboxFallbackShown ? `${MAPBOX_FALLBACK_NOTE} ` : ""}${
+                  externalMapActive
+                    ? "Map data © OpenStreetMap contributors; map style © OpenTopoMap (CC-BY-SA). Tiles may reveal route area and client IP to OpenTopoMap."
+                    : mapBackgroundFailed
+                      ? "OpenTopoMap tiles failed; offline route shown."
+                      : "Offline route shown."
+                }`}
           </p>
         </>
       ) : (

@@ -16,6 +16,19 @@ pub const SLOTS: [&str; 4] = [
     "OPENROUTER_API_KEY",
     "ANTHROPIC_API_KEY",
 ];
+pub const MAPBOX_SLOT: &str = "MAPBOX_ACCESS_TOKEN";
+pub fn known_slot(slot: &str) -> bool {
+    SLOTS.contains(&slot) || slot == MAPBOX_SLOT
+}
+fn valid_slot_value(slot: &str, value: &str) -> bool {
+    valid_secret(value)
+        && (slot != MAPBOX_SLOT
+            || (value.starts_with("pk.")
+                && value.len() <= 4096
+                && value.bytes().all(|b| b.is_ascii_graphic())))
+}
+pub const MAPBOX_TOKEN_REFUSED: &str =
+    "Enter a Mapbox public token starting with pk.; secret tokens are not accepted.";
 pub const UNSUPPORTED_V1: &str = "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert.";
 const RETIRED_GARMIN_FIELDS: [&str; 6] = [
     "GARMIN_MCP_TOKEN_DIR",
@@ -273,7 +286,7 @@ fn decode(bytes: &[u8]) -> Result<Settings, &'static str> {
     if settings
         .keys
         .iter()
-        .any(|(slot, value)| !SLOTS.contains(&slot.as_str()) || !valid_secret(value))
+        .any(|(slot, value)| !known_slot(slot) || !valid_slot_value(slot, value))
     {
         return Err("Settings provider slots unsupported; preserve originals.");
     }
@@ -332,6 +345,7 @@ pub fn snapshot(path: &Path, running: bool) -> Result<Snapshot, &'static str> {
             "Live state unknown; reload reconciles the owned backend without retrying Save.".into(),
         keys: SLOTS
             .iter()
+            .chain([&MAPBOX_SLOT])
             .map(|slot| {
                 (
                     slot.to_string(),
@@ -362,7 +376,7 @@ pub fn snapshot(path: &Path, running: bool) -> Result<Snapshot, &'static str> {
 }
 fn apply(next: &mut Settings, updates: BTreeMap<String, KeyUpdate>) -> Result<(), &'static str> {
     for (slot, update) in updates {
-        if !SLOTS.contains(&slot.as_str()) {
+        if !known_slot(&slot) {
             return Err("Unknown provider slot.");
         }
         match update {
@@ -371,6 +385,9 @@ fn apply(next: &mut Settings, updates: BTreeMap<String, KeyUpdate>) -> Result<()
                 next.keys.remove(&slot);
             }
             KeyUpdate::Replace { value } => {
+                if slot == MAPBOX_SLOT && !valid_slot_value(&slot, &value) {
+                    return Err(MAPBOX_TOKEN_REFUSED);
+                }
                 if !valid_secret(&value) {
                     return Err("Enter a valid replacement key or choose unchanged/clear.");
                 }
@@ -576,10 +593,13 @@ pub fn preview(input: &SaveInput) -> Result<Vec<u8>, &'static str> {
         garmin_api_key: None,
     };
     for (slot, update) in &input.keys {
-        if !SLOTS.contains(&slot.as_str()) {
+        if !known_slot(slot) {
             return Err("Unknown provider slot.");
         }
         if let KeyUpdate::Replace { value } = update {
+            if slot == MAPBOX_SLOT && !valid_slot_value(slot, value) {
+                return Err(MAPBOX_TOKEN_REFUSED);
+            }
             if !valid_secret(value) {
                 return Err("Invalid replacement provider key.");
             }
@@ -1323,6 +1343,99 @@ mod tests {
             .insert("ANTHROPIC_API_KEY".into(), "synthetic-anthropic".into());
         assert!(encode(&next).is_ok());
         fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn mapbox_token_slot_accepts_public_tokens_only_and_is_reported_without_value() {
+        let root = root();
+        let path = root.join("settings-v3.json");
+        let old = Settings {
+            version: 3,
+            fields: BTreeMap::new(),
+            keys: BTreeMap::from([("OPENAI_API_KEY".into(), "synthetic-openai".into())]),
+            chat_catalog: Some(Catalog::default()),
+            selection_compatibility: None,
+            garmin_api_key: None,
+        };
+        private_store::publish(&path, &encode(&old).unwrap(), None).unwrap();
+        assert_eq!(
+            snapshot(&path, false).unwrap().keys[MAPBOX_SLOT],
+            "not configured"
+        );
+        let mut next = old.clone();
+        for refused in [
+            "sk.synthetic-secret-token",
+            "synthetic-without-prefix",
+            "pk.synthetic with space",
+        ] {
+            assert_eq!(
+                apply(
+                    &mut next,
+                    BTreeMap::from([(
+                        MAPBOX_SLOT.into(),
+                        KeyUpdate::Replace {
+                            value: refused.into()
+                        }
+                    )])
+                ),
+                Err(MAPBOX_TOKEN_REFUSED)
+            );
+            next.keys.insert(MAPBOX_SLOT.into(), refused.into());
+            assert!(encode(&next).is_err());
+            next.keys.remove(MAPBOX_SLOT);
+        }
+        apply(
+            &mut next,
+            BTreeMap::from([(
+                MAPBOX_SLOT.into(),
+                KeyUpdate::Replace {
+                    value: "pk.synthetic-public.token".into(),
+                },
+            )]),
+        )
+        .unwrap();
+        private_store::publish(
+            &path,
+            &encode(&next).unwrap(),
+            private_store::read(&path).ok().as_deref(),
+        )
+        .unwrap();
+        let snapshot = snapshot(&path, false).unwrap();
+        assert_eq!(snapshot.keys[MAPBOX_SLOT], "configured");
+        assert!(!serde_json::to_string(&snapshot)
+            .unwrap()
+            .contains("pk.synthetic-public.token"));
+        let frame: serde_json::Value = serde_json::from_slice(&activation(&path).unwrap()).unwrap();
+        assert_eq!(
+            frame["secrets"][MAPBOX_SLOT],
+            serde_json::json!("pk.synthetic-public.token")
+        );
+        apply(
+            &mut next,
+            BTreeMap::from([(MAPBOX_SLOT.into(), KeyUpdate::Clear)]),
+        )
+        .unwrap();
+        assert!(!next.keys.contains_key(MAPBOX_SLOT));
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn mapbox_token_preview_refuses_secret_tokens() {
+        let input = |value: &str| SaveInput {
+            fields: BTreeMap::new(),
+            keys: BTreeMap::from([(
+                MAPBOX_SLOT.into(),
+                KeyUpdate::Replace {
+                    value: value.into(),
+                },
+            )]),
+            chat_catalog: Catalog::default(),
+            expected_revision: "absent".into(),
+            garmin_key: KeyUpdate::Unchanged,
+        };
+        assert_eq!(
+            preview(&input("sk.synthetic-secret")).err(),
+            Some(MAPBOX_TOKEN_REFUSED)
+        );
+        assert!(preview(&input("pk.synthetic-public")).is_ok());
     }
     #[test]
     fn v1_settings_refuse_reads_and_writes_without_enabling_first_run() {
