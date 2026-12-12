@@ -245,6 +245,7 @@ class StepTests(unittest.TestCase):
             (
                 {'type': 'map-control', 'control': 'satellite'},
                 [
+                    {'action': 'map-state', 'expect': 'mapbox'},
                     {'action': 'map-control', 'control': 'satellite'},
                     {'action': 'map-state', 'expect': 'mapbox'},
                 ],

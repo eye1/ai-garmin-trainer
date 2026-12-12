@@ -267,8 +267,11 @@ export function useMapboxRouteMap({
     if (!enabled || !container) return;
     const abort = new AbortController();
     let map: MapboxMap | null = null;
+    let resizeObserver: ResizeObserver | null = null;
     let finished = false;
     const remove = () => {
+      resizeObserver?.disconnect();
+      resizeObserver = null;
       try {
         map?.remove();
       } catch (error) {
@@ -325,6 +328,10 @@ export function useMapboxRouteMap({
       });
       map = created;
       mapRef.current = created;
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => created.resize());
+        resizeObserver.observe(container);
+      }
       created.on("error", (event) => {
         const reason = mapboxErrorReason(event);
         if (reason) fail(reason);
@@ -345,6 +352,7 @@ export function useMapboxRouteMap({
       });
       created.once("load", () => {
         window.clearTimeout(loadTimer);
+        created.resize();
         if (!finished) setOutcome({ generation, state: "ready" });
       });
     };

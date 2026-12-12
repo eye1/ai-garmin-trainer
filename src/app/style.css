@@ -1929,7 +1929,8 @@ th {
   display: block;
 }
 
-.route-map-mapbox {
+.route-map-frame > .route-map-mapbox.mapboxgl-map,
+.route-map-frame > .route-map-mapbox {
   position: absolute;
   inset: 0;
   overflow: hidden;

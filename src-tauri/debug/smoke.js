@@ -5257,7 +5257,15 @@
     ).includes("Mapbox unavailable; showing standard map.");
     const svg = !!dialog.querySelector(".route-map-svg");
     if (expect === "mapbox")
-      return !!mapbox?.classList.contains("is-ready") && !note;
+      return (
+        !!mapbox?.classList.contains("is-ready") &&
+        !note &&
+        [
+          ...dialog.querySelectorAll(
+            ".route-map-mapbox-controls select, .route-map-mapbox-controls button",
+          ),
+        ].every((control) => !control.disabled)
+      );
     if (expect === "fallback") return !mapbox && note && svg;
     return !mapbox && !note && svg;
   }

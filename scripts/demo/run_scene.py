@@ -202,6 +202,7 @@ class SceneRenderer:
             self.wait_for('activity-state', id=step['garminId'])
             self.send('activity-tidy')
         elif action == 'map-control':
+            self.wait_for('map-state', expect='mapbox')
             self.send(action, **args)
             self.wait_for('map-state', expect='mapbox')
         elif action == 'map-state':
