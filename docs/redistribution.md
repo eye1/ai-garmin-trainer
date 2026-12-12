@@ -12,6 +12,7 @@ First-party material already published under MIT stays available under MIT ([tex
 - OpenAI owns its names/logo (`src-tauri/ui/chatgpt-logo-white.svg`, used only on Continue with ChatGPT) and determines sign-in eligibility/plan use. [Access contract](chatgpt.md).
 - Garmin owns its trademarks; no Garmin code/SDK or endorsement is included. Personal API keys remain subject to its terms below.
 - Runtime OpenTopoMap tiles are not bundled. Preserve map attribution: © OpenStreetMap contributors; style © OpenTopoMap, CC-BY-SA.
+- Mapbox GL JS is proprietary and is not bundled or installed from npm. Only when a user saves their own Mapbox public token, the enlarged route map fetches one pinned version from Mapbox's CDN at runtime, checked by Subresource Integrity, and uses it under that user's Mapbox account and the Mapbox Terms of Service. Keep the Mapbox logo and attribution visible: © Mapbox © OpenStreetMap.
 - Upstream portions of `src-tauri/windows/installer.nsi` retain Tauri's Apache-2.0 OR MIT terms; its header identifies first-party modifications.
 
 Apache-2.0 grants no trademark rights.

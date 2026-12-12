@@ -67,6 +67,26 @@ pub enum RouteMetric {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
+pub enum MapControl {
+    TwoD,
+    ThreeD,
+    Outdoors,
+    Standard,
+    Satellite,
+    Dark,
+    Light,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MapExpect {
+    Mapbox,
+    Fallback,
+    Standard,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Table {
     ChatAnswer,
     WeeklyPoints,
@@ -122,6 +142,8 @@ pub enum Step {
     EnlargeClose {},
     RouteMetric { metric: RouteMetric },
     RouteMetricState { metric: RouteMetric },
+    MapControl { control: MapControl },
+    MapState { expect: MapExpect },
     Table { table: Table, axis: Axis, index: u8 },
     Scroll { region: Region, position: f64 },
     ChatText { text: String },
@@ -179,6 +201,7 @@ impl Step {
             | Self::ProgressPeriodState { .. }
             | Self::EnlargeState { .. }
             | Self::RouteMetricState { .. }
+            | Self::MapState { .. }
             | Self::ReadoutState {} => count == Some(2) && value["ready"].is_boolean(),
             _ => count == Some(1),
         }
@@ -202,6 +225,9 @@ mod tests {
             json!({"action":"enlarge-close"}),
             json!({"action":"route-metric", "metric":"hr-zone"}),
             json!({"action":"route-metric-state", "metric":"plain"}),
+            json!({"action":"map-control", "control":"three-d"}),
+            json!({"action":"map-control", "control":"satellite"}),
+            json!({"action":"map-state", "expect":"fallback"}),
             json!({"action":"table", "table":"chat-answer", "axis":"column", "index":2}),
             json!({"action":"scroll", "region":"plan", "position":1}),
             json!({"action":"chat-text", "text":"How was my invented hike?"}),
@@ -233,6 +259,9 @@ mod tests {
             json!({"action":"route-metric", "metric":"power"}),
             json!({"action":"route-metric", "metric":"grade", "selector":".x"}),
             json!({"action":"route-metric-state"}),
+            json!({"action":"map-control", "control":"terrain"}),
+            json!({"action":"map-control", "control":"dark", "token":"pk.x"}),
+            json!({"action":"map-state", "expect":"token"}),
             json!({"action":"table", "table":"arbitrary", "axis":"column", "index":2}),
             json!({"action":"scroll", "region":"plan", "position":1.001}),
             json!({"action":"chat-text", "text":"🏔".repeat(257)}),
@@ -263,6 +292,9 @@ mod tests {
             },
             Step::RouteMetricState {
                 metric: RouteMetric::Speed,
+            },
+            Step::MapState {
+                expect: MapExpect::Mapbox,
             },
             Step::ChatPendingState {},
             Step::HistoryWeekState {},

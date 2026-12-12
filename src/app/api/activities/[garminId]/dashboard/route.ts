@@ -9,6 +9,7 @@ import {
   dashboardLap,
   dashboardSupplement,
 } from "@/lib/local-data/dashboard-projection";
+import { mapboxAccess } from "@/lib/map-access/composition";
 
 type RouteContext = {
   params: Promise<{ garminId: string }> | { garminId: string };
@@ -44,6 +45,7 @@ export async function GET(_request: Request, context: RouteContext) {
       heartRateZones: dashboard.heartRateZones,
       laps: dashboard.laps.map(dashboardLap),
       supplement: dashboardSupplement(activitySupplement(garminId)),
+      mapbox: mapboxAccess(),
     });
   } catch (error) {
     return localFailureResponse("Read activity dashboard", error, 500);

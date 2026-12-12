@@ -233,6 +233,22 @@ describe("desktop editable settings", () => {
     expect(
       activationEnvironment({
         ...frame,
+        secrets: {
+          OPENAI_API_KEY: secret,
+          MAPBOX_ACCESS_TOKEN: "pk.synthetic",
+        },
+      }).MAPBOX_ACCESS_TOKEN,
+    ).toBe("pk.synthetic");
+    for (const token of ["sk.synthetic-secret", "synthetic-no-prefix"])
+      expect(() =>
+        activationEnvironment({
+          ...frame,
+          secrets: { OPENAI_API_KEY: secret, MAPBOX_ACCESS_TOKEN: token },
+        }),
+      ).toThrow();
+    expect(
+      activationEnvironment({
+        ...frame,
         fields: { ...base.fields, AI_PROVIDER: "ollama" },
         secrets: {},
       }).AI_PROVIDER,

@@ -5231,6 +5231,36 @@
     if (buttons.length !== 1) throw Error("Missing or ambiguous demo target");
     return buttons[0];
   }
+  function demoRouteDialog() {
+    const dialogs = [
+      ...document.querySelectorAll("dialog.activity-widget-dialog[open]"),
+    ];
+    if (
+      dialogs.length !== 1 ||
+      dialogs[0].getAttribute("aria-label") !== "Route map"
+    )
+      throw Error("Missing or ambiguous demo target");
+    return dialogs[0];
+  }
+  const demoMapStyles = {
+    outdoors: "outdoors",
+    standard: "standard",
+    satellite: "satellite",
+    dark: "dark",
+    light: "light",
+  };
+  function demoMapState(expect) {
+    const dialog = demoRouteDialog();
+    const mapbox = dialog.querySelector(".route-map-mapbox");
+    const note = (
+      dialog.querySelector(".route-map-attribution")?.textContent ?? ""
+    ).includes("Mapbox unavailable; showing standard map.");
+    const svg = !!dialog.querySelector(".route-map-svg");
+    if (expect === "mapbox")
+      return !!mapbox?.classList.contains("is-ready") && !note;
+    if (expect === "fallback") return !mapbox && note && svg;
+    return !mapbox && !note && svg;
+  }
   const demoWidgetTitles = {
     "heart-rate": "Heart rate",
     elevation: "Elevation profile",
@@ -5711,6 +5741,53 @@
                 "aria-pressed",
               ) === "true"
             );
+          } catch {
+            return false;
+          }
+        })();
+        return { ok: true, ready };
+      }
+      case "map-control": {
+        const dialog = demoRouteDialog();
+        if (step.control === "two-d" || step.control === "three-d") {
+          const label = step.control === "two-d" ? "2D" : "3D";
+          const buttons = [
+            ...dialog.querySelectorAll(
+              '[role="group"][aria-label="Map view"] > button',
+            ),
+          ].filter(
+            (button) => visible(button) && button.textContent.trim() === label,
+          );
+          if (buttons.length !== 1 || buttons[0].disabled)
+            throw Error("Missing or ambiguous demo target");
+          demoClick(buttons[0]);
+        } else {
+          const selects = [
+            ...dialog.querySelectorAll(".route-map-style select"),
+          ].filter(visible);
+          const value = demoMapStyles[step.control];
+          if (
+            selects.length !== 1 ||
+            selects[0].disabled ||
+            !value ||
+            ![...selects[0].options].some((option) => option.value === value)
+          )
+            throw Error("Missing or ambiguous demo target");
+          if (selects[0].value !== value) {
+            Object.getOwnPropertyDescriptor(
+              HTMLSelectElement.prototype,
+              "value",
+            ).set.call(selects[0], value);
+            selects[0].dispatchEvent(new Event("change", { bubbles: true }));
+          }
+        }
+        await demoPaint();
+        break;
+      }
+      case "map-state": {
+        const ready = (() => {
+          try {
+            return demoMapState(step.expect);
           } catch {
             return false;
           }

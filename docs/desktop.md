@@ -60,7 +60,7 @@ Cancel/quit is not rollback. Retry reconciles exact committed DB identity or ope
 
 ### Save and live activation
 
-Save [checks a newly entered Garmin key](garmin-auth.md#key-presence-and-replacement), then commits privately **before** live-applying only catalog/three shared provider-key slots. Require exact boot/generation/revision acknowledgment; admitted work retains its captured snapshot and Trainer choice is never rewritten. Everything else waits explicit quit/reopen.
+Save [checks a newly entered Garmin key](garmin-auth.md#key-presence-and-replacement), then commits privately **before** live-applying only catalog, the shared provider-key slots and the Mapbox token. Require exact boot/generation/revision acknowledgment; admitted work retains its captured snapshot and Trainer choice is never rewritten. Everything else waits explicit quit/reopen.
 
 No backend/busy/refusal means saved/not-applied; deadline/disconnect means saved/live outcome unknown. Reload reconciles metadata without replay. Unresolved uncertainty refuses another write; stale/invalid/precommit failure preserves prior bytes.
 
@@ -71,6 +71,8 @@ Restart notice requires confirmed durable commit and a field changed by this Sav
 Selection checks for v3, then v2, then v1, even if the file is unreadable, corrupt or aliased. Startup uses v2 read-only: explicit provider intent survives missing keys; the old auto setting captures determinable DeepSeek-first/OpenAI intent without ongoing fallback. An explicit Save exclusively publishes v3 and preserves the v2 file; an interrupted commit is reconciled, not retried blindly. Intervening edits require reloading the form.
 
 Settings-file v1 is refused and left unchanged, never treated as a fresh install. To convert it, first open it with a compatible build at version 0.2.0 or earlier.
+
+Builds before the Mapbox token refuse a settings file that contains it ("Settings provider slots unsupported; preserve originals."), leave the file unchanged and do not start first-run setup. Remove the Mapbox token in Settings and Save before installing an older build.
 
 ### Key intent and choice compatibility
 
