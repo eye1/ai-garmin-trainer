@@ -403,6 +403,7 @@ def render(
             scene=execute,
             present=not quiet,
             **({'overlays': overlays, 'scene_file': scene_file} if scene.get('overlays') else {}),
+            **({'mapbox_token': scene['mapboxToken']} if scene.get('mapboxToken') else {}),
         )
         manifest = {
             'schemaVersion': 1,

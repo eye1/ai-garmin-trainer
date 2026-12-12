@@ -144,6 +144,7 @@ const schema = z.strictObject({
   schemaVersion: z.literal(1),
   dataset: slug,
   anchor: z.iso.date().optional(),
+  mapboxToken: z.literal("synthetic-invalid").optional(),
   overlay: z.record(z.string(), z.unknown()).optional(),
   viewport,
   steps: z.array(step).min(1).max(100),

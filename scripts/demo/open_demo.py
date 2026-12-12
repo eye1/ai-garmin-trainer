@@ -31,6 +31,7 @@ from ordinary_identity import ordinary_preparation  # noqa: E402
 from ordinary_smoke import OrdinaryRun, private_directory  # noqa: E402
 
 HANDLE_NAME = 'demo-handle.json'
+SYNTHETIC_INVALID_MAPBOX_TOKEN = 'pk.synthetic-invalid-outbeat-demo-token'
 BUILD_TIMEOUT_SECONDS = 120
 
 
@@ -73,13 +74,20 @@ def script_path(built):
     return path
 
 
-def demo_settings(built, run, replay_base_url):
-    """The built keyless settings, retargeted at this run's database and replay endpoint."""
+def demo_settings(built, run, replay_base_url, mapbox_token=None):
+    """The built keyless settings, retargeted at this run's database and replay endpoint.
+
+    `mapbox_token='synthetic-invalid'` adds only the fixed fictional Mapbox token that
+    Mapbox refuses, to show the fallback; no other token can be installed."""
     settings = json.loads(Path(built['settings']).read_text())
     if settings.get('keys'):
         raise ValueError('Demo settings must be keyless')
+    if mapbox_token not in (None, 'synthetic-invalid'):
+        raise ValueError('Only the synthetic invalid Mapbox token is supported')
     settings['fields']['DATABASE_PATH'] = str(run.database)
     settings['fields']['OLLAMA_BASE_URL'] = replay_base_url
+    if mapbox_token:
+        settings['keys'] = {'MAPBOX_ACCESS_TOKEN': SYNTHETIC_INVALID_MAPBOX_TOKEN}
     return settings
 
 
@@ -138,6 +146,7 @@ def open_demo(
     present=True,
     overlays=(),
     scene_file=None,
+    mapbox_token=None,
 ):
     done = done or stop_event()
     emit = emit or (lambda line: print(line, flush=True))
@@ -159,7 +168,7 @@ def open_demo(
                     verified=verified,
                     demo_replay_port=urlsplit(replay.base_url).port,
                 )
-                install_settings(run, demo_settings(built, run, replay.base_url))
+                install_settings(run, demo_settings(built, run, replay.base_url, mapbox_token))
                 run.start(run.binary)
                 ready_trainer(run, present=present)
                 handle = write_handle(run, built)
