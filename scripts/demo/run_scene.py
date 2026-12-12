@@ -39,6 +39,7 @@ WAITED_ARGS = {
     'route-metric': ('metric',),
 }
 MAP_STATE_DEADLINE_SECONDS = 900
+MAP_STATE_POLL_SECONDS = 2
 
 VIEWS = {
     'trainer': 'Trainer',
@@ -183,7 +184,7 @@ class SceneRenderer:
                     )
             if self.send(action, **data)['ready']:
                 return
-            self.done.wait(0.1)
+            self.done.wait(MAP_STATE_POLL_SECONDS if action == 'map-state' else 0.1)
         raise TimeoutError(f'Demo {action} did not settle')
 
     def apply(self, step):

@@ -340,3 +340,9 @@ class StepTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MapStateBudgetTest(unittest.TestCase):
+    def test_longest_map_wait_stays_within_the_bridge_request_limit(self):
+        polls = run_scene.MAP_STATE_DEADLINE_SECONDS / run_scene.MAP_STATE_POLL_SECONDS
+        self.assertLessEqual(polls * 2, 4096 // 4)
