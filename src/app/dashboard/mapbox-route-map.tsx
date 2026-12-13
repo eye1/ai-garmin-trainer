@@ -411,7 +411,7 @@ export function useMapboxRouteMap({
     };
   }, [enabled, generation, container]);
 
-  const mutate = (change: (map: MapboxMap) => void) => {
+  const mutate = useEffectEvent((change: (map: MapboxMap) => void) => {
     const map = mapRef.current;
     if (!map || state !== "ready" || !styleLoaded.current) return;
     try {
@@ -419,7 +419,7 @@ export function useMapboxRouteMap({
     } catch (error) {
       acceptFailure("optional-map-unavailable", error);
     }
-  };
+  });
 
   useEffect(() => {
     const map = mapRef.current;
@@ -445,7 +445,6 @@ export function useMapboxRouteMap({
       applyTerrain(map, appliedStyle.current ?? "outdoors", threeD);
       map.easeTo({ pitch: threeD ? MAPBOX_3D_PITCH : 0, duration: 600 });
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threeD, state, styleGeneration]);
 
   useEffect(() => {
@@ -457,7 +456,6 @@ export function useMapboxRouteMap({
           mapboxLineGradient(route.points, scale),
         );
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scale, route, state, styleGeneration]);
 
   useEffect(() => {
@@ -469,7 +467,6 @@ export function useMapboxRouteMap({
         .getSource(SELECTION_SOURCE)
         ?.setData(mapboxSelection(route.points, selectedStoredElapsedInterval));
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     route,
     selectedSourceElapsedSec,
