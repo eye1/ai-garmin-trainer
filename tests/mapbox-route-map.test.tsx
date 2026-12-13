@@ -313,7 +313,7 @@ describe("Mapbox view and fallback", () => {
     });
     expect(map.setStyle).toHaveBeenLastCalledWith(
       "mapbox://styles/mapbox/standard",
-      { config: { basemap: { lightPreset: "dusk" } } },
+      { diff: false, config: { basemap: { lightPreset: "dusk" } } },
     );
     expect(map.setTerrain).toHaveBeenCalledTimes(terrainCalls);
     fireEvent.click(screen.getByRole("button", { name: "3D" }));

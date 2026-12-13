@@ -394,6 +394,7 @@ export function useMapboxRouteMap({
     styleLoaded.current = false;
     try {
       map.setStyle(selected.url, {
+        diff: false,
         config:
           style === "standard"
             ? { basemap: { lightPreset: "dusk" } }
