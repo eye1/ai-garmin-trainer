@@ -361,7 +361,15 @@ export function useMapboxRouteMap({
       appliedStyle.current = initial.style;
       styleLoaded.current = false;
       if (typeof ResizeObserver !== "undefined") {
-        resizeObserver = new ResizeObserver(() => created.resize());
+        let lastSize = "";
+        resizeObserver = new ResizeObserver(() => {
+          const size = `${container.clientWidth}x${container.clientHeight}`;
+          if (size === lastSize) return;
+          lastSize = size;
+          created.resize();
+          if (styleLoaded.current)
+            fitRoute(created, snapshot().route, snapshot().threeD, 0);
+        });
         resizeObserver.observe(container);
       }
       created.on("error", (event) => {

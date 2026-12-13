@@ -1953,9 +1953,18 @@ th {
 
 .route-map-mapbox-controls {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
   gap: 6px;
   align-items: center;
+}
+
+.activity-widget-body .route-map-card-header {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.activity-widget-body .route-map-metric-picker {
+  flex: 0 1 auto;
 }
 
 .route-map-style select {
