@@ -383,6 +383,27 @@
             and reopen to apply.
           </p>
         </fieldset>
+        <fieldset id="map-section" aria-describedby="mapbox-help">
+          <legend>Route maps</legend>
+          <label class="provider-key" for="MAPBOX_ACCESS_TOKEN"
+            >Mapbox token<span
+              id="MAPBOX_ACCESS_TOKEN-status"
+              aria-live="polite"
+            ></span
+            ><input
+              id="MAPBOX_ACCESS_TOKEN"
+              type="password"
+              autocomplete="new-password"
+              autocapitalize="off"
+              spellcheck="false"
+              disabled
+              aria-describedby="MAPBOX_ACCESS_TOKEN-status mapbox-help mapbox-error"
+          /></label>
+          <p id="mapbox-help" class="helper">
+            Optional. Your Mapbox public token (pk.…) enables 3D route maps.
+          </p>
+          <p id="mapbox-error" class="catalog-error" role="alert"></p>
+        </fieldset>
         <fieldset id="diagnostics-section" aria-describedby="diagnostics-help">
           <legend>Diagnostics</legend>
           <p id="diagnostics-help" class="helper">

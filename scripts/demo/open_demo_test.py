@@ -145,6 +145,44 @@ class OpenTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 demo_open.demo_settings(output, run, 'http://127.0.0.1:5555/v1')
 
+    def test_only_the_fixed_synthetic_invalid_mapbox_token_can_be_added(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = built(folder)
+            run = SimpleNamespace(database=Path(folder) / 'run' / 'trainer.sqlite')
+            settings = demo_open.demo_settings(
+                output, run, 'http://127.0.0.1:5555/v1', 'synthetic-invalid'
+            )
+            self.assertEqual(
+                settings['keys'],
+                {'MAPBOX_ACCESS_TOKEN': demo_open.SYNTHETIC_INVALID_MAPBOX_TOKEN},
+            )
+            self.assertTrue(demo_open.SYNTHETIC_INVALID_MAPBOX_TOKEN.startswith('pk.'))
+            for other in ('pk.real-looking-token', 'sk.secret', ''):
+                with self.assertRaises(ValueError):
+                    demo_open.demo_settings(output, run, 'http://127.0.0.1:5555/v1', other)
+
+    def test_a_token_file_supplies_one_owner_only_public_token(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = built(folder)
+            run = SimpleNamespace(database=Path(folder) / 'run' / 'trainer.sqlite')
+            token = Path(folder) / 'token.js'
+            value = 'pk.' + 'a' * 40 + '.' + 'b' * 20
+            token.write_text(f'window.MAPBOX_TOKEN="{value}";')
+            token.chmod(0o600)
+            settings = demo_open.demo_settings(
+                output, run, 'http://127.0.0.1:5555/v1', {'file': str(token)}
+            )
+            self.assertEqual(settings['keys'], {'MAPBOX_ACCESS_TOKEN': value})
+            token.chmod(0o644)
+            with self.assertRaises(ValueError):
+                demo_open.demo_settings(output, run, 'http://x/v1', {'file': str(token)})
+            token.chmod(0o600)
+            token.write_text(f'"{value}" "pk.{"c" * 40}"')
+            with self.assertRaises(ValueError):
+                demo_open.demo_settings(output, run, 'http://x/v1', {'file': str(token)})
+            with self.assertRaises(ValueError):
+                demo_open.demo_settings(output, run, 'http://x/v1', {'file': 'relative.js'})
+
     def test_install_settings_requires_a_stopped_exclusive_run_copy(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

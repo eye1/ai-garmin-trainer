@@ -19,9 +19,13 @@ Add/remove literal Model IDs grouped by ChatGPT subscription, OpenAI API, DeepSe
 
 [ChatGPT](chatgpt.md) uses native browser authorization, retained-versus-new connection and independent credential/catalog commits, not API/Codex keys. Ollama daemon/models stay operator-managed with a loopback endpoint under **Chat connection**. [OpenRouter](local-runtime.md#opt-in-openrouter-chat) is explicit opt-in with privacy/reliability limits. [Anthropic API](local-runtime.md#anthropic-api-console-key-and-plan-credits) takes a Claude Console key. Catalog edits keep key controls mounted.
 
+### Route maps
+
+**Mapbox token** is optional. Enter your own Mapbox public token (`pk.…`); secret tokens (`sk.…`) and other values are refused before Save. With a token, the enlarged Route map offers Mapbox styles (Outdoors by default, Standard dusk, Satellite, Dark, Light) and a 2D/3D terrain view; without one, or when Mapbox fails, it shows the standard map with a one-line note. The token is stored with the provider keys, applies live after Save and is never shown again, sent to the trainer or written to traces. Only the enlarged map reads it, through a same-origin no-store request. [Privacy](../README.md#privacy) lists what Mapbox receives.
+
 ### Save and activation
 
-Save commits privately, then live-applies **only catalog/shared provider keys**. Inspect Applied/saved-not-applied/unknown. Reload reconciles without replay; Trainer choice is preserved. DB/Garmin/Auto-sync/endpoints/memory need explicit quit/reopen. Restart-required notice appears for this confirmed Save's effective startup changes, not unchanged/repeated/live-only edits with old pending state or restoration to active values. Dismissal does not restart; Save never starts backend/live DB/account switch. [Activation](desktop.md#save-and-live-activation) owns uncertainty.
+Save commits privately, then live-applies **only catalog/shared provider keys and the Mapbox token**. Inspect Applied/saved-not-applied/unknown. Reload reconciles without replay; Trainer choice is preserved. DB/Garmin/Auto-sync/endpoints/memory need explicit quit/reopen. Restart-required notice appears for this confirmed Save's effective startup changes, not unchanged/repeated/live-only edits with old pending state or restoration to active values. Dismissal does not restart; Save never starts backend/live DB/account switch. [Activation](desktop.md#save-and-live-activation) owns uncertainty.
 
 When Trainer is open, a completed **Save settings** or **Cancel edits** closes Settings; reopen it from the app/File menu. A restart notice or warning is shown first. Refused, failed or uncertain Saves, a failed reload or close, and Settings opened before Trainer starts stay open.
 

@@ -105,6 +105,23 @@ it("accepts the Anthropic slot and an old three-slot frame without it", () => {
   );
   expect(getOptionalEnv().ANTHROPIC_API_KEY).toBeUndefined();
 });
+it("applies, replaces and removes the Mapbox public token live and refuses secret tokens", () => {
+  applyLiveConfiguration(
+    frame(1, { MAPBOX_ACCESS_TOKEN: "pk.synthetic-public-one" }),
+  );
+  expect(getOptionalEnv().MAPBOX_ACCESS_TOKEN).toBe("pk.synthetic-public-one");
+  applyLiveConfiguration(
+    frame(2, { MAPBOX_ACCESS_TOKEN: "pk.synthetic-public-two" }),
+  );
+  expect(getOptionalEnv().MAPBOX_ACCESS_TOKEN).toBe("pk.synthetic-public-two");
+  applyLiveConfiguration(frame(3, {}));
+  expect(getOptionalEnv().MAPBOX_ACCESS_TOKEN).toBeUndefined();
+  for (const refused of ["sk.synthetic-secret", "synthetic-no-prefix"])
+    expect(() =>
+      applyLiveConfiguration(frame(4, { MAPBOX_ACCESS_TOKEN: refused })),
+    ).toThrow("Live configuration refused.");
+  expect(getOptionalEnv().MAPBOX_ACCESS_TOKEN).toBeUndefined();
+});
 it("is idempotent only for the exact generation/revision/projection and never regresses", () => {
   applyLiveConfiguration(frame(2));
   const active = getOptionalEnv();

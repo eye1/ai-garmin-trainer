@@ -365,6 +365,7 @@ export const emptySyncRun: SyncRunState = {
 
 export type ActivityDashboardPayload = {
   supplement?: ActivitySupplement;
+  mapbox?: { configured: boolean };
   terrainSections?: import("@/lib/analytics/terrain-sections").TerrainAnalysis;
   activity: ActivityListItem & {
     maxHeartRate: number | null;

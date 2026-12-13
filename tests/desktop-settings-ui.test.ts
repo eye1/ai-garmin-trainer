@@ -54,6 +54,7 @@ beforeEach(async () => {
           OPENAI_API_KEY: "configured",
           DEEPSEEK_API_KEY: "not configured",
           OPENROUTER_API_KEY: "unavailable",
+          MAPBOX_ACCESS_TOKEN: "not configured",
         },
         garmin: "not configured",
         saved: true,
@@ -236,6 +237,32 @@ describe("trusted local desktop settings UI", () => {
       OPENAI_API_KEY: { intent: "clear" },
       DEEPSEEK_API_KEY: { intent: "unchanged" },
     });
+  });
+  it("saves a Mapbox public token only when changed and refuses secret tokens before Save", async () => {
+    const token = input("MAPBOX_ACCESS_TOKEN");
+    expect(token.type).toBe("password");
+    expect(token.disabled).toBe(false);
+    expect(token.placeholder).toBe("pk.…");
+    expect(document.getElementById("mapbox-help")?.textContent).toMatch(
+      /Optional\. Your Mapbox public token \(pk\.…\) enables 3D route maps\./,
+    );
+    expect(await savedKeys()).not.toHaveProperty("MAPBOX_ACCESS_TOKEN");
+    fireEvent.input(token, { target: { value: "sk.synthetic-secret" } });
+    expect(document.getElementById("mapbox-error")?.textContent).toBe(
+      "Enter a Mapbox public token starting with pk.; secret tokens are not accepted.",
+    );
+    invoke.mockClear();
+    fireEvent.submit(document.getElementById("settings")!);
+    expect(invoke).not.toHaveBeenCalledWith("save_settings", expect.anything());
+    expect(document.getElementById("status")?.textContent).toMatch(
+      /Mapbox public token/,
+    );
+    fireEvent.input(token, { target: { value: "pk.synthetic-public" } });
+    expect(document.getElementById("mapbox-error")?.textContent).toBe("");
+    expect(await savedKeys()).toMatchObject({
+      MAPBOX_ACCESS_TOKEN: { intent: "replace", value: "pk.synthetic-public" },
+    });
+    expect(token.value).toBe("");
   });
   it("clears replacement references on close without converting cleanup to deletion", async () => {
     fireEvent.input(input("OPENAI_API_KEY"), {

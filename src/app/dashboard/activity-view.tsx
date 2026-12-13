@@ -513,6 +513,7 @@ export function ActivityView({
           selectedStoredElapsedInterval={storedElapsedInterval}
           viewport={routeMapViewportFor(size)}
           heartRateZones={activityDashboard.heartRateZones.buckets}
+          mapboxConfigured={activityDashboard.mapbox?.configured ?? false}
           expanded
         />
       );

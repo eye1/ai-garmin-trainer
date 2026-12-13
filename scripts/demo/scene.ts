@@ -52,6 +52,22 @@ const step = z.discriminatedUnion("type", [
     metric: z.enum(["grade", "hr-zone", "speed", "plain"]),
   }),
   z.strictObject({
+    type: z.literal("map-control"),
+    control: z.enum([
+      "two-d",
+      "three-d",
+      "outdoors",
+      "standard",
+      "satellite",
+      "dark",
+      "light",
+    ]),
+  }),
+  z.strictObject({
+    type: z.literal("map-state"),
+    expect: z.enum(["mapbox", "fallback", "standard"]),
+  }),
+  z.strictObject({
     type: z.literal("viewport"),
     width: int(420, 1440),
     height: int(600, 960),
@@ -128,6 +144,7 @@ const schema = z.strictObject({
   schemaVersion: z.literal(1),
   dataset: slug,
   anchor: z.iso.date().optional(),
+  mapboxToken: z.literal("synthetic-invalid").optional(),
   overlay: z.record(z.string(), z.unknown()).optional(),
   viewport,
   steps: z.array(step).min(1).max(100),
@@ -303,6 +320,13 @@ export function loadScene(
       );
     if (action.type === "enlarge") enlarged = action.widget;
     if (action.type === "enlarge-close") enlarged = undefined;
+    if (action.type === "map-control" || action.type === "map-state")
+      requireState(
+        index,
+        enlarged === "route",
+        action.type === "map-control" ? "control" : "expect",
+        'needs enlarge "route" first',
+      );
     if (action.type === "route-metric")
       requireState(
         index,

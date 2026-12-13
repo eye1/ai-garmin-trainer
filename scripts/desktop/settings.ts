@@ -1,5 +1,9 @@
 import { lstatSync } from "node:fs";
-import { configuredSecret, getOptionalEnv } from "../../src/lib/env";
+import {
+  configuredSecret,
+  getOptionalEnv,
+  mapboxPublicToken,
+} from "../../src/lib/env";
 import { isCanonicalLocalPath } from "../../src/lib/db/local-path";
 import fields from "../../src-tauri/ui/settings-fields.json";
 import { validateChatgptDescriptor } from "../../src/lib/ai/chatgpt-connection";
@@ -14,6 +18,7 @@ export const SECRET_SLOTS = [
   "DEEPSEEK_API_KEY",
   "OPENROUTER_API_KEY",
   "ANTHROPIC_API_KEY",
+  "MAPBOX_ACCESS_TOKEN",
 ] as const;
 
 export function desktopValidationFailureCode(error: unknown): string {
@@ -276,7 +281,8 @@ export function activationEnvironment(
       typeof value !== "string" ||
       Buffer.byteLength(value, "utf8") > 16384 ||
       containsControlCharacters(value) ||
-      !configuredSecret(value)
+      !configuredSecret(value) ||
+      (key === "MAPBOX_ACCESS_TOKEN" && !mapboxPublicToken(value))
     )
       throw new Error("Invalid provider secret.");
     result[key] = value;

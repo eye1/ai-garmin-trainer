@@ -123,6 +123,8 @@ const NEW_STEPS: Record<string, unknown>[] = [
   { action: "enlarge-close" },
   { action: "route-metric", metric: "speed" },
   { action: "route-metric-state", metric: "speed" },
+  { action: "map-control", control: "two-d" },
+  { action: "map-state", expect: "mapbox" },
   { action: "presentation", zone: "UTC", label: "Outbeat coach" },
 ];
 
@@ -291,6 +293,62 @@ describe("demo-admitted scene actions", () => {
     expect(
       (await demo({ action: "route-metric-state", metric: "speed" })).ready,
     ).toBe(false);
+  });
+
+  it("switches Mapbox view and style and reports which route map is shown", async () => {
+    load();
+    expect((await demo({ action: "map-control", control: "two-d" })).ok).toBe(
+      false,
+    );
+    expect((await demo({ action: "map-state", expect: "mapbox" })).ready).toBe(
+      false,
+    );
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<dialog open class="activity-widget-dialog" aria-label="Route map">
+        <label class="route-map-style"><select>
+          <option value="outdoors">Outdoors</option><option value="satellite">Satellite</option>
+        </select></label>
+        <div role="group" aria-label="Map view"><button aria-pressed="false">2D</button><button aria-pressed="true">3D</button></div>
+        <svg class="route-map-svg"></svg>
+        <div class="route-map-mapbox is-ready"></div>
+        <p class="route-map-attribution">Map © Mapbox © OpenStreetMap.</p></dialog>`,
+    );
+    const dialog = document.querySelector("dialog")!;
+    const select = dialog.querySelector("select")!;
+    const changed = vi.fn();
+    select.addEventListener("change", changed);
+    const twoD = vi.fn();
+    dialog.querySelector("button")!.addEventListener("click", twoD);
+    expect((await demo({ action: "map-state", expect: "mapbox" })).ready).toBe(
+      true,
+    );
+    expect(
+      (await demo({ action: "map-state", expect: "standard" })).ready,
+    ).toBe(false);
+    expect(
+      (await demo({ action: "map-control", control: "satellite" })).ok,
+    ).toBe(true);
+    expect(select.value).toBe("satellite");
+    expect(changed).toHaveBeenCalledOnce();
+    expect((await demo({ action: "map-control", control: "two-d" })).ok).toBe(
+      true,
+    );
+    expect(twoD).toHaveBeenCalledOnce();
+    expect((await demo({ action: "map-control", control: "terrain" })).ok).toBe(
+      false,
+    );
+    dialog.querySelector(".route-map-mapbox")!.remove();
+    dialog.querySelector(".route-map-attribution")!.textContent =
+      "Mapbox unavailable; showing standard map. Map data © OpenStreetMap contributors.";
+    expect(
+      (await demo({ action: "map-state", expect: "fallback" })).ready,
+    ).toBe(true);
+    dialog.querySelector(".route-map-attribution")!.textContent =
+      "Map data © OpenStreetMap contributors.";
+    expect(
+      (await demo({ action: "map-state", expect: "standard" })).ready,
+    ).toBe(true);
   });
 
   it("types the activity search through the real input and clears it after selection", async () => {

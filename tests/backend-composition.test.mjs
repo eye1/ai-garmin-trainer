@@ -18,6 +18,7 @@ const routes = {
   "health-dashboard/route": "local-data/composition",
   "cross-chat-summary/route": "memory/summary-composition",
   "model-settings/route": "model-settings/composition",
+  "route-map/mapbox-token/route": "map-access/composition",
   "profile/route": "profile/composition",
   "summary/route": "local-data/composition",
   "sync/route": "garmin/composition",

@@ -38,6 +38,8 @@ WAITED_ARGS = {
     'enlarge': ('widget',),
     'route-metric': ('metric',),
 }
+MAP_STATE_DEADLINE_SECONDS = 900
+MAP_STATE_POLL_SECONDS = 2
 
 VIEWS = {
     'trainer': 'Trainer',
@@ -169,7 +171,9 @@ class SceneRenderer:
 
     def wait_for(self, action, **data):
         slow = action in ('chat-state', 'chat-pending-state')
-        deadline = time.monotonic() + (60 if slow else 8)
+        deadline = time.monotonic() + (
+            MAP_STATE_DEADLINE_SECONDS if action == 'map-state' else 60 if slow else 8
+        )
         while time.monotonic() < deadline:
             if slow:
                 with self.replay.replay.lock:
@@ -180,7 +184,7 @@ class SceneRenderer:
                     )
             if self.send(action, **data)['ready']:
                 return
-            self.done.wait(0.1)
+            self.done.wait(MAP_STATE_POLL_SECONDS if action == 'map-state' else 0.1)
         raise TimeoutError(f'Demo {action} did not settle')
 
     def apply(self, step):
@@ -197,6 +201,12 @@ class SceneRenderer:
             self.send('activity-select')
             self.wait_for('activity-state', id=step['garminId'])
             self.send('activity-tidy')
+        elif action == 'map-control':
+            self.wait_for('map-state', expect='mapbox')
+            self.send(action, **args)
+            self.wait_for('map-state', expect='mapbox')
+        elif action == 'map-state':
+            self.wait_for('map-state', expect=step['expect'])
         elif action in WAITED:
             self.send(action, **args)
             self.wait_for(WAITED[action], **{key: args[key] for key in WAITED_ARGS[action]})
@@ -319,6 +329,7 @@ def render(
     quiet=False,
     request_screen_recording=False,
     overlays=(),
+    mapbox_token_file=None,
 ):
     if quiet and (window_capture or request_screen_recording):
         raise ValueError('--quiet is for app-view captures, not native window capture')
@@ -395,6 +406,8 @@ def render(
             scene=execute,
             present=not quiet,
             **({'overlays': overlays, 'scene_file': scene_file} if scene.get('overlays') else {}),
+            **({'mapbox_token': scene['mapboxToken']} if scene.get('mapboxToken') else {}),
+            **({'mapbox_token': {'file': mapbox_token_file}} if mapbox_token_file else {}),
         )
         manifest = {
             'schemaVersion': 1,
@@ -437,7 +450,13 @@ def main():
         default=[],
         help='Mock overlay JSON file (repeatable; applied after the scene overlay)',
     )
+    parser.add_argument(
+        '--mapbox-token-file',
+        help='Owner-only file with one Mapbox public token, saved only in the run copy',
+    )
     args = parser.parse_args()
+    if args.mapbox_token_file:
+        args.mapbox_token_file = os.path.abspath(args.mapbox_token_file)
     os.umask(0o077)
     try:
         manifest = render(
@@ -450,6 +469,7 @@ def main():
             quiet=args.quiet,
             request_screen_recording=args.request_screen_recording,
             overlays=args.overlay,
+            mapbox_token_file=args.mapbox_token_file,
         )
         print(json.dumps({'manifest': str(manifest)}))
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:

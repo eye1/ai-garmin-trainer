@@ -82,15 +82,21 @@ restartDialog.addEventListener("keydown", (event) => {
 const keyStates = new Map();
 const keyPresence = "••••••••";
 const GARMIN_SLOT = "GARMIN_API_KEY";
+const MAPBOX_SLOT = "MAPBOX_ACCESS_TOKEN";
+const mapboxRefusal =
+  "Enter a Mapbox public token starting with pk.; secret tokens are not accepted.";
 function renderKey(slot) {
   const state = keyStates.get(slot);
   const input = byId(slot);
   input.placeholder =
     state?.present && state.intent === "unchanged"
       ? keyPresence
-      : "Enter API key";
+      : slot === MAPBOX_SLOT
+        ? "pk.…"
+        : "Enter API key";
   input.disabled =
-    (slot === GARMIN_SLOT ? busy : catalogLocked()) || !state?.available;
+    (slot === GARMIN_SLOT || slot === MAPBOX_SLOT ? busy : catalogLocked()) ||
+    !state?.available;
   byId(`${slot}-status`).textContent = !state?.available
     ? "Unavailable — reload before editing"
     : state.intent === "replace"
@@ -132,7 +138,7 @@ function clearGarminDraft() {
   renderKey(GARMIN_SLOT);
 }
 function resetKeys(metadata) {
-  for (const slot of slots) {
+  for (const slot of [...slots, MAPBOX_SLOT]) {
     const presence = metadata?.[slot];
     keyStates.set(slot, {
       available: ["configured", "not configured"].includes(presence),
@@ -145,7 +151,7 @@ function resetKeys(metadata) {
   }
 }
 function clearKeyDrafts() {
-  for (const slot of slots) {
+  for (const slot of [...slots, MAPBOX_SLOT]) {
     const state = keyStates.get(slot);
     if (state) {
       state.intent = "unchanged";
@@ -156,23 +162,30 @@ function clearKeyDrafts() {
   }
 }
 function takeKeyUpdates() {
-  const keys = Object.fromEntries(
-    slots.map((slot) => {
-      const state = keyStates.get(slot);
-      return [
-        slot,
-        state?.intent === "replace"
-          ? { intent: "replace", value: state.replacement }
-          : { intent: state?.intent === "clear" ? "clear" : "unchanged" },
-      ];
-    }),
-  );
+  const update = (slot) => {
+    const state = keyStates.get(slot);
+    return state?.intent === "replace"
+      ? { intent: "replace", value: state.replacement }
+      : { intent: state?.intent === "clear" ? "clear" : "unchanged" };
+  };
+  const keys = Object.fromEntries(slots.map((slot) => [slot, update(slot)]));
+  const mapbox = update(MAPBOX_SLOT);
+  if (mapbox.intent !== "unchanged") keys[MAPBOX_SLOT] = mapbox;
   clearKeyDrafts();
   return keys;
 }
+function mapboxDraftRefused() {
+  const state = keyStates.get(MAPBOX_SLOT);
+  return (
+    state?.intent === "replace" && !/^pk\.[\x21-\x7e]+$/.test(state.replacement)
+  );
+}
 function editKey(slot) {
   const state = keyStates.get(slot);
-  if ((slot === GARMIN_SLOT ? busy : catalogLocked()) || !state?.available)
+  if (
+    (slot === GARMIN_SLOT || slot === MAPBOX_SLOT ? busy : catalogLocked()) ||
+    !state?.available
+  )
     return;
   state.replacement = byId(slot).value;
   state.intent = state.replacement
@@ -182,12 +195,16 @@ function editKey(slot) {
       : "unchanged";
   renderKey(slot);
   if (slot === GARMIN_SLOT) renderConnection();
+  else if (slot === MAPBOX_SLOT) renderMapboxError();
   else renderSummaryModels();
+}
+function renderMapboxError() {
+  byId("mapbox-error").textContent = mapboxDraftRefused() ? mapboxRefusal : "";
 }
 function deleteKeyPresence(slot, event) {
   const state = keyStates.get(slot);
   if (
-    (slot === GARMIN_SLOT ? busy : catalogLocked()) ||
+    (slot === GARMIN_SLOT || slot === MAPBOX_SLOT ? busy : catalogLocked()) ||
     !state?.available ||
     !state.present ||
     state.intent !== "unchanged"
@@ -197,6 +214,7 @@ function deleteKeyPresence(slot, event) {
   state.intent = "clear";
   renderKey(slot);
   if (slot === GARMIN_SLOT) renderConnection();
+  else if (slot === MAPBOX_SLOT) renderMapboxError();
   else renderSummaryModels();
 }
 
@@ -1111,6 +1129,7 @@ function renderStep() {
   byId("auto-sync-options").hidden = wizard && step !== 3;
   byId("history-options").hidden = wizard && step !== 3;
   byId("diagnostics-section").hidden = wizard;
+  byId("map-section").hidden = wizard;
   renderMemory();
   renderHistory();
   byId("review-summary").textContent =
@@ -1406,6 +1425,17 @@ async function initialize() {
     label.className = "provider-key";
     byId(`catalog-${provider}-config`).append(label);
   }
+  const mapboxInput = byId(MAPBOX_SLOT);
+  mapboxInput.setAttribute("autocorrect", "off");
+  mapboxInput.addEventListener("input", () => editKey(MAPBOX_SLOT));
+  mapboxInput.addEventListener("keydown", (event) => {
+    if (["Backspace", "Delete"].includes(event.key))
+      deleteKeyPresence(MAPBOX_SLOT, event);
+  });
+  mapboxInput.addEventListener("beforeinput", (event) => {
+    if (event.inputType?.startsWith("delete"))
+      deleteKeyPresence(MAPBOX_SLOT, event);
+  });
   const garminInput = byId(GARMIN_SLOT);
   garminInput.setAttribute("autocorrect", "off");
   garminInput.addEventListener("input", () => editKey(GARMIN_SLOT));
@@ -1471,6 +1501,12 @@ byId("settings").addEventListener("submit", async (event) => {
     step = 2;
     renderStep();
     byId(GARMIN_SLOT).focus();
+    return;
+  }
+  if (mapboxDraftRefused()) {
+    renderMapboxError();
+    status.textContent = mapboxRefusal;
+    byId(MAPBOX_SLOT).focus();
     return;
   }
   const epoch = settingsEpoch;
@@ -1573,6 +1609,7 @@ byId("settings").addEventListener("submit", async (event) => {
     }
   } finally {
     for (const slot of slots) if (keys[slot].value) keys[slot].value = "";
+    if (keys[MAPBOX_SLOT]?.value) keys[MAPBOX_SLOT].value = "";
     if (garminKey.value) garminKey.value = "";
     clearKeyDrafts();
     clearGarminDraft();

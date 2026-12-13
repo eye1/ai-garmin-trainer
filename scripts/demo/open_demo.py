@@ -13,6 +13,7 @@ Stop with Ctrl-C or SIGTERM; only what this command created is disposed of.
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -31,6 +32,23 @@ from ordinary_identity import ordinary_preparation  # noqa: E402
 from ordinary_smoke import OrdinaryRun, private_directory  # noqa: E402
 
 HANDLE_NAME = 'demo-handle.json'
+SYNTHETIC_INVALID_MAPBOX_TOKEN = 'pk.synthetic-invalid-outbeat-demo-token'
+MAPBOX_PUBLIC_TOKEN = re.compile(r'pk\.[A-Za-z0-9._-]{20,4000}')
+
+
+def mapbox_token_from_file(path):
+    """The single Mapbox public token in an owner-private file; the value is never printed."""
+    file = Path(path)
+    if not file.is_absolute() or file.is_symlink() or not file.is_file():
+        raise ValueError('--mapbox-token-file must be an absolute regular file')
+    if file.stat().st_mode & 0o077:
+        raise ValueError('--mapbox-token-file must be readable only by its owner')
+    tokens = set(MAPBOX_PUBLIC_TOKEN.findall(file.read_text(encoding='utf-8')))
+    if len(tokens) != 1:
+        raise ValueError('--mapbox-token-file must contain exactly one Mapbox public token')
+    return tokens.pop()
+
+
 BUILD_TIMEOUT_SECONDS = 120
 
 
@@ -73,13 +91,24 @@ def script_path(built):
     return path
 
 
-def demo_settings(built, run, replay_base_url):
-    """The built keyless settings, retargeted at this run's database and replay endpoint."""
+def demo_settings(built, run, replay_base_url, mapbox_token=None):
+    """The built keyless settings, retargeted at this run's database and replay endpoint.
+
+    `mapbox_token='synthetic-invalid'` adds only the fixed fictional Mapbox token that
+    Mapbox refuses, to show the fallback; no other token can be installed."""
     settings = json.loads(Path(built['settings']).read_text())
     if settings.get('keys'):
         raise ValueError('Demo settings must be keyless')
+    if mapbox_token not in (None, 'synthetic-invalid') and not (
+        isinstance(mapbox_token, dict) and set(mapbox_token) == {'file'}
+    ):
+        raise ValueError('Only the synthetic invalid Mapbox token or a token file is supported')
     settings['fields']['DATABASE_PATH'] = str(run.database)
     settings['fields']['OLLAMA_BASE_URL'] = replay_base_url
+    if mapbox_token == 'synthetic-invalid':
+        settings['keys'] = {'MAPBOX_ACCESS_TOKEN': SYNTHETIC_INVALID_MAPBOX_TOKEN}
+    elif mapbox_token:
+        settings['keys'] = {'MAPBOX_ACCESS_TOKEN': mapbox_token_from_file(mapbox_token['file'])}
     return settings
 
 
@@ -138,6 +167,7 @@ def open_demo(
     present=True,
     overlays=(),
     scene_file=None,
+    mapbox_token=None,
 ):
     done = done or stop_event()
     emit = emit or (lambda line: print(line, flush=True))
@@ -159,7 +189,7 @@ def open_demo(
                     verified=verified,
                     demo_replay_port=urlsplit(replay.base_url).port,
                 )
-                install_settings(run, demo_settings(built, run, replay.base_url))
+                install_settings(run, demo_settings(built, run, replay.base_url, mapbox_token))
                 run.start(run.binary)
                 ready_trainer(run, present=present)
                 handle = write_handle(run, built)

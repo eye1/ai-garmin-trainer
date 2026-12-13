@@ -52,6 +52,7 @@ const optionalEnvSchema = z.object({
     .min(1)
     .default("nvidia/nemotron-3.5-lightning:free"),
   ANTHROPIC_API_KEY: z.string().optional(),
+  MAPBOX_ACCESS_TOKEN: z.string().optional(),
   ANTHROPIC_MODEL: z.string().trim().min(1).optional(),
   OLLAMA_MODEL: z.string().default("qwen3.5:4b"),
   OLLAMA_BASE_URL: z.string().url().default("http://127.0.0.1:11434/v1"),
@@ -90,6 +91,15 @@ export function configuredSecret(
   if (PLACEHOLDER_SECRET_PATTERNS.some((pattern) => pattern.test(trimmed)))
     return undefined;
   return trimmed;
+}
+
+export function mapboxPublicToken(
+  value: string | undefined,
+): string | undefined {
+  const token = configuredSecret(value);
+  return token && token.length <= 4096 && /^pk\.[\x21-\x7e]+$/.test(token)
+    ? token
+    : undefined;
 }
 
 export function hasConfiguredSecret(value: string | undefined): boolean {
@@ -253,11 +263,14 @@ export function applyLiveConfiguration(input: unknown) {
     "DEEPSEEK_API_KEY",
     "OPENROUTER_API_KEY",
     "ANTHROPIC_API_KEY",
+    "MAPBOX_ACCESS_TOKEN",
   ] as const;
   if (
     Object.keys(secrets).some(
       (key) => !slots.includes(key as (typeof slots)[number]),
     ) ||
+    (secrets.MAPBOX_ACCESS_TOKEN !== undefined &&
+      !mapboxPublicToken(secrets.MAPBOX_ACCESS_TOKEN as string)) ||
     Object.values(secrets).some(
       (value) =>
         typeof value !== "string" ||
@@ -275,6 +288,7 @@ export function applyLiveConfiguration(input: unknown) {
     DEEPSEEK_API_KEY: secrets.DEEPSEEK_API_KEY as string | undefined,
     OPENROUTER_API_KEY: secrets.OPENROUTER_API_KEY as string | undefined,
     ANTHROPIC_API_KEY: secrets.ANTHROPIC_API_KEY as string | undefined,
+    MAPBOX_ACCESS_TOKEN: secrets.MAPBOX_ACCESS_TOKEN as string | undefined,
   });
   const projection = JSON.stringify([
     frame.revision,

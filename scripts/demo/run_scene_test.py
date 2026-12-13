@@ -243,6 +243,18 @@ class StepTests(unittest.TestCase):
                 ],
             ),
             (
+                {'type': 'map-control', 'control': 'satellite'},
+                [
+                    {'action': 'map-state', 'expect': 'mapbox'},
+                    {'action': 'map-control', 'control': 'satellite'},
+                    {'action': 'map-state', 'expect': 'mapbox'},
+                ],
+            ),
+            (
+                {'type': 'map-state', 'expect': 'fallback'},
+                [{'action': 'map-state', 'expect': 'fallback'}],
+            ),
+            (
                 {'type': 'activity-search', 'text': 'snow'},
                 [
                     {'action': 'activity-search', 'text': 'snow'},
@@ -329,3 +341,9 @@ class StepTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MapStateBudgetTest(unittest.TestCase):
+    def test_longest_map_wait_stays_within_the_bridge_request_limit(self):
+        polls = run_scene.MAP_STATE_DEADLINE_SECONDS / run_scene.MAP_STATE_POLL_SECONDS
+        self.assertLessEqual(polls * 2, 4096 // 4)
