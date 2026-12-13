@@ -206,6 +206,32 @@ function addRouteLayers(
   });
 }
 
+const MAPBOX_3D_ZOOM_BOOST = 0.5;
+
+function fitRoute(
+  map: MapboxMap,
+  route: Route,
+  threeD: boolean,
+  duration: number,
+) {
+  const bounds = mapboxRouteBounds(route.points);
+  if (!bounds) return;
+  const pitch = threeD ? MAPBOX_3D_PITCH : 0;
+  const camera = map.cameraForBounds(bounds, {
+    padding: FIT_PADDING,
+    pitch,
+    bearing: 0,
+  });
+  if (!camera) return;
+  map.easeTo({
+    ...camera,
+    zoom: camera.zoom + (threeD ? MAPBOX_3D_ZOOM_BOOST : 0),
+    pitch,
+    bearing: 0,
+    duration,
+  });
+}
+
 function applyTerrain(map: MapboxMap, style: MapboxStyleId, threeD: boolean) {
   map.setTerrain(
     threeD
@@ -361,6 +387,7 @@ export function useMapboxRouteMap({
       created.once("load", () => {
         window.clearTimeout(loadTimer);
         created.resize();
+        fitRoute(created, snapshot().route, snapshot().threeD, 0);
         if (!finished) setOutcome({ generation, state: "ready" });
       });
     };
@@ -445,14 +472,7 @@ export function useMapboxRouteMap({
 
   const fit = () => {
     const map = mapRef.current;
-    const bounds = mapboxRouteBounds(route.points);
-    if (map && bounds)
-      map.fitBounds(bounds, {
-        padding: FIT_PADDING,
-        pitch: threeD ? MAPBOX_3D_PITCH : 0,
-        bearing: 0,
-        duration: 600,
-      });
+    if (map) fitRoute(map, route, threeD, 600);
   };
   return {
     state,

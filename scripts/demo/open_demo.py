@@ -13,6 +13,7 @@ Stop with Ctrl-C or SIGTERM; only what this command created is disposed of.
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -32,6 +33,22 @@ from ordinary_smoke import OrdinaryRun, private_directory  # noqa: E402
 
 HANDLE_NAME = 'demo-handle.json'
 SYNTHETIC_INVALID_MAPBOX_TOKEN = 'pk.synthetic-invalid-outbeat-demo-token'
+MAPBOX_PUBLIC_TOKEN = re.compile(r'pk\.[A-Za-z0-9._-]{20,4000}')
+
+
+def mapbox_token_from_file(path):
+    """The single Mapbox public token in an owner-private file; the value is never printed."""
+    file = Path(path)
+    if not file.is_absolute() or file.is_symlink() or not file.is_file():
+        raise ValueError('--mapbox-token-file must be an absolute regular file')
+    if file.stat().st_mode & 0o077:
+        raise ValueError('--mapbox-token-file must be readable only by its owner')
+    tokens = set(MAPBOX_PUBLIC_TOKEN.findall(file.read_text(encoding='utf-8')))
+    if len(tokens) != 1:
+        raise ValueError('--mapbox-token-file must contain exactly one Mapbox public token')
+    return tokens.pop()
+
+
 BUILD_TIMEOUT_SECONDS = 120
 
 
@@ -82,12 +99,16 @@ def demo_settings(built, run, replay_base_url, mapbox_token=None):
     settings = json.loads(Path(built['settings']).read_text())
     if settings.get('keys'):
         raise ValueError('Demo settings must be keyless')
-    if mapbox_token not in (None, 'synthetic-invalid'):
-        raise ValueError('Only the synthetic invalid Mapbox token is supported')
+    if mapbox_token not in (None, 'synthetic-invalid') and not (
+        isinstance(mapbox_token, dict) and set(mapbox_token) == {'file'}
+    ):
+        raise ValueError('Only the synthetic invalid Mapbox token or a token file is supported')
     settings['fields']['DATABASE_PATH'] = str(run.database)
     settings['fields']['OLLAMA_BASE_URL'] = replay_base_url
-    if mapbox_token:
+    if mapbox_token == 'synthetic-invalid':
         settings['keys'] = {'MAPBOX_ACCESS_TOKEN': SYNTHETIC_INVALID_MAPBOX_TOKEN}
+    elif mapbox_token:
+        settings['keys'] = {'MAPBOX_ACCESS_TOKEN': mapbox_token_from_file(mapbox_token['file'])}
     return settings
 
 

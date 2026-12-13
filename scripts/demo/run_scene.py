@@ -329,6 +329,7 @@ def render(
     quiet=False,
     request_screen_recording=False,
     overlays=(),
+    mapbox_token_file=None,
 ):
     if quiet and (window_capture or request_screen_recording):
         raise ValueError('--quiet is for app-view captures, not native window capture')
@@ -406,6 +407,7 @@ def render(
             present=not quiet,
             **({'overlays': overlays, 'scene_file': scene_file} if scene.get('overlays') else {}),
             **({'mapbox_token': scene['mapboxToken']} if scene.get('mapboxToken') else {}),
+            **({'mapbox_token': {'file': mapbox_token_file}} if mapbox_token_file else {}),
         )
         manifest = {
             'schemaVersion': 1,
@@ -448,7 +450,13 @@ def main():
         default=[],
         help='Mock overlay JSON file (repeatable; applied after the scene overlay)',
     )
+    parser.add_argument(
+        '--mapbox-token-file',
+        help='Owner-only file with one Mapbox public token, saved only in the run copy',
+    )
     args = parser.parse_args()
+    if args.mapbox_token_file:
+        args.mapbox_token_file = os.path.abspath(args.mapbox_token_file)
     os.umask(0o077)
     try:
         manifest = render(
@@ -461,6 +469,7 @@ def main():
             quiet=args.quiet,
             request_screen_recording=args.request_screen_recording,
             overlays=args.overlay,
+            mapbox_token_file=args.mapbox_token_file,
         )
         print(json.dumps({'manifest': str(manifest)}))
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:

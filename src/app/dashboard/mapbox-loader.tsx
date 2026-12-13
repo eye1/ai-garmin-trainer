@@ -37,6 +37,10 @@ export type MapboxMap = {
     options: Record<string, unknown>,
   ): void;
   easeTo(options: Record<string, unknown>): void;
+  cameraForBounds(
+    bounds: [[number, number], [number, number]],
+    options: Record<string, unknown>,
+  ): { zoom: number; center: unknown } | undefined;
   zoomIn(): void;
   zoomOut(): void;
   getCanvas(): HTMLCanvasElement;

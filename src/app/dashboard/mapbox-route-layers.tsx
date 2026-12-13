@@ -27,7 +27,7 @@ export type MapboxStyleId = (typeof MAPBOX_STYLES)[number]["id"];
 
 export const MAPBOX_TERRAIN_EXAGGERATION = 1.6;
 
-export const MAPBOX_3D_PITCH = 60;
+export const MAPBOX_3D_PITCH = 50;
 
 export const MAPBOX_FALLBACK_NOTE = "Mapbox unavailable; showing standard map.";
 

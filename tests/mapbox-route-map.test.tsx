@@ -42,6 +42,7 @@ class FakeMap {
   });
   easeTo = vi.fn();
   fitBounds = vi.fn();
+  cameraForBounds = vi.fn(() => ({ zoom: 12, center: [14, 46] }));
   zoomIn = vi.fn();
   zoomOut = vi.fn();
   setPaintProperty = vi.fn();
@@ -283,13 +284,20 @@ describe("Mapbox view and fallback", () => {
     const [map] = FakeMap.instances;
     expect(map.options.accessToken).toBe(PUBLIC_TOKEN);
     expect(map.options.style).toBe("mapbox://styles/mapbox/outdoors-v12");
-    expect(map.options.pitch).toBe(60);
+    expect(map.options.pitch).toBe(50);
     expect(document.querySelector(".route-map-svg")).toBeTruthy();
     expect(document.querySelector(".route-map-mapbox.is-ready")).toBeNull();
     act(() => {
       map.emit("style.load");
       map.emit("load");
     });
+    expect(map.cameraForBounds).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({ pitch: 50 }),
+    );
+    expect(map.easeTo).toHaveBeenCalledWith(
+      expect.objectContaining({ zoom: 12.5, pitch: 50, duration: 0 }),
+    );
     expect(map.setTerrain).toHaveBeenCalledWith({
       source: "trainer-dem",
       exaggeration: 1.6,
@@ -334,7 +342,9 @@ describe("Mapbox view and fallback", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Reset route map view" }),
     );
-    expect(map.fitBounds).toHaveBeenCalled();
+    expect(map.easeTo).toHaveBeenLastCalledWith(
+      expect.objectContaining({ duration: 600 }),
+    );
   });
 
   async function expectFallback() {
