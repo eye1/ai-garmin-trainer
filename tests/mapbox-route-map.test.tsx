@@ -324,11 +324,21 @@ describe("Mapbox view and fallback", () => {
       { diff: false, config: { basemap: { lightPreset: "dusk" } } },
     );
     expect(map.setTerrain).toHaveBeenCalledTimes(terrainCalls);
-    fireEvent.click(screen.getByRole("button", { name: "3D" }));
+    expect(
+      (screen.getByLabelText("Map style") as HTMLSelectElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "3D" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "HR zone" }));
     expect(document.querySelector(".route-map-mapbox.is-ready")).toBeTruthy();
     act(() => map.emit("style.load"));
+    expect(
+      (screen.getByLabelText("Map style") as HTMLSelectElement).disabled,
+    ).toBe(false);
     expect(map.layers.get("trainer-route")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "3D" }));
     expect(map.setTerrain).toHaveBeenLastCalledWith({
       source: "trainer-dem",
       exaggeration: 1.6,

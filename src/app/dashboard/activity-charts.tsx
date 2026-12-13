@@ -1327,7 +1327,7 @@ export function RouteMap({
                 onChange={(event) =>
                   setMapboxStyle(event.target.value as MapboxStyleId)
                 }
-                disabled={!mapboxActive}
+                disabled={!mapboxActive || !mapbox.styleReady}
               >
                 {MAPBOX_STYLES.map((style) => (
                   <option key={style.id} value={style.id}>
@@ -1347,7 +1347,7 @@ export function RouteMap({
                   type="button"
                   className="route-map-metric"
                   aria-pressed={mapboxThreeD === (mode === "3D")}
-                  disabled={!mapboxActive}
+                  disabled={!mapboxActive || !mapbox.styleReady}
                   onClick={() => setMapboxThreeD(mode === "3D")}
                 >
                   {mode}

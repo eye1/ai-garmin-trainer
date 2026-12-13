@@ -283,6 +283,7 @@ export function useMapboxRouteMap({
   const state: MapboxViewState =
     outcome?.generation === generation ? outcome.state : "loading";
   const [styleGeneration, setStyleGeneration] = useState(0);
+  const [loadedStyle, setLoadedStyle] = useState<MapboxStyleId | null>(null);
   const mapRef = useRef<MapboxMap | null>(null);
   const appliedStyle = useRef<MapboxStyleId | null>(null);
   const styleLoaded = useRef(false);
@@ -386,6 +387,7 @@ export function useMapboxRouteMap({
           addRouteLayers(created, loadedStyle, now.route, now.scale);
           applyTerrain(created, loadedStyle, now.threeD);
           styleLoaded.current = true;
+          setLoadedStyle(loadedStyle);
           setStyleGeneration((value) => value + 1);
         } catch (error) {
           acceptFailure("optional-map-unavailable", error);
@@ -481,6 +483,7 @@ export function useMapboxRouteMap({
   };
   return {
     state,
+    styleReady: loadedStyle === style,
     fit,
     zoomIn: () => mapRef.current?.zoomIn(),
     zoomOut: () => mapRef.current?.zoomOut(),
