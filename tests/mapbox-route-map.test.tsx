@@ -442,6 +442,31 @@ describe("Mapbox view and fallback", () => {
     expect(FakeMap.instances).toHaveLength(0);
   });
 
+  it("does not fall back when the style loaded but drawing is paused", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { RouteMap } = await import("../src/app/dashboard/activity-charts");
+    render(
+      <RouteMap
+        route={northRoute()}
+        viewport={{ width: 900, height: 520 }}
+        mapboxConfigured
+        expanded
+      />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    const [map] = FakeMap.instances;
+    act(() => map.emit("style.load"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(attribution()).not.toContain(MAPBOX_FALLBACK_NOTE);
+    expect(document.querySelector(".route-map-svg")).toBeTruthy();
+    act(() => map.emit("load"));
+    expect(document.querySelector(".route-map-mapbox.is-ready")).toBeTruthy();
+  });
+
   it("applies a saved or removed token live after Settings Save", async () => {
     tokenSaved = false;
     await renderExpanded(false);

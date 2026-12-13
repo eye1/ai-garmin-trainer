@@ -381,6 +381,7 @@ export function useMapboxRouteMap({
         .getCanvas()
         .addEventListener("webglcontextlost", () => fail("context"));
       created.on("style.load", () => {
+        window.clearTimeout(loadTimer);
         const now = snapshot();
         try {
           const loadedStyle = appliedStyle.current ?? now.style;
