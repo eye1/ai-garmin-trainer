@@ -373,7 +373,7 @@ describe("demo-admitted scene actions", () => {
     ).toBe(true);
   });
 
-  it("uses the owned map canvas, compass and Fit and requires the bearing to change", async () => {
+  it("rotates a route-specific camera and distinguishes Fit from the compass's north reset", async () => {
     load();
     document.body.insertAdjacentHTML(
       "beforeend",
@@ -381,7 +381,7 @@ describe("demo-admitted scene actions", () => {
       <button aria-label="Reset route map view">Fit</button>
       <div class="route-map-mapbox is-ready">
         <canvas class="mapboxgl-canvas"></canvas>
-        <button aria-label="Reset map north"><span class="mapboxgl-ctrl-icon" style="transform: rotate(0deg)"></span></button>
+        <button aria-label="Reset map north"><span class="mapboxgl-ctrl-icon" style="transform: rotate(-178deg)"></span></button>
       </div>
     </dialog>`,
     );
@@ -390,7 +390,7 @@ describe("demo-admitted scene actions", () => {
     const mouseup = vi.fn();
     canvas.addEventListener("mouseup", mouseup);
     canvas.addEventListener("mousemove", (event) => {
-      if (event.buttons === 2) icon.style.transform = "rotate(-21deg)";
+      if (event.buttons === 2) icon.style.transform = "rotate(160deg)";
     });
     const compass = document.querySelector<HTMLButtonElement>(
       '[aria-label="Reset map north"]',
@@ -398,20 +398,22 @@ describe("demo-admitted scene actions", () => {
     const fit = document.querySelector<HTMLButtonElement>(
       '[aria-label="Reset route map view"]',
     )!;
-    const reset = () => {
+    compass.addEventListener("click", () => {
       icon.style.transform = "rotate(0deg)";
-    };
-    compass.addEventListener("click", reset);
-    fit.addEventListener("click", reset);
+    });
+    fit.addEventListener("click", () => {
+      icon.style.transform = "rotate(-178deg)";
+    });
     const control = (name: string) =>
       demo({ action: "map-control", control: name });
-    expect(await control("north")).toMatchObject({ ok: false });
+    expect(await control("fit")).toMatchObject({ ok: false });
     expect(await control("rotate")).toEqual({ ok: true });
     expect(mouseup).toHaveBeenCalledOnce();
+    expect(await control("fit")).toEqual({ ok: true });
+    expect(icon.style.transform).toBe("rotate(-178deg)");
+    expect(await control("rotate")).toEqual({ ok: true });
     expect(await control("north")).toEqual({ ok: true });
     expect(document.activeElement).toBe(compass);
-    expect(await control("rotate")).toEqual({ ok: true });
-    expect(await control("fit")).toEqual({ ok: true });
     expect(icon.style.transform).toBe("rotate(0deg)");
   });
 

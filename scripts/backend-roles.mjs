@@ -388,6 +388,7 @@ export const presentationModules = new Set([
     "activity-charts",
     "route-map-overlays",
     "mapbox-route-map",
+    "mapbox-route-camera",
     "mapbox-route-layers",
     "mapbox-loader",
     "activity-widget-modal",

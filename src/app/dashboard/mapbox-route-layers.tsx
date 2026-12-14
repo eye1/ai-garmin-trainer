@@ -27,8 +27,6 @@ export type MapboxStyleId = (typeof MAPBOX_STYLES)[number]["id"];
 
 export const MAPBOX_TERRAIN_EXAGGERATION = 1.6;
 
-export const MAPBOX_3D_PITCH = 50;
-
 export const MAPBOX_DEM_SOURCE = "trainer-dem";
 const TERRAIN_TILESET = "mapbox.mapbox-terrain-dem-v1";
 export const MAPBOX_DEM_URL = `mapbox://${TERRAIN_TILESET}`;

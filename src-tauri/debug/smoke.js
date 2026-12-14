@@ -5249,6 +5249,9 @@
     dark: "dark",
     light: "light",
   };
+  const demoBearingBeforeDrag = new WeakMap();
+  const bearingDifference = (a, b) =>
+    Math.abs(((((a - b + 180) % 360) + 360) % 360) - 180);
   async function demoMapOrientation(dialog, control) {
     const map = demoUnique(".route-map-mapbox.is-ready", dialog);
     const compass = demoUnique('button[aria-label="Reset map north"]', map);
@@ -5256,8 +5259,9 @@
     const bearing = () => {
       const angle = parseFloat(icon.style.transform.slice(7));
       if (!Number.isFinite(angle)) throw Error("Missing demo compass bearing");
-      return Math.abs(angle);
+      return angle;
     };
+    const startingBearing = bearing();
     if (control === "rotate") {
       const canvas = demoUnique(".mapboxgl-canvas", map);
       const box = canvas.getBoundingClientRect();
@@ -5273,16 +5277,23 @@
           }),
         );
       };
-      if (bearing() >= 1) throw Error("Start the demo rotation facing north");
       send("mousedown", 0, 0, 2);
       try {
         send("mousemove", 64, 24, 2);
-        await waitFor(() => bearing() > 5, "Rotated demo map");
+        await waitFor(
+          () => bearingDifference(bearing(), startingBearing) > 5,
+          "Rotated demo map",
+        );
+        demoBearingBeforeDrag.set(map, startingBearing);
       } finally {
         send("mouseup", 64, 24, 0);
       }
     } else {
-      if (bearing() <= 5)
+      const target = control === "north" ? 0 : demoBearingBeforeDrag.get(map);
+      if (
+        target === undefined ||
+        bearingDifference(startingBearing, target) <= 5
+      )
         throw Error("Rotate the demo map before resetting it");
       if (control === "north") {
         compass.focus({ preventScroll: true });
@@ -5294,7 +5305,10 @@
           demoUnique('button[aria-label="Reset route map view"]', dialog),
         );
       }
-      await waitFor(() => bearing() < 0.1, "North-up demo map");
+      await waitFor(
+        () => bearingDifference(bearing(), target) < 0.1,
+        control === "north" ? "North-up demo map" : "Fitted demo map",
+      );
     }
   }
   function demoMapState(expect) {
