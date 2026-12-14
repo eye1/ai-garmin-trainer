@@ -12,10 +12,7 @@ pub const CONTRACT: &str = "trainer-ordinary-isolated/v2";
 const DENIED: &str = "Isolated ordinary-run admission refused; no normal-state fallback.";
 const V1_FIXTURE: &[u8] = br#"{"version":1,"fields":{},"keys":{}}"#;
 fn refusal(stage: &'static str) -> &'static str {
-    #[cfg(windows)]
     eprintln!("Isolated admission refused at {stage}");
-    #[cfg(not(windows))]
-    let _ = stage;
     DENIED
 }
 const DIRECTORIES: [&str; 7] = [
@@ -377,7 +374,7 @@ impl Admission {
             return Err(refusal("mode"));
         }
         let admission = Self::admit(path, verify_artifact)?;
-        if (cfg!(windows) || admission.descriptor.history_setup.is_some()) && !stdin_is_pipe() {
+        if !stdin_is_pipe() {
             return Err(refusal("owner-pipe"));
         }
         Ok(admission)

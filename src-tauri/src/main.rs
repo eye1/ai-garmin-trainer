@@ -1216,7 +1216,7 @@ fn main() {
             });
             let signal_handle = app.handle().clone();
             ctrlc::set_handler(move || signal_handle.exit(0))?;
-            if app.try_state::<std::sync::Arc<isolated_run::Admission>>().map(|run| cfg!(windows) || run.descriptor.history_setup.is_some()).unwrap_or(false) {
+            if app.try_state::<std::sync::Arc<isolated_run::Admission>>().is_some() {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
                     isolated_run::wait_for_owner_loss(&mut std::io::stdin());
