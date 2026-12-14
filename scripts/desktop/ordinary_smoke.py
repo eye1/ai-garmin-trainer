@@ -867,27 +867,26 @@ class OrdinaryRun(Run):
         private_json(self.root / 'captures.json', images)
         return images
 
-    def verify_admission_denials(self):
-        for label, descriptor in [
-            ('same-live-root', self.root / 'launch.json'),
-            ('missing-descriptor', self.root / 'missing.json'),
-        ]:
-            env = {'PATH': '/usr/bin:/bin', 'TMPDIR': str(self.root / 'tmp')}
-            if 'HOME' in os.environ:
-                env['HOME'] = os.environ['HOME']
-            with (self.root / ('denial-' + label + '.log')).open('xb') as output:
-                child = subprocess.Popen(
-                    [str(self.binary), '--isolated-smoke-run', str(descriptor)],
-                    cwd=self.root,
-                    env=env,
-                    stdout=output,
-                    stderr=subprocess.STDOUT,
-                    start_new_session=True,
-                )
-                self.rejected_pids.append(child.pid)
+    def verify_admission_denial(self, label, descriptor, stage, *, stdin=subprocess.PIPE):
+        env = {'PATH': '/usr/bin:/bin', 'TMPDIR': str(self.root / 'tmp')}
+        if 'HOME' in os.environ:
+            env['HOME'] = os.environ['HOME']
+        log = self.root / ('denial-' + label + '.log')
+        with log.open('xb') as output:
+            child = subprocess.Popen(
+                [str(self.binary), '--isolated-smoke-run', str(descriptor)],
+                cwd=self.root,
+                env=env,
+                stdin=stdin,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+            self.rejected_pids.append(child.pid)
+            try:
+                status = child.wait(timeout=15)
+            finally:
                 try:
-                    status = child.wait(timeout=15)
-                finally:
                     if child.poll() is None:
                         child.terminate()
                         try:
@@ -895,10 +894,27 @@ class OrdinaryRun(Run):
                         except subprocess.TimeoutExpired:
                             child.kill()
                             child.wait(timeout=5)
-            if self.observer:
-                self.observer.check(self.pids + self.rejected_pids)
-            if status == 0:
-                raise ValueError('Invalid ordinary admission unexpectedly succeeded')
+                finally:
+                    if child.stdin is not None:
+                        child.stdin.close()
+        if self.observer:
+            self.observer.check(self.pids + self.rejected_pids)
+        with log.open('rb') as output:
+            reason = f'Isolated admission refused at {stage}'.encode()
+            if status != 1 or reason not in output.read(4096).splitlines():
+                raise ValueError(f'Ordinary admission did not refuse {label} at {stage}')
+
+    def verify_non_pipe_denial(self):
+        self.verify_admission_denial(
+            'non-pipe', self.root / 'launch.json', 'owner-pipe', stdin=subprocess.DEVNULL
+        )
+        self.verify_settled()
+
+    def verify_admission_denials(self):
+        self.verify_admission_denial('same-live-root', self.root / 'launch.json', 'root-lease')
+        self.verify_admission_denial(
+            'missing-descriptor', self.root / 'missing.json', 'descriptor-file'
+        )
         private_json(
             self.root / 'admission-denials.json',
             {
@@ -1929,9 +1945,13 @@ def execute_ordinary(
             receipt['preparedOnly'] = True
             return
         observer = Observer(scratch, preparation_locked=True)
-        for run in runs:
+        for index, run in enumerate(runs):
             prepared.verify_current()
             run.observer = observer
+            if index == 0 and plan['scope'] == 'full':
+                verify_current()
+                run.verify_non_pipe_denial()
+                receipt['nonPipeStdinDenied'] = True
             run.start(run.binary)
         if len(runs) == 2 and (runs[0].origin == runs[1].origin or runs[0].boot == runs[1].boot):
             raise ValueError('Parallel native/backend namespace collision')

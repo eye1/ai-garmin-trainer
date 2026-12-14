@@ -11,6 +11,8 @@ npm run demo:scene -- --scene demo-fixtures/scenes/terrain-climb.json \
   --bundle "$bundle" --scratch "$scratch"
 ```
 
+When invoking from a Bash tool, set its timeout above the whole scene lifecycle, including startup, cleanup and up to 900 seconds for each `map-state` wait.
+
 For app-view smoke, add `--quiet` to leave the owned WebView nonactivating. It cannot be combined with native window capture or a Screen Recording request. Quiet snapshots show rendered app content, not foreground focus or native window chrome.
 
 Run a scene that needs the live Mapbox map presented, without `--quiet`: one with `--mapbox-token-file`, `map-state: mapbox` or any `map-control` step. A nonactivating WebKit window may stop drawing the WebGL map, so Mapbox never becomes ready and the scene waits on the loading or standard map. The presented window comes to the front and can interrupt the operator. Quiet stays right for keyless, `synthetic-invalid` fallback, standard-map and inline-card checks.

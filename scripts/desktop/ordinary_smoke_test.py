@@ -1,5 +1,6 @@
 import contextlib
 import fcntl
+import io
 import json
 import os
 from pathlib import Path
@@ -94,6 +95,34 @@ class OrdinaryContracts(unittest.TestCase):
         self.assertEqual(keywords['stdin'], subprocess.PIPE)
         self.assertNotIn(run.config['token'], repr(spawn.call_args))
         self.assertEqual((run.root / 'unit.log').read_bytes(), b'')
+
+    def test_denial_probes_require_their_specific_native_refusal(self):
+        run = self.run_fixture()
+
+        def spawn(argv, *, stdin, stdout, **_kwargs):
+            pipe = io.BytesIO() if stdin == subprocess.PIPE else None
+            descriptor = Path(argv[-1]).name
+            if stdin == subprocess.DEVNULL:
+                self.assertEqual(descriptor, 'launch.json')
+                stage = 'owner-pipe'
+            else:
+                self.assertEqual(stdin, subprocess.PIPE)
+                stage = {'launch.json': 'root-lease', 'missing.json': 'descriptor-file'}[descriptor]
+
+            def wait(timeout):
+                self.assertEqual(timeout, 15)
+                if pipe is not None:
+                    self.assertFalse(pipe.closed)
+                stdout.write(f'Isolated admission refused at {stage}\n'.encode())
+                return 1
+
+            return SimpleNamespace(pid=123, wait=wait, poll=lambda: 1, stdin=pipe)
+
+        with patch('ordinary_smoke.subprocess.Popen', side_effect=spawn):
+            run.verify_non_pipe_denial()
+            run.verify_admission_denials()
+            with self.assertRaisesRegex(ValueError, 'did not refuse wrong-stage at root-lease'):
+                run.verify_admission_denial('wrong-stage', run.root / 'missing.json', 'root-lease')
 
     def test_fresh_capability_each_boot_with_private_atomic_descriptor(self):
         run = self.run_fixture()
@@ -203,6 +232,7 @@ class OrdinaryContracts(unittest.TestCase):
 
             run.start = start
             run.stop = lambda: None
+            run.verify_non_pipe_denial = lambda: None
             run.verify_admission_denials = lambda: None
 
             def failed():
@@ -913,6 +943,7 @@ class OrdinaryContracts(unittest.TestCase):
                 'http',
                 'wait',
                 'command',
+                'verify_non_pipe_denial',
                 'verify_admission_denials',
                 'verify_restart',
                 'verify_parent_death',
@@ -1002,6 +1033,9 @@ class OrdinaryContracts(unittest.TestCase):
         self.assertEqual(constructor.call_count, 2)
         self.assertEqual(security.call_count, 2)
         self.assertTrue(receipt['scenarioPassed'])
+        self.assertTrue(receipt['nonPipeStdinDenied'])
+        runs[0].verify_non_pipe_denial.assert_called_once()
+        runs[1].verify_non_pipe_denial.assert_not_called()
         for run in runs:
             run.scenario.assert_called_once()
             run.captures.assert_called_once()

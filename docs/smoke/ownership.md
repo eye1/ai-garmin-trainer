@@ -18,7 +18,7 @@ Default launch remains the normal focus-taking singleton with no bootstrap/contr
 
 ### Full baseline and captures
 
-Full smoke uses two authenticated native/artifact/boot/copy identities and hydrated renderer round trips, then navigation, synthetic Goals save/restart, cross-run/browser/wrong-boot/duplicate/private-control refusals and parent-death settlement.
+Full smoke uses two authenticated native/artifact/boot/copy identities and hydrated renderer round trips, then navigation, synthetic Goals save/restart, cross-run/browser/wrong-boot/duplicate/private-control refusals and parent-death settlement. It checks refusal at the intended admission stage for non-pipe stdin, a duplicate live root and a missing descriptor.
 
 Behavioral breadth and image demand are independent. Managed `smoke:ordinary` and guarded compositions default to **zero successful-run PNGs**, not a visual pass. Full still exercises both instances, every baseline view/viewport, mask/layout checks and lifecycle assertions. The historical `baseline-captures` receipt group now means those checks, not a gallery. Unselected opportunities send finite `inspectView`: identical renderer mask preparation/validation and native restoration, without PNG rasterization/publication. Selected images keep `captureView` unchanged; failure-only diagnostics may still generate useful images and remain separately labelled.
 
