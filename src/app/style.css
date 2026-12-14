@@ -3191,7 +3191,8 @@ h2 {
   list-style: none;
 }
 
-.assistant-content .chat-chart-progress li + li {
+.assistant-content .chat-chart-progress li + li,
+.assistant-content .chat-chart-legend li + li {
   margin-top: 0;
 }
 

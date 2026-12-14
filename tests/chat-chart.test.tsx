@@ -152,3 +152,21 @@ it("leaves chart fences as ordinary code outside chat and other languages as cod
   expect(chat.container.querySelectorAll("pre").length).toBe(1);
   expect(planHtml).toContain(JSON.stringify(grouped, null, 2).split("\n")[1]);
 });
+
+it("keeps negative bar values below a zero baseline", () => {
+  const { container } = renderChat(
+    fence({
+      type: "bar",
+      title: "Change",
+      categories: ["A", "B"],
+      series: [{ name: "Delta", values: [-20, 40] }],
+    }),
+  );
+  const ticks = [
+    ...container.querySelectorAll(
+      ".recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value",
+    ),
+  ].map((tick) => Number(tick.textContent));
+  expect(Math.min(...ticks)).toBeLessThanOrEqual(-20);
+  expect(Math.max(...ticks)).toBeGreaterThanOrEqual(40);
+});

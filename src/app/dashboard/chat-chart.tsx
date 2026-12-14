@@ -30,6 +30,10 @@ const SERIES_COLORS = [
 ];
 const AXIS_TICK = { fill: "var(--muted)", fontSize: 11 };
 const AXIS_LABEL_CHARACTERS = 12;
+const ZERO_BASED: [(min: number) => number, (max: number) => number] = [
+  (min) => Math.min(0, min),
+  (max) => Math.max(0, max),
+];
 
 function formatNumber(value: number): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -95,6 +99,7 @@ function CartesianPlot({ spec }: { spec: CartesianChartSpec }) {
           />
           <YAxis
             width={52}
+            domain={spec.type === "line" ? ["auto", "auto"] : ZERO_BASED}
             tickFormatter={compactAxisNumber}
             tick={AXIS_TICK}
             tickLine={false}
