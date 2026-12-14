@@ -387,7 +387,7 @@ function DonutPlot({ spec }: { spec: DonutChartSpec }) {
           <li key={index}>
             <span className="chat-chart-donut-name">
               <i style={{ background: slice.fill }} />
-              {slice.label}
+              <span>{slice.label}</span>
             </span>
             <strong>{donutValueText(slice.value, spec)}</strong>
           </li>

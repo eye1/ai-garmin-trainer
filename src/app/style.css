@@ -3204,23 +3204,25 @@ h2 {
   font-size: 12px;
 }
 
-.chat-chart-donut-legend {
+.assistant-content .chat-chart-donut-legend {
   display: grid;
   flex: 1 1 230px;
   gap: 6px;
   min-width: 0;
+  max-width: 370px;
   margin: 0;
   padding: 0;
   list-style: none;
   font-size: 13px;
-  overflow-wrap: anywhere;
 }
 
 .chat-chart-donut-legend li {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(52%);
   align-items: baseline;
-  gap: 4px 10px;
+  gap: 10px;
+  line-height: 1.35;
+  white-space: normal;
 }
 
 .assistant-content .chat-chart-donut-legend li + li {
@@ -3228,14 +3230,13 @@ h2 {
 }
 
 .chat-chart-donut-name {
-  display: flex;
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
   align-items: baseline;
   gap: 6px;
-  min-width: 0;
 }
 
 .chat-chart-donut-name i {
-  flex: 0 0 10px;
   height: 10px;
   border-radius: 3px;
 }
