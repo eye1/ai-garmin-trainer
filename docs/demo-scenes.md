@@ -13,6 +13,8 @@ npm run demo:scene -- --scene demo-fixtures/scenes/terrain-climb.json \
 
 For app-view smoke, add `--quiet` to leave the owned WebView nonactivating. It cannot be combined with native window capture or a Screen Recording request. Quiet snapshots show rendered app content, not foreground focus or native window chrome.
 
+An app-view still larger than the bridge's [PNG size bound](smoke/protocol.md#transport-and-privacy) is refused with `Bridge status 409: PNG bound`, and the run stops without that image. A detailed live Mapbox map at the `wide` viewport on a Retina display can exceed it. For such a shot, use [window capture](#opt-in-to-macos-window-capture) when Screen Recording access is already granted, or capture every build you compare at the same smaller viewport.
+
 Use plain `npm run`, never `npm run -s`: `-s` adds `npm_config_loglevel` to the environment, which the ordinary build identity binds, so the capture refuses. The refusal names the differing variable (never its value).
 
 `$bundle` is the canonical ordinary Outbeat.app and `$scratch` the canonical owner-private task root. Finish lint and tests before the build: their caches can change `node_modules`, which the ordinary stamp verifies. Do not run them concurrently with capture. Frame captures also need `ffmpeg` on PATH. The runner prints the path to `manifest.json`; outputs go to a new scene folder under task scratch screenshots. With `--out <existing-local-directory>`, deliverables go only there (including the manifest), without overwriting existing names. A conflict refuses before launch; if another writer races or a render fails, completed or partial files can remain and there is no success manifest. Pick another directory for a fresh run. Do not commit or upload captures.
