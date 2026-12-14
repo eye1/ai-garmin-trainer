@@ -2,6 +2,7 @@ const CHART_LIMITS = {
   sourceCharacters: 8_000,
   categories: 60,
   rows: 60,
+  slices: 60,
   series: 6,
   textCharacters: 200,
 } as const;
@@ -41,7 +42,17 @@ export type ProgressChartSpec = {
   rows: ProgressRow[];
 };
 
-export type ChartSpec = CartesianChartSpec | ProgressChartSpec;
+export type DonutChartSpec = {
+  type: "donut";
+  title: string;
+  unit?: string;
+  note?: string;
+  centerLabel: string;
+  slices: { label: string; value: ChartValue }[];
+  total: number;
+};
+
+export type ChartSpec = CartesianChartSpec | ProgressChartSpec | DonutChartSpec;
 
 export type ChartSpecResult =
   { ok: true; spec: ChartSpec } | { ok: false; reason: string };
@@ -155,6 +166,33 @@ function parseProgress(
   return { type: "progress", ...base, rows };
 }
 
+function parseDonut(
+  source: Record<string, unknown>,
+  base: { title: string; unit?: string; note?: string },
+): DonutChartSpec {
+  const slices = list(source.slices, "slices", CHART_LIMITS.slices).map(
+    (entry, index) => {
+      const field = `slices[${index}]`;
+      if (!isRecord(entry)) fail(`${field} must be an object`);
+      return {
+        label: requiredText(entry.label, `${field}.label`),
+        value: chartValue(entry.value, `${field}.value`, false),
+      };
+    },
+  );
+  const total = slices.reduce((sum, slice) => sum + (slice.value ?? 0), 0);
+  if (!Number.isFinite(total) || total <= 0) {
+    fail("donut requires a finite positive total");
+  }
+  return {
+    type: "donut",
+    ...base,
+    centerLabel: optionalText(source.centerLabel, "centerLabel") ?? "total",
+    slices,
+    total,
+  };
+}
+
 function parseSpec(source: string): ChartSpec {
   if (source.length > CHART_LIMITS.sourceCharacters) fail("chart is too large");
   let parsed: unknown;
@@ -179,6 +217,8 @@ function parseSpec(source: string): ChartSpec {
       return parseCartesian(parsed, parsed.type, base);
     case "progress":
       return parseProgress(parsed, base);
+    case "donut":
+      return parseDonut(parsed, base);
     default:
       return fail("unknown chart type");
   }

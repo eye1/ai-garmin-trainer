@@ -7,6 +7,8 @@ import {
   CartesianGrid,
   ComposedChart,
   Line,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -16,6 +18,7 @@ import type {
   CartesianChartSpec,
   ChartSpec,
   ChartValue,
+  DonutChartSpec,
   ProgressChartSpec,
   ProgressRow,
 } from "./chat-chart-spec";
@@ -282,13 +285,141 @@ function progressSummary(spec: ProgressChartSpec): string[] {
   );
 }
 
+const MIN_DONUT_SHARE = 0.03;
+const donutPercent = new Intl.NumberFormat(undefined, {
+  style: "percent",
+  maximumFractionDigits: 1,
+});
+
+function donutValueText(value: ChartValue, spec: DonutChartSpec): string {
+  if (value === null) return "unknown";
+  const share = value / spec.total;
+  const percent =
+    value > 0 && share < 0.001
+      ? `<${donutPercent.format(0.001)}`
+      : donutPercent.format(share);
+  return `${withUnit(value, spec.unit)} · ${percent}`;
+}
+
+function donutSegments(spec: DonutChartSpec) {
+  const positive = spec.slices
+    .flatMap(({ label, value }) =>
+      value !== null && value > 0 ? [{ label, value }] : [],
+    )
+    .sort((a, b) => b.value - a.value);
+  const major = positive.filter(
+    ({ value }) => value / spec.total >= MIN_DONUT_SHARE,
+  );
+  const ownSlots =
+    positive.length > SERIES_COLORS.length || major.length < positive.length
+      ? SERIES_COLORS.length - 1
+      : SERIES_COLORS.length;
+  const segments = major.slice(0, ownSlots).map((slice, index) => ({
+    ...slice,
+    fill: SERIES_COLORS[index],
+  }));
+  const rest = positive.slice(segments.length);
+  if (rest.length) {
+    segments.push({
+      label: `Other (${rest.length} ${rest.length === 1 ? "type" : "types"})`,
+      value: rest.reduce((sum, slice) => sum + slice.value, 0),
+      fill: "var(--faint)",
+    });
+  }
+  return segments;
+}
+
+function DonutPlot({ spec }: { spec: DonutChartSpec }) {
+  const segments = donutSegments(spec);
+  const legend = [
+    ...segments,
+    ...spec.slices
+      .filter(({ value }) => value === null || value === 0)
+      .map((slice) => ({ ...slice, fill: undefined })),
+  ];
+  const total = withUnit(spec.total, spec.unit);
+  return (
+    <div className="chat-chart-donut" aria-hidden="true">
+      <div className="chat-chart-ring">
+        <ResponsiveContainer
+          width="100%"
+          height="100%"
+          initialDimension={{ width: 200, height: 190 }}
+        >
+          <PieChart
+            margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
+            accessibilityLayer={false}
+          >
+            <Pie
+              data={segments}
+              dataKey="value"
+              nameKey="label"
+              innerRadius="66%"
+              outerRadius="96%"
+              startAngle={90}
+              endAngle={-270}
+              stroke="var(--panel)"
+              isAnimationActive={false}
+            />
+            <Tooltip
+              isAnimationActive={false}
+              content={({ active, payload }) => {
+                const segment = payload?.[0]?.payload as
+                  (typeof segments)[number] | undefined;
+                if (!active || !segment) return null;
+                return (
+                  <div className="chat-chart-tooltip">
+                    <span>{segment.label}</span>
+                    <strong>{donutValueText(segment.value, spec)}</strong>
+                  </div>
+                );
+              }}
+            />
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="chat-chart-donut-total">
+          <strong title={total}>{total}</strong>
+          <span title={spec.centerLabel}>{spec.centerLabel}</span>
+        </div>
+      </div>
+      <ul className="chat-chart-donut-legend">
+        {legend.map((slice, index) => (
+          <li key={index}>
+            <span className="chat-chart-donut-name">
+              <i style={{ background: slice.fill }} />
+              <span>{slice.label}</span>
+            </span>
+            <strong>{donutValueText(slice.value, spec)}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function donutSummary(spec: DonutChartSpec): string[] {
+  return [
+    `${spec.centerLabel}: ${withUnit(spec.total, spec.unit)}`,
+    ...spec.slices.map(
+      ({ label, value }) => `${label}: ${donutValueText(value, spec)}`,
+    ),
+  ];
+}
+
 export function ChatChart({ spec }: { spec: ChartSpec }) {
   const summaryId = useId();
-  const unknown = spec.type === "progress" ? [] : unknownCategories(spec);
+  const cartesian = spec.type !== "progress" && spec.type !== "donut";
+  const unknown = cartesian ? unknownCategories(spec) : [];
   const meta = [
-    spec.type === "progress" ? undefined : spec.yLabel,
-    spec.unit,
+    cartesian ? spec.yLabel : undefined,
+    spec.type === "donut" ? undefined : spec.unit,
   ].filter(Boolean);
+  const summary =
+    spec.type === "donut"
+      ? donutSummary(spec)
+      : spec.type === "progress"
+        ? progressSummary(spec)
+        : cartesianSummary(spec);
   return (
     <figure
       className="chat-chart"
@@ -303,6 +434,8 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
       </figcaption>
       {spec.type === "progress" ? (
         <ProgressRows spec={spec} />
+      ) : spec.type === "donut" ? (
+        <DonutPlot spec={spec} />
       ) : (
         <>
           <Legend spec={spec} />
@@ -316,10 +449,7 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
       ) : null}
       {spec.note ? <p className="chat-chart-note">{spec.note}</p> : null}
       <ul id={summaryId} className="visually-hidden">
-        {(spec.type === "progress"
-          ? progressSummary(spec)
-          : cartesianSummary(spec)
-        ).map((value, index) => (
+        {summary.map((value, index) => (
           <li key={index}>{value}</li>
         ))}
       </ul>

@@ -3167,6 +3167,86 @@ h2 {
   line-height: 1.4;
 }
 
+.chat-chart-donut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 18px;
+  min-width: 0;
+}
+
+.chat-chart-ring {
+  position: relative;
+  flex: 0 1 200px;
+  min-width: 0;
+  height: 190px;
+}
+
+.chat-chart-donut-total {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: min(58%, 116px);
+  transform: translate(-50%, -50%);
+  text-align: center;
+  pointer-events: none;
+}
+
+.chat-chart-donut-total > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-chart-donut-total span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.assistant-content .chat-chart-donut-legend {
+  display: grid;
+  flex: 1 1 230px;
+  gap: 6px;
+  min-width: 0;
+  max-width: 370px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.chat-chart-donut-legend li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(52%);
+  align-items: baseline;
+  gap: 10px;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.assistant-content .chat-chart-donut-legend li + li {
+  margin-top: 0;
+}
+
+.chat-chart-donut-name {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px;
+}
+
+.chat-chart-donut-name i {
+  height: 10px;
+  border-radius: 3px;
+}
+
+.chat-chart-donut-legend strong {
+  min-width: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .chat-chart-tooltip {
   display: grid;
   gap: 4px;

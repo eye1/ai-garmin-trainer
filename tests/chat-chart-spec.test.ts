@@ -19,6 +19,14 @@ const cartesian = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const donut = (slices: unknown, centerLabel?: unknown) => ({
+  type: "donut",
+  title: "Calories by activity",
+  unit: "kcal",
+  slices,
+  centerLabel,
+});
+
 function reason(value: unknown) {
   const result = parse(value);
   expect(result.ok).toBe(false);
@@ -113,6 +121,81 @@ describe("chat chart spec", () => {
         ],
       },
     });
+  });
+
+  it("accepts donut slices and distinguishes zero from unknown", () => {
+    const slices = [
+      { label: "Hiking", value: 95_876 },
+      { label: "Snowboarding", value: 12_879.5 },
+      { label: "Swimming", value: 0 },
+      { label: "Mountaineering", value: null },
+    ];
+    expect(parse(donut(slices))).toEqual({
+      ok: true,
+      spec: {
+        type: "donut",
+        title: "Calories by activity",
+        unit: "kcal",
+        note: undefined,
+        centerLabel: "total",
+        total: 108_755.5,
+        slices,
+      },
+    });
+    expect(parse(donut(slices, " Recorded "))).toMatchObject({
+      ok: true,
+      spec: { centerLabel: "Recorded" },
+    });
+  });
+
+  it.each([
+    ["empty", [], "slices must be a list"],
+    ["missing value", [{ label: "Hiking" }], "finite number or null"],
+    [
+      "string value",
+      [{ label: "Hiking", value: "4" }],
+      "finite number or null",
+    ],
+    [
+      "negative value",
+      [{ label: "Hiking", value: -1 }],
+      "must not be negative",
+    ],
+    ["missing label", [{ value: 4 }], "label is required"],
+    [
+      "unknown and zero",
+      [
+        { label: "A", value: null },
+        { label: "B", value: 0 },
+      ],
+      "finite positive total",
+    ],
+    ["all unknown", [{ label: "A", value: null }], "finite positive total"],
+    ["all zero", [{ label: "A", value: 0 }], "finite positive total"],
+    [
+      "overflow",
+      [
+        { label: "A", value: Number.MAX_VALUE },
+        { label: "B", value: Number.MAX_VALUE },
+      ],
+      "finite positive total",
+    ],
+  ])("rejects %s donut data", (_case, slices, message) => {
+    expect(reason(donut(slices))).toContain(message);
+  });
+
+  it("bounds the slice count and centre label", () => {
+    const slices = Array.from({ length: 60 }, (_, i) => ({
+      label: `Slice ${i}`,
+      value: 1,
+    }));
+    expect(parse(donut(slices)).ok).toBe(true);
+    expect(reason(donut([...slices, { label: "extra", value: 1 }]))).toContain(
+      "more than 60 entries",
+    );
+    expect(reason(donut(slices, "x".repeat(201)))).toContain(
+      "centerLabel is too long",
+    );
   });
 
   it("ignores unknown keys and allows negative values in plain bar and line charts", () => {
