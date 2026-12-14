@@ -56,6 +56,9 @@ const step = z.discriminatedUnion("type", [
     control: z.enum([
       "two-d",
       "three-d",
+      "rotate",
+      "north",
+      "fit",
       "outdoors",
       "standard",
       "satellite",

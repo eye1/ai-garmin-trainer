@@ -11,10 +11,12 @@ import {
   type MapboxMap,
 } from "./mapbox-loader";
 import {
+  classifyMapboxFailure,
   MAPBOX_3D_PITCH,
+  MAPBOX_DEM_SOURCE,
+  MAPBOX_DEM_URL,
   MAPBOX_STYLES,
   MAPBOX_TERRAIN_EXAGGERATION,
-  mapboxErrorReason,
   mapboxLineGradient,
   mapboxMarkers,
   mapboxPosition,
@@ -22,6 +24,7 @@ import {
   mapboxRouteLine,
   mapboxSelection,
   type MapboxFallbackReason,
+  type MapboxSourceLimit,
   type MapboxStyleId,
 } from "./mapbox-route-layers";
 import type { RouteMetricScale } from "../../lib/analytics/route-metric-colour";
@@ -30,9 +33,9 @@ type Route = ActivityDashboardPayload["route"];
 
 type TimeInterval = { start: number; end: number };
 
-export type MapboxViewState = "loading" | "ready" | "fallback";
-
-const DEM_SOURCE = "trainer-dem";
+type MapboxOutcome = { generation: number } & (
+  { state: "ready" } | { state: "fallback"; reason: MapboxFallbackReason }
+);
 
 const ROUTE_SOURCE = "trainer-route";
 
@@ -42,7 +45,7 @@ const POSITION_SOURCE = "trainer-position";
 
 const SELECTION_SOURCE = "trainer-selection";
 
-const FIT_PADDING = { top: 48, right: 48, bottom: 112, left: 48 };
+const FIT_PADDING = { top: 98, right: 48, bottom: 112, left: 48 };
 
 function emissive(style: MapboxStyleId, property: string) {
   return style === "standard" ? { [`${property}-emissive-strength`]: 1 } : {};
@@ -61,12 +64,6 @@ function addRouteLayers(
   const layer = (definition: Record<string, unknown>) => {
     if (!map.getLayer(definition.id as string)) map.addLayer(definition);
   };
-  source(DEM_SOURCE, {
-    type: "raster-dem",
-    url: "mapbox://mapbox.mapbox-terrain-dem-v1",
-    tileSize: 512,
-    maxzoom: 14,
-  });
   source(ROUTE_SOURCE, {
     type: "geojson",
     lineMetrics: true,
@@ -149,7 +146,13 @@ function addRouteLayers(
       "text-font": ["DIN Pro Bold", "Arial Unicode MS Bold"],
       "text-allow-overlap": false,
     },
-    paint: { "text-color": "#ffffff", ...emissive(style, "text") },
+    paint: {
+      "text-color": "#ffffff",
+      "text-halo-color": "#14121b",
+      "text-halo-width": 1,
+      "text-occlusion-opacity": 0.9,
+      ...emissive(style, "text"),
+    },
   });
   layer({
     id: "trainer-ends",
@@ -188,6 +191,7 @@ function addRouteLayers(
       "text-color": "#ffffff",
       "text-halo-color": "#14121b",
       "text-halo-width": 1.6,
+      "text-occlusion-opacity": 0.9,
       ...emissive(style, "text"),
     },
   });
@@ -233,9 +237,16 @@ function fitRoute(
 }
 
 function applyTerrain(map: MapboxMap, style: MapboxStyleId, threeD: boolean) {
+  if (threeD && !map.getSource(MAPBOX_DEM_SOURCE))
+    map.addSource(MAPBOX_DEM_SOURCE, {
+      type: "raster-dem",
+      url: MAPBOX_DEM_URL,
+      tileSize: 512,
+      maxzoom: 14,
+    });
   map.setTerrain(
     threeD
-      ? { source: DEM_SOURCE, exaggeration: MAPBOX_TERRAIN_EXAGGERATION }
+      ? { source: MAPBOX_DEM_SOURCE, exaggeration: MAPBOX_TERRAIN_EXAGGERATION }
       : null,
   );
   if (style !== "standard")
@@ -263,7 +274,6 @@ export function useMapboxRouteMap({
   threeD,
   selectedSourceElapsedSec,
   selectedStoredElapsedInterval,
-  onFallback,
 }: {
   enabled: boolean;
   generation: number;
@@ -274,23 +284,29 @@ export function useMapboxRouteMap({
   threeD: boolean;
   selectedSourceElapsedSec: number | null;
   selectedStoredElapsedInterval: TimeInterval | null;
-  onFallback: (reason: MapboxFallbackReason) => void;
 }) {
-  const [outcome, setOutcome] = useState<{
+  const [outcome, setOutcome] = useState<MapboxOutcome | null>(null);
+  const currentOutcome = outcome?.generation === generation ? outcome : null;
+  const state = currentOutcome?.state ?? "loading";
+  const [limits, setLimits] = useState<{
     generation: number;
-    state: MapboxViewState;
+    terrain: MapboxSourceLimit | null;
+    imagery: MapboxSourceLimit | null;
   } | null>(null);
-  const state: MapboxViewState =
-    outcome?.generation === generation ? outcome.state : "loading";
+  const terrainLimit =
+    limits?.generation === generation ? limits.terrain : null;
+  const imageryLimit =
+    limits?.generation === generation && style === "satellite"
+      ? limits.imagery
+      : null;
   const [styleGeneration, setStyleGeneration] = useState(0);
   const [loadedStyle, setLoadedStyle] = useState<MapboxStyleId | null>(null);
   const mapRef = useRef<MapboxMap | null>(null);
+  const switchStyle = useRef<((style: MapboxStyleId) => void) | null>(null);
   const appliedStyle = useRef<MapboxStyleId | null>(null);
   const styleLoaded = useRef(false);
+  const terrainDisabled = useRef(false);
   const snapshot = useEffectEvent(() => ({ route, scale, style, threeD }));
-  const reportFallback = useEffectEvent((reason: MapboxFallbackReason) =>
-    onFallback(reason),
-  );
 
   useEffect(() => {
     if (!enabled || !container) return;
@@ -298,7 +314,13 @@ export function useMapboxRouteMap({
     let map: MapboxMap | null = null;
     let resizeObserver: ResizeObserver | null = null;
     let finished = false;
+    let ready = false;
+    let terrain: MapboxSourceLimit | null = null;
+    let imagery: MapboxSourceLimit | null = null;
+    let loadTimer: number | undefined;
+    const publishLimits = () => setLimits({ generation, terrain, imagery });
     const remove = () => {
+      window.clearTimeout(loadTimer);
       resizeObserver?.disconnect();
       resizeObserver = null;
       try {
@@ -308,21 +330,26 @@ export function useMapboxRouteMap({
       }
       map = null;
       mapRef.current = null;
+      switchStyle.current = null;
       appliedStyle.current = null;
       styleLoaded.current = false;
+      terrainDisabled.current = false;
     };
     const fail = (reason: MapboxFallbackReason) => {
       if (finished) return;
       finished = true;
       abort.abort();
-      setOutcome({ generation, state: "fallback" });
-      reportFallback(reason);
+      setOutcome({ generation, state: "fallback", reason });
       remove();
     };
-    const loadTimer = window.setTimeout(
-      () => fail("timeout"),
-      MAPBOX_LOAD_TIMEOUT_MS * 2,
-    );
+    const guardStyleLoad = () => {
+      window.clearTimeout(loadTimer);
+      loadTimer = window.setTimeout(
+        () => fail("timeout"),
+        MAPBOX_LOAD_TIMEOUT_MS * 2,
+      );
+    };
+    guardStyleLoad();
     const start = async () => {
       let token: string;
       try {
@@ -351,8 +378,9 @@ export function useMapboxRouteMap({
         bounds: bounds ?? undefined,
         fitBoundsOptions: { padding: FIT_PADDING },
         pitch: initial.threeD ? MAPBOX_3D_PITCH : 0,
-        attributionControl: true,
+        attributionControl: false,
         logoPosition: "bottom-left",
+        locale: { "NavigationControl.ResetBearing": "Reset map north" },
         ...(initial.style === "standard"
           ? { config: { basemap: { lightPreset: "dusk" } } }
           : {}),
@@ -361,32 +389,108 @@ export function useMapboxRouteMap({
       mapRef.current = created;
       appliedStyle.current = initial.style;
       styleLoaded.current = false;
+      created.addControl(
+        new mapboxgl.NavigationControl({ showCompass: true, showZoom: false }),
+        "top-right",
+      );
+      created.addControl(
+        new mapboxgl.AttributionControl({ compact: false }),
+        "bottom-right",
+      );
+      const effectiveThreeD = () =>
+        snapshot().threeD && !terrainDisabled.current;
+      const showReady = () => {
+        if (finished || ready || !styleLoaded.current) return;
+        ready = true;
+        created.off("render", showDegradedFrame);
+        created.resize();
+        fitRoute(created, snapshot().route, effectiveThreeD(), 0);
+        setOutcome({ generation, state: "ready" });
+      };
+      switchStyle.current = (style) => {
+        if (finished || appliedStyle.current === style) return;
+        const selected = MAPBOX_STYLES.find((item) => item.id === style)!;
+        appliedStyle.current = style;
+        styleLoaded.current = false;
+        setLoadedStyle(null);
+        if (imagery) {
+          imagery = null;
+          publishLimits();
+        }
+        guardStyleLoad();
+        try {
+          created.setStyle(selected.url, {
+            diff: false,
+            config:
+              style === "standard"
+                ? { basemap: { lightPreset: "dusk" } }
+                : undefined,
+          });
+        } catch (error) {
+          acceptFailure("optional-map-unavailable", error);
+          fail("init");
+        }
+      };
       if (typeof ResizeObserver !== "undefined") {
         let lastSize = "";
         resizeObserver = new ResizeObserver(() => {
+          if (finished) return;
           const size = `${container.clientWidth}x${container.clientHeight}`;
           if (size === lastSize) return;
           lastSize = size;
           created.resize();
           if (styleLoaded.current)
-            fitRoute(created, snapshot().route, snapshot().threeD, 0);
+            fitRoute(created, snapshot().route, effectiveThreeD(), 0);
         });
         resizeObserver.observe(container);
       }
       created.on("error", (event) => {
-        const reason = mapboxErrorReason(event);
-        if (reason) fail(reason);
+        if (finished) return;
+        const failure = classifyMapboxFailure(event);
+        if (failure?.kind === "fallback") {
+          fail(failure.reason);
+        } else if (failure?.kind === "terrain" && !terrain) {
+          terrain = failure.reason;
+          terrainDisabled.current = true;
+          publishLimits();
+          queueMicrotask(() => {
+            if (
+              finished ||
+              !styleLoaded.current ||
+              !created.getSource(MAPBOX_DEM_SOURCE)
+            )
+              return;
+            try {
+              applyTerrain(created, appliedStyle.current!, false);
+              created.removeSource(MAPBOX_DEM_SOURCE);
+              created.easeTo({ pitch: 0, duration: 0 });
+            } catch (error) {
+              acceptFailure("optional-map-unavailable", error);
+              fail("init");
+            }
+          });
+        } else if (
+          failure?.kind === "imagery" &&
+          appliedStyle.current === "satellite" &&
+          (imagery === null ||
+            (imagery === "unavailable" && failure.reason === "quota"))
+        ) {
+          imagery = failure.reason;
+          publishLimits();
+          if (!ready) created.triggerRepaint();
+        }
       });
       created
         .getCanvas()
         .addEventListener("webglcontextlost", () => fail("context"));
       created.on("style.load", () => {
+        if (finished) return;
         window.clearTimeout(loadTimer);
         const now = snapshot();
         try {
           const loadedStyle = appliedStyle.current ?? now.style;
           addRouteLayers(created, loadedStyle, now.route, now.scale);
-          applyTerrain(created, loadedStyle, now.threeD);
+          applyTerrain(created, loadedStyle, effectiveThreeD());
           styleLoaded.current = true;
           setLoadedStyle(loadedStyle);
           setStyleGeneration((value) => value + 1);
@@ -395,12 +499,17 @@ export function useMapboxRouteMap({
           fail("init");
         }
       });
-      created.once("load", () => {
-        window.clearTimeout(loadTimer);
-        created.resize();
-        fitRoute(created, snapshot().route, snapshot().threeD, 0);
-        if (!finished) setOutcome({ generation, state: "ready" });
-      });
+      created.once("load", showReady);
+      function showDegradedFrame() {
+        if (
+          !finished &&
+          styleLoaded.current &&
+          (terrain || imagery) &&
+          created.isSourceLoaded(ROUTE_SOURCE)
+        )
+          showReady();
+      }
+      created.on("render", showDegradedFrame);
     };
     start().catch((error: unknown) => {
       acceptFailure("optional-map-unavailable", error);
@@ -409,7 +518,6 @@ export function useMapboxRouteMap({
     return () => {
       finished = true;
       abort.abort();
-      window.clearTimeout(loadTimer);
       remove();
     };
   }, [enabled, generation, container]);
@@ -425,30 +533,19 @@ export function useMapboxRouteMap({
   });
 
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || state !== "ready" || appliedStyle.current === style) return;
-    const selected = MAPBOX_STYLES.find((item) => item.id === style)!;
-    appliedStyle.current = style;
-    styleLoaded.current = false;
-    try {
-      map.setStyle(selected.url, {
-        diff: false,
-        config:
-          style === "standard"
-            ? { basemap: { lightPreset: "dusk" } }
-            : undefined,
-      });
-    } catch (error) {
-      acceptFailure("optional-map-unavailable", error);
-    }
+    if (state === "ready") switchStyle.current?.(style);
   }, [style, state]);
 
   useEffect(() => {
     mutate((map) => {
-      applyTerrain(map, appliedStyle.current ?? "outdoors", threeD);
-      map.easeTo({ pitch: threeD ? MAPBOX_3D_PITCH : 0, duration: 600 });
+      const effectiveThreeD = threeD && !terrainDisabled.current;
+      applyTerrain(map, appliedStyle.current!, effectiveThreeD);
+      map.easeTo({
+        pitch: effectiveThreeD ? MAPBOX_3D_PITCH : 0,
+        duration: 600,
+      });
     });
-  }, [threeD, state, styleGeneration]);
+  }, [threeD]);
 
   useEffect(() => {
     mutate((map) => {
@@ -480,10 +577,15 @@ export function useMapboxRouteMap({
 
   const fit = () => {
     const map = mapRef.current;
-    if (map) fitRoute(map, route, threeD, 600);
+    if (map) fitRoute(map, route, threeD && !terrainDisabled.current, 600);
   };
   return {
     state,
+    fallbackReason:
+      currentOutcome?.state === "fallback" ? currentOutcome.reason : null,
+    terrainLimit,
+    imageryLimit,
+    threeD: threeD && !terrainLimit,
     styleReady: loadedStyle === style,
     fit,
     zoomIn: () => mapRef.current?.zoomIn(),

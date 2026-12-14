@@ -251,6 +251,14 @@ class StepTests(unittest.TestCase):
                 ],
             ),
             (
+                {'type': 'map-control', 'control': 'rotate'},
+                [
+                    {'action': 'map-state', 'expect': 'mapbox'},
+                    {'action': 'map-control', 'control': 'rotate'},
+                    {'action': 'map-state', 'expect': 'mapbox'},
+                ],
+            ),
+            (
                 {'type': 'map-state', 'expect': 'fallback'},
                 [{'action': 'map-state', 'expect': 'fallback'}],
             ),

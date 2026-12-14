@@ -5249,25 +5249,67 @@
     dark: "dark",
     light: "light",
   };
+  async function demoMapOrientation(dialog, control) {
+    const map = demoUnique(".route-map-mapbox.is-ready", dialog);
+    const compass = demoUnique('button[aria-label="Reset map north"]', map);
+    const icon = demoUnique(".mapboxgl-ctrl-icon", compass);
+    const bearing = () => {
+      const angle = parseFloat(icon.style.transform.slice(7));
+      if (!Number.isFinite(angle)) throw Error("Missing demo compass bearing");
+      return Math.abs(angle);
+    };
+    if (control === "rotate") {
+      const canvas = demoUnique(".mapboxgl-canvas", map);
+      const box = canvas.getBoundingClientRect();
+      const send = (type, dx, dy, buttons) => {
+        canvas.dispatchEvent(
+          new MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            button: 2,
+            buttons,
+            clientX: box.left + box.width / 2 + dx,
+            clientY: box.top + box.height / 2 + dy,
+          }),
+        );
+      };
+      if (bearing() >= 1) throw Error("Start the demo rotation facing north");
+      send("mousedown", 0, 0, 2);
+      try {
+        send("mousemove", 64, 24, 2);
+        await waitFor(() => bearing() > 5, "Rotated demo map");
+      } finally {
+        send("mouseup", 64, 24, 0);
+      }
+    } else {
+      if (bearing() <= 5)
+        throw Error("Rotate the demo map before resetting it");
+      if (control === "north") {
+        compass.focus({ preventScroll: true });
+        if (document.activeElement !== compass)
+          throw Error("Compass could not receive focus");
+        demoClick(compass);
+      } else {
+        demoClick(
+          demoUnique('button[aria-label="Reset route map view"]', dialog),
+        );
+      }
+      await waitFor(() => bearing() < 0.1, "North-up demo map");
+    }
+  }
   function demoMapState(expect) {
     const dialog = demoRouteDialog();
     const mapbox = dialog.querySelector(".route-map-mapbox");
-    const note = (
-      dialog.querySelector(".route-map-attribution")?.textContent ?? ""
-    ).includes("Mapbox unavailable; showing standard map.");
+    const fallback = !!dialog.querySelector('[data-mapbox-status="fallback"]');
     const svg = !!dialog.querySelector(".route-map-svg");
     if (expect === "mapbox")
       return (
         !!mapbox?.classList.contains("is-ready") &&
-        !note &&
-        [
-          ...dialog.querySelectorAll(
-            ".route-map-mapbox-controls select, .route-map-mapbox-controls button",
-          ),
-        ].every((control) => !control.disabled)
+        !fallback &&
+        !!dialog.querySelector(".route-map-style select:enabled")
       );
-    if (expect === "fallback") return !mapbox && note && svg;
-    return !mapbox && !note && svg;
+    if (expect === "fallback") return !mapbox && fallback && svg;
+    return !mapbox && !fallback && svg;
   }
   const demoWidgetTitles = {
     "heart-rate": "Heart rate",
@@ -5757,7 +5799,9 @@
       }
       case "map-control": {
         const dialog = demoRouteDialog();
-        if (step.control === "two-d" || step.control === "three-d") {
+        if (["rotate", "north", "fit"].includes(step.control)) {
+          await demoMapOrientation(dialog, step.control);
+        } else if (step.control === "two-d" || step.control === "three-d") {
           const label = step.control === "two-d" ? "2D" : "3D";
           const buttons = [
             ...dialog.querySelectorAll(

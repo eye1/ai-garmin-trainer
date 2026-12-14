@@ -124,6 +124,9 @@ const NEW_STEPS: Record<string, unknown>[] = [
   { action: "route-metric", metric: "speed" },
   { action: "route-metric-state", metric: "speed" },
   { action: "map-control", control: "two-d" },
+  { action: "map-control", control: "rotate" },
+  { action: "map-control", control: "north" },
+  { action: "map-control", control: "fit" },
   { action: "map-state", expect: "mapbox" },
   { action: "presentation", zone: "UTC", label: "Outbeat coach" },
 ];
@@ -338,17 +341,78 @@ describe("demo-admitted scene actions", () => {
     expect((await demo({ action: "map-control", control: "terrain" })).ok).toBe(
       false,
     );
+    const threeD = dialog.querySelectorAll("button")[1];
+    threeD.disabled = true;
+    expect((await demo({ action: "map-state", expect: "mapbox" })).ready).toBe(
+      true,
+    );
+    select.disabled = true;
+    expect((await demo({ action: "map-state", expect: "mapbox" })).ready).toBe(
+      false,
+    );
     dialog.querySelector(".route-map-mapbox")!.remove();
-    dialog.querySelector(".route-map-attribution")!.textContent =
-      "Mapbox unavailable; showing standard map. Map data © OpenStreetMap contributors.";
-    expect(
-      (await demo({ action: "map-state", expect: "fallback" })).ready,
-    ).toBe(true);
-    dialog.querySelector(".route-map-attribution")!.textContent =
-      "Map data © OpenStreetMap contributors.";
+    const status = document.createElement("p");
+    status.dataset.mapboxStatus = "fallback";
+    dialog.append(status);
+    for (const note of [
+      "Mapbox unavailable",
+      "Mapbox token refused",
+      "Mapbox rate limit",
+    ]) {
+      status.textContent = `${note}; showing standard map.`;
+      expect(
+        (await demo({ action: "map-state", expect: "fallback" })).ready,
+      ).toBe(true);
+      expect(
+        (await demo({ action: "map-state", expect: "standard" })).ready,
+      ).toBe(false);
+    }
+    status.remove();
     expect(
       (await demo({ action: "map-state", expect: "standard" })).ready,
     ).toBe(true);
+  });
+
+  it("uses the owned map canvas, compass and Fit and requires the bearing to change", async () => {
+    load();
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<dialog open class="activity-widget-dialog" aria-label="Route map">
+      <button aria-label="Reset route map view">Fit</button>
+      <div class="route-map-mapbox is-ready">
+        <canvas class="mapboxgl-canvas"></canvas>
+        <button aria-label="Reset map north"><span class="mapboxgl-ctrl-icon" style="transform: rotate(0deg)"></span></button>
+      </div>
+    </dialog>`,
+    );
+    const icon = document.querySelector<HTMLElement>(".mapboxgl-ctrl-icon")!;
+    const canvas = document.querySelector("canvas")!;
+    const mouseup = vi.fn();
+    canvas.addEventListener("mouseup", mouseup);
+    canvas.addEventListener("mousemove", (event) => {
+      if (event.buttons === 2) icon.style.transform = "rotate(-21deg)";
+    });
+    const compass = document.querySelector<HTMLButtonElement>(
+      '[aria-label="Reset map north"]',
+    )!;
+    const fit = document.querySelector<HTMLButtonElement>(
+      '[aria-label="Reset route map view"]',
+    )!;
+    const reset = () => {
+      icon.style.transform = "rotate(0deg)";
+    };
+    compass.addEventListener("click", reset);
+    fit.addEventListener("click", reset);
+    const control = (name: string) =>
+      demo({ action: "map-control", control: name });
+    expect(await control("north")).toMatchObject({ ok: false });
+    expect(await control("rotate")).toEqual({ ok: true });
+    expect(mouseup).toHaveBeenCalledOnce();
+    expect(await control("north")).toEqual({ ok: true });
+    expect(document.activeElement).toBe(compass);
+    expect(await control("rotate")).toEqual({ ok: true });
+    expect(await control("fit")).toEqual({ ok: true });
+    expect(icon.style.transform).toBe("rotate(0deg)");
   });
 
   it("types the activity search through the real input and clears it after selection", async () => {

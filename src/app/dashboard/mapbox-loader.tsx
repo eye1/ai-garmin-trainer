@@ -18,7 +18,16 @@ export const MAPBOX_LOAD_TIMEOUT_MS = 10_000;
 
 type MapboxEventHandler = (event: unknown) => void;
 
+type MapboxControl = {
+  onAdd(map: MapboxMap): HTMLElement;
+  onRemove(): void;
+};
+
 export type MapboxMap = {
+  addControl(
+    control: MapboxControl,
+    position: "top-right" | "bottom-right",
+  ): void;
   on(event: string, handler: MapboxEventHandler): void;
   once(event: string, handler: MapboxEventHandler): void;
   off(event: string, handler: MapboxEventHandler): void;
@@ -28,6 +37,8 @@ export type MapboxMap = {
   setFog(fog: Record<string, unknown> | null): void;
   setConfigProperty(importId: string, name: string, value: unknown): void;
   addSource(id: string, source: Record<string, unknown>): void;
+  removeSource(id: string): void;
+  isSourceLoaded(id: string): boolean;
   getSource(id: string): { setData(data: unknown): void } | undefined;
   addLayer(layer: Record<string, unknown>, beforeId?: string): void;
   getLayer(id: string): unknown;
@@ -45,12 +56,18 @@ export type MapboxMap = {
   zoomOut(): void;
   getCanvas(): HTMLCanvasElement;
   resize(): void;
+  triggerRepaint(): void;
 };
 
 export type MapboxGl = {
   accessToken: string;
   supported?: (options?: Record<string, unknown>) => boolean;
   Map: new (options: Record<string, unknown>) => MapboxMap;
+  AttributionControl: new (options: { compact: boolean }) => MapboxControl;
+  NavigationControl: new (options: {
+    showCompass: boolean;
+    showZoom: boolean;
+  }) => MapboxControl;
 };
 
 export type MapboxLoadFailure = "sdk" | "timeout" | "webgl";

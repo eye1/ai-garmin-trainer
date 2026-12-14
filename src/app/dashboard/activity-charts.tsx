@@ -30,7 +30,7 @@ import {
 } from "./route-map-overlays";
 import { useMapboxConfigured, useMapboxRouteMap } from "./mapbox-route-map";
 import {
-  MAPBOX_FALLBACK_NOTE,
+  mapboxFallbackNote,
   MAPBOX_STYLES,
   type MapboxStyleId,
 } from "./mapbox-route-layers";
@@ -1194,23 +1194,14 @@ export function RouteMap({
     mapboxConfigured,
     expanded && canPanRoute,
   );
-  const [mapboxFailed, setMapboxFailed] = useState(false);
   const [mapboxStyle, setMapboxStyle] = useState<MapboxStyleId>("outdoors");
   const [mapboxThreeD, setMapboxThreeD] = useState(true);
   const [mapboxContainer, setMapboxContainer] = useState<HTMLDivElement | null>(
     null,
   );
-  const [mapboxGeneration, setMapboxGeneration] = useState(
-    mapboxToken.generation,
-  );
-  if (mapboxGeneration !== mapboxToken.generation) {
-    setMapboxGeneration(mapboxToken.generation);
-    setMapboxFailed(false);
-  }
-  const mapboxWanted =
-    expanded && canPanRoute && mapboxToken.configured && !mapboxFailed;
+  const mapboxEnabled = expanded && canPanRoute && mapboxToken.configured;
   const mapbox = useMapboxRouteMap({
-    enabled: mapboxWanted,
+    enabled: mapboxEnabled,
     generation: mapboxToken.generation,
     container: mapboxContainer,
     route,
@@ -1219,11 +1210,23 @@ export function RouteMap({
     threeD: mapboxThreeD,
     selectedSourceElapsedSec,
     selectedStoredElapsedInterval,
-    onFallback: () => setMapboxFailed(true),
   });
+  const mapboxWanted = mapboxEnabled && !mapbox.fallbackReason;
   const mapboxActive = mapboxWanted && mapbox.state === "ready";
-  const mapboxFallbackShown =
-    expanded && mapboxToken.configured && mapboxFailed;
+  const fallbackReason = mapboxEnabled ? mapbox.fallbackReason : null;
+  const terrainStatus =
+    mapbox.terrainLimit === "quota"
+      ? "3D terrain rate-limited"
+      : "3D terrain unavailable";
+  const imageryStatus =
+    mapbox.imageryLimit === "quota" ? "rate-limited" : "unavailable";
+  const mapboxStatus = fallbackReason
+    ? mapboxFallbackNote(fallbackReason)
+    : mapboxActive && mapbox.imageryLimit
+      ? `Satellite imagery ${imageryStatus}; try another style.${mapbox.terrainLimit ? ` ${terrainStatus}.` : ""}`
+      : mapboxActive && mapbox.terrainLimit
+        ? `Mapbox ${terrainStatus}; showing 2D.`
+        : null;
 
   const [previousRoute, setPreviousRoute] = useState(route);
   if (previousRoute !== route) {
@@ -1346,8 +1349,12 @@ export function RouteMap({
                   key={mode}
                   type="button"
                   className="route-map-metric"
-                  aria-pressed={mapboxThreeD === (mode === "3D")}
-                  disabled={!mapboxActive || !mapbox.styleReady}
+                  aria-pressed={mapbox.threeD === (mode === "3D")}
+                  disabled={
+                    !mapboxActive ||
+                    !mapbox.styleReady ||
+                    (mode === "3D" && !!mapbox.terrainLimit)
+                  }
                   onClick={() => setMapboxThreeD(mode === "3D")}
                 >
                   {mode}
@@ -1409,7 +1416,7 @@ export function RouteMap({
       </div>
       {route.status === "available" && svgPoints.length >= 2 ? (
         <>
-          <div className="route-map-frame">
+          <div className={`route-map-frame${mapboxActive ? " is-mapbox" : ""}`}>
             <svg
               ref={routeMapSvgRef}
               className={[
@@ -1569,9 +1576,9 @@ export function RouteMap({
               <div
                 ref={setMapboxContainer}
                 className={`route-map-mapbox${mapboxActive ? " is-ready" : ""}`}
-                role="img"
-                aria-label={`Mapbox ${mapboxThreeD ? "3D" : "2D"} route map, ${MAPBOX_STYLES.find((style) => style.id === mapboxStyle)!.label} style, coloured by ${ROUTE_MAP_ARIA_METRIC[metric]}`}
-                aria-hidden={mapboxActive ? undefined : true}
+                role="region"
+                aria-label={`Mapbox ${mapbox.threeD ? "3D" : "2D"} route map, ${MAPBOX_STYLES.find((style) => style.id === mapboxStyle)!.label} style, coloured by ${ROUTE_MAP_ARIA_METRIC[metric]}`}
+                inert={!mapboxActive}
               />
             ) : null}
             {expanded ? (
@@ -1592,16 +1599,26 @@ export function RouteMap({
               </>
             ) : null}
           </div>
+          {mapboxActive ? (
+            <p className="route-map-hint">Right-drag to rotate and tilt</p>
+          ) : null}
+          {mapboxStatus ? (
+            <p
+              className="route-map-status"
+              role="status"
+              data-mapbox-status={fallbackReason ? "fallback" : "limited"}
+            >
+              {mapboxStatus}
+            </p>
+          ) : null}
           <p className="route-map-attribution">
             {mapboxActive
-              ? "Map © Mapbox © OpenStreetMap. Map requests and usage data go to Mapbox under your token and may reveal the route area and your IP."
-              : `${mapboxFallbackShown ? `${MAPBOX_FALLBACK_NOTE} ` : ""}${
-                  externalMapActive
-                    ? "Map data © OpenStreetMap contributors; map style © OpenTopoMap (CC-BY-SA). Tiles may reveal route area and client IP to OpenTopoMap."
-                    : mapBackgroundFailed
-                      ? "OpenTopoMap tiles failed; offline route shown."
-                      : "Offline route shown."
-                }`}
+              ? "Mapbox receives usage data, your token and IP; requests may reveal the route area."
+              : externalMapActive
+                ? "Map data © OpenStreetMap contributors; map style © OpenTopoMap (CC-BY-SA). Tiles may reveal route area and client IP to OpenTopoMap."
+                : mapBackgroundFailed
+                  ? "OpenTopoMap tiles failed; offline route shown."
+                  : "Offline route shown."}
           </p>
         </>
       ) : (
