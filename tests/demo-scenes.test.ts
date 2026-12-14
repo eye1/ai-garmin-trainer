@@ -177,8 +177,8 @@ describe("demo scene preflight", () => {
       { type: "activity", id: "alpine-ridge-hike" },
       { type: "enlarge", widget: "route" },
       { type: "map-state", expect: "mapbox" },
-      { type: "map-control", control: "satellite" },
       { type: "map-control", control: "two-d" },
+      { type: "map-control", control: "three-d" },
       { type: "map-control", control: "rotate" },
       { type: "map-control", control: "north" },
       { type: "map-control", control: "fit" },
@@ -191,11 +191,28 @@ describe("demo scene preflight", () => {
     );
     for (const step of [
       { type: "map-state", expect: "mapbox" },
-      { type: "map-control", control: "dark" },
+      { type: "map-control", control: "two-d" },
     ])
       expect(() => check({ ...scene, steps: [step, still] })).toThrow(
         /steps\[0\]/,
       );
+    for (const control of [
+      "outdoors",
+      "standard",
+      "satellite",
+      "dark",
+      "light",
+    ])
+      expect(() =>
+        check({
+          ...scene,
+          steps: [
+            ...mapSteps.slice(0, 4),
+            { type: "map-control", control },
+            still,
+          ],
+        }),
+      ).toThrow(/steps\[4\]/);
   });
 
   it("accepts each new step in a valid order and resolves the numeric id", () => {

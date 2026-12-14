@@ -3,34 +3,11 @@ import {
   type RouteMetricScale,
 } from "../../lib/analytics/route-metric-colour";
 
-export const MAPBOX_STYLES = [
-  {
-    id: "outdoors",
-    label: "Outdoors",
-    url: "mapbox://styles/mapbox/outdoors-v12",
-  },
-  {
-    id: "standard",
-    label: "Standard dusk",
-    url: "mapbox://styles/mapbox/standard",
-  },
-  {
-    id: "satellite",
-    label: "Satellite",
-    url: "mapbox://styles/mapbox/satellite-streets-v12",
-  },
-  { id: "dark", label: "Dark", url: "mapbox://styles/mapbox/dark-v11" },
-  { id: "light", label: "Light", url: "mapbox://styles/mapbox/light-v11" },
-] as const;
-
-export type MapboxStyleId = (typeof MAPBOX_STYLES)[number]["id"];
-
 export const MAPBOX_TERRAIN_EXAGGERATION = 1.6;
 
 export const MAPBOX_DEM_SOURCE = "trainer-dem";
 const TERRAIN_TILESET = "mapbox.mapbox-terrain-dem-v1";
 export const MAPBOX_DEM_URL = `mapbox://${TERRAIN_TILESET}`;
-const SATELLITE_TILESET = "mapbox.satellite";
 
 export type MapboxFallbackReason =
   | "token"
@@ -47,7 +24,7 @@ export type MapboxSourceLimit = "quota" | "unavailable";
 
 type MapboxFailure =
   | { kind: "fallback"; reason: MapboxFallbackReason }
-  | { kind: "terrain" | "imagery"; reason: MapboxSourceLimit };
+  | { kind: "terrain"; reason: MapboxSourceLimit };
 
 export function mapboxFallbackNote(reason: MapboxFallbackReason) {
   if (reason === "auth") return "Mapbox token refused; showing standard map.";
@@ -287,11 +264,6 @@ export function classifyMapboxFailure(event: unknown): MapboxFailure | null {
     (!sourceId && tilesetPath(path, TERRAIN_TILESET))
   )
     return { kind: "terrain", reason: sourceLimit };
-  if (
-    source.url === `mapbox://${SATELLITE_TILESET}` ||
-    tilesetPath(path, SATELLITE_TILESET)
-  )
-    return { kind: "imagery", reason: sourceLimit };
   if (
     source.type === "raster" ||
     source.type === "raster-array" ||

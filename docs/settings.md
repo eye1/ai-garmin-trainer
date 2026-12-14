@@ -21,9 +21,9 @@ Add/remove literal Model IDs grouped by ChatGPT subscription, OpenAI API, DeepSe
 
 ### Route maps
 
-**Mapbox token** is optional. Enter your own Mapbox public token (`pk.…`); secret tokens (`sk.…`) and other values are refused before Save. With a token, the enlarged Route map opens in Outdoors 3D and offers 2D and other styles (Standard dusk, Satellite, Dark and Light). In 3D, the opening view and **Fit** frame the whole route at an angle suited to its shape and elevation. In 2D, **Fit** frames the route with north up. Right-drag to rotate and tilt, or click the compass to point north without refitting.
+**Mapbox token** is optional. Enter your own Mapbox public token (`pk.…`); secret tokens (`sk.…`) and other values are refused before Save. With a token, the enlarged Route map uses Mapbox Outdoors and opens in 3D when terrain is available. You can switch between 2D and 3D. In 3D, the opening view and **Fit** frame the whole route at an angle suited to its shape and elevation. In 2D, **Fit** frames the route with north up. Right-drag to rotate and tilt, or click the compass to point north without refitting.
 
-If 3D terrain is unavailable, the route stays in Mapbox in 2D. If Satellite imagery is unavailable, choose another style. If Mapbox refuses the token or the base map can't load, a short note explains the switch to the standard map. Without a token, Outbeat uses the standard map directly.
+If 3D terrain is unavailable, the route stays in Mapbox Outdoors in 2D. If Mapbox refuses the token or the base map can't load, a short note explains the switch to the standard map. Without a token, Outbeat uses the standard map directly.
 
 The token is stored with the provider keys, applies live after Save and is never shown again, sent to the trainer or written to traces. Only the enlarged map reads it, through a same-origin no-store request. [Privacy](../README.md#privacy) lists what Mapbox receives.
 

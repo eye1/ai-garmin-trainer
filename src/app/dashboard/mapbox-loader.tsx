@@ -32,10 +32,8 @@ export type MapboxMap = {
   once(event: string, handler: MapboxEventHandler): void;
   off(event: string, handler: MapboxEventHandler): void;
   remove(): void;
-  setStyle(style: string, options?: Record<string, unknown>): void;
   setTerrain(terrain: { source: string; exaggeration: number } | null): void;
   setFog(fog: Record<string, unknown> | null): void;
-  setConfigProperty(importId: string, name: string, value: unknown): void;
   addSource(id: string, source: Record<string, unknown>): void;
   removeSource(id: string): void;
   isSourceLoaded(id: string): boolean;
@@ -59,7 +57,6 @@ export type MapboxMap = {
   zoomOut(): void;
   getCanvas(): HTMLCanvasElement;
   resize(): void;
-  triggerRepaint(): void;
 };
 
 export type MapboxGl = {

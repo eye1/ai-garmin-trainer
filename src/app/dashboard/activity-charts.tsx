@@ -29,11 +29,7 @@ import {
   RouteMetricPicker,
 } from "./route-map-overlays";
 import { useMapboxConfigured, useMapboxRouteMap } from "./mapbox-route-map";
-import {
-  mapboxFallbackNote,
-  MAPBOX_STYLES,
-  type MapboxStyleId,
-} from "./mapbox-route-layers";
+import { mapboxFallbackNote } from "./mapbox-route-layers";
 
 export function primaryBenefitLabel(value: string | null | undefined): string {
   const words = (value ?? "").split(/[_\s]+/).filter(Boolean);
@@ -1194,7 +1190,6 @@ export function RouteMap({
     mapboxConfigured,
     expanded && canPanRoute,
   );
-  const [mapboxStyle, setMapboxStyle] = useState<MapboxStyleId>("outdoors");
   const [mapboxThreeD, setMapboxThreeD] = useState(true);
   const [mapboxContainer, setMapboxContainer] = useState<HTMLDivElement | null>(
     null,
@@ -1206,7 +1201,6 @@ export function RouteMap({
     container: mapboxContainer,
     route,
     scale: metricScale,
-    style: mapboxStyle,
     threeD: mapboxThreeD,
     selectedSourceElapsedSec,
     selectedStoredElapsedInterval,
@@ -1218,15 +1212,11 @@ export function RouteMap({
     mapbox.terrainLimit === "quota"
       ? "3D terrain rate-limited"
       : "3D terrain unavailable";
-  const imageryStatus =
-    mapbox.imageryLimit === "quota" ? "rate-limited" : "unavailable";
   const mapboxStatus = fallbackReason
     ? mapboxFallbackNote(fallbackReason)
-    : mapboxActive && mapbox.imageryLimit
-      ? `Satellite imagery ${imageryStatus}; try another style.${mapbox.terrainLimit ? ` ${terrainStatus}.` : ""}`
-      : mapboxActive && mapbox.terrainLimit
-        ? `Mapbox ${terrainStatus}; showing 2D.`
-        : null;
+    : mapboxActive && mapbox.terrainLimit
+      ? `Mapbox ${terrainStatus}; showing 2D.`
+      : null;
 
   const [previousRoute, setPreviousRoute] = useState(route);
   if (previousRoute !== route) {
@@ -1322,45 +1312,25 @@ export function RouteMap({
           />
         ) : null}
         {mapboxWanted ? (
-          <div className="route-map-mapbox-controls">
-            <label className="route-map-style">
-              <span className="visually-hidden">Map style</span>
-              <select
-                value={mapboxStyle}
-                onChange={(event) =>
-                  setMapboxStyle(event.target.value as MapboxStyleId)
+          <div
+            className="route-map-metric-picker"
+            role="group"
+            aria-label="Map view"
+          >
+            {(["2D", "3D"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                className="route-map-metric"
+                aria-pressed={mapbox.threeD === (mode === "3D")}
+                disabled={
+                  !mapboxActive || (mode === "3D" && !!mapbox.terrainLimit)
                 }
-                disabled={!mapboxActive || !mapbox.styleReady}
+                onClick={() => setMapboxThreeD(mode === "3D")}
               >
-                {MAPBOX_STYLES.map((style) => (
-                  <option key={style.id} value={style.id}>
-                    {style.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div
-              className="route-map-metric-picker"
-              role="group"
-              aria-label="Map view"
-            >
-              {(["2D", "3D"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  className="route-map-metric"
-                  aria-pressed={mapbox.threeD === (mode === "3D")}
-                  disabled={
-                    !mapboxActive ||
-                    !mapbox.styleReady ||
-                    (mode === "3D" && !!mapbox.terrainLimit)
-                  }
-                  onClick={() => setMapboxThreeD(mode === "3D")}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
+                {mode}
+              </button>
+            ))}
           </div>
         ) : null}
         {route.status === "available" && svgPoints.length >= 2 ? (
@@ -1577,7 +1547,7 @@ export function RouteMap({
                 ref={setMapboxContainer}
                 className={`route-map-mapbox${mapboxActive ? " is-ready" : ""}`}
                 role="region"
-                aria-label={`Mapbox ${mapbox.threeD ? "3D" : "2D"} route map, ${MAPBOX_STYLES.find((style) => style.id === mapboxStyle)!.label} style, coloured by ${ROUTE_MAP_ARIA_METRIC[metric]}`}
+                aria-label={`Mapbox ${mapbox.threeD ? "3D" : "2D"} route map, coloured by ${ROUTE_MAP_ARIA_METRIC[metric]}`}
                 inert={!mapboxActive}
               />
             ) : null}

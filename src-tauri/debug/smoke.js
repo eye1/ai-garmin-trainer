@@ -5242,13 +5242,6 @@
       throw Error("Missing or ambiguous demo target");
     return dialogs[0];
   }
-  const demoMapStyles = {
-    outdoors: "outdoors",
-    standard: "standard",
-    satellite: "satellite",
-    dark: "dark",
-    light: "light",
-  };
   const demoBearingBeforeDrag = new WeakMap();
   const bearingDifference = (a, b) =>
     Math.abs(((((a - b + 180) % 360) + 360) % 360) - 180);
@@ -5320,7 +5313,7 @@
       return (
         !!mapbox?.classList.contains("is-ready") &&
         !fallback &&
-        !!dialog.querySelector(".route-map-style select:enabled")
+        !!dialog.querySelector('[aria-label="Map view"] > button:enabled')
       );
     if (expect === "fallback") return !mapbox && fallback && svg;
     return !mapbox && !fallback && svg;
@@ -5828,24 +5821,7 @@
             throw Error("Missing or ambiguous demo target");
           demoClick(buttons[0]);
         } else {
-          const selects = [
-            ...dialog.querySelectorAll(".route-map-style select"),
-          ].filter(visible);
-          const value = demoMapStyles[step.control];
-          if (
-            selects.length !== 1 ||
-            selects[0].disabled ||
-            !value ||
-            ![...selects[0].options].some((option) => option.value === value)
-          )
-            throw Error("Missing or ambiguous demo target");
-          if (selects[0].value !== value) {
-            Object.getOwnPropertyDescriptor(
-              HTMLSelectElement.prototype,
-              "value",
-            ).set.call(selects[0], value);
-            selects[0].dispatchEvent(new Event("change", { bubbles: true }));
-          }
+          throw Error("Unknown demo map control");
         }
         await demoPaint();
         break;
