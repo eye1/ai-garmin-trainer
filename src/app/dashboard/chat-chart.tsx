@@ -30,10 +30,6 @@ const SERIES_COLORS = [
 ];
 const AXIS_TICK = { fill: "var(--muted)", fontSize: 11 };
 const AXIS_LABEL_CHARACTERS = 12;
-const ZERO_BASED: [(min: number) => number, (max: number) => number] = [
-  (min) => Math.min(0, min),
-  (max) => Math.max(0, max),
-];
 
 function formatNumber(value: number): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -55,6 +51,17 @@ const compactAxisNumber = (value: number) =>
     notation: "compact",
     maximumFractionDigits: 1,
   }).format(value);
+
+function valueDomain(spec: CartesianChartSpec): ["auto" | 0, "auto" | 0] {
+  if (spec.type === "line") return ["auto", "auto"];
+  const values = spec.series.flatMap((series) =>
+    series.values.filter((value) => value !== null),
+  );
+  return [
+    values.some((value) => value < 0) ? "auto" : 0,
+    values.some((value) => value > 0) ? "auto" : 0,
+  ];
+}
 
 function seriesKey(index: number) {
   return `s${index}`;
@@ -99,7 +106,7 @@ function CartesianPlot({ spec }: { spec: CartesianChartSpec }) {
           />
           <YAxis
             width={52}
-            domain={spec.type === "line" ? ["auto", "auto"] : ZERO_BASED}
+            domain={valueDomain(spec)}
             tickFormatter={compactAxisNumber}
             tick={AXIS_TICK}
             tickLine={false}
