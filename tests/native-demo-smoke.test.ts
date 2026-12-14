@@ -298,7 +298,7 @@ describe("demo-admitted scene actions", () => {
     ).toBe(false);
   });
 
-  it("switches Mapbox view and style and reports which route map is shown", async () => {
+  it("switches Mapbox view and reports which route map is shown without a style picker", async () => {
     load();
     expect((await demo({ action: "map-control", control: "two-d" })).ok).toBe(
       false,
@@ -309,44 +309,43 @@ describe("demo-admitted scene actions", () => {
     document.body.insertAdjacentHTML(
       "beforeend",
       `<dialog open class="activity-widget-dialog" aria-label="Route map">
-        <label class="route-map-style"><select>
-          <option value="outdoors">Outdoors</option><option value="satellite">Satellite</option>
-        </select></label>
         <div role="group" aria-label="Map view"><button aria-pressed="false">2D</button><button aria-pressed="true">3D</button></div>
         <svg class="route-map-svg"></svg>
         <div class="route-map-mapbox is-ready"></div>
         <p class="route-map-attribution">Map © Mapbox © OpenStreetMap.</p></dialog>`,
     );
     const dialog = document.querySelector("dialog")!;
-    const select = dialog.querySelector("select")!;
-    const changed = vi.fn();
-    select.addEventListener("change", changed);
-    const twoD = vi.fn();
-    dialog.querySelector("button")!.addEventListener("click", twoD);
+    const [twoD, threeD] = dialog.querySelectorAll("button");
+    const switchTo2D = vi.fn();
+    const switchTo3D = vi.fn();
+    twoD.addEventListener("click", switchTo2D);
+    threeD.addEventListener("click", switchTo3D);
     expect((await demo({ action: "map-state", expect: "mapbox" })).ready).toBe(
       true,
     );
     expect(
       (await demo({ action: "map-state", expect: "standard" })).ready,
     ).toBe(false);
-    expect(
-      (await demo({ action: "map-control", control: "satellite" })).ok,
-    ).toBe(true);
-    expect(select.value).toBe("satellite");
-    expect(changed).toHaveBeenCalledOnce();
     expect((await demo({ action: "map-control", control: "two-d" })).ok).toBe(
       true,
     );
-    expect(twoD).toHaveBeenCalledOnce();
-    expect((await demo({ action: "map-control", control: "terrain" })).ok).toBe(
-      false,
+    expect((await demo({ action: "map-control", control: "three-d" })).ok).toBe(
+      true,
     );
-    const threeD = dialog.querySelectorAll("button")[1];
+    expect(switchTo2D).toHaveBeenCalledOnce();
+    expect(switchTo3D).toHaveBeenCalledOnce();
+    expect(
+      (await demo({ action: "map-control", control: "satellite" })).ok,
+    ).toBe(false);
     threeD.disabled = true;
     expect((await demo({ action: "map-state", expect: "mapbox" })).ready).toBe(
       true,
     );
-    select.disabled = true;
+    expect((await demo({ action: "map-control", control: "three-d" })).ok).toBe(
+      false,
+    );
+    expect(switchTo3D).toHaveBeenCalledOnce();
+    twoD.disabled = true;
     expect((await demo({ action: "map-state", expect: "mapbox" })).ready).toBe(
       false,
     );

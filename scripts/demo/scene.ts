@@ -53,18 +53,7 @@ const step = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     type: z.literal("map-control"),
-    control: z.enum([
-      "two-d",
-      "three-d",
-      "rotate",
-      "north",
-      "fit",
-      "outdoors",
-      "standard",
-      "satellite",
-      "dark",
-      "light",
-    ]),
+    control: z.enum(["two-d", "three-d", "rotate", "north", "fit"]),
   }),
   z.strictObject({
     type: z.literal("map-state"),
