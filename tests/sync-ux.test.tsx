@@ -170,6 +170,79 @@ describe("concise Sync presentation", () => {
     }
   });
 
+  it("shows retry time, due now and recovery guidance only when the passive summary schedules a retry", async () => {
+    vi.useFakeTimers();
+    try {
+      const value = summary("complete");
+      const nextDueAt = "2026-11-20T13:00:00Z";
+      value.sync!.operation = {
+        version: 1,
+        intent: "latest",
+        outcome: "failed",
+        stopReason: "network",
+        updatedAt: "2026-11-20T12:00:00Z",
+        detailsAttempted: 0,
+        detailsProcessed: 0,
+        detailsFailed: 0,
+        detailsRemaining: 0,
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => response(value)),
+      );
+      await act(async () => {
+        render(<SyncHarness />);
+      });
+      const card = within(
+        screen.getByRole("region", { name: "Run Garmin sync" }),
+      );
+      const retryNote = /Auto-sync will retry, or run Sync latest now\./;
+      const explicitNote =
+        /Resolve the failure, refresh summary, then explicitly retry\./;
+      expect(card.getByText(explicitNote)).toBeTruthy();
+      expect(card.queryByText(retryNote)).toBeNull();
+
+      value.autoSync = {
+        state: "scheduled",
+        nextDueAt,
+        due: false,
+        retry: true,
+      };
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      const line = card.getByText("Auto-sync on · retry after").parentElement!;
+      const time = line.querySelector("time");
+      expect(time?.dateTime).toBe(nextDueAt);
+      expect(time?.textContent).toBe(
+        new Intl.DateTimeFormat(undefined, {
+          hour: "numeric",
+          minute: "2-digit",
+        }).format(new Date(nextDueAt)),
+      );
+      expect(card.getByText(retryNote).textContent).toContain(
+        "Connection unavailable.",
+      );
+      expect(card.queryByText(explicitNote)).toBeNull();
+
+      value.autoSync = { ...value.autoSync, due: true };
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(card.getByText("Auto-sync on · retry due now")).toBeTruthy();
+      expect(card.getByText(retryNote)).toBeTruthy();
+
+      value.sync!.operation.stopReason = "auth";
+      value.autoSync = { state: "waiting", reason: "last-sync-unfinished" };
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(
+        card.getByText(/Auto-sync waiting: last sync did not finish/),
+      ).toBeTruthy();
+      expect(card.getByText(explicitNote).textContent).toContain(
+        "Authentication could not be verified.",
+      );
+      expect(card.queryByText(retryNote)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not borrow old latest success when current operation bytes are unsupported", async () => {
     const value = mixedSummary();
     value.sync!.operationInvalid = true;

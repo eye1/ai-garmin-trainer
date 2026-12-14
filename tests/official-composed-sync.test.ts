@@ -32,7 +32,10 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-async function harness(account: Account, options: { limit?: string } = {}) {
+async function harness(
+  account: Account,
+  options: { limit?: string; beforeCreateReader?: () => void } = {},
+) {
   const activityDetails =
     await import("../src/lib/db/activity-detail-repository");
   const activities = await import("../src/lib/db/activity-repository");
@@ -56,6 +59,7 @@ async function harness(account: Account, options: { limit?: string } = {}) {
     clock: () => new Date(),
     wait: async () => undefined,
     createReader: (control) => {
+      options.beforeCreateReader?.();
       const reader = createOfficialReader({
         control,
         apiKey: () => "synthetic-key",
@@ -299,7 +303,7 @@ describe("official reader composed with import and SQLite", () => {
     expect(JSON.parse(details[0].payload_json).records).toHaveLength(7);
   });
 
-  it("unlocks hourly latest after complete paused history, preserves scoped bytes, and never retries cancelled/failed latest", async () => {
+  it("unlocks hourly latest after complete paused history, retries transient failures hourly, and never retries cancellation", async () => {
     const account = newAccount();
     populate(account);
     const h = await harness(account, { limit: "2026-09-01" });
@@ -369,14 +373,83 @@ describe("official reader composed with import and SQLite", () => {
       stopReason: "rate-limit",
     });
     const failedCount = h.api.requests.length;
-    vi.setSystemTime(new Date(NOW.getTime() + 48 * 3_600_000));
+    const atHour = (hour: number) => new Date(NOW.getTime() + hour * 3_600_000);
+    expect(h.imports.syncSummaryWithAutoSync().autoSync).toEqual({
+      state: "scheduled",
+      due: false,
+      retry: true,
+      nextDueAt: atHour(26).toISOString(),
+    });
+    vi.setSystemTime(atHour(26).getTime() - 1);
     expect(await h.imports.runAutoSync()).toBeNull();
     expect(h.api.requests).toHaveLength(failedCount);
+    vi.setSystemTime(atHour(26));
+    expect(await h.imports.runAutoSync()).toMatchObject({
+      status: "failed",
+      stopReason: "rate-limit",
+    });
+    expect(h.imports.syncSummaryWithAutoSync().autoSync).toEqual({
+      state: "scheduled",
+      due: false,
+      retry: true,
+      nextDueAt: atHour(27).toISOString(),
+    });
+    expect(await h.imports.runAutoSync()).toBeNull();
+    account.failPaths.delete("activities");
+    vi.setSystemTime(atHour(27));
+    expect(await h.imports.runAutoSync()).toMatchObject({
+      status: "completed",
+      intent: "latest",
+    });
+    expect(h.imports.syncSummaryWithAutoSync().autoSync).toEqual({
+      state: "scheduled",
+      due: false,
+      nextDueAt: atHour(28).toISOString(),
+    });
+    expect(await h.imports.runAutoSync()).toBeNull();
     expect(keys.map(h.syncState.getCheckpoint)).toEqual(before);
     expect(h.db.prepare("pragma integrity_check").get()).toEqual({
       integrity_check: "ok",
     });
     expect(h.db.prepare("pragma foreign_key_check").all()).toEqual([]);
+  });
+  it("schedules a new hourly retry for errors thrown before the latest checkpoint is replaced", async () => {
+    const account = newAccount();
+    populate(account);
+    const beforeCreateReader = vi.fn();
+    const h = await harness(account, {
+      limit: "2026-09-01",
+      beforeCreateReader,
+    });
+    expect(
+      await h.imports.runGarminSync(undefined, {
+        intent: "history",
+        interactive: true,
+      }),
+    ).toMatchObject({ status: "completed" });
+    const atHour = (hour: number) => new Date(NOW.getTime() + hour * 3_600_000);
+    for (const [hour, message, stopReason] of [
+      [1, "network unavailable", "network"],
+      [2, "request timed out", "request-timeout"],
+    ] as const) {
+      beforeCreateReader.mockImplementationOnce(() => {
+        throw new Error(message);
+      });
+      vi.setSystemTime(atHour(hour));
+      await expect(h.imports.runAutoSync()).rejects.toThrow(message);
+      const summary = h.imports.syncSummaryWithAutoSync();
+      expect(summary.sync.operation).toMatchObject({
+        outcome: "failed",
+        stopReason,
+      });
+      expect(summary.autoSync).toEqual({
+        state: "scheduled",
+        due: false,
+        retry: true,
+        nextDueAt: atHour(hour + 1).toISOString(),
+      });
+      expect(await h.imports.runAutoSync()).toBeNull();
+    }
   });
   it("imports activities, health, body facts and required details with official provenance", async () => {
     const account = newAccount();

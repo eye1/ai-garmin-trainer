@@ -9,14 +9,17 @@ import {
 export function formatAutoSyncStatus(status: ImportSummaryPayload["autoSync"]) {
   if (status.state === "off") return "Auto-sync off — turn on in Settings";
   if (status.state === "scheduled") {
-    if (status.due) return "Auto-sync on · due now";
+    if (status.due)
+      return status.retry
+        ? "Auto-sync on · retry due now"
+        : "Auto-sync on · due now";
     const time = new Intl.DateTimeFormat(undefined, {
       hour: "numeric",
       minute: "2-digit",
     }).format(new Date(status.nextDueAt));
     return (
       <>
-        <span>Auto-sync on · next after</span>{" "}
+        <span>Auto-sync on · {status.retry ? "retry" : "next"} after</span>{" "}
         <time dateTime={status.nextDueAt}>{time}</time>
       </>
     );
@@ -246,12 +249,15 @@ export function formatSyncPhase(stage: string | undefined): string {
   }
 }
 
-export function formatSyncWork(event: {
-  outcome?: string;
-  status?: string;
-  stopReason?: import("@/lib/garmin/sync-policy").SyncStopReason | null;
-  detailsRemaining?: number;
-}): string | undefined {
+export function formatSyncWork(
+  event: {
+    outcome?: string;
+    status?: string;
+    stopReason?: import("@/lib/garmin/sync-policy").SyncStopReason | null;
+    detailsRemaining?: number;
+  },
+  retry = false,
+): string | undefined {
   const outcome = event.outcome ?? event.status;
   if (outcome === "settled" || outcome === "completed") return undefined;
   const reasons: Record<
@@ -278,8 +284,9 @@ export function formatSyncWork(event: {
       : event.stopReason
         ? reasons[event.stopReason]
         : "Completion is unconfirmed";
-  const next =
-    outcome === "failed"
+  const next = retry
+    ? "Auto-sync will retry, or run Sync latest now."
+    : outcome === "failed"
       ? "Resolve the failure, refresh summary, then explicitly retry."
       : "Refresh summary, then explicitly sync or continue saved history.";
   return `${reason}. Saved progress is retained. ${next}`;

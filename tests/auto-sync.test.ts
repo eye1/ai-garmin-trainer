@@ -11,6 +11,7 @@ import { historyState } from "../src/lib/garmin/history-policy";
 import {
   historicalAction,
   type SyncOperation,
+  type SyncStopReason,
 } from "../src/lib/garmin/sync-policy";
 import {
   autoSyncLifetime,
@@ -205,17 +206,118 @@ describe("hourly current-scope admission", () => {
       attempt: null,
     });
   });
-  it.each(["running", "failed", "cancelled", "budget-limited"] as const)(
-    "never retries a %s latest operation",
+  const blocked = {
+    status: { state: "waiting", reason: "last-sync-unfinished" },
+    attempt: null,
+  };
+  it.each(["failed", "budget-limited"] as const)(
+    "admits each retryable %s latest once at the failure-based boundary",
     (outcome) => {
-      const state = completed();
-      state.sync.operation.outcome = outcome;
-      expect(evaluateAutoSync(state)).toEqual({
-        status: { state: "waiting", reason: "last-sync-unfinished" },
-        attempt: null,
-      });
+      const retryAt = Date.parse(pauseAt) + AUTO_SYNC_INTERVAL_MS;
+      for (const stopReason of [
+        "network",
+        "request-timeout",
+        "rate-limit",
+        "attempt-limit",
+        "operation-deadline",
+        "batch-limit",
+      ] as const) {
+        const state = completed();
+        Object.assign(state.sync.operation, {
+          outcome,
+          stopReason,
+          updatedAt: pauseAt,
+        });
+        expect(evaluateAutoSync({ ...state, now: retryAt - 1 })).toEqual({
+          status: {
+            state: "scheduled",
+            nextDueAt: new Date(retryAt).toISOString(),
+            due: false,
+            retry: true,
+          },
+          attempt: null,
+        });
+        const due = { ...state, now: retryAt };
+        const { status, attempt } = evaluateAutoSync(due);
+        expect(status).toMatchObject({
+          state: "scheduled",
+          due: true,
+          retry: true,
+        });
+        expect(attempt).toMatchObject({
+          version: 1,
+          scope: limit,
+          failedAt: pauseAt,
+        });
+        expect(
+          evaluateAutoSync({
+            ...due,
+            now: retryAt + 20 * AUTO_SYNC_INTERVAL_MS,
+            attempt: autoSyncAttempt(JSON.stringify(attempt)),
+          }),
+        ).toEqual(blocked);
+      }
     },
   );
+  it.each([
+    "cancelled",
+    "detail-failure",
+    "no-progress",
+    "required-work-remaining",
+    "auth",
+    "protocol",
+    "connector",
+    null,
+  ] satisfies (SyncStopReason | null)[])(
+    "does not retry latest after %s",
+    (stopReason) => {
+      const state = completed();
+      Object.assign(state.sync.operation, { outcome: "failed", stopReason });
+      expect(evaluateAutoSync(state)).toEqual(blocked);
+    },
+  );
+  it.each(["running", "cancelled"] as const)(
+    "does not retry a %s latest operation even with a transient reason",
+    (outcome) => {
+      const state = completed();
+      Object.assign(state.sync.operation, { outcome, stopReason: "network" });
+      expect(evaluateAutoSync(state)).toEqual(blocked);
+    },
+  );
+  it("keeps recovery and readiness gates ahead of a retryable latest failure", () => {
+    const state = completed();
+    Object.assign(state.sync.operation, {
+      outcome: "failed",
+      stopReason: "network",
+    });
+    expect(dueAutoSync(state)).not.toBeNull();
+    expect(evaluateAutoSync({ ...state, enabled: false }).status).toEqual({
+      state: "off",
+    });
+    for (const override of [
+      { keyReady: false },
+      { latestInvalid: true },
+      { attemptInvalid: true },
+      { now: NaN },
+      { now: start - 1 },
+      { sync: { ...state.sync, operationInvalid: true } },
+      {
+        sync: {
+          ...state.sync,
+          historical: { ...state.sync.historical, limit: null },
+        },
+      },
+      { sync: { ...state.sync, detailsRemaining: 1 } },
+      { history: { ...state.history, outcome: "failed" as const } },
+      {
+        sync: {
+          ...state.sync,
+          operation: { ...state.sync.operation, intent: "history" as const },
+        },
+      },
+    ])
+      expect(dueAutoSync({ ...state, ...override })).toBeNull();
+  });
   const remaining = [
     [
       "repair",
@@ -319,6 +421,8 @@ describe("hourly current-scope admission", () => {
     '{"version":99}',
     '{"version":1,"scope":null,"lastSuccessAt":"bad","attemptedAt":"bad"}',
     '{"version":1,"scope":"2026-02-30","lastSuccessAt":"2026-11-20T12:00:00Z","attemptedAt":"2026-11-20T13:00:00Z"}',
+    '{"version":1,"scope":null,"failedAt":"bad","attemptedAt":"2026-11-20T13:00:00Z"}',
+    '{"version":1,"scope":null,"failedAt":"2026-11-20T12:00:00Z","attemptedAt":"2026-11-20T13:00:00Z","extra":true}',
   ])("preserves/refuses unsupported attempt bytes %s", (raw) => {
     expect(() => autoSyncAttempt(raw)).toThrow();
     expect(autoSyncAttempt(null)).toBeNull();

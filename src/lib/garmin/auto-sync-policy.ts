@@ -1,26 +1,39 @@
 import type { GarminHistoryState } from "./history-policy";
 import { discoveryDate, type GarminDiscoveryState } from "./discovery-policy";
-import type { SyncState } from "./sync-policy";
+import type { SyncOperation, SyncState, SyncStopReason } from "./sync-policy";
 
 export const AUTO_SYNC_CHECKPOINT = "garmin_auto_sync_v1";
 const AUTO_SYNC_INTERVAL_MS = 60 * 60 * 1000;
+const RETRYABLE_LATEST_REASONS: ReadonlySet<SyncStopReason> = new Set([
+  "network",
+  "request-timeout",
+  "rate-limit",
+  "attempt-limit",
+  "operation-deadline",
+  "batch-limit",
+]);
+
 export type AutoSyncAttempt = {
   version: 1;
   scope: string | null;
-  lastSuccessAt: string;
   attemptedAt: string;
-};
+} & (
+  | { lastSuccessAt: string; failedAt?: never }
+  | { failedAt: string; lastSuccessAt?: never }
+);
 
 export function autoSyncAttempt(raw: string | null): AutoSyncAttempt | null {
   if (raw === null) return null;
   const value = JSON.parse(raw) as AutoSyncAttempt;
   if (
     !value ||
-    Object.keys(value).sort().join(",") !==
-      "attemptedAt,lastSuccessAt,scope,version" ||
+    ![
+      "attemptedAt,lastSuccessAt,scope,version",
+      "attemptedAt,failedAt,scope,version",
+    ].includes(Object.keys(value).sort().join(",")) ||
     value.version !== 1 ||
     (value.scope !== null && !discoveryDate(value.scope)) ||
-    ![value.lastSuccessAt, value.attemptedAt].every(
+    ![value.failedAt ?? value.lastSuccessAt, value.attemptedAt].every(
       (date) => typeof date === "string" && Number.isFinite(Date.parse(date)),
     )
   )
@@ -40,7 +53,7 @@ type AutoSyncWaitingReason =
 export type AutoSyncStatus =
   | { state: "off" }
   | { state: "waiting"; reason: AutoSyncWaitingReason }
-  | { state: "scheduled"; nextDueAt: string; due: boolean };
+  | { state: "scheduled"; nextDueAt: string; due: boolean; retry?: true };
 
 function waiting(reason: AutoSyncWaitingReason) {
   return { status: { state: "waiting", reason } as const, attempt: null };
@@ -48,6 +61,18 @@ function waiting(reason: AutoSyncWaitingReason) {
 
 function historyNeedsRecovery(outcome: GarminHistoryState["outcome"]) {
   return outcome === "failed" || outcome === "running";
+}
+
+function retryableFailureAt(operation: SyncOperation | null | undefined) {
+  if (
+    operation?.intent === "latest" &&
+    (operation.outcome === "failed" ||
+      operation.outcome === "budget-limited") &&
+    operation.stopReason !== null &&
+    RETRYABLE_LATEST_REASONS.has(operation.stopReason)
+  )
+    return operation.updatedAt;
+  return null;
 }
 
 function lastSuccess(history: GarminHistoryState, sync: SyncState) {
@@ -116,39 +141,41 @@ export function evaluateAutoSync({
     sync.detailsRemaining !== 0
   )
     return waiting("history-unfinished");
+  const operation = sync.operation;
+  const failedAt = retryableFailureAt(operation);
   if (
     sync.operationInvalid ||
     latestInvalid ||
     attemptInvalid ||
-    (sync.operation && sync.operation.outcome !== "settled")
+    (operation && operation.outcome !== "settled" && failedAt === null)
   )
     return waiting("last-sync-unfinished");
-  const lastSuccessAt = lastSuccess(history, sync);
-  const dueAt =
-    lastSuccessAt === null
-      ? NaN
-      : Date.parse(lastSuccessAt) + AUTO_SYNC_INTERVAL_MS;
+  const basis = failedAt ?? lastSuccess(history, sync);
+  const basisTime = basis === null ? NaN : Date.parse(basis);
+  const dueAt = new Date(basisTime + AUTO_SYNC_INTERVAL_MS);
   if (
-    lastSuccessAt === null ||
-    !Number.isFinite(now) ||
-    !Number.isFinite(dueAt) ||
+    basis === null ||
+    !Number.isFinite(new Date(now).getTime()) ||
+    !Number.isFinite(dueAt.getTime()) ||
+    (failedAt !== null && now < basisTime) ||
     (attempt?.scope === history.limit &&
-      attempt.lastSuccessAt === lastSuccessAt)
+      (failedAt === null ? attempt.lastSuccessAt : attempt.failedAt) === basis)
   )
     return waiting("last-sync-unfinished");
-  const due = now >= dueAt;
+  const due = now >= dueAt.getTime();
   return {
     status: {
       state: "scheduled",
-      nextDueAt: new Date(dueAt).toISOString(),
+      nextDueAt: dueAt.toISOString(),
       due,
+      ...(failedAt === null ? {} : { retry: true }),
     },
     attempt: due
       ? {
           version: 1,
           scope: history.limit,
-          lastSuccessAt,
           attemptedAt: new Date(now).toISOString(),
+          ...(failedAt === null ? { lastSuccessAt: basis } : { failedAt }),
         }
       : null,
   };
