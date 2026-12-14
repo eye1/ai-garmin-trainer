@@ -39,15 +39,36 @@ class FakeMap {
     this.layers.clear();
     this.sources.clear();
   });
-  easeTo = vi.fn();
+  bearing = 0;
+  width = 900;
+  height = 520;
+  easeTo = vi.fn(
+    ({
+      bearing,
+    }: {
+      bearing: number;
+      pitch: number;
+      zoom?: number;
+      duration: number;
+    }) => {
+      this.bearing = bearing;
+    },
+  );
   addControl = vi.fn();
   fitBounds = vi.fn();
+  queryTerrainElevation = vi.fn(
+    (_coordinate: [number, number]): number | null => null,
+  );
   cameraForBounds = vi.fn(() => ({ zoom: 12, center: [14, 46] }));
   zoomIn = vi.fn();
   zoomOut = vi.fn();
   triggerRepaint = vi.fn();
   setPaintProperty = vi.fn();
   constructor(readonly options: Record<string, unknown>) {
+    Object.defineProperties(options.container as HTMLElement, {
+      clientWidth: { configurable: true, get: () => this.width },
+      clientHeight: { configurable: true, get: () => this.height },
+    });
     FakeMap.instances.push(this);
   }
   on(event: string, handler: Handler) {
@@ -92,17 +113,17 @@ class FakeMap {
   getCanvas() {
     return this.canvas;
   }
-  resize() {}
+  resize = vi.fn();
   setConfigProperty() {}
 }
 
 const PUBLIC_TOKEN = "pk.synthetic-public-token";
 
-function northRoute() {
+function northRoute(direction: 1 | -1 = 1) {
   const route = buildActivityDashboardRoute(
     Array.from({ length: 9 }, (_, index) => ({
       elapsedSec: index * 60,
-      lat: 46 + index * 0.0045,
+      lat: 46 + direction * index * 0.0045,
       lon: 14,
       altitudeMeters: 300 + index * 10,
       gradePct: null,
@@ -167,11 +188,11 @@ function installScriptLoader() {
   );
 }
 
-async function renderExpanded(configured = true) {
+async function renderExpanded(configured = true, route = northRoute()) {
   const { RouteMap } = await import("../src/app/dashboard/activity-charts");
   const view = render(
     <RouteMap
-      route={northRoute()}
+      route={route}
       viewport={{ width: 900, height: 520 }}
       mapboxConfigured={configured}
       expanded
@@ -386,8 +407,8 @@ describe("Mapbox view and fallback", () => {
     expect(document.head.querySelector("script")).toBeNull();
   });
 
-  it("loads the pinned SDK with SRI and shows Mapbox only after load", async () => {
-    await renderExpanded();
+  it("loads the pinned SDK with SRI and shows the first fitted frame only after load", async () => {
+    await renderExpanded(true, northRoute(-1));
     const script = document.head.querySelector("script")!;
     expect(script.src).toMatch(
       /^https:\/\/api\.mapbox\.com\/mapbox-gl-js\/v3\.\d+\.\d+\/mapbox-gl\.js$/,
@@ -399,7 +420,7 @@ describe("Mapbox view and fallback", () => {
     const [map] = FakeMap.instances;
     expect(map.options.accessToken).toBe(PUBLIC_TOKEN);
     expect(map.options.style).toBe("mapbox://styles/mapbox/outdoors-v12");
-    expect(map.options.pitch).toBe(50);
+    expect(map.options.projection).toBe("mercator");
     expect(map.options.locale).toEqual({
       "NavigationControl.ResetBearing": "Reset map north",
     });
@@ -420,13 +441,16 @@ describe("Mapbox view and fallback", () => {
       map.emit("style.load");
       map.emit("load");
     });
-    expect(map.cameraForBounds).toHaveBeenCalledWith(
-      expect.any(Array),
-      expect.objectContaining({ pitch: 50 }),
+    expect(map.cameraForBounds).not.toHaveBeenCalled();
+    expect(map.easeTo).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        zoom: expect.any(Number),
+        pitch: 47,
+        duration: 0,
+      }),
     );
-    expect(map.easeTo).toHaveBeenCalledWith(
-      expect.objectContaining({ zoom: 12.5, pitch: 50, duration: 0 }),
-    );
+    const fitted = map.easeTo.mock.calls[0][0];
+    expect(Math.abs(fitted.bearing)).toBeGreaterThanOrEqual(135);
     expect(map.setTerrain).toHaveBeenCalledWith({
       source: "trainer-dem",
       exaggeration: 1.6,
@@ -444,7 +468,7 @@ describe("Mapbox view and fallback", () => {
     fireEvent.click(screen.getByRole("button", { name: "2D" }));
     expect(map.setTerrain).toHaveBeenLastCalledWith(null);
     expect(map.easeTo).toHaveBeenLastCalledWith(
-      expect.objectContaining({ pitch: 0 }),
+      expect.objectContaining({ pitch: 0, bearing: 0, zoom: 12 }),
     );
     expect(map.setStyle).not.toHaveBeenCalled();
     const terrainCalls = map.setTerrain.mock.calls.length;
@@ -475,18 +499,102 @@ describe("Mapbox view and fallback", () => {
       source: "trainer-dem",
       exaggeration: 1.6,
     });
+    expect(map.easeTo).toHaveBeenLastCalledWith({ ...fitted, duration: 600 });
+    map.bearing = 62;
+    const fits = map.easeTo.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Speed" }));
     expect(map.setPaintProperty).toHaveBeenCalledWith(
       "trainer-route",
       "line-gradient",
       expect.arrayContaining(["interpolate"]),
     );
+    expect(map.easeTo).toHaveBeenCalledTimes(fits);
+    expect(map.bearing).toBe(62);
     fireEvent.click(
       screen.getByRole("button", { name: "Reset route map view" }),
     );
-    expect(map.easeTo).toHaveBeenLastCalledWith(
-      expect.objectContaining({ bearing: 0, pitch: 50, duration: 600 }),
+    expect(map.easeTo).toHaveBeenLastCalledWith({ ...fitted, duration: 600 });
+  });
+
+  it("preserves a manual 3D turn across style and late tiles, but refits a real resize", async () => {
+    let observeResize!: () => void;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          observeResize = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
     );
+    await renderExpanded();
+    const [map] = FakeMap.instances;
+    act(() => {
+      map.emit("style.load");
+      map.emit("load");
+    });
+    const wide = map.easeTo.mock.calls[0][0];
+    map.easeTo.mockClear();
+    map.bearing = 87;
+    act(observeResize);
+    selectStyle("light");
+    act(() => {
+      map.emit("style.load");
+      map.emit("sourcedata", { sourceId: "trainer-dem" });
+      map.emit("render");
+    });
+    expect(map.easeTo).not.toHaveBeenCalled();
+    expect(map.bearing).toBe(87);
+
+    selectStyle("outdoors");
+    map.width = 330;
+    act(observeResize);
+    expect(map.easeTo).not.toHaveBeenCalled();
+    act(() => map.emit("style.load"));
+    expect(map.easeTo).toHaveBeenCalledOnce();
+    const narrow = map.easeTo.mock.calls[0][0];
+    expect(narrow).toMatchObject({ duration: 0, pitch: wide.pitch });
+    expect(narrow.zoom).not.toBe(wide.zoom);
+    act(observeResize);
+    expect(map.easeTo).toHaveBeenCalledOnce();
+  });
+
+  it("queries loaded terrain only at a fit and backs off without another camera move", async () => {
+    const route = northRoute();
+    await renderExpanded(true, route);
+    const [map] = FakeMap.instances;
+    map.queryTerrainElevation.mockReturnValue(0);
+    act(() => {
+      map.emit("style.load");
+      map.emit("load");
+    });
+    const first = map.easeTo.mock.calls[0][0];
+    map.easeTo.mockClear();
+    const high = route.points.at(-1)!;
+    map.queryTerrainElevation.mockImplementation(([, lat]) =>
+      lat === high.lat ? 4000 : 0,
+    );
+    act(() => {
+      map.emit("sourcedata", { sourceId: "trainer-dem" });
+      map.emit("render");
+    });
+    expect(map.easeTo).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reset route map view" }),
+    );
+    expect(map.queryTerrainElevation).toHaveBeenCalledWith([
+      high.lon,
+      high.lat,
+    ]);
+    expect(map.easeTo).toHaveBeenCalledOnce();
+    const fitted = map.easeTo.mock.calls[0][0];
+    expect(fitted.zoom).toBeLessThan(first.zoom!);
+    expect(fitted).toMatchObject({
+      bearing: first.bearing,
+      pitch: first.pitch,
+      duration: 600,
+    });
   });
 
   function expectFallback(note = GENERIC_NOTE) {
@@ -599,6 +707,7 @@ describe("Mapbox view and fallback", () => {
     expect(map.easeTo).toHaveBeenLastCalledWith(
       expect.objectContaining({ pitch: 0, bearing: 0, duration: 600 }),
     );
+    map.width = 620;
     act(() => resize());
     expect(map.easeTo).toHaveBeenLastCalledWith(
       expect.objectContaining({ pitch: 0, bearing: 0, duration: 0 }),
@@ -629,9 +738,13 @@ describe("Mapbox view and fallback", () => {
     );
     expect(viewButton("3D").disabled).toBe(false);
     expect(map.getLayer("trainer-route")).toBeTruthy();
+    map.bearing = 87;
     await act(async () => map.emit("error", DEM_429));
     expect(mapStatus()).toBe(
       "Satellite imagery rate-limited; try another style. 3D terrain rate-limited.",
+    );
+    expect(map.easeTo).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pitch: 0, bearing: 0, zoom: 12, duration: 0 }),
     );
     expect(attribution()).toContain("requests may reveal the route area");
     expect(document.body.textContent).not.toContain(PUBLIC_TOKEN);

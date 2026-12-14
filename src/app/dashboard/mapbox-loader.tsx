@@ -52,6 +52,9 @@ export type MapboxMap = {
     bounds: [[number, number], [number, number]],
     options: Record<string, unknown>,
   ): { zoom: number; center: unknown } | undefined;
+  queryTerrainElevation(
+    coordinate: [number, number],
+  ): number | null | undefined;
   zoomIn(): void;
   zoomOut(): void;
   getCanvas(): HTMLCanvasElement;

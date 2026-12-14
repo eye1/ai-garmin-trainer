@@ -10,9 +10,9 @@ import {
   MAPBOX_LOAD_TIMEOUT_MS,
   type MapboxMap,
 } from "./mapbox-loader";
+import { fitRouteCamera, routeCameraGeometry } from "./mapbox-route-camera";
 import {
   classifyMapboxFailure,
-  MAPBOX_3D_PITCH,
   MAPBOX_DEM_SOURCE,
   MAPBOX_DEM_URL,
   MAPBOX_STYLES,
@@ -210,30 +210,49 @@ function addRouteLayers(
   });
 }
 
-const MAPBOX_3D_ZOOM_BOOST = 0.5;
-
 function fitRoute(
   map: MapboxMap,
   route: Route,
+  size: { width: number; height: number },
   threeD: boolean,
   duration: number,
 ) {
+  const viewport = { ...size, padding: FIT_PADDING };
+  if (threeD) {
+    const geometry = routeCameraGeometry(route.points);
+    if (geometry) {
+      const center = map.queryTerrainElevation(geometry.center) ?? null;
+      const terrain =
+        center === null
+          ? undefined
+          : {
+              center,
+              elevations: geometry.points.map(
+                ({ coordinate }) =>
+                  map.queryTerrainElevation(coordinate) ?? null,
+              ),
+            };
+      const camera = fitRouteCamera(
+        geometry,
+        viewport,
+        MAPBOX_TERRAIN_EXAGGERATION,
+        terrain,
+      );
+      if (camera) {
+        map.easeTo({ ...camera, duration });
+        return;
+      }
+    }
+  }
+  const pitch = threeD ? 50 : 0;
   const bounds = mapboxRouteBounds(route.points);
-  if (!bounds) return;
-  const pitch = threeD ? MAPBOX_3D_PITCH : 0;
-  const camera = map.cameraForBounds(bounds, {
-    padding: FIT_PADDING,
-    pitch,
-    bearing: 0,
-  });
-  if (!camera) return;
-  map.easeTo({
-    ...camera,
-    zoom: camera.zoom + (threeD ? MAPBOX_3D_ZOOM_BOOST : 0),
-    pitch,
-    bearing: 0,
-    duration,
-  });
+  const camera =
+    bounds &&
+    size.width > FIT_PADDING.left + FIT_PADDING.right &&
+    size.height > FIT_PADDING.top + FIT_PADDING.bottom
+      ? map.cameraForBounds(bounds, { padding: FIT_PADDING, pitch, bearing: 0 })
+      : undefined;
+  map.easeTo({ ...camera, pitch, bearing: 0, duration });
 }
 
 function applyTerrain(map: MapboxMap, style: MapboxStyleId, threeD: boolean) {
@@ -303,6 +322,10 @@ export function useMapboxRouteMap({
   const [loadedStyle, setLoadedStyle] = useState<MapboxStyleId | null>(null);
   const mapRef = useRef<MapboxMap | null>(null);
   const switchStyle = useRef<((style: MapboxStyleId) => void) | null>(null);
+  const fitCurrentRoute = useRef<
+    ((route: Route, threeD: boolean) => void) | null
+  >(null);
+  const updateMode = useRef<(() => void) | null>(null);
   const appliedStyle = useRef<MapboxStyleId | null>(null);
   const styleLoaded = useRef(false);
   const terrainDisabled = useRef(false);
@@ -331,6 +354,8 @@ export function useMapboxRouteMap({
       map = null;
       mapRef.current = null;
       switchStyle.current = null;
+      fitCurrentRoute.current = null;
+      updateMode.current = null;
       appliedStyle.current = null;
       styleLoaded.current = false;
       terrainDisabled.current = false;
@@ -377,7 +402,7 @@ export function useMapboxRouteMap({
         accessToken: token,
         bounds: bounds ?? undefined,
         fitBoundsOptions: { padding: FIT_PADDING },
-        pitch: initial.threeD ? MAPBOX_3D_PITCH : 0,
+        projection: "mercator",
         attributionControl: false,
         logoPosition: "bottom-left",
         locale: { "NavigationControl.ResetBearing": "Reset map north" },
@@ -399,13 +424,57 @@ export function useMapboxRouteMap({
       );
       const effectiveThreeD = () =>
         snapshot().threeD && !terrainDisabled.current;
+      const size = () => ({
+        width: container.clientWidth,
+        height: container.clientHeight,
+      });
+      let lastFit: (ReturnType<typeof size> & { threeD: boolean }) | null =
+        null;
+      const refit = (
+        duration: number,
+        fittingRoute = snapshot().route,
+        mode = effectiveThreeD(),
+      ) => {
+        const viewport = size();
+        fitRoute(created, fittingRoute, viewport, mode, duration);
+        lastFit = { ...viewport, threeD: mode };
+      };
+      const sizeChanged = () =>
+        !lastFit ||
+        lastFit.width !== container.clientWidth ||
+        lastFit.height !== container.clientHeight;
       const showReady = () => {
         if (finished || ready || !styleLoaded.current) return;
-        ready = true;
-        created.off("render", showDegradedFrame);
-        created.resize();
-        fitRoute(created, snapshot().route, effectiveThreeD(), 0);
-        setOutcome({ generation, state: "ready" });
+        try {
+          created.resize();
+          refit(0);
+          ready = true;
+          created.off("render", showDegradedFrame);
+          setOutcome({ generation, state: "ready" });
+        } catch (error) {
+          acceptFailure("optional-map-unavailable", error);
+          fail("init");
+        }
+      };
+      fitCurrentRoute.current = (currentRoute, requestedThreeD) => {
+        if (!finished && ready)
+          refit(600, currentRoute, requestedThreeD && !terrainDisabled.current);
+      };
+      updateMode.current = () => {
+        if (
+          finished ||
+          !ready ||
+          !styleLoaded.current ||
+          lastFit?.threeD === effectiveThreeD()
+        )
+          return;
+        try {
+          applyTerrain(created, appliedStyle.current!, effectiveThreeD());
+          refit(600);
+        } catch (error) {
+          acceptFailure("optional-map-unavailable", error);
+          fail("init");
+        }
       };
       switchStyle.current = (style) => {
         if (finished || appliedStyle.current === style) return;
@@ -432,15 +501,10 @@ export function useMapboxRouteMap({
         }
       };
       if (typeof ResizeObserver !== "undefined") {
-        let lastSize = "";
         resizeObserver = new ResizeObserver(() => {
-          if (finished) return;
-          const size = `${container.clientWidth}x${container.clientHeight}`;
-          if (size === lastSize) return;
-          lastSize = size;
+          if (finished || !sizeChanged()) return;
           created.resize();
-          if (styleLoaded.current)
-            fitRoute(created, snapshot().route, effectiveThreeD(), 0);
+          if (ready && styleLoaded.current) refit(0);
         });
         resizeObserver.observe(container);
       }
@@ -463,7 +527,7 @@ export function useMapboxRouteMap({
             try {
               applyTerrain(created, appliedStyle.current!, false);
               created.removeSource(MAPBOX_DEM_SOURCE);
-              created.easeTo({ pitch: 0, duration: 0 });
+              if (ready && lastFit?.threeD) refit(0);
             } catch (error) {
               acceptFailure("optional-map-unavailable", error);
               fail("init");
@@ -492,6 +556,8 @@ export function useMapboxRouteMap({
           addRouteLayers(created, loadedStyle, now.route, now.scale);
           applyTerrain(created, loadedStyle, effectiveThreeD());
           styleLoaded.current = true;
+          if (ready && (sizeChanged() || lastFit?.threeD !== effectiveThreeD()))
+            refit(0);
           setLoadedStyle(loadedStyle);
           setStyleGeneration((value) => value + 1);
         } catch (error) {
@@ -537,14 +603,7 @@ export function useMapboxRouteMap({
   }, [style, state]);
 
   useEffect(() => {
-    mutate((map) => {
-      const effectiveThreeD = threeD && !terrainDisabled.current;
-      applyTerrain(map, appliedStyle.current!, effectiveThreeD);
-      map.easeTo({
-        pitch: effectiveThreeD ? MAPBOX_3D_PITCH : 0,
-        duration: 600,
-      });
-    });
+    updateMode.current?.();
   }, [threeD]);
 
   useEffect(() => {
@@ -575,10 +634,6 @@ export function useMapboxRouteMap({
     styleGeneration,
   ]);
 
-  const fit = () => {
-    const map = mapRef.current;
-    if (map) fitRoute(map, route, threeD && !terrainDisabled.current, 600);
-  };
   return {
     state,
     fallbackReason:
@@ -587,7 +642,7 @@ export function useMapboxRouteMap({
     imageryLimit,
     threeD: threeD && !terrainLimit,
     styleReady: loadedStyle === style,
-    fit,
+    fit: () => fitCurrentRoute.current?.(route, threeD),
     zoomIn: () => mapRef.current?.zoomIn(),
     zoomOut: () => mapRef.current?.zoomOut(),
   };
