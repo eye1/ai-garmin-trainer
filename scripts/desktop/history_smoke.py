@@ -306,12 +306,15 @@ def prepare_automatic_history(run):
     _publish_settings(root, saved, 'automatic')
 
 
-def prepare_overdue_auto_sync(run, *, pause=None):
-    """Age settled latest and optionally author a pause on already completed history."""
+def prepare_auto_sync_checkpoint(run, *, pause=None, latest='settled'):
+    """Author a finite hourly case on the stopped synthetic copy only."""
     from history_fixture import SYNTHETIC_KEY
 
-    if pause not in (None, 'remaining', 'complete'):
-        raise ValueError('Closed synthetic pause state required')
+    if pause not in (None, 'remaining', 'complete') or (
+        latest not in ('settled', 'network-scheduled', 'network-overdue', 'auth-overdue')
+        or (pause is not None and latest != 'settled')
+    ):
+        raise ValueError('Closed synthetic auto-sync state required')
     run.verify_settled()
     root = _stopped_synthetic(run)
     database = canonical(run.database)
@@ -330,12 +333,34 @@ def prepare_overdue_auto_sync(run, *, pause=None):
     with contextlib.closing(sqlite3.connect(database)) as db:
         row = db.execute("select value from sync_checkpoint where key='garmin_sync_v1'").fetchone()
         operation = json.loads(row[0]) if row else None
-        if not operation or operation['outcome'] != 'settled' or operation['intent'] != 'latest':
-            raise ValueError('Settled latest required before controlled overdue metadata')
-        operation['updatedAt'] = (datetime.now(timezone.utc) - timedelta(hours=8)).isoformat()
+        expected = 'failed' if latest == 'network-overdue' else 'settled'
+        if (
+            not operation
+            or operation['outcome'] != expected
+            or operation['intent'] != 'latest'
+            or (expected == 'failed' and operation['stopReason'] != 'network')
+        ):
+            raise ValueError('Expected latest operation before controlled hourly metadata')
+        age = timedelta() if latest == 'network-scheduled' else timedelta(hours=8)
+        operation['updatedAt'] = (datetime.now(timezone.utc) - age).isoformat()
         with db:
             if pause is not None:
                 _author_auto_sync_pause(db, saved['fields'].get('GARMIN_HISTORY_START_DATE'), pause)
+            if latest != 'settled':
+                row = db.execute(
+                    "select value from sync_checkpoint where key='garmin_latest_v1'"
+                ).fetchone()
+                if not row or json.loads(row[0])['outcome'] != expected:
+                    raise ValueError(
+                        'Matching latest checkpoint required before controlled failure'
+                    )
+                latest_state = json.loads(row[0])
+                operation.update(outcome='failed', stopReason=latest.split('-')[0])
+                latest_state.update(outcome='failed', updatedAt=operation['updatedAt'])
+                db.execute(
+                    "update sync_checkpoint set value=? where key='garmin_latest_v1'",
+                    (json.dumps(latest_state),),
+                )
             db.execute(
                 "update sync_checkpoint set value=? where key='garmin_sync_v1'",
                 (json.dumps(operation),),
@@ -941,6 +966,7 @@ class HistoryRun(OrdinaryRun):
             'autoSyncState': auto_sync.get('state'),
             'autoSyncReason': auto_sync.get('reason'),
             'autoSyncDue': auto_sync.get('due') is True,
+            'autoSyncRetry': auto_sync.get('retry') is True,
             'active': value.get('syncActive') is True,
             'batches': operation.get('batches', 0),
             'operationAttempts': operation.get('attempts', 0),
@@ -1216,7 +1242,7 @@ class HistoryRun(OrdinaryRun):
     def hourly_auto_sync(self):
         """Finite opt-in proof on the already imported populated owned copy.
 
-        Three automatic latest attempts + two explicit recoveries, never history
+        Three automatic latest attempts + one explicit recovery, never history
         automation. Controlled stopped due metadata; actual ordinary lifetime,
         reader/claims/cancellation/settlement and native Save/reopen remain real.
         """
@@ -1225,7 +1251,7 @@ class HistoryRun(OrdinaryRun):
         before = self.latest_snapshot()
         self.auto_setting(False)
         self.stop()
-        prepare_overdue_auto_sync(self)
+        prepare_auto_sync_checkpoint(self)
         before_calls = synthetic_calls(self)
         self.start(self.binary)
         self.settings_action('open')
@@ -1239,10 +1265,10 @@ class HistoryRun(OrdinaryRun):
         if synthetic_calls(self) != before_calls:
             raise ValueError('Save live-activated auto-sync')
         self.stop()
-        prepare_overdue_auto_sync(self, pause='remaining')
+        prepare_auto_sync_checkpoint(self, pause='remaining')
         waiting = self.paused_history_auto_sync_waiting(before)
         self.stop()
-        prepare_overdue_auto_sync(self, pause='complete')
+        prepare_auto_sync_checkpoint(self, pause='complete')
         digest = self.history_digest()
         before_runs = self.sync_run_count()
         self.start(self.binary)
@@ -1284,7 +1310,7 @@ class HistoryRun(OrdinaryRun):
         if synthetic_calls(self) != after_calls:
             raise ValueError('Reopen reset successful hourly cadence')
         self.stop()
-        prepare_overdue_auto_sync(self)
+        prepare_auto_sync_checkpoint(self)
         self.start(self.binary)
         self.command({'type': 'click', 'target': 'Sync'})
         self.command({'type': 'sync', 'action': 'refresh'})
@@ -1306,30 +1332,30 @@ class HistoryRun(OrdinaryRun):
         self.command({'type': 'click', 'target': 'Sync'})
         self.latest_only()
         self.stop()
-        prepare_overdue_auto_sync(self)
-        prepare_latest_preset(self, 'rate-limited')
-        self.start(self.binary)
-        failed = self.wait_auto_result('failed')
-        failed_calls = synthetic_calls(self)
-        time.sleep(31)
-        if synthetic_calls(self) != failed_calls or failed['stopReason'] != 'rate-limit':
-            raise ValueError('Automatic failure retried or lost recovery reason')
+        retry = self.network_auto_sync_retry()
         self.stop()
+        prepare_auto_sync_checkpoint(self, latest='auth-overdue')
+        auth_calls, auth_runs = synthetic_calls(self), self.sync_run_count()
         self.start(self.binary)
-        if synthetic_calls(self) != failed_calls:
-            raise ValueError('Reopen retried failed automatic work')
-        self.command({'type': 'click', 'target': 'Sync'})
-        self.command({'type': 'sync', 'action': 'refresh'})
         self.command({'type': 'setViewport', 'preset': 'wide'})
-        self.sync_captures.append(
-            {'scenario': 'automatic-rate-limit-recovery', **self.synthetic_sync_capture('wide')}
-        )
-        self.stop()
-        prepare_latest_preset(self, 'known')
-        self.start(self.binary)
         self.command({'type': 'click', 'target': 'Sync'})
-        self.latest_only()
-        if self.history_digest() != digest or after != before:
+        self.wait_sync(lambda value: value['failed'] and value['startEnabled'], 15)
+        auth = self.summary()
+        time.sleep(31)
+        if (
+            auth['stopReason'] != 'auth'
+            or auth['autoSyncState'] != 'waiting'
+            or auth['autoSyncReason'] != 'last-sync-unfinished'
+            or auth['autoSyncRetry']
+            or synthetic_calls(self) != auth_calls
+            or self.sync_run_count() != auth_runs
+        ):
+            raise ValueError('Overdue auth failure did not stay waiting across reopen and timer')
+        self.sync_captures.append(
+            {'scenario': 'automatic-auth-waiting', **self.synthetic_sync_capture('wide')}
+        )
+        final = self.latest_snapshot()
+        if self.history_digest() != digest or after != before or final != before:
             raise ValueError('Automatic repeat changed history/discovery or normalized facts')
         private_json(
             self.root / 'hourly-auto-sync.json',
@@ -1339,14 +1365,66 @@ class HistoryRun(OrdinaryRun):
                 'waiting': waiting,
                 'overdueAdmissions': 1,
                 'cancelled': cancelled,
-                'failed': failed,
+                'retry': retry,
+                'auth': auth,
                 'dataBefore': before,
-                'dataAfter': after,
+                'dataAfter': final,
                 'historyBytesPreserved': True,
-                'dueControl': 'stopped settled latest aged; cancelled checkpoints authored on actual completed history',
+                'dueControl': 'authored stopped latest timestamps/failures on actual completed history',
                 'limits': 'authored loopback service; no private Garmin or installed-app proof',
             },
         )
+
+    def network_auto_sync_retry(self):
+        calls, runs, digest = synthetic_calls(self), self.sync_run_count(), self.history_digest()
+        prepare_auto_sync_checkpoint(self, latest='network-scheduled')
+        self.start(self.binary)
+        self.command({'type': 'click', 'target': 'Sync'})
+        self.wait_sync(lambda value: value['failed'] and value['startEnabled'], 15)
+        scheduled = self.summary()
+        if (
+            scheduled['stopReason'] != 'network'
+            or scheduled['autoSyncState'] != 'scheduled'
+            or not scheduled['autoSyncRetry']
+            or scheduled['autoSyncDue']
+        ):
+            raise ValueError('Fresh network failure did not schedule an hourly retry')
+        for preset in ('wide', 'narrow'):
+            self.command({'type': 'setViewport', 'preset': preset})
+            self.sync_captures.append(
+                {
+                    'scenario': f'automatic-network-retry-{preset}',
+                    **self.synthetic_sync_capture(preset),
+                }
+            )
+        if synthetic_calls(self) != calls or self.sync_run_count() != runs:
+            raise ValueError('Network retry ran before its hourly slot')
+        self.stop()
+        prepare_auto_sync_checkpoint(self, latest='network-overdue')
+        self.start(self.binary)
+        restored = self.wait_auto_result('settled')
+        after_calls = synthetic_calls(self)
+        if (
+            after_calls.get('activity-list', 0) != calls.get('activity-list', 0) + 1
+            or self.sync_run_count() != runs + 1
+            or restored['autoSyncState'] != 'scheduled'
+            or restored['autoSyncRetry']
+            or restored['autoSyncDue']
+            or self.history_digest() != digest
+        ):
+            raise ValueError('Expected exactly one overdue latest retry and restored cadence')
+        self.stop()
+        self.start(self.binary)
+        time.sleep(31)
+        if synthetic_calls(self) != after_calls or self.sync_run_count() != runs + 1:
+            raise ValueError('Reopen or timer replayed the recovered network failure')
+        self.command({'type': 'setViewport', 'preset': 'wide'})
+        self.command({'type': 'click', 'target': 'Sync'})
+        self.wait_sync(lambda value: value['completed'] and value['startEnabled'], 15)
+        self.sync_captures.append(
+            {'scenario': 'automatic-network-recovered', **self.synthetic_sync_capture('wide')}
+        )
+        return {'scheduled': scheduled, 'restored': restored, 'admissions': 1}
 
     def paused_history_auto_sync_waiting(self, before):
         digest, runs, calls = self.history_digest(), self.sync_run_count(), synthetic_calls(self)

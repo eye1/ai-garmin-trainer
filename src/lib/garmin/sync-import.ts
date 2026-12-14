@@ -1155,18 +1155,21 @@ export function createGarminImports({
       if (
         !current ||
         current.outcome === "settled" ||
-        current.outcome === "running"
+        current.outcome === "running" ||
+        current.updatedAt === attempt.failedAt
       ) {
-        const progress =
+        const failureClass = historyFailureClass(error);
+        const currentAttempt =
           current &&
-          Date.parse(current.updatedAt) >= Date.parse(attempt.attemptedAt)
-            ? current
-            : {
-                detailsAttempted: 0,
-                detailsProcessed: 0,
-                detailsFailed: 0,
-                detailsRemaining: store.listActivityIdsNeedingDetail().length,
-              };
+          Date.parse(current.updatedAt) >= Date.parse(attempt.attemptedAt);
+        const progress = currentAttempt
+          ? current
+          : {
+              detailsAttempted: 0,
+              detailsProcessed: 0,
+              detailsFailed: 0,
+              detailsRemaining: store.listActivityIdsNeedingDetail().length,
+            };
         store.saveCheckpoints([
           [
             SYNC_CHECKPOINT,
@@ -1176,7 +1179,12 @@ export function createGarminImports({
               intent: "latest",
               outcome: "failed",
               updatedAt: clock().toISOString(),
-              stopReason: "connector",
+              stopReason:
+                cancelled() || (currentAttempt && cancelRequested)
+                  ? "cancelled"
+                  : failureClass === "timeout"
+                    ? "request-timeout"
+                    : failureClass,
             } satisfies SyncOperation),
           ],
         ]);

@@ -297,7 +297,7 @@ class HistorySmokeContracts(unittest.TestCase):
         from types import SimpleNamespace
         from unittest.mock import Mock
         from history_fixture import SYNTHETIC_KEY
-        from history_smoke import prepare_overdue_auto_sync
+        from history_smoke import prepare_auto_sync_checkpoint
 
         (self.destination / 'config').mkdir(mode=0o700)
         settings = self.destination / 'config/settings-v3.json'
@@ -325,6 +325,10 @@ class HistorySmokeContracts(unittest.TestCase):
                 'insert into sync_checkpoint values (?,?)',
                 [
                     ('garmin_sync_v1', json.dumps(operation)),
+                    (
+                        'garmin_latest_v1',
+                        json.dumps({'outcome': 'settled', 'updatedAt': operation['updatedAt']}),
+                    ),
                     ('garmin_history_v1', json.dumps(history)),
                     ('garmin_discovery_v1', json.dumps(discovery)),
                 ],
@@ -338,7 +342,7 @@ class HistorySmokeContracts(unittest.TestCase):
             config={'port': 1},
             fixture=object(),
         )
-        prepare_overdue_auto_sync(run)
+        prepare_auto_sync_checkpoint(run)
         with sqlite3.connect(database) as db:
             rows = dict(db.execute('select key,value from sync_checkpoint'))
         aged = json.loads(rows['garmin_sync_v1'])
@@ -351,10 +355,10 @@ class HistorySmokeContracts(unittest.TestCase):
         before = database.read_bytes()
         for pause in ('unsupported', 'complete'):
             with self.assertRaises(ValueError):
-                prepare_overdue_auto_sync(run, pause=pause)
+                prepare_auto_sync_checkpoint(run, pause=pause)
             self.assertEqual(database.read_bytes(), before)
         for pause in ('remaining', 'complete'):
-            prepare_overdue_auto_sync(run, pause=pause)
+            prepare_auto_sync_checkpoint(run, pause=pause)
             with sqlite3.connect(database) as db:
                 rows = dict(db.execute('select key,value from sync_checkpoint'))
             self.assertEqual(
@@ -373,17 +377,34 @@ class HistorySmokeContracts(unittest.TestCase):
                 },
             )
         before = database.read_bytes()
+        with self.assertRaises(ValueError):
+            prepare_auto_sync_checkpoint(run, latest='network-overdue')
+        self.assertEqual(database.read_bytes(), before)
+        prepare_auto_sync_checkpoint(run, latest='network-scheduled')
+        with sqlite3.connect(database) as db:
+            scheduled = dict(db.execute('select key,value from sync_checkpoint'))
+        prepare_auto_sync_checkpoint(run, latest='network-overdue')
+        with sqlite3.connect(database) as db:
+            overdue = dict(db.execute('select key,value from sync_checkpoint'))
+        failed = json.loads(overdue['garmin_sync_v1'])
+        self.assertEqual(failed['stopReason'], 'network')
+        self.assertEqual(failed['outcome'], 'failed')
+        self.assertLess(failed['updatedAt'], json.loads(scheduled['garmin_sync_v1'])['updatedAt'])
+        self.assertEqual(json.loads(overdue['garmin_latest_v1'])['updatedAt'], failed['updatedAt'])
+        for key in ('garmin_history_v1', 'garmin_discovery_v1'):
+            self.assertEqual(overdue[key], rows[key])
+        before = database.read_bytes()
         run.child = object()
         with self.assertRaises(ValueError):
-            prepare_overdue_auto_sync(run)
+            prepare_auto_sync_checkpoint(run, latest='network-overdue')
         run.child = None
         run.verify_settled.side_effect = RuntimeError('live owner')
         with self.assertRaises(RuntimeError):
-            prepare_overdue_auto_sync(run)
+            prepare_auto_sync_checkpoint(run, latest='network-overdue')
         run.verify_settled.side_effect = None
         settings.write_text(json.dumps({'keys': {}, 'fields': {}, 'garminApiKey': 'foreign-key'}))
         with self.assertRaises(ValueError):
-            prepare_overdue_auto_sync(run)
+            prepare_auto_sync_checkpoint(run, latest='network-overdue')
         self.assertEqual(database.read_bytes(), before)
 
     def test_mixed_presentation_seeds_only_stopped_owned_synthetic_closed_state(self):

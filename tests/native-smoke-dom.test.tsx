@@ -443,13 +443,14 @@ describe("native-installed rendered smoke boundary", () => {
       hour: "numeric",
       minute: "2-digit",
     }).format(new Date(dateTime));
-    const view = (status: React.ReactNode) => (
+    const view = (status: React.ReactNode, work?: string) => (
       <div className="sync-view-active">
         <section className="sync-view-panel">
           <div className="sync-view-content">
             <section aria-labelledby="sync-action-heading">
               <h2 id="sync-action-heading">Run Garmin sync</h2>
               <p className="helper-text sync-auto-status">{status}</p>
+              {work && <p className="sync-work-status">{work}</p>}
             </section>
           </div>
         </section>
@@ -477,6 +478,37 @@ describe("native-installed rendered smoke boundary", () => {
         .visibility,
     ).toBe("visible");
     expect(getComputedStyle(screen.getByText(time)).visibility).toBe("hidden");
+    const retryNote =
+      "Connection unavailable. Saved progress is retained. Auto-sync will retry, or run Sync latest now.";
+    rerender(
+      view(
+        <>
+          <span>Auto-sync on · retry after</span>{" "}
+          <time dateTime={dateTime}>{time}</time>
+        </>,
+        retryNote,
+      ),
+    );
+    expect((await capture()).result.ok).toBe(true);
+    expect(
+      getComputedStyle(screen.getByText("Auto-sync on · retry after"))
+        .visibility,
+    ).toBe("visible");
+    expect(getComputedStyle(screen.getByText(time)).visibility).toBe("hidden");
+    expect(getComputedStyle(screen.getByText(retryNote)).visibility).toBe(
+      "visible",
+    );
+    rerender(view("Auto-sync on · retry due now", retryNote));
+    expect((await capture()).result.ok).toBe(true);
+    expect(
+      getComputedStyle(screen.getByText("Auto-sync on · retry due now"))
+        .visibility,
+    ).toBe("visible");
+    rerender(
+      view("Auto-sync on · retry due now", `${retryNote} private-canary`),
+    );
+    expect((await capture()).result.ok).toBe(false);
+    expect(document.getElementById("trainer-smoke-sanitizer")).toBeNull();
     rerender(view("Auto-sync waiting: private-canary"));
     expect((await capture()).result.ok).toBe(false);
     expect(document.getElementById("trainer-smoke-sanitizer")).toBeNull();
@@ -909,6 +941,25 @@ describe("native-installed rendered smoke boundary", () => {
       ).toBe("hidden");
       smoke.__trainerSmokeRestore();
       expect(help.parentElement!.scrollTop).toBe(30);
+      if (recovery === "network") {
+        const status = document.createElement("p");
+        status.className = "sync-auto-status";
+        status.textContent = "Auto-sync on · retry due now";
+        document
+          .querySelector('[aria-labelledby="sync-action-heading"]')!
+          .append(status);
+        expect(
+          (await command({ type: "captureView", view: "sync", preset: "wide" }))
+            .result.ok,
+        ).toBe(true);
+        expect(help.scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(help.parentElement!.scrollTop).toBe(30);
+        expect(getComputedStyle(help.querySelector("p")!).visibility).toBe(
+          "hidden",
+        );
+        expect(getComputedStyle(status).visibility).toBe("visible");
+        smoke.__trainerSmokeRestore();
+      }
       help.querySelector("p")!.textContent = "private-path-canary key rejected";
       expect(
         (await command({ type: "captureView", view: "sync", preset: "wide" }))

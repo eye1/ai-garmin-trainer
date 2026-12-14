@@ -124,17 +124,18 @@ export function SyncView({
           ? "network"
           : "connector";
   const recovery = syncRun.recovery ?? backendRecovery;
+  const autoSync = summaryKnown === false ? undefined : importSummary?.autoSync;
+  const retry =
+    !active && autoSync?.state === "scheduled" && autoSync.retry === true;
+  const savedWorkSummary =
+    summaryKnown !== false && operation && !savedDiscoveryFailure
+      ? formatSyncWork(operation, retry && operation.intent === "latest")
+      : undefined;
   const workSummary = operationInvalid
     ? "Saved sync state needs recovery. Preserve it; do not reset or replay."
-    : (syncRun.workSummary ??
-      (summaryKnown !== false && operation && !savedDiscoveryFailure
-        ? formatSyncWork({
-            ...operation,
-            detailsRemaining:
-              importSummary?.sync?.detailsRemaining ??
-              operation.detailsRemaining,
-          })
-        : undefined));
+    : retry
+      ? savedWorkSummary
+      : (syncRun.workSummary ?? savedWorkSummary);
   const currentMessage = active
     ? isSyncing
       ? (syncRun.phase ?? "Syncing…")
@@ -303,9 +304,9 @@ export function SyncView({
               {currentMessage}
             </p>
           ) : null}
-          {summaryKnown !== false && importSummary?.autoSync ? (
+          {autoSync ? (
             <p className="helper-text sync-auto-status">
-              {formatAutoSyncStatus(importSummary.autoSync)}
+              {formatAutoSyncStatus(autoSync)}
             </p>
           ) : null}
           {countSummary && (!active || isSyncing) ? (

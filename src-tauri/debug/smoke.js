@@ -4811,11 +4811,12 @@
     const lines = [...document.querySelectorAll(".sync-auto-status")].filter(
       visible,
     );
-    if (!lines.length) return;
+    if (!lines.length) return false;
     const [line] = lines;
     const fixed = [
       "Auto-sync off — turn on in Settings",
       "Auto-sync on · due now",
+      "Auto-sync on · retry due now",
       "Auto-sync waiting: Garmin key not configured",
       "Auto-sync waiting: history import not finished",
       "Auto-sync waiting: history needs recovery",
@@ -4829,14 +4830,16 @@
       throw Error("Unexpected Auto-sync status placement");
     if (!line.childElementCount && fixed.includes(line.textContent)) {
       line.setAttribute("data-smoke-reveal", "");
-      return;
+      return line.textContent === "Auto-sync on · retry due now";
     }
     const [label, time] = line.children;
     if (
       line.childElementCount !== 2 ||
       label.tagName !== "SPAN" ||
       label.childElementCount ||
-      label.textContent !== "Auto-sync on · next after" ||
+      !["Auto-sync on · next after", "Auto-sync on · retry after"].includes(
+        label.textContent,
+      ) ||
       time.tagName !== "TIME" ||
       time.childElementCount ||
       !visible(time) ||
@@ -4849,6 +4852,7 @@
     )
       throw Error("Unrecognized Auto-sync status");
     label.setAttribute("data-smoke-reveal", "");
+    return label.textContent === "Auto-sync on · retry after";
   }
 
   async function maskedView(command) {
@@ -5042,6 +5046,7 @@
         for (const next of [
           "Resolve the failure, refresh summary, then explicitly retry.",
           "Refresh summary, then explicitly sync or continue saved history.",
+          "Auto-sync will retry, or run Sync latest now.",
         ])
           safeStates.add(`${reason}. Saved progress is retained. ${next}`);
       }
@@ -5067,6 +5072,13 @@
           status.setAttribute("data-smoke-reveal", "");
           if (busyCue) cue.setAttribute("data-smoke-reveal", "");
         }
+      }
+      let retry;
+      try {
+        retry = revealAutoSyncStatus();
+      } catch (error) {
+        restore();
+        throw error;
       }
       const help = document.querySelector(
         '[aria-labelledby="sync-login-help-heading"]',
@@ -5096,30 +5108,31 @@
           restore();
           throw Error("Unrecognized connection guidance");
         }
-        for (let node = help.parentElement; node; node = node.parentElement)
-          maskScroll.push([node, node.scrollLeft, node.scrollTop]);
-        help.scrollIntoView({
-          block: "center",
-          inline: "nearest",
-          behavior: "instant",
-        });
-        const rect = help.getBoundingClientRect();
-        if (
-          rect.width <= 0 ||
-          rect.height <= 0 ||
-          rect.left < 0 ||
-          rect.top < 0 ||
-          rect.right > innerWidth ||
-          rect.bottom > innerHeight
-        ) {
-          restore();
-          throw Error("Connection guidance outside viewport");
+        if (!retry) {
+          for (let node = help.parentElement; node; node = node.parentElement)
+            maskScroll.push([node, node.scrollLeft, node.scrollTop]);
+          help.scrollIntoView({
+            block: "center",
+            inline: "nearest",
+            behavior: "instant",
+          });
+          const rect = help.getBoundingClientRect();
+          if (
+            rect.width <= 0 ||
+            rect.height <= 0 ||
+            rect.left < 0 ||
+            rect.top < 0 ||
+            rect.right > innerWidth ||
+            rect.bottom > innerHeight
+          ) {
+            restore();
+            throw Error("Connection guidance outside viewport");
+          }
+          help.setAttribute("data-smoke-reveal", "");
+          for (const el of children) el.setAttribute("data-smoke-reveal", "");
         }
-        help.setAttribute("data-smoke-reveal", "");
-        for (const el of children) el.setAttribute("data-smoke-reveal", "");
       }
       try {
-        revealAutoSyncStatus();
         globalThis.__trainerCaptureMask.revealPath(
           document.querySelectorAll("[data-smoke-reveal]"),
           {
