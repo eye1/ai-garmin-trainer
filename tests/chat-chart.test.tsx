@@ -118,17 +118,106 @@ it("draws progress rows capped at full width while keeping real values and unkno
   expect(summary.textContent).toContain("Ascent: 900 m, no target");
 });
 
-it("falls back to the code block with a short note for an invalid chart", () => {
-  const source = '{"type":"pie","title":"Nope"}';
+it("renders known shares, a grouped Other, and an ungrouped text alternative", () => {
   const { container } = renderChat(
-    `Before\n\n\`\`\`chart\n${source}\n\`\`\`\n\nAfter`,
+    fence({
+      type: "donut",
+      title: "Calories by activity",
+      unit: "kcal",
+      slices: [
+        { label: "Hiking", value: 75 },
+        { label: "Snowboarding", value: 22.5 },
+        { label: "Walking", value: 2 },
+        { label: "Cycling", value: 0.5 },
+        { label: "Swimming", value: 0 },
+        { label: "Mountaineering", value: null },
+      ],
+      note: "One activity type has no calorie estimate.",
+    }),
   );
-  expect(screen.queryByRole("figure")).toBeNull();
-  expect(screen.getByText("Chart unavailable")).toBeTruthy();
-  expect(container.querySelector("pre code")!.textContent).toBe(source);
-  expect(screen.getByText("Before")).toBeTruthy();
-  expect(screen.getByText("After")).toBeTruthy();
+  const chart = screen.getByRole("figure", {
+    name: "Calories by activity chart",
+  });
+  const center = chart.querySelector(".chat-chart-donut-total")!;
+  expect(center.textContent).toBe("100 kcaltotal");
+  const rows = chart.querySelectorAll(".chat-chart-donut-legend li");
+  expect(
+    [...rows].map((row) => [
+      row.querySelector("span")?.textContent,
+      row.querySelector("strong")?.textContent,
+    ]),
+  ).toEqual([
+    ["Hiking", "75 kcal · 75%"],
+    ["Snowboarding", "22.5 kcal · 22.5%"],
+    ["Other (2 types)", "2.5 kcal · 2.5%"],
+    ["Swimming", "0 kcal · 0%"],
+    ["Mountaineering", "unknown"],
+  ]);
+  expect(
+    [...container.querySelectorAll(".recharts-pie-sector path")].map((path) =>
+      path.getAttribute("fill"),
+    ),
+  ).toEqual(["var(--chart-1)", "var(--chart-2)", "var(--faint)"]);
+  const summary = document.getElementById(
+    chart.getAttribute("aria-describedby")!,
+  )!;
+  expect(
+    within(summary)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual([
+    "total: 100 kcal",
+    "Hiking: 75 kcal · 75%",
+    "Snowboarding: 22.5 kcal · 22.5%",
+    "Walking: 2 kcal · 2%",
+    "Cycling: 0.5 kcal · 0.5%",
+    "Swimming: 0 kcal · 0%",
+    "Mountaineering: unknown",
+  ]);
+  expect(
+    within(chart).getByText("One activity type has no calorie estimate."),
+  ).toBeTruthy();
 });
+
+it("keeps at most six donut segments even when all shares exceed 3%", () => {
+  const { container } = renderChat(
+    fence({
+      type: "donut",
+      title: "Even split",
+      centerLabel: "recorded",
+      slices: Array.from({ length: 8 }, (_, index) => ({
+        label: `Type ${index + 1}`,
+        value: 50,
+      })),
+    }),
+  );
+  expect(container.querySelectorAll(".recharts-pie-sector path")).toHaveLength(
+    6,
+  );
+  const legend = container.querySelector(".chat-chart-donut-legend")!;
+  expect(
+    within(legend as HTMLElement).getByText("Other (3 types)"),
+  ).toBeTruthy();
+  expect(within(legend as HTMLElement).getByText("150 · 37.5%")).toBeTruthy();
+  expect(screen.getByText("recorded", { exact: true })).toBeTruthy();
+});
+
+it.each([
+  '{"type":"pie","title":"Nope"}',
+  '{"type":"donut","title":"Nope","slices":[{"label":"Missing","value":null}]}',
+])(
+  "falls back to the code block with a short note for an invalid chart (%s)",
+  (source) => {
+    const { container } = renderChat(
+      `Before\n\n\`\`\`chart\n${source}\n\`\`\`\n\nAfter`,
+    );
+    expect(screen.queryByRole("figure")).toBeNull();
+    expect(screen.getByText("Chart unavailable")).toBeTruthy();
+    expect(container.querySelector("pre code")!.textContent).toBe(source);
+    expect(screen.getByText("Before")).toBeTruthy();
+    expect(screen.getByText("After")).toBeTruthy();
+  },
+);
 
 it("keeps an unfinished streaming chart fence as plain code", () => {
   const partial = '```chart\n{"type":"bar","title":"Weekly';

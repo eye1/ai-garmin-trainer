@@ -59,12 +59,27 @@ it("keeps partial-data guidance without a model-authored certificate or repair",
   }
 });
 
-it("teaches the optional chart fence in both answer paths without weakening unknown-value disclosure", () => {
+it("prefers charts in both answer paths without weakening unknown-value disclosure", () => {
   for (const instructions of [
     buildPlannerInstructions("base", "evidence"),
     buildFinalSynthesisInstructions("base", "evidence"),
   ]) {
+    expect(instructions).toContain("default to a chart plus short prose");
+    expect(instructions).toContain(
+      "Use a table only on request or for lookups with several attributes per row",
+    );
+    expect(instructions).toContain(
+      "do not repeat the same numbers in a table and a chart",
+    );
     expect(instructions).toContain("```chart fence");
+    expect(instructions).toContain("donut for shares of one total");
+    expect(instructions).toContain("bar for category comparisons");
+    expect(instructions).toContain("line or area for trends over time");
+    expect(instructions).toContain(
+      "stacked bar or area for composition over time",
+    );
+    expect(instructions).toContain("progress for actual against target");
+    expect(instructions).toContain('"type":"donut"');
     expect(instructions).toContain('"type":"progress"');
     expect(instructions).toContain("unknown is null, never 0");
     expect(instructions).toContain(
