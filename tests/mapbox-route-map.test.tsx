@@ -10,8 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildActivityDashboardRoute } from "../src/lib/analytics/activity-dashboard-calculations";
 import { routeMetricScale } from "../src/lib/analytics/route-metric-colour";
 import {
-  MAPBOX_FALLBACK_NOTE,
-  mapboxErrorReason,
+  classifyMapboxFailure,
   mapboxLineGradient,
   mapboxMarkers,
   mapboxPosition,
@@ -41,10 +40,12 @@ class FakeMap {
     this.sources.clear();
   });
   easeTo = vi.fn();
+  addControl = vi.fn();
   fitBounds = vi.fn();
   cameraForBounds = vi.fn(() => ({ zoom: 12, center: [14, 46] }));
   zoomIn = vi.fn();
   zoomOut = vi.fn();
+  triggerRepaint = vi.fn();
   setPaintProperty = vi.fn();
   constructor(readonly options: Record<string, unknown>) {
     FakeMap.instances.push(this);
@@ -53,9 +54,20 @@ class FakeMap {
     this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]);
   }
   once(event: string, handler: Handler) {
-    this.on(event, handler);
+    const once = (payload: unknown) => {
+      this.off(event, once);
+      handler(payload);
+    };
+    this.on(event, once);
   }
-  off() {}
+  off(event: string, handler: Handler) {
+    this.handlers.set(
+      event,
+      (this.handlers.get(event) ?? []).filter(
+        (listener) => listener !== handler,
+      ),
+    );
+  }
   emit(event: string, payload: unknown = {}) {
     if (event === "style.load") this.styleLoading = false;
     for (const handler of this.handlers.get(event) ?? []) handler(payload);
@@ -69,6 +81,8 @@ class FakeMap {
   getSource(id: string) {
     return this.sources.get(id);
   }
+  removeSource = vi.fn((id: string) => this.sources.delete(id));
+  isSourceLoaded = vi.fn(() => true);
   addLayer(layer: Record<string, unknown>) {
     this.layers.set(layer.id as string, layer);
   }
@@ -137,6 +151,12 @@ function installScriptLoader() {
             accessToken: "",
             supported: () => supported,
             Map: FakeMap,
+            NavigationControl: class {
+              constructor(readonly options: object) {}
+            },
+            AttributionControl: class {
+              constructor(readonly options: object) {}
+            },
           };
         node.dispatchEvent(new Event(scriptOutcome));
       });
@@ -167,6 +187,34 @@ async function renderExpanded(configured = true) {
 function attribution() {
   return document.querySelector(".route-map-attribution")?.textContent ?? "";
 }
+
+function mapStatus() {
+  return document.querySelector(".route-map-status")?.textContent ?? "";
+}
+
+function viewButton(mode: "2D" | "3D") {
+  return screen.getByRole<HTMLButtonElement>("button", { name: mode });
+}
+
+function selectStyle(style: string) {
+  fireEvent.change(screen.getByLabelText("Map style"), {
+    target: { value: style },
+  });
+}
+
+const DEM_429 = {
+  sourceId: "trainer-dem",
+  source: { type: "raster-dem" },
+  tile: {},
+  error: { status: 429 },
+};
+const SATELLITE_429 = {
+  error: {
+    status: 429,
+    url: `https://api.mapbox.com/v4/mapbox.satellite/9/7/8.webp?access_token=${PUBLIC_TOKEN}`,
+  },
+};
+const GENERIC_NOTE = "Mapbox unavailable; showing standard map.";
 
 beforeEach(() => {
   vi.resetModules();
@@ -239,13 +287,80 @@ describe("Mapbox layer helpers", () => {
     expect(mapboxSelection(route.points, null).features).toHaveLength(0);
   });
 
-  it("classifies authorisation and quota errors only", () => {
-    expect(mapboxErrorReason({ error: { status: 401 } })).toBe("auth");
-    expect(mapboxErrorReason({ error: { status: 403 } })).toBe("auth");
-    expect(mapboxErrorReason({ error: { status: 429 } })).toBe("quota");
-    expect(mapboxErrorReason({ error: { status: 404 } })).toBeNull();
-    expect(mapboxErrorReason({ error: new Error("tile") })).toBeNull();
-  });
+  it.each([
+    [DEM_429, { kind: "terrain", reason: "quota" }],
+    [
+      {
+        error: {
+          status: 503,
+          url: "https://api.mapbox.com/v4/mapbox.mapbox-terrain-dem-v1.json",
+        },
+      },
+      { kind: "terrain", reason: "unavailable" },
+    ],
+    [SATELLITE_429, { kind: "imagery", reason: "quota" }],
+    [
+      {
+        sourceId: "satellite",
+        source: { url: "mapbox://mapbox.satellite", type: "raster" },
+        error: new Error("network"),
+      },
+      { kind: "imagery", reason: "unavailable" },
+    ],
+    [
+      { ...DEM_429, error: { status: 401 } },
+      { kind: "fallback", reason: "auth" },
+    ],
+    [
+      { ...SATELLITE_429, error: { ...SATELLITE_429.error, status: 403 } },
+      { kind: "fallback", reason: "auth" },
+    ],
+    [{ source: { type: "raster" }, tile: {}, error: { status: 429 } }, null],
+    [
+      { source: { type: "vector" }, error: { status: 503 } },
+      { kind: "fallback", reason: "basemap" },
+    ],
+    [{ source: { type: "vector" }, tile: {}, error: { status: 503 } }, null],
+    [
+      { source: { type: "vector" }, tile: {}, error: { status: 429 } },
+      { kind: "fallback", reason: "quota" },
+    ],
+    [
+      {
+        error: {
+          status: 404,
+          url: "https://api.mapbox.com/styles/v1/mapbox/dark-v11",
+        },
+      },
+      { kind: "fallback", reason: "basemap" },
+    ],
+    [{ error: { status: 429 } }, { kind: "fallback", reason: "quota" }],
+    [
+      {
+        error: {
+          status: 429,
+          url: "https://api.mapbox.com/fonts/v1/mapbox/font/0.pbf",
+        },
+      },
+      null,
+    ],
+    [{ error: { status: 404 } }, null],
+    [{ error: new Error("tile") }, null],
+    [
+      {
+        error: {
+          status: 429,
+          url: "https://api.mapbox.com.example/v4/mapbox.satellite/1/1/1.jpg",
+        },
+      },
+      { kind: "fallback", reason: "quota" },
+    ],
+  ])(
+    "classifies pinned-SDK resource context without returning raw metadata (%#)",
+    (event, expected) => {
+      expect(classifyMapboxFailure(event)).toEqual(expected);
+    },
+  );
 });
 
 describe("Mapbox view and fallback", () => {
@@ -255,7 +370,7 @@ describe("Mapbox view and fallback", () => {
     expect(document.head.querySelector("script")).toBeNull();
     expect(FakeMap.instances).toHaveLength(0);
     expect(attribution()).toMatch(/OpenTopoMap/);
-    expect(attribution()).not.toContain(MAPBOX_FALLBACK_NOTE);
+    expect(mapStatus()).toBe("");
     expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toEqual([
       "/api/route-map/mapbox-token",
     ]);
@@ -285,6 +400,20 @@ describe("Mapbox view and fallback", () => {
     expect(map.options.accessToken).toBe(PUBLIC_TOKEN);
     expect(map.options.style).toBe("mapbox://styles/mapbox/outdoors-v12");
     expect(map.options.pitch).toBe(50);
+    expect(map.options.locale).toEqual({
+      "NavigationControl.ResetBearing": "Reset map north",
+    });
+    expect(map.addControl).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: { showCompass: true, showZoom: false },
+      }),
+      "top-right",
+    );
+    expect(map.addControl).toHaveBeenCalledWith(
+      expect.objectContaining({ options: { compact: false } }),
+      "bottom-right",
+    );
+    expect(map.options.attributionControl).toBe(false);
     expect(document.querySelector(".route-map-svg")).toBeTruthy();
     expect(document.querySelector(".route-map-mapbox.is-ready")).toBeNull();
     act(() => {
@@ -307,7 +436,10 @@ describe("Mapbox view and fallback", () => {
     });
     expect(document.querySelector(".route-map-mapbox.is-ready")).toBeTruthy();
     expect(attribution()).toMatch(/Mapbox/);
-    expect(attribution()).toMatch(/route area and your IP/);
+    expect(attribution()).toMatch(
+      /your token and IP; requests may reveal the route area/,
+    );
+    expect(screen.getByText("Right-drag to rotate and tilt")).toBeTruthy();
     expect(document.body.textContent).not.toContain(PUBLIC_TOKEN);
     fireEvent.click(screen.getByRole("button", { name: "2D" }));
     expect(map.setTerrain).toHaveBeenLastCalledWith(null);
@@ -353,13 +485,16 @@ describe("Mapbox view and fallback", () => {
       screen.getByRole("button", { name: "Reset route map view" }),
     );
     expect(map.easeTo).toHaveBeenLastCalledWith(
-      expect.objectContaining({ duration: 600 }),
+      expect.objectContaining({ bearing: 0, pitch: 50, duration: 600 }),
     );
   });
 
-  async function expectFallback() {
-    expect(attribution()).toContain(MAPBOX_FALLBACK_NOTE);
-    expect(attribution().split(MAPBOX_FALLBACK_NOTE)).toHaveLength(2);
+  function expectFallback(note = GENERIC_NOTE) {
+    expect(mapStatus()).toBe(note);
+    expect(
+      document.querySelectorAll('[data-mapbox-status="fallback"]'),
+    ).toHaveLength(1);
+    expect(attribution()).not.toContain(note);
     expect(attribution()).toMatch(/OpenTopoMap/);
     expect(document.querySelector(".route-map-svg")).toBeTruthy();
     expect(document.querySelector(".route-map-mapbox")).toBeNull();
@@ -376,30 +511,208 @@ describe("Mapbox view and fallback", () => {
   ])("falls back on %s without a map", async (_name, arrange) => {
     arrange();
     await renderExpanded();
-    await expectFallback();
+    expectFallback();
     expect(FakeMap.instances).toHaveLength(0);
   });
 
   it.each([
-    ["401", { error: { status: 401 } }],
-    ["403", { error: { status: 403 } }],
-    ["429", { error: { status: 429 } }],
-  ])(
-    "falls back on a %s map error and removes the map",
-    async (_name, event) => {
-      await renderExpanded();
-      const [map] = FakeMap.instances;
-      act(() => map.emit("error", event));
-      await expectFallback();
-      expect(map.removed).toBe(true);
-    },
-  );
+    [
+      "401",
+      { ...DEM_429, error: { status: 401 } },
+      "Mapbox token refused; showing standard map.",
+    ],
+    [
+      "403",
+      { error: { status: 403 } },
+      "Mapbox token refused; showing standard map.",
+    ],
+    [
+      "429",
+      { error: { status: 429 } },
+      "Mapbox rate limit; showing standard map.",
+    ],
+    [
+      "style 404",
+      {
+        error: {
+          status: 404,
+          url: "https://api.mapbox.com/styles/v1/mapbox/outdoors-v12",
+        },
+      },
+      GENERIC_NOTE,
+    ],
+    [
+      "vector metadata",
+      { source: { type: "vector" }, error: { status: 503 } },
+      GENERIC_NOTE,
+    ],
+  ])("falls back on %s and removes the map", async (_name, event, note) => {
+    await renderExpanded();
+    const [map] = FakeMap.instances;
+    act(() => map.emit("error", event));
+    expectFallback(note);
+    expect(map.removed).toBe(true);
+  });
+
+  it("shows a painted 2D route without load after a DEM limit and never restores the failing DEM", async () => {
+    let resize!: () => void;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    await renderExpanded();
+    const [map] = FakeMap.instances;
+    act(() => map.emit("style.load"));
+    expect(map.getSource("trainer-dem")).toBeTruthy();
+    await act(async () => {
+      map.emit("error", DEM_429);
+      map.emit("error", DEM_429);
+    });
+    map.isSourceLoaded.mockReturnValueOnce(false);
+    act(() => map.emit("render"));
+    expect(document.querySelector(".route-map-mapbox.is-ready")).toBeNull();
+    act(() => map.emit("render"));
+    expect(map.getLayer("trainer-route-casing")).toBeTruthy();
+    expect(map.getLayer("trainer-ends")).toBeTruthy();
+    expect(map.removeSource).toHaveBeenCalledExactlyOnceWith("trainer-dem");
+    expect(map.setTerrain).toHaveBeenLastCalledWith(null);
+    expect(mapStatus()).toBe("Mapbox 3D terrain rate-limited; showing 2D.");
+    expect(
+      screen.getByRole("region", { name: /^Mapbox 2D route map/ }),
+    ).toBeTruthy();
+    expect(viewButton("2D").getAttribute("aria-pressed")).toBe("true");
+    expect(viewButton("3D").disabled).toBe(true);
+    map.easeTo.mockClear();
+    act(() => map.emit("load"));
+    expect(map.easeTo).not.toHaveBeenCalled();
+    const terrainCalls = map.setTerrain.mock.calls.length;
+    fireEvent.click(viewButton("3D"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reset route map view" }),
+    );
+    expect(map.easeTo).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pitch: 0, bearing: 0, duration: 600 }),
+    );
+    act(() => resize());
+    expect(map.easeTo).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pitch: 0, bearing: 0, duration: 0 }),
+    );
+    selectStyle("light");
+    act(() => map.emit("style.load"));
+    expect(map.getSource("trainer-dem")).toBeUndefined();
+    expect(map.setTerrain.mock.calls.slice(terrainCalls)).toEqual([[null]]);
+    expect(viewButton("3D").disabled).toBe(true);
+    expect(attribution()).toContain("your token and IP");
+    expect(map.removed).toBe(false);
+  });
+
+  it("offers another style when Satellite imagery fails before style.load, preserving a separate terrain limit", async () => {
+    await renderExpanded();
+    const [map] = FakeMap.instances;
+    act(() => {
+      map.emit("style.load");
+      map.emit("load");
+    });
+    selectStyle("satellite");
+    act(() => {
+      map.emit("error", SATELLITE_429);
+      map.emit("style.load");
+    });
+    expect(mapStatus()).toBe(
+      "Satellite imagery rate-limited; try another style.",
+    );
+    expect(viewButton("3D").disabled).toBe(false);
+    expect(map.getLayer("trainer-route")).toBeTruthy();
+    await act(async () => map.emit("error", DEM_429));
+    expect(mapStatus()).toBe(
+      "Satellite imagery rate-limited; try another style. 3D terrain rate-limited.",
+    );
+    expect(attribution()).toContain("requests may reveal the route area");
+    expect(document.body.textContent).not.toContain(PUBLIC_TOKEN);
+    expect(map.setStyle).toHaveBeenCalledTimes(1);
+    selectStyle("outdoors");
+    act(() => {
+      map.emit("style.load");
+      map.emit("error", SATELLITE_429);
+    });
+    expect(mapStatus()).toBe("Mapbox 3D terrain rate-limited; showing 2D.");
+    expect(map.getLayer("trainer-route")).toBeTruthy();
+    expect(map.removed).toBe(false);
+  });
+
+  it("makes Satellite usable on a fresh opening even when imagery blocks load", async () => {
+    await renderExpanded();
+    const [map] = FakeMap.instances;
+    act(() => {
+      map.emit("style.load");
+      map.emit("load");
+    });
+    selectStyle("satellite");
+    await act(async () => {
+      window.dispatchEvent(new Event("trainer-live-settings-applied"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const next = FakeMap.instances[1];
+    act(() => {
+      next.emit("error", SATELLITE_429);
+      next.emit("style.load");
+    });
+    expect(next.triggerRepaint).toHaveBeenCalledOnce();
+    act(() => next.emit("render"));
+    expect(
+      screen.getByRole("region", { name: /Satellite style/ }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText<HTMLSelectElement>("Map style").disabled).toBe(
+      false,
+    );
+    expect(next.getLayer("trainer-route")).toBeTruthy();
+    expect(mapStatus()).toMatch(/Satellite imagery rate-limited/);
+  });
+
+  it("starts a new token generation with terrain available and ignores the removed map's callbacks", async () => {
+    await renderExpanded();
+    const [map] = FakeMap.instances;
+    act(() => {
+      map.emit("style.load");
+      map.emit("load");
+    });
+    await act(async () => map.emit("error", DEM_429));
+    expect(viewButton("3D").disabled).toBe(true);
+    await act(async () => {
+      window.dispatchEvent(new Event("trainer-live-settings-applied"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const next = FakeMap.instances[1];
+    act(() => {
+      map.emit("error", { error: { status: 401 } });
+      map.emit("style.load");
+      next.emit("style.load");
+      next.emit("load");
+    });
+    expect(map.removed).toBe(true);
+    expect(next.removed).toBe(false);
+    expect(viewButton("3D").disabled).toBe(false);
+    expect(viewButton("3D").getAttribute("aria-pressed")).toBe("true");
+    expect(mapStatus()).toBe("");
+  });
 
   it("keeps the Mapbox map on unrelated tile errors", async () => {
     await renderExpanded();
     const [map] = FakeMap.instances;
     act(() => {
-      map.emit("error", { error: { status: 404 } });
+      map.emit("error", {
+        source: { type: "raster" },
+        tile: {},
+        error: { status: 429 },
+      });
+      map.emit("error", { tile: {}, error: { status: 404 } });
       map.emit("style.load");
       map.emit("load");
     });
@@ -416,7 +729,7 @@ describe("Mapbox view and fallback", () => {
     act(() => {
       map.canvas.dispatchEvent(new Event("webglcontextlost"));
     });
-    await expectFallback();
+    expectFallback();
   });
 
   it("falls back on a style-load timeout and does not retry in a loop", async () => {
@@ -434,12 +747,26 @@ describe("Mapbox view and fallback", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(25_000);
     });
-    await expectFallback();
+    expectFallback();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
     expect(document.head.querySelectorAll("script")).toHaveLength(0);
     expect(FakeMap.instances).toHaveLength(0);
+  });
+
+  it("falls back when a newly selected style never loads", async () => {
+    await renderExpanded();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const [map] = FakeMap.instances;
+    act(() => {
+      map.emit("style.load");
+      map.emit("load");
+    });
+    selectStyle("light");
+    await act(async () => vi.advanceTimersByTimeAsync(21_000));
+    expectFallback();
+    expect(map.removed).toBe(true);
   });
 
   it("does not fall back when the style loaded but drawing is paused", async () => {
@@ -461,7 +788,7 @@ describe("Mapbox view and fallback", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
-    expect(attribution()).not.toContain(MAPBOX_FALLBACK_NOTE);
+    expect(mapStatus()).toBe("");
     expect(document.querySelector(".route-map-svg")).toBeTruthy();
     act(() => map.emit("load"));
     expect(document.querySelector(".route-map-mapbox.is-ready")).toBeTruthy();
@@ -485,7 +812,7 @@ describe("Mapbox view and fallback", () => {
     });
     expect(FakeMap.instances[0].removed).toBe(true);
     expect(document.querySelector(".route-map-mapbox")).toBeNull();
-    expect(attribution()).not.toContain(MAPBOX_FALLBACK_NOTE);
+    expect(mapStatus()).toBe("");
   });
 });
 

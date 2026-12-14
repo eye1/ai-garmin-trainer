@@ -29,10 +29,33 @@ export const MAPBOX_TERRAIN_EXAGGERATION = 1.6;
 
 export const MAPBOX_3D_PITCH = 50;
 
-export const MAPBOX_FALLBACK_NOTE = "Mapbox unavailable; showing standard map.";
+export const MAPBOX_DEM_SOURCE = "trainer-dem";
+const TERRAIN_TILESET = "mapbox.mapbox-terrain-dem-v1";
+export const MAPBOX_DEM_URL = `mapbox://${TERRAIN_TILESET}`;
+const SATELLITE_TILESET = "mapbox.satellite";
 
 export type MapboxFallbackReason =
-  "token" | "sdk" | "webgl" | "auth" | "quota" | "timeout" | "context" | "init";
+  | "token"
+  | "sdk"
+  | "webgl"
+  | "auth"
+  | "quota"
+  | "basemap"
+  | "timeout"
+  | "context"
+  | "init";
+
+export type MapboxSourceLimit = "quota" | "unavailable";
+
+type MapboxFailure =
+  | { kind: "fallback"; reason: MapboxFallbackReason }
+  | { kind: "terrain" | "imagery"; reason: MapboxSourceLimit };
+
+export function mapboxFallbackNote(reason: MapboxFallbackReason) {
+  if (reason === "auth") return "Mapbox token refused; showing standard map.";
+  if (reason === "quota") return "Mapbox rate limit; showing standard map.";
+  return "Mapbox unavailable; showing standard map.";
+}
 
 type LonLatPoint = {
   lat: number;
@@ -226,16 +249,68 @@ export function mapboxSelection(
   };
 }
 
-export function mapboxErrorReason(event: unknown): MapboxFallbackReason | null {
-  const error =
-    event && typeof event === "object" && "error" in event
-      ? (event as { error?: unknown }).error
-      : null;
-  const status =
-    error && typeof error === "object" && "status" in error
-      ? (error as { status?: unknown }).status
-      : null;
-  if (status === 401 || status === 403) return "auth";
-  if (status === 429) return "quota";
+function fields(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function mapboxResourcePath(url: unknown) {
+  if (typeof url !== "string") return "";
+  try {
+    const parsed = new URL(url);
+    if (
+      parsed.protocol === "https:" &&
+      (parsed.hostname === "api.mapbox.com" ||
+        parsed.hostname.endsWith(".tiles.mapbox.com"))
+    )
+      return parsed.pathname;
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+function tilesetPath(path: string, tileset: string) {
+  return path === `/v4/${tileset}.json` || path.startsWith(`/v4/${tileset}/`);
+}
+
+export function classifyMapboxFailure(event: unknown): MapboxFailure | null {
+  const { error, sourceId, source: sourceData, tile } = fields(event);
+  const { status, url } = fields(error);
+  if (status === 401 || status === 403)
+    return { kind: "fallback", reason: "auth" };
+
+  const source = fields(sourceData);
+  const path = mapboxResourcePath(url);
+  const sourceLimit = status === 429 ? "quota" : "unavailable";
+  if (
+    sourceId === MAPBOX_DEM_SOURCE ||
+    (!sourceId && tilesetPath(path, TERRAIN_TILESET))
+  )
+    return { kind: "terrain", reason: sourceLimit };
+  if (
+    source.url === `mapbox://${SATELLITE_TILESET}` ||
+    tilesetPath(path, SATELLITE_TILESET)
+  )
+    return { kind: "imagery", reason: sourceLimit };
+  if (
+    source.type === "raster" ||
+    source.type === "raster-array" ||
+    source.type === "raster-dem"
+  )
+    return null;
+
+  const styleDocument = /^\/styles\/v1\/[^/]+\/[^/]+(?:\/draft)?$/.test(path);
+  const vector = source.type === "vector";
+  const vectorMetadata = vector && !tile;
+  if (styleDocument || vectorMetadata)
+    return { kind: "fallback", reason: status === 429 ? "quota" : "basemap" };
+  if (
+    status === 429 &&
+    (vector ||
+      (!tile && !path.startsWith("/fonts/") && !path.includes("/sprite")))
+  )
+    return { kind: "fallback", reason: "quota" };
   return null;
 }

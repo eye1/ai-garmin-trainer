@@ -1929,18 +1929,29 @@ th {
   display: block;
 }
 
-.route-map-frame > .route-map-mapbox.mapboxgl-map,
+.route-map-frame.is-mapbox > .route-map-svg {
+  visibility: hidden;
+}
+
 .route-map-frame > .route-map-mapbox {
   position: absolute;
   inset: 0;
   overflow: hidden;
   border-radius: 16px;
   opacity: 0;
+  pointer-events: none;
   transition: opacity 0.2s ease;
 }
 
-.route-map-mapbox.is-ready {
+.route-map-frame > .route-map-mapbox.is-ready {
+  background: #1d1b26;
   opacity: 1;
+  pointer-events: auto;
+}
+
+.route-map-mapbox .mapboxgl-ctrl-compass:focus-visible {
+  outline: 2px solid #14121b;
+  outline-offset: -3px;
 }
 
 .route-map-mapbox .mapboxgl-ctrl-bottom-left {
@@ -1949,6 +1960,18 @@ th {
 
 .route-map-mapbox .mapboxgl-ctrl-bottom-right {
   bottom: 64px;
+  max-width: calc(100% - 104px);
+}
+
+.route-map-mapbox .mapboxgl-ctrl.mapboxgl-ctrl-attrib {
+  padding: 2px 6px;
+  background: rgb(255 255 255 / 90%);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.route-map-mapbox .mapbox-improve-map {
+  white-space: nowrap;
 }
 
 .route-map-mapbox-controls {
@@ -1983,6 +2006,11 @@ th {
   bottom: calc(64px + 10px);
   left: 10px;
   pointer-events: none;
+}
+
+.route-map-mapbox.is-ready ~ .route-map-legend-slot {
+  top: 10px;
+  bottom: auto;
 }
 
 .route-map-legend {
@@ -2118,11 +2146,17 @@ th {
   opacity: 0.45;
 }
 
+.route-map-hint,
+.route-map-status,
 .route-map-attribution {
   margin: 0;
   color: var(--muted);
   font-size: 11px;
   line-height: 1.35;
+}
+
+.route-map-status {
+  color: var(--text);
 }
 
 .route-map-empty-state {

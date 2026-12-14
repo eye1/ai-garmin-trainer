@@ -70,6 +70,9 @@ pub enum RouteMetric {
 pub enum MapControl {
     TwoD,
     ThreeD,
+    Rotate,
+    North,
+    Fit,
     Outdoors,
     Standard,
     Satellite,
@@ -226,6 +229,9 @@ mod tests {
             json!({"action":"route-metric", "metric":"hr-zone"}),
             json!({"action":"route-metric-state", "metric":"plain"}),
             json!({"action":"map-control", "control":"three-d"}),
+            json!({"action":"map-control", "control":"rotate"}),
+            json!({"action":"map-control", "control":"north"}),
+            json!({"action":"map-control", "control":"fit"}),
             json!({"action":"map-control", "control":"satellite"}),
             json!({"action":"map-state", "expect":"fallback"}),
             json!({"action":"table", "table":"chat-answer", "axis":"column", "index":2}),
@@ -261,6 +267,7 @@ mod tests {
             json!({"action":"route-metric-state"}),
             json!({"action":"map-control", "control":"terrain"}),
             json!({"action":"map-control", "control":"dark", "token":"pk.x"}),
+            json!({"action":"map-control", "control":"rotate", "degrees":90}),
             json!({"action":"map-state", "expect":"token"}),
             json!({"action":"table", "table":"arbitrary", "axis":"column", "index":2}),
             json!({"action":"scroll", "region":"plan", "position":1.001}),
@@ -303,6 +310,11 @@ mod tests {
             assert!(ready.safe_result(&json!({"ok":true,"ready":true})));
             assert!(!ready.safe_result(&json!({"ok":true,"ready":true,"text":"leak"})));
         }
+        let rotate = Step::MapControl {
+            control: MapControl::Rotate,
+        };
+        assert!(rotate.safe_result(&json!({"ok":true})));
+        assert!(!rotate.safe_result(&json!({"ok":true,"bearing":22})));
         assert!(!Step::TotalMark {}.safe_result(&json!({"ok":true,"ready":true})));
         assert!(!Step::RouteMetric {
             metric: RouteMetric::Grade
