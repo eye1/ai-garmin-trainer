@@ -1,5 +1,7 @@
 "use client";
 import { type ReactNode } from "react";
+import { ChatChart } from "./chat-chart";
+import { parseChartSpec } from "./chat-chart-spec";
 
 function safeMarkdownHref(value: string): string | null {
   try {
@@ -131,7 +133,32 @@ function renderMarkdownTable(table: MarkdownTableBlock, keyPrefix: string) {
   );
 }
 
-export function AssistantContent({ content }: { content: string }) {
+function renderCodeBlock(code: string, key: string) {
+  return (
+    <pre key={key}>
+      <code>{code}</code>
+    </pre>
+  );
+}
+
+function renderChartBlock(source: string, key: string) {
+  const result = parseChartSpec(source);
+  if (result.ok) return <ChatChart key={key} spec={result.spec} />;
+  return (
+    <div key={key} className="chat-chart-fallback">
+      <p role="note">Chart unavailable</p>
+      {renderCodeBlock(source, `${key}-code`)}
+    </div>
+  );
+}
+
+export function AssistantContent({
+  content,
+  charts = false,
+}: {
+  content: string;
+  charts?: boolean;
+}) {
   const blocks: ReactNode[] = [];
   const lines = content.split(/\r?\n/);
   let paragraph: string[] = [];
@@ -141,6 +168,7 @@ export function AssistantContent({ content }: { content: string }) {
     items: string[];
   } | null = null;
   let codeLines: string[] | null = null;
+  let codeInfo = "";
 
   function flushParagraph() {
     if (!paragraph.length) return;
@@ -176,10 +204,12 @@ export function AssistantContent({ content }: { content: string }) {
     const line = lines[lineIndex];
     if (codeLines) {
       if (line.trim().startsWith("```")) {
+        const key = `code-${blocks.length}`;
+        const code = codeLines.join("\n");
         blocks.push(
-          <pre key={`code-${blocks.length}`}>
-            <code>{codeLines.join("\n")}</code>
-          </pre>,
+          charts && codeInfo === "chart"
+            ? renderChartBlock(code, key)
+            : renderCodeBlock(code, key),
         );
         codeLines = null;
       } else {
@@ -191,6 +221,7 @@ export function AssistantContent({ content }: { content: string }) {
       flushParagraph();
       flushList();
       codeLines = [];
+      codeInfo = line.trim().slice(3).trim();
       continue;
     }
     if (!line.trim()) {
@@ -233,11 +264,7 @@ export function AssistantContent({ content }: { content: string }) {
     paragraph.push(line.trim());
   }
   if (codeLines) {
-    blocks.push(
-      <pre key={`code-${blocks.length}`}>
-        <code>{codeLines.join("\n")}</code>
-      </pre>,
-    );
+    blocks.push(renderCodeBlock(codeLines.join("\n"), `code-${blocks.length}`));
   }
   flushParagraph();
   flushList();

@@ -496,7 +496,7 @@ export function ChatView({
                 <GarminSourceLabel />
               ) : null}
               {item.role === "assistant" ? (
-                <AssistantContent content={item.content} />
+                <AssistantContent content={item.content} charts />
               ) : (
                 <p>{item.content}</p>
               )}

@@ -59,6 +59,23 @@ it("keeps partial-data guidance without a model-authored certificate or repair",
   }
 });
 
+it("teaches the optional chart fence in both answer paths without weakening unknown-value disclosure", () => {
+  for (const instructions of [
+    buildPlannerInstructions("base", "evidence"),
+    buildFinalSynthesisInstructions("base", "evidence"),
+  ]) {
+    expect(instructions).toContain("```chart fence");
+    expect(instructions).toContain('"type":"progress"');
+    expect(instructions).toContain("unknown is null, never 0");
+    expect(instructions).toContain(
+      "gaps or partial coverage are still stated in prose",
+    );
+    expect(instructions).toContain(
+      "unavailable is not zero or complete coverage",
+    );
+  }
+});
+
 describe("canonical trainer instruction package", () => {
   it("composes bounded broad coaching and hiking-specialist base guidance", () => {
     expect(
