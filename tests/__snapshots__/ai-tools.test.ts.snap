@@ -1021,7 +1021,7 @@ exports[`trainer tool registry schemas > preserves every provider description an
     },
   },
   "saveWeeklyKpis": {
-    "description": "Save a focused structured commitment or assess/correct a saved set. For changes to live scoring use saveWeeklyDocuments with related kpiChanges and any changed recipes. Read the complete original/latest before editing, or the exact set before assessing; discover the latest established plan using latestPlanWeek/getKpiProgress.latestPlan when needed. Current/upcoming commitments and adaptations of the existing unreviewed previous week are writable, even after a KPI assessment; older commitments are read-only. Review-defined is provisional interpretation of a recorded legacy plan. Assessment setId=new binds an accompanying new set; for current achievement assess only the exact latestPlanSetId. Include each assessed item and one actual per track with cutoff and evidence. Keep conceptId, track key, kind and unit for the same measurement. Points are per measurement: each scored numeric track owns availablePoints and awardedPoints; never invent allocations or a point pool. Monitoring tracks omit points; qualifying tracks are conditions. Keep agreed pointsRule and requiresCondition unless changed by agreement; omission removes them. Exact-set reviewed awards win, including zero; unknown is not zero, and valid extra credit is not clamped. Use minimal structured inputs; add prose only to explain substitution, partial credit or uncertainty. This shares the weekly write limit and returns canonical weekTotals.",
+    "description": "Save a focused structured commitment or assess/correct a saved set. For changes to live scoring use saveWeeklyDocuments with related kpiChanges and any changed recipes. For agreed scorecard copy only, use presentation by itself on the exact latest set of the current, upcoming or unreviewed previous week after a complete prior read. It never changes measured units, scores or history or triggers a refresh. Read saved copy with getWeeklyKpis; never infer ascent credits from a track name or m unit. Read the complete original/latest before editing, or the exact set before assessing; discover the latest established plan using latestPlanWeek/getKpiProgress.latestPlan when needed. Current/upcoming commitments and adaptations of the existing unreviewed previous week are writable, even after a KPI assessment; older commitments are read-only. Review-defined is provisional interpretation of a recorded legacy plan. Assessment setId=new binds an accompanying new set; for current achievement assess only the exact latestPlanSetId. Include each assessed item and one actual per track with cutoff and evidence. Keep conceptId, track key, kind and unit for the same measurement. Points are per measurement: each scored numeric track owns availablePoints and awardedPoints; never invent allocations or a point pool. Monitoring tracks omit points; qualifying tracks are conditions. Keep agreed pointsRule and requiresCondition unless changed by agreement; omission removes them. Exact-set reviewed awards win, including zero; unknown is not zero, and valid extra credit is not clamped. Use minimal structured inputs; add prose only to explain substitution, partial credit or uncertainty. This shares the weekly write limit and returns canonical weekTotals.",
     "schema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -1450,6 +1450,75 @@ exports[`trainer tool registry schemas > preserves every provider description an
           "required": [
             "origin",
             "items",
+          ],
+          "type": "object",
+        },
+        "presentation": {
+          "additionalProperties": false,
+          "description": "Scorecard-only update for existing numeric tracks. Omit commitment and assessments. Copy exact track references from the read.",
+          "properties": {
+            "setId": {
+              "description": "Exact latestPlanSetId from the complete prior read of this week.",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$",
+              "type": "string",
+            },
+            "tracks": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "conceptId": {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$",
+                    "type": "string",
+                  },
+                  "explanation": {
+                    "anyOf": [
+                      {
+                        "maxLength": 140,
+                        "minLength": 1,
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                    "description": "One short plain-text sentence beneath this Goal; no line breaks or duplicated detail. Null clears; omit to keep.",
+                  },
+                  "itemId": {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$",
+                    "type": "string",
+                  },
+                  "trackKey": {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$",
+                    "type": "string",
+                  },
+                  "unitLabel": {
+                    "anyOf": [
+                      {
+                        "const": "ascent credits",
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                    "description": "Use only for an agreed blended ascent-credit metric stored in m, never for real metres. Null clears; omit to keep.",
+                  },
+                },
+                "required": [
+                  "itemId",
+                  "conceptId",
+                  "trackKey",
+                ],
+                "type": "object",
+              },
+              "maxItems": 36,
+              "minItems": 1,
+              "type": "array",
+            },
+          },
+          "required": [
+            "setId",
+            "tracks",
           ],
           "type": "object",
         },

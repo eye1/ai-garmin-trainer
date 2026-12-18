@@ -95,7 +95,9 @@ export function executeWeeklyTool(
       status: "succeeded",
       summary:
         input.toolName === "saveWeeklyKpis"
-          ? "Structured weekly KPI changes saved atomically; saved claims are not fresh Garmin verification."
+          ? input.input.presentation
+            ? "Weekly scorecard presentation saved; commitments, assessments and measurements were not changed."
+            : "Structured weekly KPI changes saved atomically; saved claims are not fresh Garmin verification."
           : input.toolName === "saveWeeklyDocuments"
             ? `Weekly bundle saved atomically: ${[...input.input.changes.map(({ weekStart, kind }) => `${kind} ${weekStart}`), ...(input.input.kpiChanges ?? []).map(({ weekStart }) => `KPIs ${weekStart}`)].join(", ")}.`
             : input.toolName === "getWeeklyKpis"

@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { GarminSourceLabel } from "./garmin-source-label";
 import type {
+  KpiPresentation,
   KpiRead,
   KpiTrack,
   KpiPointsProjection,
@@ -51,13 +52,13 @@ export function kpiTrackLabel(track: KpiTrack, tracks: KpiTrack[]): string {
     ? track.key.replaceAll("-", " ").replaceAll("_", " ")
     : track.unit;
 }
-export function kpiTarget(track: KpiTrack): string {
+export function kpiTarget(track: KpiTrack, displayUnit = track.unit): string {
   if (!track.target) return "—";
   const { comparator, value, upper } = track.target;
   const prefix = { "at-least": "≥ ", "at-most": "≤ ", equal: "", range: "" }[
     comparator
   ];
-  return `${prefix}${kpiValue(value, track.unit)}${upper === undefined ? "" : ` – ${kpiValue(upper, track.unit)}`}`;
+  return `${prefix}${kpiValue(value, displayUnit)}${upper === undefined ? "" : ` – ${kpiValue(upper, displayUnit)}`}`;
 }
 export function kpiActualStatus(
   point: NonNullable<ReturnType<typeof kpiActual>>,
@@ -197,6 +198,9 @@ export function WeeklyKpiScorecard({
 }) {
   const score = latestKpiScore(kpis);
   const { set, assessment } = score;
+  const presentation = kpis?.presentation;
+  const trackPresentation =
+    presentation?.setId === set?.id ? presentation?.tracks : undefined;
   const conditionOnly =
     set?.items.filter(
       (item) => !item.tracks.some((track) => track.kind === "numeric"),
@@ -308,6 +312,12 @@ export function WeeklyKpiScorecard({
                     ) : (
                       <TrackRow
                         row={row}
+                        presentation={trackPresentation?.find(
+                          (entry) =>
+                            entry.itemId === row.item.id &&
+                            entry.conceptId === row.item.conceptId &&
+                            entry.trackKey === row.track.key,
+                        )}
                         result={result(row.item)}
                         actual={kpiActual(kpis, row.item.conceptId, row.track)}
                         points={score.tracks.find(
@@ -376,10 +386,12 @@ function ExtraRows({
 
 function TrackRow({
   row,
+  presentation,
   result,
   actual,
   points,
 }: {
+  presentation: KpiPresentation["tracks"][number] | undefined;
   points: KpiPointsProjection["tracks"][number] | undefined;
   row: Extract<KpiRow, { kind: "track" }>;
   actual: ReturnType<typeof kpiActual>;
@@ -390,6 +402,7 @@ function TrackRow({
     | undefined;
 }) {
   const { item, track, tracks, available } = row;
+  const displayUnit = presentation?.unitLabel ?? track.unit;
   const legacyPool = kpiScoredUnits(item).some(
     (unit) => unit.trackKey === null,
   );
@@ -400,9 +413,12 @@ function TrackRow({
         {tracks.length > 1
           ? `${item.label} · ${kpiTrackLabel(track, tracks)}`
           : item.label}
+        {presentation?.explanation ? (
+          <small>{presentation.explanation}</small>
+        ) : null}
         {monitoring ? <small>Monitoring</small> : null}
       </th>
-      <td>{kpiTarget(track)}</td>
+      <td>{kpiTarget(track, displayUnit)}</td>
       <td>
         <div>
           {kpiValue(
@@ -410,7 +426,7 @@ function TrackRow({
               ? actual.value
               : result?.actuals.find((value) => value.trackKey === track.key)
                   ?.value,
-            track.unit,
+            displayUnit,
           )}
           {actual?.source === "measured" &&
           (actual.incomplete || actual.stale) ? (

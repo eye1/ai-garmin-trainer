@@ -186,20 +186,20 @@ export function createWeekly(
       status: "saved" as const,
     };
   }
-  function readKpis(weekStart: string, setId?: string): KpiRead {
+  function readKpis(
+    weekStart: string,
+    setId?: string,
+    includePresentation = true,
+  ): KpiRead {
     if (!validWeek(weekStart))
       throw new Rejection(
         "invalid_week",
         "weekStart",
         "must be a Monday in YYYY-MM-DD form",
       );
+    const state = store.readKpis(weekStart);
     const read: KpiRead = {
-      ...projectKpis(
-        weekStart,
-        store.readKpis(weekStart),
-        setId,
-        store.read(weekStart),
-      ),
+      ...projectKpis(weekStart, state, setId, store.read(weekStart)),
       measured: store.readMeasurements(weekStart),
     };
     const projected = { ...read, points: kpiPointsProjection(read) };
@@ -214,12 +214,18 @@ export function createWeekly(
       };
       return { ...incomplete, points: kpiPointsProjection(incomplete) };
     }
-    return projected;
+    const presentation =
+      includePresentation &&
+      read.complete &&
+      state?.presentations?.find(
+        (entry) => entry.setId === (setId ?? read.latestPlanSetId),
+      );
+    return presentation ? { ...projected, presentation } : projected;
   }
   function latestRead(weekStart: string) {
-    const header = readKpis(weekStart);
+    const header = readKpis(weekStart, undefined, false);
     return header.latestPlanSetId
-      ? readKpis(weekStart, header.latestPlanSetId)
+      ? readKpis(weekStart, header.latestPlanSetId, false)
       : { ...header, sets: [], assessments: [], availableSets: [] };
   }
   function progress(
@@ -430,6 +436,12 @@ export function createWeekly(
         "invalid_weekly_bundle",
         "kpiChanges",
         "a bundle needs at least one change, at most two KPI changes for distinct weeks, and at most two distinct weeks overall",
+      );
+    if (bundle && kpiChanges.some(({ presentation }) => presentation))
+      throw new Rejection(
+        "mixed_kpi_presentation_change",
+        "kpiChanges",
+        "save presentation on its own with saveWeeklyKpis",
       );
     validateChanges(changes, turn, kpiChanges.length > 0);
     return store.transaction(() => {

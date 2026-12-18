@@ -39,9 +39,6 @@ const outings = `with runs as (
 ), longest as (
   select * from eligible order by minutes desc,started_at,garmin_id limit 1
 )`;
-// The fixture has explicit UTC sample/split timestamps and trusted, complete file
-// floors. Only sample spans inside the measured run windows count. No stored
-// session-zone duration or inferred association with a lap enters this recipe.
 const splitHr = `with runs as (
   select a.garmin_id,s.split_key,unixepoch(s.start_time) as t0,unixepoch(s.end_time) as t1
   from activity a join activity_snow_split s using(garmin_id)
@@ -312,8 +309,6 @@ function seedActivities(week: string) {
   );
   const iso = (sec: number) =>
     new Date(epoch + 600000 + sec * 1000).toISOString();
-  // One 120-min outing wins by recorded timer; the lift's long timer and
-  // distance cannot win. HR uses independent measured windows (fixture scale).
   split.run(
     id("win"),
     "index:0",
@@ -366,8 +361,6 @@ function seedActivities(week: string) {
     [170, 115],
   ])
     samples.run(id("win"), sec, iso(sec!), bpm);
-  // Deliberately misleading session duration/zone totals; only file floors are
-  // used for snow. There are no laps or lap-to-split matches in this fixture.
   const zones = db.prepare(
     "insert into activity_hr_zone_time(garmin_id,zone,fetched_at,source,status,seconds,source_lower_bpm,source_total_seconds) values (?,?,1,'garmin_official_fit','available',?,?,?)",
   );
@@ -511,7 +504,7 @@ describe("verified weekly scoring edits", () => {
     const old = snapshot();
     const oldWeek = weekly.readKpis(previous);
     const priorHistory = store.readKpis(current)!;
-    onRun(() => expect(snapshot()).toEqual(old)); // neither window publishes during verification
+    onRun(() => expect(snapshot()).toEqual(old));
     const result = await save();
     expect(result).toMatchObject({
       status: "succeeded",

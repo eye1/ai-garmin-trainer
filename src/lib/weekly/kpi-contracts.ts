@@ -96,6 +96,25 @@ export type KpiAssessment = Omit<KpiAssessmentInput, "items"> & {
   revision: string;
   savedAt: string;
 };
+export const KPI_EXPLANATION_MAX_LENGTH = 140;
+export const ASCENT_CREDITS_LABEL = "ascent credits";
+
+type KpiTrackPresentation = {
+  itemId: string;
+  conceptId: string;
+  trackKey: string;
+  unitLabel?: typeof ASCENT_CREDITS_LABEL;
+  explanation?: string;
+};
+export type KpiPresentation = { setId: string; tracks: KpiTrackPresentation[] };
+type KpiPresentationChange = {
+  setId: string;
+  tracks: (Omit<KpiTrackPresentation, "unitLabel" | "explanation"> & {
+    unitLabel?: typeof ASCENT_CREDITS_LABEL | null;
+    explanation?: string | null;
+  })[];
+};
+
 export type WeeklyKpis = {
   revision: string;
   timeZone: string;
@@ -104,6 +123,7 @@ export type WeeklyKpis = {
   reviewDefinedId: string | null;
   sets: KpiSet[];
   assessments: KpiAssessment[];
+  presentations?: KpiPresentation[];
 };
 export type KpiRead = {
   weekStart: string;
@@ -118,6 +138,7 @@ export type KpiRead = {
   assessments: KpiAssessment[];
   availableSets: { id: string; origin: KpiSet["origin"]; savedAt: string }[];
   narrowToSetIds?: string[];
+  presentation?: KpiPresentation;
   measured?: KpiWeekMeasurements | null;
   points?: KpiPointsProjection;
 };
@@ -129,6 +150,7 @@ export type KpiChange = {
   weekStart: string;
   commitment?: KpiSetInput;
   assessments?: KpiAssessmentInput[];
+  presentation?: KpiPresentationChange;
 };
 export type KpiProgress = {
   from: string;
