@@ -264,6 +264,21 @@ function seedPresentationCase() {
   item.tracks[1].pointsRule = { kind: "proportional" };
   saved.assessments[1].items[0].actuals[0].value = 685.38;
   saved.assessments[1].items[0].actuals[1].awardedPoints = null;
+  saved.sets[1].items.push({
+    id: "distance",
+    conceptId: "distance",
+    label: "Weekly distance credit",
+    tracks: [
+      {
+        key: "distance",
+        kind: "numeric",
+        unit: "km",
+        meaning: "Weekly blended distance",
+        target: { comparator: "at-least", value: 30 },
+        availablePoints: null,
+      },
+    ],
+  });
   const store = createWeeklyStore(() => db);
   store.saveKpis(weekStart, saved);
   store.saveKpis("2026-11-02", saved);
@@ -299,13 +314,21 @@ function seedPresentationCase() {
     weekStart,
     presentation: {
       setId: saved.latestId!,
-      tracks: item.tracks.slice(0, 2).map((track) => ({
-        itemId: item.id,
-        conceptId: item.conceptId,
-        trackKey: track.key,
-        unitLabel: "ascent credits" as const,
-        explanation: `Short explanation for ${track.key}.`,
-      })),
+      tracks: [
+        ...item.tracks.slice(0, 2).map((track, i) => ({
+          itemId: item.id,
+          conceptId: item.conceptId,
+          trackKey: track.key,
+          unitLabel: i === 0 ? "ascent credits" : "credits",
+          explanation: `Short explanation for ${track.key}.`,
+        })),
+        {
+          itemId: "distance",
+          conceptId: "distance",
+          trackKey: "distance",
+          unitLabel: "  credits  ",
+        },
+      ],
     },
   };
   return { saved, store, input };
@@ -335,7 +358,11 @@ it("updates and clears exact track presentation through guarded saves without ch
     "succeeded",
   ]);
   const { revision, presentation, ...unchanged } = read();
-  expect(presentation).toEqual(input.presentation);
+  const [first, second, distance] = input.presentation.tracks;
+  expect(presentation).toEqual({
+    setId: input.presentation.setId,
+    tracks: [first, second, { ...distance, unitLabel: "credits" }],
+  });
   expect(revision).not.toBe(before.revision);
   expect(unchanged).toEqual({ ...before, revision: undefined });
   expect(
@@ -359,30 +386,32 @@ it("updates and clears exact track presentation through guarded saves without ch
         : entry,
     ),
   });
-  const [first, second] = input.presentation.tracks;
-  const update = {
-    weekStart,
-    presentation: {
-      setId: input.presentation.setId,
-      tracks: [
+  const update = (
+    ...tracks: NonNullable<KpiChange["presentation"]>["tracks"]
+  ) =>
+    executeTrainerTool(
+      {
+        toolName: "saveWeeklyKpis",
+        input: {
+          weekStart,
+          presentation: { setId: input.presentation.setId, tracks },
+        },
+        index: 0,
+        context: new TrainerToolExecutionContext(),
+        weeklyTurn: turn,
+        kpiSnapshots: [read()],
+      },
+      { weekly: app, measurements: { refresh } } as unknown as TrainerToolPorts,
+    );
+  expect(
+    (
+      await update(
         { ...first, unitLabel: undefined, explanation: "Revised." },
         { ...second, unitLabel: null, explanation: null },
-      ],
-    },
-  };
-  const step = await executeTrainerTool(
-    {
-      toolName: "saveWeeklyKpis",
-      input: update,
-      index: 0,
-      context: new TrainerToolExecutionContext(),
-      weeklyTurn: turn,
-      kpiSnapshots: [read()],
-    },
-    { weekly: app, measurements: { refresh } } as unknown as TrainerToolPorts,
-  );
-  expect(step.status).toBe("succeeded");
-  expect(refresh).not.toHaveBeenCalled();
+        { ...distance, unitLabel: false },
+      )
+    ).status,
+  ).toBe("succeeded");
   const reopened = createWeekly(
     store,
     () => now,
@@ -390,7 +419,80 @@ it("updates and clears exact track presentation through guarded saves without ch
   );
   expect(reopened.readKpis(weekStart).presentation?.tracks).toEqual([
     { ...first, explanation: "Revised." },
+    { ...distance, unitLabel: false },
   ]);
+  expect(
+    (
+      await update({
+        ...distance,
+        unitLabel: undefined,
+        explanation: "Keep hidden.",
+      })
+    ).status,
+  ).toBe("succeeded");
+  expect(read().presentation?.tracks.at(-1)).toEqual({
+    ...distance,
+    unitLabel: false,
+    explanation: "Keep hidden.",
+  });
+  expect((await update({ ...distance, unitLabel: null })).status).toBe(
+    "succeeded",
+  );
+  expect(read().presentation?.tracks.at(-1)).toEqual({
+    itemId: distance.itemId,
+    conceptId: distance.conceptId,
+    trackKey: distance.trackKey,
+    explanation: "Keep hidden.",
+  });
+  expect(refresh).not.toHaveBeenCalled();
+});
+
+it.each([
+  "",
+  "   ",
+  "x".repeat(33),
+  "line\nbreak",
+  "a\u2028b",
+  "a\u2029b",
+  "a\u0085b",
+  "credits\t",
+  "\u0000x",
+  true,
+])(
+  "rejects invalid suffix %j at both the tool schema and save boundary",
+  (unitLabel) => {
+    const { saved, store, input } = seedPresentationCase();
+    const patch = {
+      ...input,
+      presentation: {
+        ...input.presentation,
+        tracks: [{ ...input.presentation.tracks[0], unitLabel }],
+      },
+    };
+    expect(
+      trainerToolContracts.saveWeeklyKpis.inputSchema.safeParse(patch).success,
+    ).toBe(false);
+    expect(() =>
+      app.saveKpis(patch as KpiChange, turn, [app.readKpis(weekStart)]),
+    ).toThrow(
+      expect.objectContaining({
+        code: "invalid_kpi_content",
+        path: expect.stringMatching(/\.unitLabel$/),
+      }),
+    );
+    expect(store.readKpis(weekStart)).toEqual(saved);
+  },
+);
+
+it("reads legacy presentation directly from persisted state without applying new-save validation", () => {
+  const { saved, store, input } = seedPresentationCase();
+  const [legacy, other] = input.presentation.tracks;
+  const presentation = {
+    setId: saved.latestId!,
+    tracks: [legacy, { ...other, unitLabel: "long legacy wording ".repeat(3) }],
+  };
+  store.saveKpis(weekStart, { ...saved, presentations: [presentation] });
+  expect(app.readKpis(weekStart).presentation).toEqual(presentation);
 });
 
 it("rejects stale, foreign, unread, closed or invalid presentation edits without writing", () => {

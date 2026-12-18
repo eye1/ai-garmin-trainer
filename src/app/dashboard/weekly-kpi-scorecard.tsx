@@ -23,10 +23,13 @@ export function kpiNumber(value: number): string {
 export function kpiValue(
   value: number | boolean | null | undefined,
   unit: string,
+  suffix?: KpiPresentation["tracks"][number]["unitLabel"],
 ): string {
   if (value === null || value === undefined) return "Unknown";
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (!Number.isFinite(value)) return "Unknown";
+  if (suffix === false) return kpiNumber(value);
+  if (suffix !== undefined) return `${kpiNumber(value)} ${suffix}`;
   if (["min", "minutes", "s", "sec", "seconds"].includes(unit) && value >= 0) {
     const inMinutes = ["min", "minutes"].includes(unit);
     const centiseconds = Math.round(value * (inMinutes ? 6000 : 100));
@@ -52,13 +55,16 @@ export function kpiTrackLabel(track: KpiTrack, tracks: KpiTrack[]): string {
     ? track.key.replaceAll("-", " ").replaceAll("_", " ")
     : track.unit;
 }
-export function kpiTarget(track: KpiTrack, displayUnit = track.unit): string {
+export function kpiTarget(
+  track: KpiTrack,
+  suffix?: KpiPresentation["tracks"][number]["unitLabel"],
+): string {
   if (!track.target) return "—";
   const { comparator, value, upper } = track.target;
   const prefix = { "at-least": "≥ ", "at-most": "≤ ", equal: "", range: "" }[
     comparator
   ];
-  return `${prefix}${kpiValue(value, displayUnit)}${upper === undefined ? "" : ` – ${kpiValue(upper, displayUnit)}`}`;
+  return `${prefix}${kpiValue(value, track.unit, suffix)}${upper === undefined ? "" : ` – ${kpiValue(upper, track.unit, suffix)}`}`;
 }
 export function kpiActualStatus(
   point: NonNullable<ReturnType<typeof kpiActual>>,
@@ -402,7 +408,7 @@ function TrackRow({
     | undefined;
 }) {
   const { item, track, tracks, available } = row;
-  const displayUnit = presentation?.unitLabel ?? track.unit;
+  const suffix = presentation?.unitLabel;
   const legacyPool = kpiScoredUnits(item).some(
     (unit) => unit.trackKey === null,
   );
@@ -418,7 +424,7 @@ function TrackRow({
         ) : null}
         {monitoring ? <small>Monitoring</small> : null}
       </th>
-      <td>{kpiTarget(track, displayUnit)}</td>
+      <td>{kpiTarget(track, suffix)}</td>
       <td>
         <div>
           {kpiValue(
@@ -426,7 +432,8 @@ function TrackRow({
               ? actual.value
               : result?.actuals.find((value) => value.trackKey === track.key)
                   ?.value,
-            displayUnit,
+            track.unit,
+            suffix,
           )}
           {actual?.source === "measured" &&
           (actual.incomplete || actual.stale) ? (

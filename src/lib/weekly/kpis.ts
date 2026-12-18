@@ -2,8 +2,9 @@ import { addDays, validWeek, weekInterval, weeklyCalendar } from "./calendar";
 import { WeeklyValidationError } from "./validation-error";
 import type { WeeklyRecord, WeeklyTurn } from "./contracts";
 import {
-  ASCENT_CREDITS_LABEL,
+  isKpiValueSuffix,
   KPI_EXPLANATION_MAX_LENGTH,
+  KPI_VALUE_SUFFIX_MAX_LENGTH,
 } from "./kpi-contracts";
 import type {
   KpiAssessmentInput,
@@ -662,9 +663,10 @@ function applyPresentation(
     requireValid(
       unitLabel === undefined ||
         unitLabel === null ||
-        (unitLabel === ASCENT_CREDITS_LABEL && track.unit === "m"),
+        unitLabel === false ||
+        isKpiValueSuffix(unitLabel),
       field("unitLabel"),
-      'use "ascent credits" only on a numeric track stored in m, or null to clear',
+      `use one non-blank line of at most ${KPI_VALUE_SUFFIX_MAX_LENGTH} characters, false to hide, or null to restore the default`,
     );
     requireValid(
       explanation === undefined ||
@@ -683,16 +685,21 @@ function applyPresentation(
       (value) => value.itemId === itemId && value.trackKey === trackKey,
     );
     const prior = tracks[priorIndex];
-    const nextUnit = unitLabel === undefined ? prior?.unitLabel : unitLabel;
+    const nextSuffix =
+      unitLabel === undefined
+        ? prior?.unitLabel
+        : typeof unitLabel === "string"
+          ? unitLabel.trim()
+          : (unitLabel ?? undefined);
     const nextExplanation =
       explanation === undefined ? prior?.explanation : explanation?.trim();
     if (priorIndex >= 0) tracks.splice(priorIndex, 1);
-    if (nextUnit || nextExplanation)
+    if (nextSuffix !== undefined || nextExplanation)
       tracks.push({
         itemId,
         conceptId,
         trackKey,
-        ...(nextUnit && { unitLabel: nextUnit }),
+        ...(nextSuffix !== undefined && { unitLabel: nextSuffix }),
         ...(nextExplanation && { explanation: nextExplanation }),
       });
   }

@@ -31,6 +31,8 @@ from weekly_kpi_provider import (
     PRESENTATION_REQUEST,
     PRESENTATION_ANSWER,
     PRESENTATION_COPY,
+    PRESENTATION_RESET,
+    PRESENTATION_RESET_ANSWER,
     previous_week,
 )
 from weekly_kpi_smoke import enter_weekly, wait_kpis
@@ -591,8 +593,8 @@ def measurement(run, week):
     return success.get('success') or {}
 
 
-def redefinition_turn(run, provider, message, tool, answer):
-    conversation = 'T0407-redefinition-' + str(uuid.uuid4())
+def redefinition_turn(run, provider, message, tool, answer, prefix='T0407-redefinition'):
+    conversation = prefix + '-' + str(uuid.uuid4())
     started = time.monotonic()
     result = json.loads(
         api(
@@ -713,8 +715,9 @@ def seed_presentation(run, week):
     goals = [
         ('weekly-ascent', 'Weekly ascent credit', 'ascent', 'm', 1000, 685.38, 34.27),
         ('longest-ascent', 'Ascent on longest outing', 'ascent', 'm', 500, 400.05, 20),
+        ('weekly-distance', 'Weekly distance credit', 'distance', 'km', 30, 23.5, None),
         ('zones', 'Z1+Z2', 'duration', 's', None, None, None),
-        ('real-ascent', 'Real ascent', 'gain', 'm', None, 100, None),
+        ('real-ascent', 'Real ascent', 'gain', 'm', 120, 100, None),
     ]
     items = [
         {
@@ -749,6 +752,22 @@ def seed_presentation(run, week):
         for date in (week, previous, previous_week(previous)):
             revision = 'authored-' + date
             set_id = revision + '-set'
+            legacy = (
+                {
+                    'presentations': [
+                        {
+                            'setId': set_id,
+                            'tracks': [
+                                presentation_track(
+                                    'weekly-ascent', 'ascent', unitLabel='ascent credits'
+                                )
+                            ],
+                        }
+                    ]
+                }
+                if date == week
+                else {}
+            )
             db.execute(
                 'insert into weekly_kpi values (?, ?)',
                 (
@@ -760,6 +779,7 @@ def seed_presentation(run, week):
                             'originalId': set_id,
                             'latestId': set_id,
                             'reviewDefinedId': None,
+                            **legacy,
                             'sets': [
                                 {
                                     'id': set_id,
@@ -860,6 +880,25 @@ def seed_presentation(run, week):
             raise ValueError('Presentation copy integrity failed')
 
 
+def presentation_track(item, key, **copy):
+    return {'itemId': item, 'conceptId': item, 'trackKey': key, **copy}
+
+
+def presentation_captures(run, captures, view):
+    for preset in ('wide', 'narrow'):
+        run.command({'type': 'setViewport', 'preset': preset})
+        observed = run.command({'type': 'weeklyKpis', 'action': 'frame'})
+        if not (observed['ready'] and observed['contained']):
+            raise ValueError('Authored suffix scorecard did not fit the native viewport')
+        captures.append(
+            {
+                'state': view,
+                'preset': preset,
+                **run.command({'type': 'captureView', 'view': 'weeklyKpis', 'preset': preset}),
+            }
+        )
+
+
 def exercise_presentation(run, provider, receipt):
     week = provider.week
     previous = previous_week(week)
@@ -867,90 +906,105 @@ def exercise_presentation(run, provider, receipt):
     progress_path = f'/api/weekly?view=progress&from={previous}&through={week}&timeZone=UTC'
     before = json.loads(api(run, 'GET', weekly_path + week))['kpis']
     history = json.loads(api(run, 'GET', progress_path))
-    rows = weekly_snapshot(run)
-    if before.get('presentation') or before['points']['total'] != 54.27:
-        raise ValueError('Expected saved reviewed ascent numbers without presentation')
-    enter_weekly(run)
-    run.command({'type': 'click', 'target': 'Back to chat'})
-    run.wait(lambda value: value['view'] == 'Trainer', 'Trainer before presentation save')
-    conversation, _summary = redefinition_turn(
-        run, provider, PRESENTATION_REQUEST, 'saveWeeklyKpis', PRESENTATION_ANSWER
-    )
-    saved = json.loads(api(run, 'GET', weekly_path + week))['kpis']
-    presentation = saved.pop('presentation')
-    revision = saved['revision']
-    expected = [
-        {
-            'itemId': key,
-            'conceptId': key,
-            'trackKey': 'ascent',
-            'unitLabel': 'ascent credits',
-            'explanation': copy,
-        }
-        for key, copy in PRESENTATION_COPY.items()
-    ]
+    stored = state(run, week)
+
+    def other_rows():
+        rows = weekly_snapshot(run)
+        rows['weekly_kpi'] = [(date, value) for date, value in rows['weekly_kpi'] if date != week]
+        return rows
+
+    rows = other_rows()
+    set_id = before['latestPlanSetId']
+    legacy = presentation_track('weekly-ascent', 'ascent', unitLabel='ascent credits')
     if (
-        presentation != {'setId': before['latestPlanSetId'], 'tracks': expected}
-        or saved != dict(before, revision=revision)
-        or revision == before['revision']
+        before.get('presentation') != {'setId': set_id, 'tracks': [legacy]}
+        or before['points']['total'] != 54.27
     ):
-        raise ValueError('Only exact current-week presentation and concurrency revision may change')
-    after_rows = weekly_snapshot(run)
-    rows['weekly_kpi'] = [(date, value) for date, value in rows['weekly_kpi'] if date != week]
-    after_rows['weekly_kpi'] = [
-        (date, value) for date, value in after_rows['weekly_kpi'] if date != week
+        raise ValueError('Expected legacy suffix and reviewed points before the edit')
+    distance = presentation_track(
+        'weekly-distance', 'distance', explanation=PRESENTATION_COPY['weekly-distance']
+    )
+    unchanged = [
+        dict(legacy, explanation=PRESENTATION_COPY['weekly-ascent']),
+        presentation_track(
+            'longest-ascent',
+            'ascent',
+            unitLabel='ascent credits',
+            explanation=PRESENTATION_COPY['longest-ascent'],
+        ),
     ]
-    if rows != after_rows:
-        raise ValueError('Presentation changed other weeks or stored scoring inputs')
-    history['latestPlan']['revision'] = revision
-    next(entry['kpis'] for entry in history['weeks'] if entry['weekStart'] == week)['revision'] = (
-        revision
-    )
-    old_boot = run.boot
-    run.stop()
-    run.start(run.binary)
-    if (
-        run.boot == old_boot
-        or len(provider.calls) != 2
-        or json.loads(api(run, 'GET', weekly_path + week))['kpis']
-        != dict(saved, presentation=presentation)
-        or json.loads(api(run, 'GET', progress_path)) != history
-        or json.loads(api(run, 'GET', weekly_path + previous))['kpis'].get('presentation')
-        is not None
-    ):
-        raise ValueError('Native reopen failed to preserve presentation, scores or Progress')
-    with contextlib.closing(readonly(run.database)) as db:
-        if db.execute(
-            'select role from message where conversation_id=? order by created_at', (conversation,)
-        ).fetchall() != [('user',), ('assistant',)]:
-            raise ValueError('Presentation conversation did not survive reopen exactly once')
-    captures = []
-    receipt.update(
-        {
-            'conversation': conversation,
-            'captures': captures,
-            'restartPersistence': True,
-            'unchangedScoringInputsAndHistory': True,
-            'reviewedPoints': 54.27,
-        }
-    )
+    hidden = presentation_track('real-ascent', 'gain', unitLabel=False)
+    captures = receipt['captures'] = []
+    conversations = receipt['conversations'] = []
+    last_revision = before['revision']
     enter_weekly(run)
-    for view in ('current', 'previous'):
-        if view == 'previous':
-            run.command({'type': 'weeklyKpis', 'action': 'previous'})
-            wait_kpis(run)
-        for preset in ('wide', 'narrow'):
-            run.command({'type': 'setViewport', 'preset': preset})
-            observed = run.command({'type': 'weeklyKpis', 'action': 'frame'})
-            captures.append(
-                {
-                    'week': view,
-                    'preset': preset,
-                    **run.command({'type': 'captureView', 'view': 'weeklyKpis', 'preset': preset}),
-                }
+    for index, (view, request, answer, tracks) in enumerate(
+        (
+            (
+                'custom-and-hidden',
+                PRESENTATION_REQUEST,
+                PRESENTATION_ANSWER,
+                [*unchanged, dict(distance, unitLabel='credits'), hidden],
+            ),
+            (
+                'restored-default',
+                PRESENTATION_RESET,
+                PRESENTATION_RESET_ANSWER,
+                [*unchanged, hidden, distance],
+            ),
+        ),
+        start=1,
+    ):
+        run.command({'type': 'click', 'target': 'Back to chat'})
+        run.wait(lambda value: value['view'] == 'Trainer', 'Trainer before suffix save')
+        conversation, _summary = redefinition_turn(
+            run, provider, request, 'saveWeeklyKpis', answer, prefix='T0511-presentation'
+        )
+        conversations.append(conversation)
+        saved = json.loads(api(run, 'GET', weekly_path + week))['kpis']
+        revision = saved['revision']
+        presentation = {'setId': set_id, 'tracks': tracks}
+        if (
+            saved != dict(before, revision=revision, presentation=presentation)
+            or revision == last_revision
+            or state(run, week) != dict(stored, revision=revision, presentations=[presentation])
+            or other_rows() != rows
+        ):
+            raise ValueError(
+                'Only exact current-week presentation and concurrency revision may change'
             )
-            if not (observed['ready'] and observed['contained']):
-                raise ValueError('Authored ascent scorecard did not fit the native viewport')
+        last_revision = revision
+        history['latestPlan']['revision'] = revision
+        next(entry['kpis'] for entry in history['weeks'] if entry['weekStart'] == week)[
+            'revision'
+        ] = revision
+        old_boot = run.boot
+        run.stop()
+        run.start(run.binary)
+        if (
+            run.boot == old_boot
+            or len(provider.calls) != index * 2
+            or json.loads(api(run, 'GET', weekly_path + week))['kpis'] != saved
+            or json.loads(api(run, 'GET', progress_path)) != history
+            or json.loads(api(run, 'GET', weekly_path + previous))['kpis'].get('presentation')
+            is not None
+        ):
+            raise ValueError('Native reopen failed to preserve presentation, scores or Progress')
+        enter_weekly(run)
+        presentation_captures(run, captures, view)
+    with contextlib.closing(readonly(run.database)) as db:
+        for conversation in conversations:
+            if db.execute(
+                'select role from message where conversation_id=? order by created_at',
+                (conversation,),
+            ).fetchall() != [('user',), ('assistant',)]:
+                raise ValueError('Presentation conversation did not survive reopen exactly once')
+    run.command({'type': 'weeklyKpis', 'action': 'previous'})
+    wait_kpis(run)
+    presentation_captures(run, captures, 'previous')
+    receipt.update(
+        restartPersistence=True, unchangedScoringInputsAndHistory=True, reviewedPoints=54.27
+    )
 
 
 @resources.invocation
@@ -961,7 +1015,7 @@ def main():
     parser.add_argument(
         '--presentation',
         action='store_true',
-        help='Focused T0508 saved ascent-credit edit and native grid',
+        help='Focused weekly KPI suffix save, reset, reopen and native grid',
     )
     parser.add_argument(
         '--release-record',
@@ -973,7 +1027,7 @@ def main():
     )
     args = parser.parse_args()
     if args.presentation:
-        args.task_id = 'T0508'
+        args.task_id = 'T0511'
     os.umask(0o077)
     scratch = private_directory(resources.configure(canonical(args.scratch)))
     prepared = prepare(scratch, args, 'ordinary')
@@ -1036,9 +1090,9 @@ def main():
             run.observer = observer
             run.start(run.binary)
             if args.presentation:
-                receipt['scenario'] = 'authored-guarded-ascent-presentation-save-reopen'
+                receipt['scenario'] = 'authored-weekly-kpi-suffix-save-reset-reopen'
                 receipt['screenshot'] = (
-                    'Selected wide/narrow Current week and History originals; manual inspection required.'
+                    'Wide/narrow custom, reset and History originals; manual inspection required.'
                 )
                 exercise_presentation(run, provider, receipt)
                 if (
