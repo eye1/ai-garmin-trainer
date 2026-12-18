@@ -7,10 +7,6 @@ import {
   noteSummaryActivity,
 } from "@/lib/db/summary-storage";
 import {
-  summaryImportInspection,
-  createSummaryImport,
-} from "@/lib/db/summary-import";
-import {
   summaryRebuildInventory,
   startSummaryRebuild,
   summaryRebuildStatus,
@@ -157,19 +153,6 @@ it("refuses all-excluded historical erasure and unknown extra fields", async () 
   storage.control("retry", now);
   await tick({ summary: "Prior", exclude: [0], rationale: "not authority" });
   expect(storage.status(now).frontier).toBe(0);
-});
-it("durably excludes reviewed Off input after seeing its original dates", async () => {
-  storage.configure(false, "gpt-6-luna", 1000);
-  turn("Do not save this private note.");
-  storage.configure(true, "gpt-6-luna", 1000);
-  const candidates = summaryImportInspection().candidates;
-  expect(candidates).toHaveLength(1);
-  createSummaryImport(candidates.map((c) => c.id));
-  await tick({ summary: "", exclude: [0] }, (input) =>
-    expect(input.newSources[0].createdAt).toBeTypeOf("number"),
-  );
-  expect(summaryImportInspection().candidates).toEqual([]);
-  expect(summaryRebuildInventory("boot").counts.includedUserMessages).toBe(0);
 });
 it("rejects stale decisions atomically without writing restrictions", async () => {
   turn("Do not save this.");

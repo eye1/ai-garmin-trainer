@@ -435,7 +435,7 @@ describe("durable title admission and guarded storage", () => {
     ).toBe(false);
   });
 
-  it.each(["delete", "clear", "bulk"])(
+  it.each(["delete", "bulk"])(
     "rejects stale completion and new attempts after %s/recreate",
     async (kind) => {
       const { repo, message } = await first();
@@ -443,8 +443,6 @@ describe("durable title admission and guarded storage", () => {
       const lifecycle = await import("@/lib/db/conversation-lifecycle");
       if (kind === "bulk")
         (await import("@/lib/db/local-data-lifecycle")).clearChatAndProfile();
-      else if (kind === "clear")
-        lifecycle.clearConversationHistory(message.conversationId);
       else lifecycle.deleteConversation(message.conversationId);
       repo.finishConversationTitle(message, "Stale");
       expect(repo.getConversation(message.conversationId)).toBeNull();

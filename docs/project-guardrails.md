@@ -65,7 +65,7 @@ Allowed edges:
 - Composition/compatibility facade → domain, application, adapter or composition.
 - HTTP delivery → domain, application, composition or delivery, never concrete adapters.
 
-Ownership includes erased imports/exports, mixed imports, import-type expressions and TS import-equals, transitively. Erased cycles are not runtime cycles. Unknown/unresolved/nonliteral modules, assets and external packages (including their types) fail in inner closures. Only existing exact Zod imports in `ai/tool-contracts` and `training-plan/snapshot` are exceptions, not blanket package purity. Delivery permits `next/server` and its existing erased AI UI message type, not direct SQL/provider SDKs. Inner ambient restrictions still apply.
+Ownership includes erased imports/exports, mixed imports, import-type expressions and TS import-equals, transitively. Erased cycles are not runtime cycles. Unknown/unresolved/nonliteral modules, assets and external packages (including their types) fail in inner closures. Only existing exact Zod imports in `ai/tool-contracts` and `training-plan/snapshot` are exceptions, not blanket package purity. Delivery permits `next/server` only, including for type-only dependencies. Inner ambient restrictions still apply.
 
 Role assignment needs review: do not label policy an adapter to pass. Graph diagnostics give source/line/target witnesses. `architecture-graph`, `guardrails` and `backend-composition` tests cover graph/editor rules and lazy route composition, not arbitrary capability-flow/security proof.
 

@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  OFFICIAL_RANGE_LIMITS,
-  createOfficialReader,
-} from "../src/lib/garmin/official-reader";
+import { createOfficialReader } from "../src/lib/garmin/official-reader";
 import { SyncPause } from "../src/lib/garmin/history-policy";
 import { dayCoverage } from "../src/lib/garmin/coverage-policy";
 import { normalizeGarminAthleteBaseline } from "../src/lib/garmin/athlete-normalize";
@@ -147,7 +144,7 @@ describe("official daily health", () => {
     for (const { startDate, endDate } of ranges)
       expect(
         (Date.parse(endDate) - Date.parse(startDate)) / 86_400_000 + 1,
-      ).toBeLessThanOrEqual(OFFICIAL_RANGE_LIMITS.sleepDays);
+      ).toBeLessThanOrEqual(31);
     expect(Math.min(...ranges.map((r) => Date.parse(r.startDate)))).toBe(
       Date.parse(dates[0]),
     );

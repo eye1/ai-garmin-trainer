@@ -57,14 +57,9 @@ import type {
   NormalizedDailyHealth,
 } from "./types";
 
-/** @public Documented, measured and conservative request bounds (handoff §4);
- * the reader's range tests assert against this contract. */
-export const OFFICIAL_RANGE_LIMITS = {
+const OFFICIAL_RANGE_LIMITS = {
   activityPage: 100,
   sleepDays: 31,
-  bodyBatteryDays: 31,
-  summaryDays: 365,
-  hrvDays: 365,
   bodyHistoryDays: 364,
   discoveryDays: 364,
 } as const;

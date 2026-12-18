@@ -24,15 +24,11 @@ Assert tool statuses, exact answer, exactly-once persistence, continuation and f
 
 ### Finite automatic-memory cleanup proof
 
-`--memory-curation` extends baseline and excludes images. Seed repetitive prior summary/separate preference via real HTTP, with distinct keyless authored summary model in stopped native config. Verify Profile no-op/change preserves prior; correction uses complete General Plan/current-week read-save with fictional key/path-like text; no-write retains independent meaning. Four summary calls must receive full prior/eligible source/current Profile, preserve preferences/documents/original input and survive restart without replay. No manual Densify/paid provider.
-
-### Finite privacy and original-date import repair
-
-Seed three linked completed-Off turns dated 2020: temporal meaning, modified-plan refusal and private negative. Select all fixed IDs through actual reviewed import; content API exposes no candidate text. Serialized user/preceding-assistant dates must remain distinct from now. Same-call exclusion suppresses only the private source; verify dispositions/exact-source stable suppression and later re-import refusal. No original/private history edits or new public candidate endpoint.
+`--memory-curation` extends baseline and excludes images. Seed repetitive prior summary/separate preference via real HTTP, with distinct keyless authored summary model in stopped native config. Verify Profile no-op/change preserves prior; correction uses complete General Plan/current-week read-save with fictional key/path-like text; no-write retains independent meaning. Three summary calls must receive full prior/eligible source/current Profile, preserve preferences/documents/original input and survive restart without replay. No manual Densify/paid provider.
 
 ### Same-call semantic privacy proof
 
-Weekly no-write and genuine privacy turns both reach normal memory generation; supplied `{summary,exclude:[0]}` preserves unrelated prior. This tests owner/wire/transaction, not a semantic prefilter or live judgment. Reviewed-import observation is bounded 65s (30 idle poll+30 HTTP+5 settlement), failures immediate; no product deadline/retry relaxation.
+Weekly no-write and genuine privacy turns both reach normal memory generation; supplied `{summary,exclude:[0]}` preserves unrelated prior. This tests owner/wire/transaction, not a semantic prefilter or live judgment.
 
 ### Selected activity images
 

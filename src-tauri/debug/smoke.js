@@ -833,12 +833,6 @@
             : null,
       },
       preferences: empty ? [] : preferences,
-      legacy: [],
-      historical: {
-        candidates: [],
-        manifests: [],
-        exclusions: "Authored fixture: no earlier linked sources selected.",
-      },
       selectedChat: {
         conversationId: "fixture_chat",
         segmentRevision: 1,

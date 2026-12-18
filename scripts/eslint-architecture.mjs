@@ -75,12 +75,7 @@ const architecture = {
             ((targetRole &&
               !allowedLayers[role.layer].includes(targetRole.layer)) ||
               (external &&
-                !allowedExternalDependency(
-                  sourceName,
-                  role.layer,
-                  value,
-                  runtime,
-                )))
+                !allowedExternalDependency(sourceName, role.layer, value)))
           )
             context.report({
               node,

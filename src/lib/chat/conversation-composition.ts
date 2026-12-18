@@ -1,16 +1,11 @@
 import {
-  ensureConversation,
-  listRecentChatMessages,
   createConversation,
   listConversations,
   getConversation,
   renameConversation,
   listChatMessagePage,
 } from "@/lib/db/conversation-repository";
-import {
-  clearConversationHistory,
-  deleteConversation,
-} from "@/lib/db/conversation-lifecycle";
+import { deleteConversation } from "@/lib/db/conversation-lifecycle";
 import {
   getAppMetadata,
   setAppMetadata,
@@ -44,11 +39,8 @@ export const conversations = createConversationUseCases({
   },
   getConversation: (id) => getConversation(id),
   renameConversation: (id, title) => renameConversation(id, title),
-  ensureConversation: (id) => ensureConversation(id),
-  listRecentChatMessages: (id, limit) => listRecentChatMessages(id, limit),
   listChatMessagePage: (input) => listChatMessagePage(input),
   deleteConversation: (id) => deleteConversation(id),
-  clearConversationHistory: (id) => clearConversationHistory(id),
   isDebugTraceEnabled: () => isLlmDebugTraceEnabled(),
   getSelection: () => getAppMetadata(selectionKey),
   setSelection: (id) => setAppMetadata(selectionKey, id ?? ""),

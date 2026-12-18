@@ -45,12 +45,6 @@ function snapshot(conversationId = "A"): SummaryInspection {
     expected: { revision: 3, privacy: 0, control: 1, manual: 0 },
     stored: { version: 2, text: "" },
     preferences: [],
-    legacy: [],
-    historical: {
-      candidates: [],
-      manifests: [],
-      exclusions: "Unlinked sources are excluded.",
-    },
     rebuild: {
       version: 1,
       snapshot: "a".repeat(64),
@@ -139,7 +133,6 @@ function MemoryHarness() {
   return (
     <MemoryContent
       {...feature}
-      onOpenSource={vi.fn()}
       runInBackground={(work) => {
         work.catch(() => {
           throw new Error("Test action failed");
@@ -550,31 +543,6 @@ describe("ordinary Memory observation", () => {
     await act(() => result.current.loadMemories(false));
     await act(() => vi.advanceTimersByTimeAsync(10000));
     expect(fetcher).toHaveBeenCalledTimes(1);
-  });
-  it("retains independent historical observation despite an ordinary failure", async () => {
-    vi.useFakeTimers();
-    const value = {
-      ...pending(),
-      reason: "summary_provider_failure",
-      historical: {
-        ...snapshot().historical,
-        manifests: [{ id: "import", state: "active", position: 0, total: 20 }],
-      },
-    };
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(response(value))
-      .mockResolvedValueOnce(
-        response({ ...value, historical: snapshot().historical }),
-      );
-    vi.stubGlobal("fetch", fetcher);
-    const setStatus = vi.fn();
-    const { result } = renderHook(() => useMemoryFeature({ setStatus }));
-    await act(() => result.current.loadMemories(false));
-    await act(() => vi.advanceTimersByTimeAsync(2000));
-    await act(() => vi.advanceTimersByTimeAsync(6000));
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(result.current.memory?.reason).toBe("summary_provider_failure");
   });
   it("keeps the editor, draft, focus and scroll during slow reads and connection recovery without writes", async () => {
     vi.useFakeTimers();
@@ -1304,11 +1272,7 @@ describe("integrated Memory visible controls and stale-response safety", () => {
       result.current.beginMemoryEdit("summary", "Authored multiline\n😀 café"),
     );
     const content = () => (
-      <MemoryContent
-        {...result.current}
-        onOpenSource={vi.fn()}
-        runInBackground={vi.fn()}
-      />
+      <MemoryContent {...result.current} runInBackground={vi.fn()} />
     );
     const view = render(content());
     const editor = screen.getByRole("textbox") as HTMLTextAreaElement;
@@ -1535,46 +1499,9 @@ describe("integrated Memory visible controls and stale-response safety", () => {
     expect(result.current.isMemoryLoading).toBe(false);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
-  it("requires deliberate consent for cloud import, never auto-selects history on read", async () => {
-    const value = snapshot();
-    value.historical.candidates = [
-      {
-        id: "turn:1",
-        conversationId: "A",
-        text: "Short weekday sessions preferred.",
-        referent: null,
-      },
-    ];
-    const fetcher = vi.fn().mockResolvedValue(response(value));
-    vi.stubGlobal("fetch", fetcher);
-    vi.spyOn(window, "confirm").mockReturnValue(false);
-    const { result } = renderHook(() =>
-      useMemoryFeature({ setStatus: vi.fn() }),
-    );
-    await act(() => result.current.loadMemories(false, "A"));
-    await act(() =>
-      result.current.changeMemory({
-        action: "import-create",
-        sourceIds: ["turn:1"],
-      }),
-    );
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(window.confirm).toHaveBeenCalledOnce();
-  });
   it("retains source/history controls without exposing preserved archive or obsolete import routes", () => {
     const value = snapshot();
-    value.legacy = [
-      {
-        id: "legacy:1",
-        kind: "preference",
-        text: "Preserved legacy preference",
-        status: "active",
-        expiresAt: null,
-        conversationId: "A",
-      },
-    ];
-    const change = vi.fn().mockResolvedValue(undefined),
-      open = vi.fn();
+    const change = vi.fn().mockResolvedValue(undefined);
     render(
       <MemoryContent
         memory={value}
@@ -1598,7 +1525,6 @@ describe("integrated Memory visible controls and stale-response safety", () => {
         setEditingMemoryId={vi.fn()}
         setEditingMemoryText={vi.fn()}
         cancelMemoryEdit={vi.fn()}
-        onOpenSource={open}
         runInBackground={() => {}}
       />,
     );
@@ -1641,7 +1567,6 @@ describe("integrated Memory visible controls and stale-response safety", () => {
       "Process reviewed selection (0)",
     ])
       expect(screen.queryByRole("button", { name })).toBeNull();
-    expect(screen.queryByText(/Preserved legacy preference/)).toBeNull();
     expect(screen.queryByPlaceholderText(/Search memory/)).toBeNull();
     expect(
       screen.getByRole("button", { name: "Clear saved memory" }),
@@ -2099,49 +2024,6 @@ describe("integrated Memory visible controls and stale-response safety", () => {
       expect(fetcher.mock.calls.every((c) => c[1]?.method !== "POST")).toBe(
         true,
       );
-    },
-  );
-  it.each(["active", "paused", "review-required"])(
-    "retains contextual explicit cancellation for a %s compatibility import, without a dead-end import screen",
-    async (state) => {
-      const value = snapshot();
-      value.historical.manifests = [
-        { id: "old", state, position: 2, total: 3 },
-      ];
-      const fetcher = await mountMemory(value, () => {
-        value.historical.manifests[0].state = "cancelled";
-        return response({ ok: true });
-      });
-      fireEvent.click(
-        screen.getByRole("button", { name: "Update from chat history" }),
-      );
-      expect(screen.getByText(/2 of 3 messages processed/)).toBeTruthy();
-      expect(
-        screen.queryByRole("button", { name: /Process reviewed selection/ }),
-      ).toBeNull();
-      fireEvent.click(
-        screen.getByRole("button", { name: "Cancel earlier update" }),
-      );
-      expect(fetcher.mock.calls.every((c) => c[1]?.method !== "POST")).toBe(
-        true,
-      );
-      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-      fireEvent.click(
-        screen.getByRole("button", { name: "Cancel earlier update" }),
-      );
-      fireEvent.click(
-        screen
-          .getAllByRole("button", { name: "Cancel earlier update" })
-          .at(-1)!,
-      );
-      await screen.findByText(/Import cancellation checked/);
-      const posts = fetcher.mock.calls.filter((c) => c[1]?.method === "POST");
-      expect(posts).toHaveLength(1);
-      expect(JSON.parse(String(posts[0][1]?.body))).toMatchObject({
-        action: "import-cancel",
-        id: "old",
-        expected: value.expected,
-      });
     },
   );
   it("reconciles cancel versus completion without replaying or falsely claiming rollback", async () => {

@@ -48,8 +48,6 @@ function memory(parked: boolean) {
     expected: { revision: 3, privacy: 0, control: 1, manual: 0 },
     stored: { version: 2, text: "" },
     preferences: [],
-    legacy: [],
-    historical: { candidates: [], manifests: [], exclusions: "None." },
     selectedChat: null,
     authority: "User-derived continuity, not authority.",
   };

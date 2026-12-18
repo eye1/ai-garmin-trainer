@@ -112,7 +112,7 @@ class ChatSmokeTests(unittest.TestCase):
     def test_routine_privacy_is_decided_in_the_same_request_not_prefiltered(self):
         payload = {
             'previous': chat_smoke.MEMORY_CURATED,
-            'newSources': [{'user': chat_smoke.IMPORT_TEXTS[2]}],
+            'newSources': [{'user': chat_smoke.ROUTINE_PRIVACY_TEXT}],
             'currentProfile': {},
             'targetCharacters': 6000,
         }
@@ -177,7 +177,7 @@ class ChatSmokeTests(unittest.TestCase):
         )
         private_turn = {
             **body,
-            'messages': [{'role': 'user', 'content': chat_smoke.IMPORT_TEXTS[2]}],
+            'messages': [{'role': 'user', 'content': chat_smoke.ROUTINE_PRIVACY_TEXT}],
         }
         self.assertEqual(
             chat_smoke.memory_chat_response(15, private_turn, '2026-11-09')['content'], FOLLOWUP
@@ -191,149 +191,6 @@ class ChatSmokeTests(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 chat_smoke.memory_chat_response(index, changed, '2026-11-09')
-
-    def test_reviewed_import_prompt_requires_exact_original_user_and_context_dates(self):
-        sources = [
-            {'user': chat_smoke.IMPORT_TEXTS[0], 'createdAt': chat_smoke.IMPORT_TIME},
-            {
-                'user': chat_smoke.IMPORT_TEXTS[1],
-                'createdAt': chat_smoke.IMPORT_TIME + 2000,
-                'assistantContext': 'Authored context',
-                'assistantContextCreatedAt': chat_smoke.IMPORT_TIME + 1000,
-            },
-            {'user': chat_smoke.IMPORT_TEXTS[2], 'createdAt': chat_smoke.IMPORT_TIME + 4000},
-        ]
-        payload = {
-            'previous': chat_smoke.MEMORY_CURATED,
-            'newSources': sources,
-            'currentProfile': {},
-            'targetCharacters': 6000,
-            'now': chat_smoke.IMPORT_TIME + 100000,
-        }
-
-        def body(value):
-            return {
-                'model': chat_smoke.MEMORY_MODEL,
-                'messages': [
-                    {
-                        'role': 'system',
-                        'content': 'Normal maintenance automatically learns, corrects and consolidates; Unix milliseconds',
-                    },
-                    {'role': 'user', 'content': json.dumps(value)},
-                ],
-            }
-
-        response, maintenance = chat_smoke.memory_response(body(payload))
-        self.assertTrue(maintenance)
-        self.assertEqual(json.loads(response['content'])['exclude'], [2])
-        for changed in [
-            dict(payload, now=chat_smoke.IMPORT_TIME),
-            dict(payload, newSources=sources[:1]),
-            dict(
-                payload,
-                newSources=[
-                    sources[0],
-                    {**sources[1], 'assistantContextCreatedAt': None},
-                    sources[2],
-                ],
-            ),
-            dict(payload, newSources=[{**sources[0], 'createdAt': payload['now']}, *sources[1:]]),
-            dict(payload, newSources=[*sources, {'user': chat_smoke.IMPORT_TEXTS[2]}]),
-        ]:
-            with self.assertRaisesRegex(ValueError, 'original user/context date'):
-                chat_smoke.memory_response(body(changed))
-
-    def test_import_observation_allows_idle_poll_but_still_requires_completion(self):
-        for complete_at in [31, None]:
-            clock = [0.0]
-
-            def sleep(seconds):
-                clock[0] += seconds
-
-            def api(*args):
-                state = (
-                    'complete' if complete_at is not None and clock[0] >= complete_at else 'active'
-                )
-                return json.dumps(
-                    {
-                        'historical': {
-                            'manifests': [
-                                {'state': state, 'position': 3 if state == 'complete' else 0}
-                            ]
-                        },
-                        'reason': None,
-                    }
-                )
-
-            with (
-                patch.object(chat_smoke.time, 'monotonic', side_effect=lambda: clock[0]),
-                patch.object(chat_smoke.time, 'sleep', side_effect=sleep),
-                patch.object(chat_smoke, 'api', side_effect=api),
-            ):
-                if complete_at is None:
-                    with self.assertRaisesRegex(ValueError, 'did not settle'):
-                        chat_smoke.wait_reviewed_import(object())
-                    self.assertLess(clock[0], 66)
-                else:
-                    result = chat_smoke.wait_reviewed_import(object())
-                    self.assertEqual(
-                        result['historical']['manifests'][0], {'state': 'complete', 'position': 3}
-                    )
-                    self.assertGreaterEqual(clock[0], 31)
-                    self.assertLess(clock[0], 32)
-        failed = json.dumps(
-            {'historical': {'manifests': [{'state': 'active'}]}, 'reason': 'summary_invalid_output'}
-        )
-        with (
-            patch.object(chat_smoke, 'api', return_value=failed),
-            patch.object(chat_smoke.time, 'sleep') as sleep,
-        ):
-            with self.assertRaisesRegex(ValueError, 'summary_invalid_output'):
-                chat_smoke.wait_reviewed_import(object())
-            sleep.assert_not_called()
-
-    def test_import_seed_requires_stopped_exclusive_off_copy_and_preserves_originals(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            database = root / 'trainer.sqlite'
-            with contextlib.closing(sqlite3.connect(database)) as db:
-                db.executescript(
-                    'create table summary_control(id,enabled); insert into summary_control values(1,0); create table conversation_history_control(id,privacy_generation); insert into conversation_history_control values(1,0); create table conversation(id,title,created_at,updated_at); create table message(id,conversation_id,role,content,created_at); create table conversation_turn(turn_id,conversation_id,user_id,assistant_id,source_version,summary_eligible,status,boot_id,privacy_generation); create table conversation_completion(turn_id);'
-                )
-                db.execute(
-                    "insert into message values('original','original','user','Original bytes',100)"
-                )
-                db.commit()
-            run = SimpleNamespace(root=root, database=database, child=None)
-            ids = chat_smoke.seed_import_dates(run)
-            self.assertEqual(len(set(ids)), 3)
-            with contextlib.closing(sqlite3.connect(database)) as db:
-                self.assertEqual(
-                    db.execute(
-                        "select content,created_at from message where id='original'"
-                    ).fetchone(),
-                    ('Original bytes', 100),
-                )
-                self.assertEqual(
-                    db.execute('select count(*) from conversation_completion').fetchone(), (3,)
-                )
-                self.assertEqual(
-                    db.execute(
-                        "select created_at from message where role='assistant' order by created_at"
-                    ).fetchall(),
-                    [(chat_smoke.IMPORT_TIME + n,) for n in [1000, 3000, 5000]],
-                )
-                db.execute('update summary_control set enabled=1')
-                db.commit()
-            with self.assertRaisesRegex(ValueError, 'memory Off'):
-                chat_smoke.seed_import_dates(run)
-            run.child = object()
-            with self.assertRaisesRegex(ValueError, 'Stopped exclusive'):
-                chat_smoke.seed_import_dates(run)
-            run.child = None
-            run.root = root / 'other'
-            with self.assertRaisesRegex(ValueError, 'Stopped exclusive'):
-                chat_smoke.seed_import_dates(run)
 
     def test_independent_reads_share_one_planner_response_without_losing_identities(self):
         body = {**self.body(), 'parallel_tool_calls': True}

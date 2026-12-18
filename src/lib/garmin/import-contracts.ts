@@ -70,8 +70,6 @@ type GarminSyncProgress = {
   detailTotal?: number;
   page?: number;
   date?: string;
-  totalHealthDays?: number;
-  completedHealthDays?: number;
   athleteAvailability?: GarminAthleteBaselineDto["availability"];
   bodyMetricsAvailability?: GarminBodyMetricsDto["availability"];
 };

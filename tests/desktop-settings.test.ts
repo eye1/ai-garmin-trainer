@@ -364,19 +364,7 @@ describe("desktop editable settings", () => {
       }),
     ).toThrow();
   });
-  it("preserves private Settings and memory-status DTO/IPC boundaries", () => {
-    const main = readFileSync("src-tauri/src/main.rs", "utf8");
-    const setup = readFileSync("src-tauri/permissions/setup.toml", "utf8");
-    expect(setup).toContain('"read_memory_status"');
-    const memoryRead = main.slice(
-      main.indexOf("async fn read_memory_status"),
-      main.indexOf("async fn save_settings"),
-    );
-    expect(memoryRead).toContain("setup_only(&window)");
-    expect(memoryRead.replace(/\s+/g, "")).toContain(
-      "runtime.service.try_lock()",
-    );
-    expect(memoryRead).not.toContain("settings_path");
+  it("preserves the private Settings snapshot boundary", () => {
     const settings = readFileSync("src-tauri/src/settings.rs", "utf8");
     const snapshot = settings.slice(
       settings.indexOf("pub struct Snapshot"),

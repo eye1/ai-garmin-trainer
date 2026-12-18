@@ -1,11 +1,9 @@
 import type {
   ChatMessagePage,
   ChatPageRequest,
-  StoredChatMessage,
   StoredConversation,
 } from "./contracts";
 import { safeConversationId } from "./conversation-policy";
-import { CHAT_HISTORY_LIMIT } from "./turn";
 
 export type ConversationPorts = {
   createConversation(input?: {
@@ -15,11 +13,8 @@ export type ConversationPorts = {
   listConversations(limit?: number): StoredConversation[];
   getConversation(id: string): StoredConversation | null;
   renameConversation(id: string, title: string): StoredConversation | null;
-  ensureConversation(id: string): unknown;
-  listRecentChatMessages(id: string, limit: number): StoredChatMessage[];
   listChatMessagePage(input: ChatPageRequest): ChatMessagePage;
   deleteConversation(id: string): boolean;
-  clearConversationHistory(id: string): void;
   isDebugTraceEnabled(): boolean;
   getSelection(): string | null;
   setSelection(id: string | null): void;
@@ -85,14 +80,6 @@ export function createConversationUseCases(ports: ConversationPorts) {
         nextConversationId: remaining.id,
         conversations: ports.listConversations(),
       };
-    },
-    chatHistory(conversationId: string) {
-      ports.ensureConversation(conversationId);
-      return ports.listRecentChatMessages(conversationId, CHAT_HISTORY_LIMIT);
-    },
-    clearChatHistory(conversationId: string) {
-      ports.clearConversationHistory(conversationId);
-      ports.ensureConversation(conversationId);
     },
   };
 }

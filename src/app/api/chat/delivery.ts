@@ -96,10 +96,7 @@ function groundingForApi(
   return Object.keys(visibleGrounding).length ? visibleGrounding : null;
 }
 
-export function apiMessage(
-  message: StoredChatMessage,
-  includeDebugTrace = false,
-) {
+function apiMessage(message: StoredChatMessage, includeDebugTrace = false) {
   return {
     id: message.id,
     conversationId: message.conversationId,

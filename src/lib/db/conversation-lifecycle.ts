@@ -37,9 +37,3 @@ export function deleteConversation(id = DEFAULT_CONVERSATION_ID): boolean {
   })();
   return changes > 0;
 }
-
-export function clearConversationHistory(
-  conversationId = DEFAULT_CONVERSATION_ID,
-): void {
-  deleteConversation(conversationId);
-}

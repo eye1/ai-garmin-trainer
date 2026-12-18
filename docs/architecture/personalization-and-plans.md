@@ -4,7 +4,7 @@ Part of [architecture](../architecture.md). This page owns component boundaries,
 
 ## Personalization application and adapters
 
-`memory` owns summary policy; `db/summary-storage` owns eligibility, leases, CAS, coverage, manual controls and spend. Import/rebuild seal selections, stage originals and supply candidates to that same writer. Composition binds native configuration to reviewed Start/foreground continuation; only ordinary launcher lifetime schedules private ticks. Passive reads never generate, incomplete replacements never publish, and unproven post-Clear eligibility stays fenced.
+`memory` owns summary policy; `db/summary-storage` owns eligibility, leases, CAS, coverage, manual controls and spend. Rebuild seals selections, stages candidates and uses that same writer. Composition binds native configuration to reviewed Start/foreground continuation; only ordinary launcher lifetime schedules private ticks. Passive reads never generate, incomplete replacements never publish, and unproven post-Clear eligibility stays fenced.
 
 `model-settings/summary-selection` decodes the independent summary/title choice; `memory/summary-configuration` captures model/catalog/connection/keys without Trainer preferences or fallback. Chat owns replay/compaction and sealed consumers, not another global producer. Null or explicit legacy/unavailable state is valid.
 

@@ -298,12 +298,7 @@ export function checkArchitecture(
         }
         if (
           edge.kind === "external" &&
-          allowedExternalDependency(
-            label(current),
-            role.layer,
-            edge.specifier,
-            edge.runtime,
-          )
+          allowedExternalDependency(label(current), role.layer, edge.specifier)
         )
           continue;
         report(
