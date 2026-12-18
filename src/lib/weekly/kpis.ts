@@ -1,6 +1,10 @@
 import { addDays, validWeek, weekInterval, weeklyCalendar } from "./calendar";
 import { WeeklyValidationError } from "./validation-error";
 import type { WeeklyRecord, WeeklyTurn } from "./contracts";
+import {
+  ASCENT_CREDITS_LABEL,
+  KPI_EXPLANATION_MAX_LENGTH,
+} from "./kpi-contracts";
 import type {
   KpiAssessmentInput,
   KpiChange,
@@ -508,6 +512,23 @@ function missingItems(assessment: KpiAssessmentInput, set: KpiSetInput) {
   return missing.length ? `; missing: ${listed(missing)}` : "";
 }
 
+function latestPlanSetId(
+  state: WeeklyKpis | null,
+  record?: WeeklyRecord | null,
+) {
+  return (
+    state?.latestId ??
+    (record?.latest &&
+    state?.sets.some(
+      (set) =>
+        set.id === state.reviewDefinedId &&
+        set.planRevision === record.latest?.revision,
+    )
+      ? state.reviewDefinedId
+      : null)
+  );
+}
+
 export function projectKpis(
   weekStart: string,
   state: WeeklyKpis | null,
@@ -531,16 +552,7 @@ export function projectKpis(
     latestId: state?.latestId ?? null,
     reviewDefinedId: state?.reviewDefinedId ?? null,
     complete: true,
-    latestPlanSetId:
-      state?.latestId ??
-      (record?.latest &&
-      state?.sets.some(
-        (set) =>
-          set.id === state.reviewDefinedId &&
-          set.planRevision === record.latest?.revision,
-      )
-        ? (state?.reviewDefinedId ?? null)
-        : null),
+    latestPlanSetId: latestPlanSetId(state, record),
     sets: state?.sets.filter((s) => selected.includes(s.id)) ?? [],
     assessments:
       state?.assessments.filter((a) => selected.includes(a.setId)) ?? [],
@@ -567,16 +579,20 @@ export function requireOpenWeek(
   record: WeeklyRecord | null,
   now: Date,
   timeZone: string,
-  subject: { what: "plans" | "recipes"; origin?: KpiSetInput["origin"] },
+  subject: {
+    what: "plans" | "recipes" | "presentation";
+    origin?: KpiSetInput["origin"];
+  },
   at: (field: string) => string = (field) => field,
 ) {
   const calendar = weeklyCalendar(now, timeZone);
   if ([calendar.weekStart, calendar.upcoming].includes(weekStart)) return;
   const previous = addDays(calendar.weekStart, -7);
-  const closed =
-    subject.what === "plans"
-      ? "its targets are closed to adaptation"
-      : "its measurement recipes are closed";
+  const closed = {
+    plans: "its targets are closed to adaptation",
+    recipes: "its measurement recipes are closed",
+    presentation: "its scorecard presentation is closed",
+  }[subject.what];
   requireValid(
     weekStart === previous,
     at("weekStart"),
@@ -602,6 +618,89 @@ export function requireOpenWeek(
     `week ${previous} already has a saved review, so ${closed}`,
     "previous_week_reviewed",
   );
+}
+
+function applyPresentation(
+  state: WeeklyKpis,
+  set: KpiSet,
+  change: NonNullable<KpiChange["presentation"]>,
+  at: (field: string) => string,
+) {
+  requireValid(
+    change.tracks.length >= 1 && change.tracks.length <= 36,
+    at("presentation.tracks"),
+    "supply between 1 and 36 existing numeric tracks",
+  );
+  requireUnique(
+    change.tracks.map(({ itemId, trackKey }) =>
+      JSON.stringify([itemId, trackKey]),
+    ),
+    (index) => at(`presentation.tracks[${index}].trackKey`),
+    "track references",
+  );
+  const tracks =
+    state.presentations
+      ?.find(({ setId }) => setId === set.id)
+      ?.tracks.slice() ?? [];
+  for (const [index, patch] of change.tracks.entries()) {
+    const field = (name: string) => at(`presentation.tracks[${index}].${name}`);
+    const { itemId, conceptId, trackKey, unitLabel, explanation } = patch;
+    const item = set.items.find((candidate) => candidate.id === itemId);
+    requireValid(
+      item && item.conceptId === conceptId,
+      field("itemId"),
+      "use the matching itemId and conceptId from the exact selected set",
+      "unknown_kpi_presentation_track",
+    );
+    const track = item.tracks.find(({ key }) => key === trackKey);
+    requireValid(
+      track?.kind === "numeric",
+      field("trackKey"),
+      "use a numeric track key from the selected item",
+      "unknown_kpi_presentation_track",
+    );
+    requireValid(
+      unitLabel === undefined ||
+        unitLabel === null ||
+        (unitLabel === ASCENT_CREDITS_LABEL && track.unit === "m"),
+      field("unitLabel"),
+      'use "ascent credits" only on a numeric track stored in m, or null to clear',
+    );
+    requireValid(
+      explanation === undefined ||
+        explanation === null ||
+        (text(explanation, KPI_EXPLANATION_MAX_LENGTH) &&
+          !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(explanation)),
+      field("explanation"),
+      `use one non-blank line of at most ${KPI_EXPLANATION_MAX_LENGTH} characters, or null to clear`,
+    );
+    requireValid(
+      unitLabel !== undefined || explanation !== undefined,
+      field("trackKey"),
+      "supply unitLabel or explanation to set or clear",
+    );
+    const priorIndex = tracks.findIndex(
+      (value) => value.itemId === itemId && value.trackKey === trackKey,
+    );
+    const prior = tracks[priorIndex];
+    const nextUnit = unitLabel === undefined ? prior?.unitLabel : unitLabel;
+    const nextExplanation =
+      explanation === undefined ? prior?.explanation : explanation?.trim();
+    if (priorIndex >= 0) tracks.splice(priorIndex, 1);
+    if (nextUnit || nextExplanation)
+      tracks.push({
+        itemId,
+        conceptId,
+        trackKey,
+        ...(nextUnit && { unitLabel: nextUnit }),
+        ...(nextExplanation && { explanation: nextExplanation }),
+      });
+  }
+  const presentations =
+    state.presentations?.filter(({ setId }) => setId !== set.id) ?? [];
+  if (tracks.length) presentations.push({ setId: set.id, tracks });
+  if (presentations.length) state.presentations = presentations;
+  else delete state.presentations;
 }
 
 export function applyKpiChange(
@@ -662,6 +761,46 @@ export function applyKpiChange(
       };
   const hasRead = (setId: string | null) =>
     !setId || snapshots.some((s) => s.sets.some((v) => v.id === setId));
+  if (change.presentation) {
+    const presentation = change.presentation;
+    requireValid(
+      !change.commitment && !change.assessments,
+      at("presentation"),
+      "presentation is a focused update; omit commitment and assessments",
+      "mixed_kpi_presentation_change",
+    );
+    requireOpenWeek(
+      change.weekStart,
+      current,
+      record,
+      now,
+      turn.timeZone,
+      { what: "presentation" },
+      at,
+    );
+    requireValid(
+      !record?.review,
+      at("weekStart"),
+      "a saved review closes this week's presentation",
+      "kpi_presentation_week_reviewed",
+    );
+    const set = state.sets.find(({ id }) => id === presentation.setId);
+    requireValid(
+      set && set.id === latestPlanSetId(state, record),
+      at("presentation.setId"),
+      "use this week's exact latest plan set ID",
+      "unknown_kpi_presentation_set",
+    );
+    requireValid(
+      hasRead(set.id),
+      at("presentation.setId"),
+      "the exact set must appear in a complete earlier read of this week",
+      "prior_complete_kpi_baseline_required",
+    );
+    applyPresentation(state, set, presentation, at);
+    state.revision = newId();
+    return state;
+  }
   let newSetId: string | null = null;
   requireValid(
     Boolean(change.commitment) || Boolean(change.assessments?.length),

@@ -4160,6 +4160,29 @@
       throw Error("Private direct Terrain ancestor refused");
     }
   }
+  const authoredAscentRows = [
+    [
+      "Weekly ascent credit",
+      "1 m climbed = 1 credit; 1 km recorded snowboard descent = 150 credits.",
+    ],
+    [
+      "Ascent on longest outing",
+      "The same credit rule, on the longest outing only.",
+    ],
+  ];
+  function authoredAscentGrid(labels) {
+    const expected = [
+      ...authoredAscentRows.map(([name, copy]) => [name, name + copy]),
+      ["Z1+Z2Monitoring"],
+      ["Real ascentMonitoring"],
+    ];
+    return (
+      labels.length === expected.length &&
+      expected.every((names, index) =>
+        names.includes(labels[index].textContent),
+      )
+    );
+  }
   function weeklyKpiRegion() {
     const region = document.querySelector(".weekly-kpis, .weekly-kpi-progress");
     if (!globalThis.__trainerOrdinaryIsolated || !region || !visible(region))
@@ -4180,6 +4203,7 @@
     ];
     if (
       !progress &&
+      !authoredAscentGrid(labels) &&
       (required.some(
         (label) => labels.filter((el) => el.textContent === label).length !== 1,
       ) ||
@@ -4572,6 +4596,22 @@
       "92.5 / 100 points · 92.5% · Partial Unknown, counted as 0: T0418 authored unmeasured",
       "T0418 authored outing",
       "T0418 authored unmeasured",
+      ...authoredAscentRows.flatMap(([name, copy]) => [name, name + copy]),
+      "Z1+Z2Monitoring",
+      "Real ascentMonitoring",
+      "≥ 1,000 m",
+      "685.38 m",
+      "≥ 500 m",
+      "400.05 m",
+      "≥ 1,000 ascent credits",
+      "685.38 ascent credits",
+      "≥ 500 ascent credits",
+      "400.05 ascent credits",
+      "49 min 14 sIncomplete",
+      "100 m",
+      "34.27 / 50",
+      "20 / 50",
+      "54.27 / 100 points · 54.27%",
       "≥ 2 h 30 min",
       "0 min",
       "— / 10",

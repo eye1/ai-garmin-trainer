@@ -27,7 +27,11 @@ from ordinary_identity import ordinary_preparation
 from ordinary_smoke import OrdinaryRun, private_directory
 from release_smoke import audit
 from smoke_input import prepare
-from weekly_kpi_provider import response as weekly_kpi_response, CONFLICT_EXTERNAL
+from weekly_kpi_provider import (
+    response as weekly_kpi_response,
+    presentation_response,
+    CONFLICT_EXTERNAL,
+)
 import extra_data_provider
 
 ANSWER = 'Authored weekday hike: 6543 m in 4321 s, 321 m ascent, mean HR 123. The elevation section averages 10% across 1000 m. Keep weekday climbing practice manageable; surface and technicality remain unknown.'
@@ -319,15 +323,16 @@ class AuthoredProvider:
         activity_images=False,
         memory_curation=False,
         weekly_kpis=False,
+        weekly_presentation=False,
         extra_data=False,
         provider_error=False,
         scratch=None,
     ):
-        if (weekly_kpis or extra_data) and (
-            activity_images or memory_curation or (weekly_kpis and extra_data)
-        ):
+        specialized = [weekly_kpis, weekly_presentation, extra_data]
+        if sum(specialized) > 1 or (any(specialized) and (activity_images or memory_curation)):
             raise ValueError('Authored KPI/extra-data scopes are exclusive')
         self.weekly_kpis = weekly_kpis
+        self.weekly_presentation = weekly_presentation
         self.conflict_run = None
         self.extra_data = extra_data
         self.provider_error = provider_error
@@ -392,6 +397,8 @@ class AuthoredProvider:
                                 '/api/training-plan',
                                 {'contentMarkdown': CONFLICT_EXTERNAL},
                             )
+                    elif owner.weekly_presentation:
+                        message = presentation_response(len(owner.calls), body, owner.week)
                     elif owner.extra_data:
                         message = extra_data_provider.response(len(owner.calls), body)
                     elif memory:
