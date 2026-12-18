@@ -34,14 +34,10 @@ export function comparisonScore(week: ComparisonWeek, available: number) {
   return `${week.total === null ? `— / ${kpiNumber(available)} points` : `${kpiNumber(week.total)} / ${kpiNumber(available)} points · ${kpiNumber(week.percentage!)}%`} · ${statusLabel[week.status]}`;
 }
 
-function ComparisonResult({
-  comparison,
-  timeZone,
-}: {
-  comparison: Compared;
-  timeZone: string;
-}) {
-  const { baseline, available, weeks } = comparison;
+function ComparisonStatus({
+  baseline,
+  weeks,
+}: Pick<Compared, "baseline" | "weeks">) {
   const exceptions = (["partial", "unknown", "not_computed"] as const).flatMap(
     (status) => {
       const count = weeks.filter((week) => week.status === status).length;
@@ -49,29 +45,39 @@ function ComparisonResult({
     },
   );
   return (
-    <div className="weekly-comparison-result">
-      <p role="status">
-        Today’s plan: week of {baseline.weekStart} · saved{" "}
-        {kpiCutoff(baseline.savedAt)}.
-        {exceptions.length ? ` ${exceptions.join(" · ")}.` : ""}
-      </p>
+    <p role="status" className="weekly-comparison-status">
+      Today’s plan: week of {baseline.weekStart} · saved{" "}
+      {kpiCutoff(baseline.savedAt)}.
+      {exceptions.length ? ` ${exceptions.join(" · ")}.` : ""}
+    </p>
+  );
+}
+
+function ComparisonDetails({
+  comparison,
+  timeZone,
+}: {
+  comparison: Compared;
+  timeZone: string;
+}) {
+  const { available, weeks } = comparison;
+  return (
+    <details className="weekly-comparison-details">
+      <summary>Comparison week details</summary>
       {weeks.some(({ timeZoneFallback }) => timeZoneFallback) ? (
         <p>Weeks without a saved calendar use {timeZone}.</p>
       ) : null}
-      <details>
-        <summary>Comparison week details</summary>
-        <ul>
-          {weeks.map((week) => (
-            <li key={week.weekStart}>
-              {week.weekStart}: {comparisonScore(week, available)}
-              {week.gaps.length
-                ? ` — ${week.gaps.map(({ label, track, reason }) => `${label}${track ? ` (${track})` : ""}: ${gapLabel[reason]}`).join("; ")}`
-                : ""}
-            </li>
-          ))}
-        </ul>
-      </details>
-    </div>
+      <ul>
+        {weeks.map((week) => (
+          <li key={week.weekStart}>
+            {week.weekStart}: {comparisonScore(week, available)}
+            {week.gaps.length
+              ? ` — ${week.gaps.map(({ label, track, reason }) => `${label}${track ? ` (${track})` : ""}: ${gapLabel[reason]}`).join("; ")}`
+              : ""}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -245,7 +251,10 @@ export function WeeklyKpiComparison({
                 : `Choose up to ${COMPARISON_MAX_WEEKS} completed weeks.`}
             </p>
             {result?.status === "compared" ? (
-              <ComparisonResult comparison={result} timeZone={timeZone} />
+              <ComparisonStatus
+                baseline={result.baseline}
+                weeks={result.weeks}
+              />
             ) : result ? (
               <p role="status">
                 {result.status === "running"
@@ -257,6 +266,9 @@ export function WeeklyKpiComparison({
         </div>
       ) : null}
       {children(compared)}
+      {compared ? (
+        <ComparisonDetails comparison={compared} timeZone={timeZone} />
+      ) : null}
     </>
   );
 }

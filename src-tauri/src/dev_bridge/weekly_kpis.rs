@@ -20,6 +20,7 @@ pub(super) fn valid(action: &str) -> bool {
         "compareRun",
         "compareClear",
         "compareDetails",
+        "compareChart",
     ]
     .contains(&action)
 }
@@ -96,6 +97,7 @@ mod tests {
             "compareRun",
             "compareClear",
             "compareDetails",
+            "compareChart",
         ] {
             let command = Command::WeeklyKpis {
                 action: action.into(),

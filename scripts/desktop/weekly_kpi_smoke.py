@@ -327,24 +327,26 @@ def comparison_proof(run, receipt):
     compare()
     for preset in ['wide', 'narrow']:
         run.command({'type': 'setViewport', 'preset': preset})
-        observed = weekly('frame')
-        receipt['captures'].append(
-            {
-                'view': 'comparison',
-                'preset': preset,
-                'observation': observed,
-                **run.command({'type': 'captureView', 'view': 'weeklyKpis', 'preset': preset}),
-            }
-        )
-        if not (
-            observed['comparisonExpected']
-            and observed['comparisonOriginal']
-            and observed['contained']
-            and observed['chartsSized']
-        ):
-            raise ValueError(
-                'Authored comparison scores or layout missing; inspect the retained capture'
+        for edge in ['frame', 'compareChart']:
+            observed = weekly(edge)
+            receipt['captures'].append(
+                {
+                    'view': 'comparison',
+                    'preset': preset,
+                    'edge': edge,
+                    'observation': observed,
+                    **run.command({'type': 'captureView', 'view': 'weeklyKpis', 'preset': preset}),
+                }
             )
+            if not (
+                observed['comparisonExpected']
+                and observed['comparisonOriginal']
+                and observed['contained']
+                and observed['chartsSized']
+            ) or (edge == 'compareChart' and observed['paneScrollTop'] <= 0):
+                raise ValueError(
+                    'Authored comparison scores or layout missing; inspect the retained capture'
+                )
     if not weekly('compareDetails')['comparisonDetails']:
         raise ValueError('Expandable comparison status/details unavailable')
     assert_saved(weekly('compareClear'))

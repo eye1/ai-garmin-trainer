@@ -222,11 +222,12 @@
 .weekly-comparison-controls select {
   border-color: var(--muted);
 }
-.weekly-comparison-result {
+.weekly-comparison-details {
   overflow-wrap: anywhere;
 }
-.weekly-comparison-result p {
+.weekly-comparison-status {
   margin-block: 8px;
+  overflow-wrap: anywhere;
 }
 .weekly-comparison-legend {
   display: flex;
@@ -239,14 +240,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-}
-.weekly-comparison-legend li::before {
-  content: "";
-  width: 20px;
-  border-top: 2px solid var(--chart-1);
-}
-.weekly-comparison-legend li + li::before {
-  border-top: 2px dashed var(--chart-5);
 }
 .weekly-progress-chart {
   height: 260px;

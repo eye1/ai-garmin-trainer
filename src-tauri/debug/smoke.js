@@ -4323,7 +4323,7 @@
     const legend = region?.querySelector(".weekly-comparison-legend");
     const comparisonVisible = !!legend && visible(legend);
     const comparisonDetails = region?.querySelector(
-      ".weekly-comparison-result details[open]",
+      ".weekly-comparison-details[open]",
     );
     const continuity =
       progress &&
@@ -4464,6 +4464,7 @@
         "compareRun",
         "compareClear",
         "compareDetails",
+        "compareChart",
       ].includes(command.action)
     )
       throw Error("Unsupported weekly KPI action/mode");
@@ -4499,7 +4500,11 @@
       )
     ) {
       const region = weeklyKpiRegion();
-      const comparison = region?.querySelector(".weekly-comparison");
+      const comparison = region?.querySelector(
+        command.action === "compareDetails"
+          ? ".weekly-comparison-details"
+          : ".weekly-comparison",
+      );
       const label = {
         compareOpen: "Compare using today’s rules",
         compareRun: "Run comparison",
@@ -4533,7 +4538,9 @@
       ];
       select.dispatchEvent(new Event("change", { bubbles: true }));
     } else if (
-      ["frame", "notes", "middle", "bottom"].includes(command.action)
+      ["frame", "notes", "middle", "bottom", "compareChart"].includes(
+        command.action,
+      )
     ) {
       const root = weeklyKpiRegion();
       const pane = root
@@ -4549,6 +4556,14 @@
         if (!root.classList.contains("weekly-kpi-progress"))
           throw Error("Progress required for bottom proof");
         pane.scrollTop = pane.scrollHeight;
+      } else if (command.action === "compareChart") {
+        const legend = root.querySelector(".weekly-comparison-legend");
+        if (!legend || !weeklyKpiObservation("observe").comparisonExpected)
+          throw Error("Authored comparison chart unavailable");
+        pane.scrollTop +=
+          legend.getBoundingClientRect().top -
+          pane.getBoundingClientRect().top -
+          8;
       } else if (command.action === "middle") {
         const chart = root.querySelectorAll(".weekly-chart-block")[1];
         if (!chart) throw Error("Authored middle chart unavailable");

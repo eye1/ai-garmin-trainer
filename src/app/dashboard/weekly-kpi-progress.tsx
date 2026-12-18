@@ -64,6 +64,22 @@ function savedScoreDetails(point: ReturnType<typeof latestKpiScore>) {
   return `${point.percentage === null ? point.reason : `${kpiNumber(point.total!)} / ${kpiNumber(point.available!)} points, ${kpiNumber(point.percentage)}%`}${point.partial ? `, Partial (${kpiUnknownNote(point.unknown)})` : ""}${point.automatic ? ", Auto" : ""}${point.provisional ? ", provisional" : ""}`;
 }
 
+function ScoreSwatch({ comparison = false }: { comparison?: boolean }) {
+  return (
+    <svg aria-hidden="true" width="20" height="8" viewBox="0 0 20 8">
+      <line
+        x1="0"
+        y1="4"
+        x2="20"
+        y2="4"
+        strokeWidth="2"
+        stroke={comparison ? "var(--chart-5)" : "var(--chart-1)"}
+        strokeDasharray={comparison ? "5 4" : undefined}
+      />
+    </svg>
+  );
+}
+
 function AchievementChart({
   scores,
   comparison,
@@ -89,8 +105,14 @@ function AchievementChart({
           className="weekly-comparison-legend"
           aria-label="Achievement series"
         >
-          <li>{SAVED_SCORE}</li>
-          <li>{COMPARISON_SCORE}</li>
+          <li>
+            <ScoreSwatch />
+            {SAVED_SCORE}
+          </li>
+          <li>
+            <ScoreSwatch comparison />
+            {COMPARISON_SCORE}
+          </li>
         </ul>
       ) : null}
       {saved ||

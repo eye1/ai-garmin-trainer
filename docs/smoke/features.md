@@ -80,7 +80,7 @@ One visible enabled Refresh requires latest-plan recipes; no arbitrary week/no r
 
 ### Read-only historical comparison
 
-Use `npm run smoke:weekly-kpis -- --scratch <task-root> --bundle <ordinary-app> --comparison` for saved versus current-plan Progress. The exclusive seed adds an eligible recorded snowboard activity under the current rule. Verify saved 0/100 beside 30/100 partial, 15/100 for a week without a saved score, a supported empty selection and an unimported gap. Inspect the masked wide and narrow comparison images; use the status details, Clear, change period and reopen. Verify the default saved chart and unchanged owned SQLite data. This scope does not run the Refresh gallery or the real Garmin/provider path.
+Use `npm run smoke:weekly-kpis -- --scratch <task-root> --bundle <ordinary-app> --comparison` for saved versus current-plan Progress. The exclusive seed adds an eligible recorded snowboard activity under the current rule. Verify saved 0/100 beside 30/100 partial, 15/100 for a week without a saved score, a supported empty selection and an unimported gap. Inspect the four masked images: controls/status and the scrolled legend/plot at both wide and narrow widths. Use the status details, Clear, change period and reopen. Verify the default saved chart and unchanged owned SQLite data. This scope does not run the Refresh gallery or the real Garmin/provider path.
 
 ### Authored KPI chat
 
