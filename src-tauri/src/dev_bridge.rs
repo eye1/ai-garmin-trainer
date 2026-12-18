@@ -729,6 +729,18 @@ fn safe_debug_observation(value: &Value) -> bool {
             value[*key].as_array().map(Vec::len) == value["innerOpen"].as_array().map(Vec::len)
         })
 }
+fn safe_ordinary_chat_capture_refusal(value: &Value) -> bool {
+    [
+        "admission",
+        "view",
+        "source-labels",
+        "canonical-answer",
+        "private-ancestor",
+        "mask",
+    ]
+    .iter()
+    .any(|stage| value["error"] == format!("Ordinary chat capture failed at {stage}"))
+}
 fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
     if value["ok"] == false {
         return (exact_keys(value, &["ok", "error"])
@@ -739,6 +751,11 @@ fn safe_result(command: &Command, value: &Value, ordinary: bool) -> bool {
                         | Command::CaptureView { .. }
                         | Command::InspectView { .. }
                 ) && memory::safe_refusal(value))
+                || (matches!(
+                    command,
+                    Command::CaptureView { view, .. } | Command::InspectView { view, .. }
+                        if view == "ordinary-chat"
+                ) && safe_ordinary_chat_capture_refusal(value))
                 || (matches!(command, Command::Conversation { .. })
                     && conversation::safe_refusal(value))))
             || (command.is_assertion()
@@ -1678,6 +1695,37 @@ mod tests {
             preset: "wide".into()
         }
         .valid());
+        let inspect = Command::InspectView {
+            view: "ordinary-chat".into(),
+            preset: "wide".into(),
+        };
+        let trainer = Command::CaptureView {
+            view: "trainer".into(),
+            preset: "wide".into(),
+        };
+        for stage in [
+            "admission",
+            "view",
+            "source-labels",
+            "canonical-answer",
+            "private-ancestor",
+            "mask",
+        ] {
+            let refusal = json!({
+                "ok": false,
+                "error": format!("Ordinary chat capture failed at {stage}")
+            });
+            assert!(super::safe_result(&command, &refusal, true));
+            assert!(super::safe_result(&inspect, &refusal, true));
+            assert!(!super::safe_result(&trainer, &refusal, true));
+        }
+        for unsafe_refusal in [
+            json!({"ok":false,"error":"Ordinary chat capture failed at private-dom"}),
+            json!({"ok":false,"error":"Canonical authored chat answer required"}),
+            json!({"ok":false,"error":"Ordinary chat capture failed at canonical-answer","text":"private"}),
+        ] {
+            assert!(!super::safe_result(&command, &unsafe_refusal, true));
+        }
     }
 
     pub(super) fn config() -> Config {

@@ -38,6 +38,37 @@ ANSWER = 'Authored weekday hike: 6543 m in 4321 s, 321 m ascent, mean HR 123. Th
 FOLLOWUP = 'Continue with short weekday practice and adjust to recovery; this is authored coaching, not live-provider validation.'
 PROMPT = 'Authored weekday hike numerical dashboard feedback.'
 MODEL = 'qwen3.5:4b'
+ORDINARY_CHAT_CAPTURE_REFUSAL_PREFIX = 'Bridge status 409: Ordinary chat capture failed at '
+ORDINARY_CHAT_CAPTURE_STAGES = frozenset(
+    {
+        'admission',
+        'view',
+        'source-labels',
+        'canonical-answer',
+        'private-ancestor',
+        'mask',
+    }
+)
+
+
+def capture_failure_stage(error):
+    text = str(error)
+    if text.startswith(ORDINARY_CHAT_CAPTURE_REFUSAL_PREFIX):
+        stage = text[len(ORDINARY_CHAT_CAPTURE_REFUSAL_PREFIX) :]
+        if stage in ORDINARY_CHAT_CAPTURE_STAGES:
+            return stage
+    if text == 'Bridge status 409: Rendered command refused or failed':
+        return 'rendered-refused'
+    if (
+        text
+        == 'Bridge status 504: Renderer deadline: effect unknown; inspect before further mutation'
+    ):
+        return 'renderer-deadline'
+    if text.startswith('Bridge status 409:'):
+        return 'bridge-409'
+    return 'unexpected-error'
+
+
 VISION_MODEL = 'llava'
 PANELS = ['heartRate', 'elevation', 'speed', 'route']
 MEMORY_MODEL = 'authored-memory'
@@ -904,6 +935,8 @@ def main():
     prepared = prepare(scratch, args, 'ordinary')
     bundle = canonical(args.bundle)
     run = observer = provider = None
+    stage = 'setup'
+    capture_viewport = None
     receipt = {
         'scenario': 'authored ordinary lookup-terrain-dashboard-text',
         'passed': False,
@@ -917,6 +950,7 @@ def main():
             run = OrdinaryRun(
                 scratch, prepared.database, source, bundle, inventory, verified=verified
             )
+            receipt['runId'] = run.id
             run.before_start = prepared.verify_current
             provider = AuthoredProvider(
                 activity_images=args.activity_images,
@@ -925,11 +959,13 @@ def main():
                 provider_error=args.provider_error,
                 scratch=scratch,
             )
+            stage = 'seed-and-start'
             seed_run(run, provider)
             observer = Observer(scratch, preparation_locked=True)
             run.observer = observer
             run.start(run.binary)
             if args.provider_error:
+                stage = 'provider-error-exercise'
                 conversation = 't0402-provider-error-' + str(uuid.uuid4())
                 payload = json.loads(
                     api(
@@ -952,13 +988,18 @@ def main():
                 ):
                     raise ValueError('Provider failure disclosure or dispatch count mismatch')
                 api(run, 'PUT', '/api/conversations/selection', {'conversationId': conversation})
+                stage = 'provider-error-restart'
                 run.stop()
                 run.start(run.binary)
+                stage = 'provider-error-hydrate'
                 run.wait(
                     lambda value: value['view'] == 'Trainer' and value['hydrated'],
                     'Provider failure after restart',
                 )
+                capture_viewport = 'wide'
+                stage = 'provider-error-viewport'
                 run.command({'type': 'setViewport', 'preset': 'wide'})
+                stage = 'provider-error-capture'
                 capture = None
                 for _ in range(30):
                     try:
@@ -972,6 +1013,7 @@ def main():
                         time.sleep(0.25)
                 if not capture:
                     raise ValueError('Authored provider failure was not rendered')
+                capture_viewport = None
                 receipt.update(
                     {
                         'scenario': 'provider-http-403',
@@ -983,7 +1025,9 @@ def main():
                     }
                 )
                 return
+            stage = 'exercise'
             ids = exercise(run, provider, terrain_tuning=args.terrain_tuning)
+            stage = 'restart'
             old_boot = run.boot
             run.stop()
             run.start(run.binary)
@@ -1001,14 +1045,20 @@ def main():
                 if args.extra_data or args.terrain_tuning
                 else ['wide', 'narrow', 'wide-short', 'narrow-short']
             ):
+                capture_viewport = preset
+                stage = 'post-restart-viewport'
                 run.command({'type': 'setViewport', 'preset': preset})
+                stage = 'post-restart-hydrate'
                 run.wait(
                     lambda value: value['view'] == 'Trainer' and value['hydrated'],
                     'Trainer history after restart',
                 )
+                stage = 'post-restart-capture'
                 captures.append(
                     run.command({'type': 'captureView', 'view': 'ordinary-chat', 'preset': preset})
                 )
+            capture_viewport = None
+            stage = 'restart-history-check'
             with contextlib.closing(readonly(run.database)) as db:
                 expected_history = (
                     [(extra_data_provider.ANSWER,)] if args.extra_data else [(ANSWER,), (FOLLOWUP,)]
@@ -1021,7 +1071,9 @@ def main():
                     != expected_history
                 ):
                     raise ValueError('Restart history mismatch')
+            stage = 'memory-curation'
             memory_evidence = memory_curation(run, provider) if args.memory_curation else None
+            stage = 'integrity-check'
             if (
                 source_identity() != source
                 or audit(bundle) != inventory
@@ -1067,6 +1119,14 @@ def main():
                     'passed': True,
                 }
             )
+        except Exception as error:
+            failure = {'stage': stage}
+            if capture_viewport is not None:
+                failure['viewport'] = capture_viewport
+            if stage in ('post-restart-capture', 'provider-error-capture'):
+                failure['captureStage'] = capture_failure_stage(error)
+            receipt['failure'] = failure
+            raise
         finally:
             with resources.preserve_failure():
                 errors = []

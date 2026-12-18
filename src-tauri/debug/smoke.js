@@ -3169,9 +3169,11 @@
         dot.setAttribute("data-smoke-reveal", "");
     }
   }
+  let ordinaryChatCaptureStage = "admission";
   const ordinaryChatAnswer =
     "Authored weekday hike: 6543 m in 4321 s, 321 m ascent, mean HR 123. The elevation section averages 10% across 1000 m. Keep weekday climbing practice manageable; surface and technicality remain unknown.";
   function revealOrdinaryChat() {
+    ordinaryChatCaptureStage = "canonical-answer";
     const matches = [
       ...document.querySelectorAll(
         ".chat-message.assistant .assistant-content",
@@ -3189,12 +3191,14 @@
     );
     if (matches.length !== 1)
       throw Error("Canonical authored chat answer required");
+    ordinaryChatCaptureStage = "private-ancestor";
     const content = matches[0];
     const path = [content];
     globalThis.__trainerCaptureMask.revealPath([content], {
       mark: (node) => path.push(node),
       message: "Chat capture refuses private ancestor text",
     });
+    ordinaryChatCaptureStage = "mask";
     for (const node of path) {
       if (["auto", "scroll"].includes(getComputedStyle(node).overflowY)) {
         maskScroll.push([node, node.scrollLeft, node.scrollTop]);
@@ -5097,6 +5101,7 @@
       )
     )
       throw Error("Unsupported viewport/mode or capture fields");
+    if (command.view === "ordinary-chat") ordinaryChatCaptureStage = "view";
     const expected = {
       trainer: "Trainer",
       composer: "Trainer",
@@ -5143,6 +5148,8 @@
       weeklyKpis: ".weekly-plan-panel",
       "ordinary-chat": ".chat-message.assistant",
     }[command.view];
+    if (command.view === "ordinary-chat")
+      ordinaryChatCaptureStage = "source-labels";
     if (sourceRoot)
       for (const root of document.querySelectorAll(sourceRoot))
         revealGarminSourceLabels(root);
@@ -6574,6 +6581,11 @@
     }
   }
   globalThis.__trainerSmoke = async (request) => {
+    const ordinaryChatCapture =
+      (request.command?.type === "captureView" ||
+        request.command?.type === "inspectView") &&
+      request.command.view === "ordinary-chat";
+    if (ordinaryChatCapture) ordinaryChatCaptureStage = "admission";
     let result;
     try {
       result = await execute(request.command);
@@ -6587,7 +6599,9 @@
             : request.command?.type === "memory" ||
                 request.command?.view === "memory"
               ? `Memory action failed at ${memoryStage}`
-              : "Rendered command refused or failed",
+              : ordinaryChatCapture
+                ? `Ordinary chat capture failed at ${ordinaryChatCaptureStage}`
+                : "Rendered command refused or failed",
       };
     }
     try {

@@ -41,7 +41,9 @@ async function capture(extra: Record<string, unknown> = {}) {
       ...extra,
     },
   });
-  return (invoke.mock.calls.at(-1)![1] as { result: { ok: boolean } }).result;
+  return (
+    invoke.mock.calls.at(-1)![1] as { result: { ok: boolean; error?: string } }
+  ).result;
 }
 afterEach(() => {
   smoke.__trainerSmokeRestore?.();
@@ -91,7 +93,10 @@ it.each(["private suffix", "nested", "attribute", "ancestor"])(
     if (variant === "attribute") label.setAttribute("title", "private");
     if (variant === "ancestor")
       label.parentElement!.append("private direct text");
-    expect((await capture()).ok).toBe(false);
+    expect(await capture()).toEqual({
+      ok: false,
+      error: "Ordinary chat capture failed at source-labels",
+    });
     expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
   },
 );
@@ -99,23 +104,68 @@ it.each(["private model answer", "", answer + " private suffix"])(
   "refuses noncanonical text: %s",
   async (text) => {
     fixture(text);
-    expect((await capture()).ok).toBe(false);
+    expect(await capture()).toEqual({
+      ok: false,
+      error: "Ordinary chat capture failed at canonical-answer",
+    });
     expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
   },
 );
-it("refuses duplicate answers, private direct ancestors, caller selectors and debug/default mode", async () => {
+it("reports a mask failure without leaking its cause, then resets the stage before hydration admission", async () => {
+  fixture();
+  const append = vi
+    .spyOn(document.head, "append")
+    .mockImplementationOnce(() => {
+      throw Error("private mask failure detail");
+    });
+  try {
+    expect(await capture({ type: "inspectView" })).toEqual({
+      ok: false,
+      error: "Ordinary chat capture failed at mask",
+    });
+    expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
+    document.querySelector("section")!.removeAttribute("data-renderer-ready");
+    expect(await capture()).toEqual({
+      ok: false,
+      error: "Ordinary chat capture failed at admission",
+    });
+  } finally {
+    append.mockRestore();
+  }
+});
+it("refuses duplicate answers, private direct ancestors, wrong view, caller selectors and debug/default mode", async () => {
   fixture();
   document
     .querySelector("section")!
     .append(document.querySelector(".chat-message")!.cloneNode(true));
-  expect((await capture()).ok).toBe(false);
+  expect(await capture()).toEqual({
+    ok: false,
+    error: "Ordinary chat capture failed at canonical-answer",
+  });
   fixture();
   document
     .querySelector("section")!
     .append(document.createTextNode("Private ancestor"));
-  expect((await capture()).ok).toBe(false);
+  expect(await capture()).toEqual({
+    ok: false,
+    error: "Ordinary chat capture failed at private-ancestor",
+  });
   fixture();
-  expect((await capture({ selector: "body" })).ok).toBe(false);
+  const sheet = document.createElement("div");
+  sheet.className = "memory-sheet";
+  document.body.append(sheet);
+  expect(await capture()).toEqual({
+    ok: false,
+    error: "Ordinary chat capture failed at view",
+  });
+  fixture();
+  expect(await capture({ selector: "body" })).toEqual({
+    ok: false,
+    error: "Ordinary chat capture failed at admission",
+  });
   delete smoke.__trainerOrdinaryIsolated;
-  expect((await capture()).ok).toBe(false);
+  expect(await capture()).toEqual({
+    ok: false,
+    error: "Ordinary chat capture failed at admission",
+  });
 });
