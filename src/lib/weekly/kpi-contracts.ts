@@ -97,20 +97,31 @@ export type KpiAssessment = Omit<KpiAssessmentInput, "items"> & {
   savedAt: string;
 };
 export const KPI_EXPLANATION_MAX_LENGTH = 140;
-export const ASCENT_CREDITS_LABEL = "ascent credits";
+export const KPI_VALUE_SUFFIX_MAX_LENGTH = 32;
+
+export function isKpiValueSuffix(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= KPI_VALUE_SUFFIX_MAX_LENGTH &&
+    value.trim().length > 0 &&
+    !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)
+  );
+}
+
+type KpiValueSuffix = string | false;
 
 type KpiTrackPresentation = {
   itemId: string;
   conceptId: string;
   trackKey: string;
-  unitLabel?: typeof ASCENT_CREDITS_LABEL;
+  unitLabel?: KpiValueSuffix;
   explanation?: string;
 };
 export type KpiPresentation = { setId: string; tracks: KpiTrackPresentation[] };
 type KpiPresentationChange = {
   setId: string;
   tracks: (Omit<KpiTrackPresentation, "unitLabel" | "explanation"> & {
-    unitLabel?: typeof ASCENT_CREDITS_LABEL | null;
+    unitLabel?: KpiValueSuffix | null;
     explanation?: string | null;
   })[];
 };

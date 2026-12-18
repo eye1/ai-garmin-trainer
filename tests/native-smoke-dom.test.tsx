@@ -3453,7 +3453,7 @@ it("reveals only the finite authored automatic points and restores all masks", a
   delete smoke.__trainerOrdinaryIsolated;
 });
 
-it("admits only the exact authored ascent scorecard and restores the mask", async () => {
+it("admits only the exact authored suffix scorecard and restores the mask", async () => {
   smoke.__trainerOrdinaryIsolated = { runId: "run" };
   vi.stubGlobal("innerWidth", 1280);
   vi.stubGlobal("innerHeight", 850);
@@ -3476,15 +3476,28 @@ it("admits only the exact authored ascent scorecard and restores the mask", asyn
             </tr>
             <tr>
               <th scope="row">
+                Weekly distance credit
+                <small>Blended distance for the week.</small>
+                <small>Monitoring</small>
+              </th>
+              <td>30 private credits</td>
+              <td>23.5 credits</td>
+            </tr>
+            <tr>
+              <th scope="row">
                 Z1+Z2<small>Monitoring</small>
               </th>
               <td>Unknown</td>
+              <td>100</td>
             </tr>
             <tr>
               <th scope="row">
                 Real ascent<small>Monitoring</small>
               </th>
-              <td>Private nearby value</td>
+              <td>≥ 120</td>
+              <td>
+                <div>100</div>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -3494,11 +3507,20 @@ it("admits only the exact authored ascent scorecard and restores the mask", asyn
   const { rerender } = render(fixture(copy));
   const capture = { type: "captureView", view: "weeklyKpis", preset: "wide" };
   expect((await command(capture)).result.ok).toBe(true);
-  for (const text of [copy, "685.38 ascent credits", "400.05 m"])
+  for (const text of [
+    copy,
+    "685.38 ascent credits",
+    "400.05 m",
+    "23.5 credits",
+    "≥ 120",
+  ])
     expect(screen.getByText(text).hasAttribute("data-smoke-reveal")).toBe(true);
   expect(
-    screen.getByText("Private nearby value").hasAttribute("data-smoke-reveal"),
+    screen.getByText("30 private credits").hasAttribute("data-smoke-reveal"),
   ).toBe(false);
+  const [unrelatedValue, hiddenSuffixValue] = screen.getAllByText("100");
+  expect(unrelatedValue.hasAttribute("data-smoke-reveal")).toBe(false);
+  expect(hiddenSuffixValue.hasAttribute("data-smoke-reveal")).toBe(true);
   smoke.__trainerSmokeRestore();
   expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
   rerender(fixture(copy + " Private suffix."));

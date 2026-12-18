@@ -107,7 +107,7 @@ function pointsFill(text: string) {
     .closest(".weekly-kpi-points-bar")
     ?.querySelector<HTMLElement>(".weekly-kpi-points-fill");
 }
-it("shows explicitly saved ascent credits and short Goal copy only in the scorecard", () => {
+it("shows custom, hidden and default suffixes without changing scorecard evidence or points", () => {
   const read = structuredClone(sample);
   const [prototype] = read.sets[0].items;
   const evidence = read.assessments[0].items[0].evidence;
@@ -127,6 +127,14 @@ it("shows explicitly saved ascent credits and short Goal copy only in the scorec
       target: { comparator: "range", value: 500, upper: 800 },
       actual: 400.05,
       points: 20,
+    },
+    {
+      id: "distance",
+      label: "Weekly distance credit",
+      unit: "km",
+      target: { comparator: "at-most", value: 30 },
+      actual: 23.5,
+      points: null,
     },
     {
       id: "metres",
@@ -214,13 +222,20 @@ it("shows explicitly saved ascent credits and short Goal copy only in the scorec
   );
   read.presentation = {
     setId: "original",
-    tracks: ["weekly", "longest", "empty", "unknown"].map((id) => ({
-      itemId: id,
-      conceptId: id,
-      trackKey: "count",
-      unitLabel: "ascent credits",
-      ...(id === "weekly" ? { explanation } : {}),
-    })),
+    tracks: ["weekly", "longest", "empty", "unknown", "distance", "zones"].map(
+      (id) => ({
+        itemId: id,
+        conceptId: id,
+        trackKey: "count",
+        unitLabel:
+          id === "distance"
+            ? "credits"
+            : id === "zones"
+              ? "min"
+              : "ascent credits",
+        ...(id === "weekly" ? { explanation } : {}),
+      }),
+    ),
   };
   rerender(<WeeklyKpiScorecard kpis={read} loadSet={vi.fn()} />);
   const row = (name: RegExp) =>
@@ -251,8 +266,30 @@ it("shows explicitly saved ascent credits and short Goal copy only in the scorec
   expect(row(/^No target yet/).getAllByRole("cell")[0].textContent).toBe("—");
   expect(row(/^No target yet/).getByText("0 ascent credits")).toBeTruthy();
   expect(row(/^No value yet/).getByText("Unknown")).toBeTruthy();
-  expect(row(/^Z1\+Z2/).getByText("49 min 14 s")).toBeTruthy();
+  expect(row(/^Z1\+Z2/).getByText("2,954 min")).toBeTruthy();
   expect(row(/^Z1\+Z2/).getByText("Incomplete")).toBeTruthy();
+  const distance = () => row(/^Weekly distance credit/).getAllByRole("cell");
+  const distanceValues = () => {
+    const [target, actual] = distance();
+    return [target.textContent, actual.firstElementChild?.textContent];
+  };
+  expect(distanceValues()).toEqual(["≤ 30 credits", "23.5 credits"]);
+  expect(row(/^Weekly distance credit/).getByText("Evidence")).toBeTruthy();
+  const hidden = {
+    ...read.presentation,
+    tracks: read.presentation.tracks.map((track) =>
+      track.itemId === "distance"
+        ? { ...track, unitLabel: false as const }
+        : track,
+    ),
+  };
+  rerender(
+    <WeeklyKpiScorecard
+      kpis={{ ...read, presentation: hidden }}
+      loadSet={vi.fn()}
+    />,
+  );
+  expect(distanceValues()).toEqual(["≤ 30", "23.5"]);
   expect(
     [...document.querySelectorAll(".weekly-kpi-points-bar")].map(
       (el) => el.outerHTML,
@@ -269,6 +306,8 @@ it("shows explicitly saved ascent credits and short Goal copy only in the scorec
   );
   expect(screen.queryByText(explanation)).toBeNull();
   expect(row(/^Weekly ascent credit/).getByText("685.38 m")).toBeTruthy();
+  expect(row(/^Z1\+Z2/).getByText("49 min 14 s")).toBeTruthy();
+  expect(distance()[0].textContent).toBe("≤ 30 km");
 });
 
 it("does not attribute targets, user-reported actuals or incomplete reads to Garmin", () => {
@@ -354,7 +393,9 @@ it("formats duration fractions and finite display values without changing stored
   expect(kpiValue(3605, "s")).toBe("1 h 0 min 5 s");
   expect(kpiValue(0, "minutes")).toBe("0 min");
   expect(kpiValue(7.333333333333, "m")).toBe("7.33 m");
-  expect(kpiValue(Number.POSITIVE_INFINITY, "m")).toBe("Unknown");
+  expect(kpiValue(Number.POSITIVE_INFINITY, "m", "credits")).toBe("Unknown");
+  expect(kpiValue(3605, "s", false)).toBe("3,605");
+  expect(kpiValue(75, "km", "min")).toBe("75 min");
 });
 
 it("renders one numeric measurement per row with its own points, zero/unknown and the unchanged saved total", () => {

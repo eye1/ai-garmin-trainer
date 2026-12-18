@@ -7,8 +7,9 @@ import {
 } from "@/lib/training-plan/limits";
 import type { TrainerToolName, TrainerToolCall } from "./tool-types";
 import {
-  ASCENT_CREDITS_LABEL,
+  isKpiValueSuffix,
   KPI_EXPLANATION_MAX_LENGTH,
+  KPI_VALUE_SUFFIX_MAX_LENGTH,
 } from "../weekly/kpi-contracts";
 
 const garminIdSchema = z
@@ -320,11 +321,21 @@ const kpiPresentationSchema = z
             conceptId: kpiId,
             trackKey: kpiId,
             unitLabel: z
-              .literal(ASCENT_CREDITS_LABEL)
+              .union([
+                z
+                  .string()
+                  .min(1)
+                  .max(KPI_VALUE_SUFFIX_MAX_LENGTH)
+                  .refine(
+                    isKpiValueSuffix,
+                    "Use one non-blank line of plain text",
+                  ),
+                z.literal(false),
+              ])
               .nullable()
               .optional()
               .describe(
-                "Use only for an agreed blended ascent-credit metric stored in m, never for real metres. Null clears; omit to keep.",
+                "Target/Actual suffix: use agreed short plain text (one line), false to hide, null to restore the saved-unit display, or omit to keep.",
               ),
             explanation: z
               .string()
@@ -516,7 +527,7 @@ export const trainerToolContracts = {
   },
   saveWeeklyKpis: {
     description:
-      "Save a focused structured commitment or assess/correct a saved set. For changes to live scoring use saveWeeklyDocuments with related kpiChanges and any changed recipes. For agreed scorecard copy only, use presentation by itself on the exact latest set of the current, upcoming or unreviewed previous week after a complete prior read. It never changes measured units, scores or history or triggers a refresh. Read saved copy with getWeeklyKpis; never infer ascent credits from a track name or m unit. Read the complete original/latest before editing, or the exact set before assessing; discover the latest established plan using latestPlanWeek/getKpiProgress.latestPlan when needed. Current/upcoming commitments and adaptations of the existing unreviewed previous week are writable, even after a KPI assessment; older commitments are read-only. Review-defined is provisional interpretation of a recorded legacy plan. Assessment setId=new binds an accompanying new set; for current achievement assess only the exact latestPlanSetId. Include each assessed item and one actual per track with cutoff and evidence. Keep conceptId, track key, kind and unit for the same measurement. Points are per measurement: each scored numeric track owns availablePoints and awardedPoints; never invent allocations or a point pool. Monitoring tracks omit points; qualifying tracks are conditions. Keep agreed pointsRule and requiresCondition unless changed by agreement; omission removes them. Exact-set reviewed awards win, including zero; unknown is not zero, and valid extra credit is not clamped. Use minimal structured inputs; add prose only to explain substitution, partial credit or uncertainty. This shares the weekly write limit and returns canonical weekTotals.",
+      "Save a focused structured commitment or assess/correct a saved set. For changes to live scoring use saveWeeklyDocuments with related kpiChanges and any changed recipes. For agreed scorecard copy only, use presentation by itself on the exact latest set of the current, upcoming or unreviewed previous week after a complete prior read. It never changes measured units, scores or history or triggers a refresh. Read saved copy with getWeeklyKpis. Read the complete original/latest before editing, or the exact set before assessing; discover the latest established plan using latestPlanWeek/getKpiProgress.latestPlan when needed. Current/upcoming commitments and adaptations of the existing unreviewed previous week are writable, even after a KPI assessment; older commitments are read-only. Review-defined is provisional interpretation of a recorded legacy plan. Assessment setId=new binds an accompanying new set; for current achievement assess only the exact latestPlanSetId. Include each assessed item and one actual per track with cutoff and evidence. Keep conceptId, track key, kind and unit for the same measurement. Points are per measurement: each scored numeric track owns availablePoints and awardedPoints; never invent allocations or a point pool. Monitoring tracks omit points; qualifying tracks are conditions. Keep agreed pointsRule and requiresCondition unless changed by agreement; omission removes them. Exact-set reviewed awards win, including zero; unknown is not zero, and valid extra credit is not clamped. Use minimal structured inputs; add prose only to explain substitution, partial credit or uncertainty. This shares the weekly write limit and returns canonical weekTotals.",
     inputSchema: kpiGenerationSchema.extend({
       presentation: kpiPresentationSchema,
     }),

@@ -342,52 +342,83 @@ def assessment(set_id, correction=False):
     }
 
 
-PRESENTATION_REQUEST = 'Show ascent credits and add short explanations to both ascent goals this week. Keep the saved scoring and measurements.'
-PRESENTATION_ANSWER = 'Both ascent goals now show ascent credits and short explanations on the scorecard. Points stayed at 54.27 out of 100.'
+PRESENTATION_REQUEST = 'Keep the weekly ascent wording and explain both ascent goals. Show ascent credits on the longest outing, credits on the weekly distance goal, and hide the suffix on Real ascent. Keep the saved scoring and measurements.'
+PRESENTATION_ANSWER = 'The weekly scorecard now shows the agreed suffixes, with no suffix on Real ascent. Points stayed at 54.27 out of 100.'
+PRESENTATION_RESET = 'Restore the normal km suffix on Weekly distance credit. Keep its explanation and leave all other goals alone.'
+PRESENTATION_RESET_ANSWER = (
+    'Weekly distance credit now shows km again. Its explanation and the other rows are unchanged.'
+)
 PRESENTATION_COPY = {
     'weekly-ascent': '1 m climbed = 1 credit; 1 km recorded snowboard descent = 150 credits.',
     'longest-ascent': 'The same credit rule, on the longest outing only.',
+    'weekly-distance': 'Blended distance for the week.',
 }
 
 
 def presentation_response(index, body, week):
     messages = body['messages']
+    reset = index in (2, 3)
+    request = PRESENTATION_RESET if reset else PRESENTATION_REQUEST
     if (
-        body.get('model') != 'qwen3.5:4b'
+        index not in (0, 1, 2, 3)
+        or body.get('model') != 'qwen3.5:4b'
         or body.get('stream') is True
-        or not any(
-            m.get('role') == 'user' and m.get('content') == PRESENTATION_REQUEST for m in messages
-        )
+        or not any(m.get('role') == 'user' and m.get('content') == request for m in messages)
     ):
         raise ValueError('Fixed presentation chat scenario required')
-    if index == 1:
+    if index in (1, 3):
         if not saved_evidence(messages, 'weekTotals', '"total":54.27'):
             raise ValueError('Saved score preservation must reach the authored answer')
-        return {'role': 'assistant', 'content': PRESENTATION_ANSWER}
+        return {
+            'role': 'assistant',
+            'content': PRESENTATION_RESET_ANSWER if reset else PRESENTATION_ANSWER,
+        }
     read = preloaded_kpis(messages, week)
     selected = next(s for s in read['sets'] if s['id'] == read['latestPlanSetId'])
+    saved_labels = {
+        patch['itemId']: patch.get('unitLabel')
+        for patch in (read.get('presentation') or {}).get('tracks', [])
+    }
     if (
-        index != 0
-        or read.get('presentation')
+        saved_labels.get('weekly-ascent') != 'ascent credits'
+        or (reset and saved_labels.get('weekly-distance') != 'credits')
         or not any(a['setId'] == selected['id'] for a in read['assessments'])
         or not any(t.get('function', {}).get('name') == 'saveWeeklyKpis' for t in body['tools'])
     ):
-        raise ValueError('Complete reviewed saved goals and focused tool required')
-    tracks = [
-        {
-            'itemId': item['id'],
-            'conceptId': item['conceptId'],
-            'trackKey': track['key'],
-            'unitLabel': 'ascent credits',
-            'explanation': PRESENTATION_COPY[item['id']],
+        raise ValueError('Complete saved goals, prior suffixes and focused tool required')
+    patches = (
+        {('weekly-distance', 'distance', 'km'): {'unitLabel': None}}
+        if reset
+        else {
+            ('weekly-ascent', 'ascent', 'm'): {
+                'explanation': PRESENTATION_COPY['weekly-ascent'],
+            },
+            ('longest-ascent', 'ascent', 'm'): {
+                'unitLabel': 'ascent credits',
+                'explanation': PRESENTATION_COPY['longest-ascent'],
+            },
+            ('weekly-distance', 'distance', 'km'): {
+                'unitLabel': 'credits',
+                'explanation': PRESENTATION_COPY['weekly-distance'],
+            },
+            ('real-ascent', 'gain', 'm'): {'unitLabel': False},
         }
-        for item in selected['items']
-        if item['id'] in PRESENTATION_COPY
-        for track in item['tracks']
-        if track['key'] == 'ascent' and track['unit'] == 'm'
-    ]
-    if len(tracks) != 2:
-        raise ValueError('Both exact saved ascent tracks required')
+    )
+    tracks = []
+    for item in selected['items']:
+        for track in item['tracks']:
+            key = (item['id'], track['key'], track['unit'])
+            if key in patches and track['kind'] == 'numeric':
+                tracks.append(
+                    {
+                        'itemId': item['id'],
+                        'conceptId': item['conceptId'],
+                        'trackKey': track['key'],
+                        **patches[key],
+                    }
+                )
+    if len(tracks) != len(patches):
+        raise ValueError('Exact saved numeric tracks required')
     return {
         'role': 'assistant',
         'content': None,

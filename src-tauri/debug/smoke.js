@@ -4160,7 +4160,7 @@
       throw Error("Private direct Terrain ancestor refused");
     }
   }
-  const authoredAscentRows = [
+  const authoredPresentationRows = [
     [
       "Weekly ascent credit",
       "1 m climbed = 1 credit; 1 km recorded snowboard descent = 150 credits.",
@@ -4169,10 +4169,17 @@
       "Ascent on longest outing",
       "The same credit rule, on the longest outing only.",
     ],
+    ["Weekly distance credit", "Blended distance for the week.", "Monitoring"],
   ];
-  function authoredAscentGrid(labels) {
+  function authoredPresentationLabels() {
+    return authoredPresentationRows.map(([name, copy, suffix = ""]) => [
+      name + suffix,
+      name + copy + suffix,
+    ]);
+  }
+  function authoredPresentationGrid(labels) {
     const expected = [
-      ...authoredAscentRows.map(([name, copy]) => [name, name + copy]),
+      ...authoredPresentationLabels(),
       ["Z1+Z2Monitoring"],
       ["Real ascentMonitoring"],
     ];
@@ -4205,7 +4212,7 @@
     ];
     if (
       !progress &&
-      !authoredAscentGrid(labels) &&
+      !authoredPresentationGrid(labels) &&
       (required.some(
         (label) => labels.filter((el) => el.textContent === label).length !== 1,
       ) ||
@@ -4705,7 +4712,7 @@
       "92.5 / 100 points · 92.5% · Partial Unknown, counted as 0: T0418 authored unmeasured",
       "T0418 authored outing",
       "T0418 authored unmeasured",
-      ...authoredAscentRows.flatMap(([name, copy]) => [name, name + copy]),
+      ...authoredPresentationLabels().flat(),
       "Z1+Z2Monitoring",
       "Real ascentMonitoring",
       "≥ 1,000 m",
@@ -4717,6 +4724,7 @@
       "≥ 500 ascent credits",
       "400.05 ascent credits",
       "49 min 14 sIncomplete",
+      "≥ 120 m",
       "100 m",
       "34.27 / 50",
       "20 / 50",
@@ -4792,9 +4800,27 @@
         "h1,h2,h3,p,th,td,td > div,summary,button,figcaption,.weekly-comparison-legend > li",
       ),
     ].filter((el) => visible(el));
+    const presentationGrid = authoredPresentationGrid([
+      ...region.querySelectorAll("tbody th[scope='row']"),
+    ]);
+    const presentationValues = new Map([
+      [
+        "Weekly distance credit",
+        ["≥ 30 credits", "23.5 credits", "≥ 30 km", "23.5 km"],
+      ],
+      ["Real ascent", ["≥ 120", "100"]],
+    ]);
     for (const el of nodes) {
       const text = el.textContent;
-      if (!safe.has(text)) continue;
+      const row = el.closest("tbody tr");
+      const heading =
+        row?.querySelector("th[scope='row']")?.firstChild?.textContent;
+      const authoredValue =
+        presentationGrid &&
+        region.contains(el) &&
+        el.closest("td") &&
+        presentationValues.get(heading)?.includes(text);
+      if (!safe.has(text) && !authoredValue) continue;
       el.setAttribute("data-smoke-reveal", "");
       for (const child of el.querySelectorAll("*"))
         child.setAttribute("data-smoke-reveal", "");
