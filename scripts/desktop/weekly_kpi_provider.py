@@ -348,6 +348,11 @@ PRESENTATION_RESET = 'Restore the normal km suffix on Weekly distance credit. Ke
 PRESENTATION_RESET_ANSWER = (
     'Weekly distance credit now shows km again. Its explanation and the other rows are unchanged.'
 )
+PRESENTATION_ADAPT_REQUEST = 'Raise Ascent on longest outing to 600 m and update only its note for the 600-credit threshold. Keep the other goals, suffixes and notes.'
+PRESENTATION_ADAPT_ANSWER = 'Ascent on longest outing now targets 600 ascent credits with the updated note, while the other goals kept their suffixes and notes.'
+PRESENTATION_ADAPTED_LONGEST = '600-credit threshold on the longest outing only.'
+PRESENTATION_CLEAR_REQUEST = 'Clear the subtitle on Ascent on longest outing and keep its ascent credits suffix and all other goals unchanged.'
+PRESENTATION_CLEAR_ANSWER = 'Cleared the subtitle on Ascent on longest outing; its ascent credits suffix and the other goals are unchanged.'
 PRESENTATION_COPY = {
     'weekly-ascent': '1 m climbed = 1 credit; 1 km recorded snowboard descent = 150 credits.',
     'longest-ascent': 'The same credit rule, on the longest outing only.',
@@ -357,10 +362,19 @@ PRESENTATION_COPY = {
 
 def presentation_response(index, body, week):
     messages = body['messages']
-    reset = index in (2, 3)
-    request = PRESENTATION_RESET if reset else PRESENTATION_REQUEST
+    requests = {
+        0: PRESENTATION_REQUEST,
+        1: PRESENTATION_REQUEST,
+        2: PRESENTATION_RESET,
+        3: PRESENTATION_RESET,
+        4: PRESENTATION_ADAPT_REQUEST,
+        5: PRESENTATION_ADAPT_REQUEST,
+        6: PRESENTATION_CLEAR_REQUEST,
+        7: PRESENTATION_CLEAR_REQUEST,
+    }
+    request = requests.get(index)
     if (
-        index not in (0, 1, 2, 3)
+        request is None
         or body.get('model') != 'qwen3.5:4b'
         or body.get('stream') is True
         or not any(m.get('role') == 'user' and m.get('content') == request for m in messages)
@@ -371,19 +385,128 @@ def presentation_response(index, body, week):
             raise ValueError('Saved score preservation must reach the authored answer')
         return {
             'role': 'assistant',
-            'content': PRESENTATION_RESET_ANSWER if reset else PRESENTATION_ANSWER,
+            'content': PRESENTATION_RESET_ANSWER if index == 3 else PRESENTATION_ANSWER,
         }
+    if index == 5:
+        if not saved_evidence(
+            messages,
+            '"verifiedScoringEdit":true',
+            '"status":"unavailable"',
+            'weekTotals',
+            'weekTotalNotice',
+        ):
+            raise ValueError('Verified adaptation and weekTotals evidence required before answer')
+        return {'role': 'assistant', 'content': PRESENTATION_ADAPT_ANSWER}
+    if index == 7:
+        if not saved_evidence(messages, 'kpiTargets', 'weekTotals', '"status":"unavailable"'):
+            raise ValueError('Presentation clear result evidence required before answer')
+        return {'role': 'assistant', 'content': PRESENTATION_CLEAR_ANSWER}
     read = preloaded_kpis(messages, week)
     selected = next(s for s in read['sets'] if s['id'] == read['latestPlanSetId'])
-    saved_labels = {
-        patch['itemId']: patch.get('unitLabel')
-        for patch in (read.get('presentation') or {}).get('tracks', [])
-    }
+    saved_tracks = (read.get('presentation') or {}).get('tracks', [])
+    saved_labels = {patch['itemId']: patch.get('unitLabel') for patch in saved_tracks}
+    saved_copy = {patch['itemId']: patch.get('explanation') for patch in saved_tracks}
+    available_tools = {t.get('function', {}).get('name') for t in body['tools']}
+    if index == 4:
+        if (
+            saved_labels.get('weekly-ascent') != 'ascent credits'
+            or saved_labels.get('longest-ascent') != 'ascent credits'
+            or saved_labels.get('real-ascent') is not False
+            or saved_copy.get('weekly-distance') != PRESENTATION_COPY['weekly-distance']
+            or 'unitLabel' in next(p for p in saved_tracks if p['itemId'] == 'weekly-distance')
+            or 'saveWeeklyDocuments' not in available_tools
+        ):
+            raise ValueError('Prior presentation state and saveWeeklyDocuments tool required')
+        adapted_items = deepcopy(selected['items'])
+        longest = next(item for item in adapted_items if item['id'] == 'longest-ascent')
+        longest['tracks'][0]['target']['value'] = 600
+        return {
+            'role': 'assistant',
+            'content': None,
+            'tool_calls': [
+                {
+                    'id': 'authored-presentation-adapt',
+                    'type': 'function',
+                    'function': {
+                        'name': 'saveWeeklyDocuments',
+                        'arguments': json.dumps(
+                            {
+                                'changes': [],
+                                'kpiChanges': [
+                                    {
+                                        'weekStart': week,
+                                        'commitment': {
+                                            'origin': 'adaptation',
+                                            'items': adapted_items,
+                                        },
+                                        'presentation': {
+                                            'setId': 'new',
+                                            'tracks': [
+                                                {
+                                                    'itemId': 'longest-ascent',
+                                                    'conceptId': 'longest-ascent',
+                                                    'trackKey': 'ascent',
+                                                    'explanation': PRESENTATION_ADAPTED_LONGEST,
+                                                }
+                                            ],
+                                        },
+                                    }
+                                ],
+                            }
+                        ),
+                    },
+                }
+            ],
+        }
+    if index == 6:
+        longest_item = next(item for item in selected['items'] if item['id'] == 'longest-ascent')
+        if (
+            selected['origin'] != 'adaptation'
+            or selected['id'] == read['originalId']
+            or longest_item['tracks'][0]['target']['value'] != 600
+            or saved_labels.get('weekly-ascent') != 'ascent credits'
+            or saved_labels.get('longest-ascent') != 'ascent credits'
+            or saved_labels.get('real-ascent') is not False
+            or saved_copy.get('longest-ascent') != PRESENTATION_ADAPTED_LONGEST
+            or saved_copy.get('weekly-distance') != PRESENTATION_COPY['weekly-distance']
+            or 'saveWeeklyKpis' not in available_tools
+        ):
+            raise ValueError('Adapted set with carried-forward presentation required before clear')
+        return {
+            'role': 'assistant',
+            'content': None,
+            'tool_calls': [
+                {
+                    'id': 'authored-presentation-clear',
+                    'type': 'function',
+                    'function': {
+                        'name': 'saveWeeklyKpis',
+                        'arguments': json.dumps(
+                            {
+                                'weekStart': week,
+                                'presentation': {
+                                    'setId': selected['id'],
+                                    'tracks': [
+                                        {
+                                            'itemId': 'longest-ascent',
+                                            'conceptId': 'longest-ascent',
+                                            'trackKey': 'ascent',
+                                            'explanation': None,
+                                        }
+                                    ],
+                                },
+                            }
+                        ),
+                    },
+                }
+            ],
+        }
+    reset = index == 2
     if (
         saved_labels.get('weekly-ascent') != 'ascent credits'
         or (reset and saved_labels.get('weekly-distance') != 'credits')
         or not any(a['setId'] == selected['id'] for a in read['assessments'])
-        or not any(t.get('function', {}).get('name') == 'saveWeeklyKpis' for t in body['tools'])
+        or 'saveWeeklyKpis' not in available_tools
     ):
         raise ValueError('Complete saved goals, prior suffixes and focused tool required')
     patches = (

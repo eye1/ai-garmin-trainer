@@ -14,6 +14,7 @@ import {
   WeeklyKpiScorecard,
   kpiValue,
 } from "../src/app/dashboard/weekly-kpi-scorecard";
+import { applyKpiChange, projectKpis } from "../src/lib/weekly/kpis";
 import { WeeklyPlanView } from "../src/app/dashboard/weekly-plan-view";
 import { useWeeklyFeature } from "../src/app/dashboard/use-weekly";
 import type { KpiRead } from "../src/lib/weekly/kpi-contracts";
@@ -947,4 +948,190 @@ it("shows a Partial total naming the Unknown KPIs when an actual is genuinely un
   expect(screen.getByText("Not assessed")).toBeTruthy();
   expect(pointsFill("Not assessed")).toBeUndefined();
   expect(screen.queryByText(/Partial/)).toBeNull();
+});
+
+it("renders carried-forward suffixes and single-row subtitle updates on an adapted set while keeping the original set presentation intact", () => {
+  const now = new Date("2026-11-10T12:00:00Z");
+  const turn = {
+    conversationId: "ui",
+    turnId: "t1",
+    previousAssistantId: null,
+    timeZone: "UTC",
+  };
+  let seq = 0;
+  const nextId = () => `set-${++seq}`;
+  const initialState = applyKpiChange(
+    {
+      weekStart: "2026-11-09",
+      commitment: {
+        origin: "planned",
+        items: [
+          {
+            id: "ascent-v1",
+            conceptId: "weekly-ascent",
+            label: "Weekly ascent credit",
+            tracks: [
+              {
+                key: "gain",
+                kind: "numeric",
+                unit: "m",
+                meaning: "Blended ascent",
+                target: { comparator: "at-least", value: 1000 },
+                availablePoints: 60,
+                pointsRule: { kind: "proportional" },
+              },
+            ],
+          },
+          {
+            id: "longest-v1",
+            conceptId: "longest-ascent",
+            label: "Ascent on longest outing",
+            tracks: [
+              {
+                key: "gain",
+                kind: "numeric",
+                unit: "m",
+                meaning: "Longest outing ascent",
+                target: { comparator: "at-least", value: 500 },
+                availablePoints: 40,
+                pointsRule: { kind: "proportional" },
+              },
+            ],
+          },
+          {
+            id: "real-v1",
+            conceptId: "real-ascent",
+            label: "Real ascent",
+            tracks: [
+              {
+                key: "metres",
+                kind: "numeric",
+                unit: "m",
+                meaning: "Unweighted metres climbed",
+                target: { comparator: "at-least", value: 120 },
+                availablePoints: null,
+              },
+            ],
+          },
+        ],
+      },
+      presentation: {
+        setId: "new",
+        tracks: [
+          {
+            itemId: "ascent-v1",
+            conceptId: "weekly-ascent",
+            trackKey: "gain",
+            unitLabel: "ascent credits",
+            explanation: "1 m climbed = 1 credit; snowboard counts.",
+          },
+          {
+            itemId: "longest-v1",
+            conceptId: "longest-ascent",
+            trackKey: "gain",
+            unitLabel: "ascent credits",
+            explanation: "Outdated longest-outing note.",
+          },
+          {
+            itemId: "real-v1",
+            conceptId: "real-ascent",
+            trackKey: "metres",
+            unitLabel: false,
+          },
+        ],
+      },
+    },
+    null,
+    null,
+    turn,
+    [projectKpis("2026-11-09", null)],
+    now,
+    nextId,
+    () => {},
+  );
+  const originalId = initialState.originalId!;
+  const initialRead: KpiRead = {
+    ...projectKpis("2026-11-09", initialState),
+    presentation: initialState.presentations?.find(
+      (entry) => entry.setId === originalId,
+    ),
+  };
+  const adaptedState = applyKpiChange(
+    {
+      weekStart: "2026-11-09",
+      commitment: {
+        origin: "adaptation",
+        items: [
+          {
+            ...initialState.sets[0].items[0],
+            id: "ascent-v2",
+          },
+          {
+            ...initialState.sets[0].items[1],
+            id: "longest-v2",
+            tracks: [
+              {
+                ...initialState.sets[0].items[1].tracks[0],
+                target: { comparator: "at-least", value: 600 },
+              },
+            ],
+          },
+          initialState.sets[0].items[2],
+        ],
+      },
+      presentation: {
+        setId: "new",
+        tracks: [
+          {
+            itemId: "longest-v2",
+            conceptId: "longest-ascent",
+            trackKey: "gain",
+            explanation: null,
+          },
+        ],
+      },
+    },
+    initialState,
+    null,
+    turn,
+    [initialRead],
+    now,
+    nextId,
+    () => {},
+  );
+  const adaptedRead: KpiRead = {
+    ...projectKpis("2026-11-09", adaptedState),
+    presentation: adaptedState.presentations?.find(
+      (entry) => entry.setId === adaptedState.latestId,
+    ),
+  };
+  const { rerender } = render(
+    <WeeklyKpiScorecard kpis={adaptedRead} loadSet={vi.fn()} />,
+  );
+  const row = (name: RegExp) =>
+    within(screen.getByRole("rowheader", { name }).closest("tr")!);
+  expect(
+    row(/^Weekly ascent credit/).getByText("≥ 1,000 ascent credits"),
+  ).toBeTruthy();
+  expect(
+    screen.getByText("1 m climbed = 1 credit; snowboard counts."),
+  ).toBeTruthy();
+  expect(
+    row(/^Ascent on longest outing/).getByText("≥ 600 ascent credits"),
+  ).toBeTruthy();
+  expect(screen.queryByText("Outdated longest-outing note.")).toBeNull();
+  expect(row(/^Real ascent/).getByText("≥ 120")).toBeTruthy();
+
+  const historicalRead: KpiRead = {
+    ...projectKpis("2026-11-09", adaptedState, originalId),
+    latestPlanSetId: originalId,
+    presentation: adaptedState.presentations?.find(
+      (entry) => entry.setId === originalId,
+    ),
+  };
+  rerender(<WeeklyKpiScorecard kpis={historicalRead} loadSet={vi.fn()} />);
+  expect(
+    row(/^Ascent on longest outing/).getByText("≥ 500 ascent credits"),
+  ).toBeTruthy();
+  expect(screen.getByText("Outdated longest-outing note.")).toBeTruthy();
 });

@@ -95,11 +95,15 @@ export function executeWeeklyTool(
       status: "succeeded",
       summary:
         input.toolName === "saveWeeklyKpis"
-          ? input.input.presentation
+          ? !input.input.commitment &&
+            !input.input.assessments &&
+            input.input.presentation
             ? "Weekly scorecard presentation saved; commitments, assessments and measurements were not changed."
-            : "Structured weekly KPI changes saved atomically; saved claims are not fresh Garmin verification."
+            : input.input.presentation
+              ? "Structured weekly KPI and scorecard presentation changes saved atomically; saved claims are not fresh Garmin verification."
+              : "Structured weekly KPI changes saved atomically; saved claims are not fresh Garmin verification."
           : input.toolName === "saveWeeklyDocuments"
-            ? `Weekly bundle saved atomically: ${[...input.input.changes.map(({ weekStart, kind }) => `${kind} ${weekStart}`), ...(input.input.kpiChanges ?? []).map(({ weekStart }) => `KPIs ${weekStart}`)].join(", ")}.`
+            ? `Weekly bundle saved atomically: ${[...input.input.changes.map(({ weekStart, kind }) => `${kind} ${weekStart}`), ...(input.input.kpiChanges ?? []).map(({ weekStart, presentation }) => `KPIs${presentation ? " + scorecard" : ""} ${weekStart}`)].join(", ")}.`
             : input.toolName === "getWeeklyKpis"
               ? "Canonical KPI read; complete=false requires narrower reads before mutation. Missing is not zero."
               : input.toolName === "getKpiProgress"
@@ -148,11 +152,16 @@ export function executeVerifiedWeeklySave(
         const gaps = result.coverage.filter(
           (outcome) => outcome.status === "incomplete",
         );
+        const hasPresentation = bundle
+          ? Boolean(
+              input.input.kpiChanges?.some(({ presentation }) => presentation),
+            )
+          : Boolean(input.input.presentation);
         return {
           ...base,
           status: "succeeded",
           result,
-          summary: `Saved the ${edit.weekStart} scoring change with verified calculations.${gaps.length ? ` Imported evidence is incomplete for ${gaps.map((gap) => gap.conceptId).join(", ")}; report known contributions and do not claim complete coverage.` : ""}`,
+          summary: `Saved the ${edit.weekStart} scoring change${hasPresentation ? " and scorecard presentation" : ""} with verified calculations.${gaps.length ? ` Imported evidence is incomplete for ${gaps.map((gap) => gap.conceptId).join(", ")}; report known contributions and do not claim complete coverage.` : ""}`,
         };
       },
       (error: unknown) => weeklyFailureStep(base, input, error),

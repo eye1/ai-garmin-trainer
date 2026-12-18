@@ -2,6 +2,7 @@ import json
 import unittest
 from weekly_kpi_provider import (
     response,
+    presentation_response,
     assessment,
     commitment,
     latest_id,
@@ -20,6 +21,16 @@ from weekly_kpi_provider import (
     REDEFINED,
     REDEFINED_MEANING,
     READ_DEFINED,
+    PRESENTATION_REQUEST,
+    PRESENTATION_ANSWER,
+    PRESENTATION_RESET,
+    PRESENTATION_RESET_ANSWER,
+    PRESENTATION_ADAPT_REQUEST,
+    PRESENTATION_ADAPT_ANSWER,
+    PRESENTATION_ADAPTED_LONGEST,
+    PRESENTATION_CLEAR_REQUEST,
+    PRESENTATION_CLEAR_ANSWER,
+    PRESENTATION_COPY,
     previous_week,
 )
 from chat_smoke import AuthoredProvider
@@ -464,3 +475,250 @@ class RedefinitionTests(unittest.TestCase):
                 response(index, self.body(read, evidence), WEEK),
                 {'role': 'assistant', 'content': answer},
             )
+
+
+class PresentationAdaptationTests(unittest.TestCase):
+    def items(self, longest_target=500):
+        goals = [
+            ('weekly-ascent', 'Weekly ascent credit', 'ascent', 'm', 1000, 50),
+            ('longest-ascent', 'Ascent on longest outing', 'ascent', 'm', longest_target, 50),
+            ('weekly-distance', 'Weekly distance credit', 'distance', 'km', 30, None),
+            ('zones', 'Z1+Z2', 'duration', 's', None, None),
+            ('real-ascent', 'Real ascent', 'gain', 'm', 120, None),
+        ]
+        return [
+            {
+                'id': id_,
+                'conceptId': id_,
+                'label': label,
+                'tracks': [
+                    {
+                        'key': key,
+                        'kind': 'numeric',
+                        'unit': unit,
+                        'meaning': label,
+                        'target': None
+                        if target is None
+                        else {'comparator': 'at-least', 'value': target},
+                        'availablePoints': points,
+                    }
+                ],
+            }
+            for id_, label, key, unit, target, points in goals
+        ]
+
+    def body(self, prompt, read, evidence=None):
+        messages = [
+            {
+                'role': 'system',
+                'content': 'Foreground planning preload (not tool execution). Authored.\n'
+                + json.dumps(
+                    {
+                        'source': 'foreground_preload',
+                        'weeks': [
+                            {
+                                'weekStart': WEEK,
+                                'document': {'status': 'complete', 'value': {}},
+                                'kpis': {'status': 'complete', 'value': read},
+                            }
+                        ],
+                    }
+                ),
+            },
+            {'role': 'user', 'content': prompt},
+        ]
+        if evidence:
+            messages.append(
+                {
+                    'role': 'tool',
+                    'content': json.dumps({'status': 'succeeded', 'evidence': evidence}),
+                }
+            )
+        return {
+            'model': 'qwen3.5:4b',
+            'stream': False,
+            'messages': messages,
+            'tools': [
+                {'function': {'name': 'saveWeeklyKpis'}},
+                {'function': {'name': 'saveWeeklyDocuments'}},
+            ],
+        }
+
+    def test_presentation_turns_cover_save_reset_adaptation_patch_and_single_row_clear(self):
+        base_read = {
+            'weekStart': WEEK,
+            'complete': True,
+            'originalId': 'v1',
+            'latestPlanSetId': 'v1',
+            'sets': [{'id': 'v1', 'origin': 'planned', 'items': self.items()}],
+            'assessments': [{'setId': 'v1'}],
+            'presentation': {
+                'setId': 'v1',
+                'tracks': [
+                    {
+                        'itemId': 'weekly-ascent',
+                        'conceptId': 'weekly-ascent',
+                        'trackKey': 'ascent',
+                        'unitLabel': 'ascent credits',
+                    }
+                ],
+            },
+        }
+        c0 = presentation_response(0, self.body(PRESENTATION_REQUEST, base_read), WEEK)[
+            'tool_calls'
+        ][0]['function']
+        self.assertEqual(c0['name'], 'saveWeeklyKpis')
+        self.assertEqual(
+            presentation_response(
+                1, self.body(PRESENTATION_REQUEST, base_read, 'weekTotals "total":54.27'), WEEK
+            )['content'],
+            PRESENTATION_ANSWER,
+        )
+
+        after_set = json.loads(json.dumps(base_read))
+        after_set['presentation']['tracks'] = [
+            {
+                'itemId': 'weekly-ascent',
+                'conceptId': 'weekly-ascent',
+                'trackKey': 'ascent',
+                'unitLabel': 'ascent credits',
+                'explanation': PRESENTATION_COPY['weekly-ascent'],
+            },
+            {
+                'itemId': 'longest-ascent',
+                'conceptId': 'longest-ascent',
+                'trackKey': 'ascent',
+                'unitLabel': 'ascent credits',
+                'explanation': PRESENTATION_COPY['longest-ascent'],
+            },
+            {
+                'itemId': 'weekly-distance',
+                'conceptId': 'weekly-distance',
+                'trackKey': 'distance',
+                'unitLabel': 'credits',
+                'explanation': PRESENTATION_COPY['weekly-distance'],
+            },
+            {
+                'itemId': 'real-ascent',
+                'conceptId': 'real-ascent',
+                'trackKey': 'gain',
+                'unitLabel': False,
+            },
+        ]
+        c2 = presentation_response(2, self.body(PRESENTATION_RESET, after_set), WEEK)['tool_calls'][
+            0
+        ]['function']
+        self.assertEqual(
+            json.loads(c2['arguments'])['presentation']['tracks'],
+            [
+                {
+                    'itemId': 'weekly-distance',
+                    'conceptId': 'weekly-distance',
+                    'trackKey': 'distance',
+                    'unitLabel': None,
+                }
+            ],
+        )
+        self.assertEqual(
+            presentation_response(
+                3, self.body(PRESENTATION_RESET, after_set, 'weekTotals "total":54.27'), WEEK
+            )['content'],
+            PRESENTATION_RESET_ANSWER,
+        )
+
+        after_reset = json.loads(json.dumps(after_set))
+        del after_reset['presentation']['tracks'][2]['unitLabel']
+        c4 = presentation_response(4, self.body(PRESENTATION_ADAPT_REQUEST, after_reset), WEEK)[
+            'tool_calls'
+        ][0]['function']
+        self.assertEqual(c4['name'], 'saveWeeklyDocuments')
+        adapt_args = json.loads(c4['arguments'])['kpiChanges'][0]
+        self.assertEqual(adapt_args['commitment']['origin'], 'adaptation')
+        self.assertEqual(adapt_args['commitment']['items'][1]['tracks'][0]['target']['value'], 600)
+        self.assertEqual(
+            adapt_args['presentation'],
+            {
+                'setId': 'new',
+                'tracks': [
+                    {
+                        'itemId': 'longest-ascent',
+                        'conceptId': 'longest-ascent',
+                        'trackKey': 'ascent',
+                        'explanation': PRESENTATION_ADAPTED_LONGEST,
+                    }
+                ],
+            },
+        )
+        with self.assertRaises(ValueError):
+            presentation_response(5, self.body(PRESENTATION_ADAPT_REQUEST, after_reset), WEEK)
+        self.assertEqual(
+            presentation_response(
+                5,
+                self.body(
+                    PRESENTATION_ADAPT_REQUEST,
+                    after_reset,
+                    '"verifiedScoringEdit":true "status":"unavailable" weekTotals weekTotalNotice',
+                ),
+                WEEK,
+            )['content'],
+            PRESENTATION_ADAPT_ANSWER,
+        )
+
+        adapted_read = {
+            'weekStart': WEEK,
+            'complete': True,
+            'originalId': 'v1',
+            'latestPlanSetId': 'v2',
+            'sets': [{'id': 'v2', 'origin': 'adaptation', 'items': self.items(600)}],
+            'assessments': [],
+            'presentation': {
+                'setId': 'v2',
+                'tracks': [
+                    after_reset['presentation']['tracks'][0],
+                    after_reset['presentation']['tracks'][3],
+                    after_reset['presentation']['tracks'][2],
+                    {
+                        'itemId': 'longest-ascent',
+                        'conceptId': 'longest-ascent',
+                        'trackKey': 'ascent',
+                        'unitLabel': 'ascent credits',
+                        'explanation': PRESENTATION_ADAPTED_LONGEST,
+                    },
+                ],
+            },
+        }
+        c6 = presentation_response(6, self.body(PRESENTATION_CLEAR_REQUEST, adapted_read), WEEK)[
+            'tool_calls'
+        ][0]['function']
+        self.assertEqual(c6['name'], 'saveWeeklyKpis')
+        self.assertEqual(
+            json.loads(c6['arguments']),
+            {
+                'weekStart': WEEK,
+                'presentation': {
+                    'setId': 'v2',
+                    'tracks': [
+                        {
+                            'itemId': 'longest-ascent',
+                            'conceptId': 'longest-ascent',
+                            'trackKey': 'ascent',
+                            'explanation': None,
+                        }
+                    ],
+                },
+            },
+        )
+        self.assertEqual(
+            presentation_response(
+                7,
+                self.body(
+                    PRESENTATION_CLEAR_REQUEST,
+                    adapted_read,
+                    'kpiTargets weekTotals "status":"unavailable"',
+                ),
+                WEEK,
+            )['content'],
+            PRESENTATION_CLEAR_ANSWER,
+        )
+        with self.assertRaises(ValueError):
+            presentation_response(8, self.body(PRESENTATION_CLEAR_REQUEST, adapted_read), WEEK)

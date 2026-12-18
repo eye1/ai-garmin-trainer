@@ -519,6 +519,35 @@ it("rejects stale, foreign, unread, closed or invalid presentation edits without
     app.saveKpis({ ...input, weekStart: previous }, turn, [read]),
   ).toThrow("prior_complete_kpi_read_required");
   expect(() => app.saveKpis({ ...input, commitment }, turn, [read])).toThrow(
+    "unknown_kpi_presentation_set",
+  );
+  expect(() =>
+    app.saveKpis(
+      { ...input, presentation: { ...input.presentation, setId: "new" } },
+      turn,
+      [read],
+    ),
+  ).toThrow("unknown_kpi_presentation_set");
+  expect(() =>
+    app.saveKpis(
+      { ...input, assessments: [{ ...assessment, setId: saved.latestId! }] },
+      turn,
+      [read],
+    ),
+  ).toThrow("mixed_kpi_presentation_change");
+  expect(() =>
+    app.saveKpis(
+      {
+        ...input,
+        commitment: { ...commitment, origin: "adaptation" },
+        assessments: [{ ...assessment, setId: "new" }],
+        presentation: { ...input.presentation, setId: "new" },
+      },
+      turn,
+      [read],
+    ),
+  ).toThrow("mixed_kpi_presentation_change");
+  expect(() => app.save([], turn, [], [input], [read])).toThrow(
     "mixed_kpi_presentation_change",
   );
   const [track] = input.presentation.tracks;
@@ -550,7 +579,402 @@ it("rejects stale, foreign, unread, closed or invalid presentation edits without
   expect(() => app.saveKpis(input, turn, [read])).toThrow(
     "kpi_presentation_week_reviewed",
   );
+  expect(() =>
+    app.saveKpis(
+      {
+        weekStart,
+        commitment: { ...commitment, origin: "adaptation" },
+        presentation: { ...input.presentation, setId: "new" },
+      },
+      turn,
+      [read],
+    ),
+  ).toThrow("kpi_presentation_week_reviewed");
   expect(store.readKpis(weekStart)).toEqual(saved);
+});
+
+it.each(["saveWeeklyKpis", "saveWeeklyDocuments"] as const)(
+  "carries forward subtitles and suffixes (including hidden and legacy values) across %s adaptations, merges setId=new patches, and keeps prior sets immutable",
+  async (toolName) => {
+    const store = createWeeklyStore(() => db);
+    const makeTrack = (
+      key: string,
+      unit: string,
+      value: number,
+      availablePoints: number | null = 25,
+    ) => ({
+      key,
+      kind: "numeric" as const,
+      unit,
+      meaning: `Agreed ${key}`,
+      target: { comparator: "at-least" as const, value },
+      availablePoints,
+    });
+    const baseItems = [
+      {
+        id: "ascent",
+        conceptId: "weekly-ascent",
+        label: "Weekly ascent credit",
+        tracks: [makeTrack("gain", "m", 1000, 50)],
+      },
+      {
+        id: "longest",
+        conceptId: "longest-ascent",
+        label: "Ascent on longest outing",
+        tracks: [makeTrack("gain", "m", 500, 50)],
+      },
+      {
+        id: "legacy",
+        conceptId: "legacy-distance",
+        label: "Weekly distance",
+        tracks: [makeTrack("km", "km", 30, null)],
+      },
+      {
+        id: "hidden",
+        conceptId: "real-ascent",
+        label: "Real ascent",
+        tracks: [makeTrack("metres", "m", 120, null)],
+      },
+    ];
+    app.saveKpis(
+      { weekStart, commitment: { origin: "planned", items: baseItems } },
+      turn,
+      [app.readKpis(weekStart)],
+    );
+    const v1Id = app.readKpis(weekStart).latestId!;
+    const legacySuffix = "long legacy wording ".repeat(3);
+    const v1Presentation = {
+      setId: v1Id,
+      tracks: [
+        {
+          itemId: "ascent",
+          conceptId: "weekly-ascent",
+          trackKey: "gain",
+          unitLabel: "ascent credits",
+          explanation: "1 m climbed = 1 credit; snowboard counts.",
+        },
+        {
+          itemId: "longest",
+          conceptId: "longest-ascent",
+          trackKey: "gain",
+          unitLabel: "ascent credits",
+          explanation: "Same rule on longest outing.",
+        },
+        {
+          itemId: "legacy",
+          conceptId: "legacy-distance",
+          trackKey: "km",
+          unitLabel: legacySuffix,
+          explanation: "Legacy row untouched.",
+        },
+        {
+          itemId: "hidden",
+          conceptId: "real-ascent",
+          trackKey: "metres",
+          unitLabel: false as const,
+          explanation: "Hidden unit row.",
+        },
+      ],
+    };
+    const currentState = store.readKpis(weekStart)!;
+    store.saveKpis(weekStart, {
+      ...currentState,
+      presentations: [structuredClone(v1Presentation)],
+    });
+
+    const saveChange = async (changeInput: KpiChange) =>
+      run([
+        [{ toolName: "getWeeklyKpis", input: { weekStart } }],
+        [
+          {
+            toolName,
+            input:
+              toolName === "saveWeeklyKpis"
+                ? changeInput
+                : { changes: [], kpiChanges: [changeInput] },
+          },
+        ],
+      ]);
+
+    const v2Items = [
+      {
+        ...structuredClone(baseItems[0]),
+        id: "ascent-v2",
+        label: "Weekly ascent credit (revised)",
+        tracks: [makeTrack("gain", "m", 1200, 100)],
+      },
+      structuredClone(baseItems[2]),
+      structuredClone(baseItems[3]),
+    ];
+    const step1 = await saveChange({
+      weekStart,
+      commitment: { origin: "adaptation", items: v2Items },
+    });
+    expect(step1.result.toolSteps.at(-1)?.status).toBe("succeeded");
+    const v2Read = app.readKpis(weekStart);
+    const v2Id = v2Read.latestId!;
+    expect(v2Id).not.toBe(v1Id);
+    const expectedV2Tracks = [
+      {
+        itemId: "ascent-v2",
+        conceptId: "weekly-ascent",
+        trackKey: "gain",
+        unitLabel: "ascent credits",
+        explanation: "1 m climbed = 1 credit; snowboard counts.",
+      },
+      v1Presentation.tracks[2],
+      v1Presentation.tracks[3],
+    ];
+    expect(v2Read.presentation).toEqual({
+      setId: v2Id,
+      tracks: expectedV2Tracks,
+    });
+    expect(app.readKpis(weekStart, v1Id).presentation).toEqual(v1Presentation);
+
+    const step2 = await saveChange({
+      weekStart,
+      commitment: { origin: "adaptation", items: structuredClone(v2Items) },
+      presentation: {
+        setId: "new",
+        tracks: [
+          {
+            itemId: "ascent-v2",
+            conceptId: "weekly-ascent",
+            trackKey: "gain",
+            explanation: "1 m climbed = 1 credit (hiking only).",
+          },
+        ],
+      },
+    });
+    const step2Save = step2.result.toolSteps.at(-1)!;
+    expect(step2Save.status).toBe("succeeded");
+    if (toolName === "saveWeeklyKpis") {
+      expect(step2Save.summary).toContain(
+        "Structured weekly KPI and scorecard presentation changes saved atomically",
+      );
+      expect(step2Save.summary).not.toContain(
+        "commitments, assessments and measurements were not changed",
+      );
+    } else {
+      expect(step2Save.summary).toContain(`KPIs + scorecard ${weekStart}`);
+    }
+    const v3Read = app.readKpis(weekStart);
+    const v3Id = v3Read.latestId!;
+    expect(v3Read.presentation).toEqual({
+      setId: v3Id,
+      tracks: [
+        v1Presentation.tracks[2],
+        v1Presentation.tracks[3],
+        {
+          itemId: "ascent-v2",
+          conceptId: "weekly-ascent",
+          trackKey: "gain",
+          unitLabel: "ascent credits",
+          explanation: "1 m climbed = 1 credit (hiking only).",
+        },
+      ],
+    });
+    expect(app.readKpis(weekStart, v1Id).presentation).toEqual(v1Presentation);
+    expect(app.readKpis(weekStart, v2Id).presentation).toEqual({
+      setId: v2Id,
+      tracks: expectedV2Tracks,
+    });
+
+    const step3 = await saveChange({
+      weekStart,
+      commitment: { origin: "adaptation", items: structuredClone(v2Items) },
+      presentation: {
+        setId: "new",
+        tracks: [
+          {
+            itemId: "ascent-v2",
+            conceptId: "weekly-ascent",
+            trackKey: "gain",
+            explanation: null,
+          },
+        ],
+      },
+    });
+    expect(step3.result.toolSteps.at(-1)?.status).toBe("succeeded");
+    const v4Read = app.readKpis(weekStart);
+    const v4Id = v4Read.latestId!;
+    expect(v4Read.presentation).toEqual({
+      setId: v4Id,
+      tracks: [
+        v1Presentation.tracks[2],
+        v1Presentation.tracks[3],
+        {
+          itemId: "ascent-v2",
+          conceptId: "weekly-ascent",
+          trackKey: "gain",
+          unitLabel: "ascent credits",
+        },
+      ],
+    });
+
+    const followup = await run([
+      [{ toolName: "getWeeklyKpis", input: { weekStart } }],
+      [
+        {
+          toolName: "saveWeeklyKpis",
+          input: {
+            weekStart,
+            presentation: {
+              setId: v4Id,
+              tracks: [
+                {
+                  itemId: "hidden",
+                  conceptId: "real-ascent",
+                  trackKey: "metres",
+                  explanation: null,
+                },
+              ],
+            },
+          },
+        },
+      ],
+    ]);
+    expect(followup.result.toolSteps.at(-1)?.status).toBe("succeeded");
+    expect(followup.result.toolSteps.at(-1)?.summary).toContain(
+      "Weekly scorecard presentation saved; commitments, assessments and measurements were not changed.",
+    );
+    expect(app.readKpis(weekStart).presentation).toEqual({
+      setId: v4Id,
+      tracks: [
+        v1Presentation.tracks[2],
+        {
+          itemId: "ascent-v2",
+          conceptId: "weekly-ascent",
+          trackKey: "gain",
+          unitLabel: "ascent credits",
+        },
+        {
+          itemId: "hidden",
+          conceptId: "real-ascent",
+          trackKey: "metres",
+          unitLabel: false,
+        },
+      ],
+    });
+
+    const upcoming = "2026-11-16";
+    app.saveKpis(
+      {
+        weekStart: upcoming,
+        commitment: { origin: "planned", items: v2Items },
+      },
+      turn,
+      [app.readKpis(upcoming)],
+    );
+    expect(app.readKpis(upcoming).presentation).toBeUndefined();
+  },
+);
+
+it("rejects invalid setId=new patches before any commitment write and allows one corrected retry", async () => {
+  const { saved, store } = seedPresentationCase();
+  const tablesBefore = [
+    "weekly_artifact",
+    "weekly_kpi",
+    "weekly_kpi_track",
+  ].map((table) => db.prepare(`select * from ${table} order by 1`).all());
+  const adapted = {
+    origin: "adaptation" as const,
+    items: structuredClone(saved.sets[1].items),
+  };
+  const badTrack = {
+    itemId: "wrong-item",
+    conceptId: adapted.items[0].conceptId,
+    trackKey: adapted.items[0].tracks[0].key,
+    explanation: "Updated rule.",
+  };
+  expect(() =>
+    app.save(
+      [
+        {
+          weekStart,
+          kind: "review",
+          title: "Closing review",
+          contentMarkdown: "Week reviewed.",
+          asOf: now.toISOString(),
+        },
+      ],
+      turn,
+      [app.read(weekStart)],
+      [
+        {
+          weekStart,
+          commitment: adapted,
+          presentation: {
+            setId: "new",
+            tracks: [
+              {
+                ...badTrack,
+                itemId: adapted.items[0].id,
+              },
+            ],
+          },
+        },
+      ],
+      [app.readKpis(weekStart)],
+    ),
+  ).toThrow("kpi_presentation_week_reviewed");
+  expect(
+    ["weekly_artifact", "weekly_kpi", "weekly_kpi_track"].map((table) =>
+      db.prepare(`select * from ${table} order by 1`).all(),
+    ),
+  ).toEqual(tablesBefore);
+
+  const retried = await run([
+    [{ toolName: "getWeeklyKpis", input: { weekStart } }],
+    [
+      {
+        toolName: "saveWeeklyDocuments",
+        input: {
+          changes: [],
+          kpiChanges: [
+            {
+              weekStart,
+              commitment: adapted,
+              presentation: { setId: "new", tracks: [badTrack] },
+            },
+          ],
+        },
+      },
+    ],
+    [
+      {
+        toolName: "saveWeeklyDocuments",
+        input: {
+          changes: [],
+          kpiChanges: [
+            {
+              weekStart,
+              commitment: adapted,
+              presentation: {
+                setId: "new",
+                tracks: [{ ...badTrack, itemId: adapted.items[0].id }],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  ]);
+  expect(
+    retried.result.toolSteps.map((step) => [
+      step.tool,
+      step.status,
+      step.reason,
+    ]),
+  ).toEqual([
+    ["getWeeklyKpis", "succeeded", undefined],
+    ["saveWeeklyDocuments", "rejected", "unknown_kpi_presentation_track"],
+    ["saveWeeklyDocuments", "succeeded", undefined],
+  ]);
+  expect(store.readKpis(weekStart)?.sets).toHaveLength(saved.sets.length + 1);
+  expect(app.readKpis(weekStart).presentation?.tracks).toEqual([
+    { ...badTrack, itemId: adapted.items[0].id },
+  ]);
 });
 
 it.each([false, true])(
