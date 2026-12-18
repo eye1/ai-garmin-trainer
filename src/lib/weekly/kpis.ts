@@ -792,6 +792,32 @@ export function applyKpiChange(
 type KpiItem = KpiSet["items"][number];
 type KpiItemResult = WeeklyKpis["assessments"][number]["items"][number];
 
+export function trackScoringInput(track: KpiTrack) {
+  const { target, pointsRule } = track;
+  return [
+    track.key,
+    track.kind,
+    track.unit,
+    track.meaning,
+    target && [target.comparator, target.value, target.upper],
+    track.availablePoints ?? null,
+    pointsRule?.kind === "perUnit"
+      ? [pointsRule.kind, pointsRule.points, pointsRule.cap]
+      : pointsRule?.kind,
+    track.requiresCondition,
+  ];
+}
+
+export function setScoringInput(items: KpiItem[]) {
+  return JSON.stringify(
+    items.map((item) => [
+      item.conceptId,
+      item.availablePoints ?? null,
+      item.tracks.map(trackScoringInput),
+    ]),
+  );
+}
+
 export function kpiScoredUnits(
   item: KpiItem,
 ): { trackKey: string | null; available: number }[] {

@@ -307,6 +307,24 @@ export function createKpiRecipeExecution(): KpiMeasurementExecution {
         ),
       } satisfies KpiMeasurementRun;
     },
+    observeInputChanges() {
+      const observer = new Database(getOptionalEnv().DATABASE_PATH, {
+        readonly: true,
+        fileMustExist: true,
+        timeout: 750,
+      });
+      try {
+        const version = observer.pragma("data_version", { simple: true });
+        return {
+          changed: () =>
+            observer.pragma("data_version", { simple: true }) !== version,
+          close: () => observer.close(),
+        };
+      } catch (error) {
+        observer.close();
+        throw error;
+      }
+    },
     basis(window) {
       getDatabase();
       const db = new Database(getOptionalEnv().DATABASE_PATH, {

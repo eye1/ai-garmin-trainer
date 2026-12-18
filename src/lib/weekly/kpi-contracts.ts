@@ -174,6 +174,7 @@ export type KpiMeasurementExecution = {
     window: KpiMeasurementWindow,
   ): Promise<KpiMeasurementRun>;
   basis(window: KpiMeasurementWindow): string;
+  observeInputChanges?(): { changed(): boolean; close(): void };
 };
 export type KpiConceptMeasurement = {
   success?: {

@@ -166,12 +166,12 @@ describe("canonical trainer instruction package", () => {
     expect(planner).toContain(
       "Declared-rule points in canonical reads are code-derived evidence, not new coaching math.",
     );
-    expect(planner).toContain("do not reread unchanged documents");
-    expect(planner).toContain("save at most one complete weekly bundle");
+    expect(planner).toContain("reuse a complete foreground preload");
     expect(planner).toContain(
-      "Otherwise, without successful math leave derived points/total unavailable",
+      "saveWeeklyDocuments with the updated KPI rules and only needed recipes in one save",
     );
-    expect(planner).toContain("ISO UTC timestamp ending Z");
+    expect(planner).toContain("All weekly saves share one attempt");
+    expect(planner).toContain("Do not guess missing points");
     expect(planner).toContain("display conversions");
     expect(planner).toContain("one targeted SQL query for a comparison");
     expect(planner).toContain("hard limit 30 combined provider/tool attempts");
@@ -184,7 +184,12 @@ describe("canonical trainer instruction package", () => {
     expect(planner).toContain("Reuse sufficient current-turn evidence");
     expect(planner).toContain("Reserve 1 provider attempt");
     expect(planner).toContain("bounded normalized lat/lon route slices");
-    expect(synthesis).toContain("disclose the selected criteria or formula");
+    expect(synthesis).toContain(
+      "rather than repeating KPI tables, SQL or formulas",
+    );
+    expect(synthesis).toContain(
+      "For other calculations that affect advice, explain the selected criteria",
+    );
     expect(synthesis).toContain("Never infer terrain");
     expect(synthesis).toContain("bounded evidence");
     expect(synthesis).not.toContain("Tool budget");

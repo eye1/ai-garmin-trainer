@@ -37,7 +37,10 @@ export function createWeeklyStore(
   getDatabase: () => WeeklyDatabase,
 ): WeeklyStore {
   return {
-    transaction: (action) => getDatabase().transaction(action)(),
+    transaction(action, mode) {
+      const transaction = getDatabase().transaction(action);
+      return mode === "immediate" ? transaction.immediate() : transaction();
+    },
     read(weekStart) {
       const row = getDatabase()
         .prepare(

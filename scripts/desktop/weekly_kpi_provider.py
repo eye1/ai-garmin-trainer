@@ -19,12 +19,11 @@ CONFLICT_PROPOSED = 'Authored stale proposal.'
 RESCORED = 'Authored previous-week rescoring saved after one corrected attempt; saved facts remain distinct from fresh Garmin evidence.'
 REJECTION_PATH = 'commitment.items[0].tracks[0].target'
 REJECTION_CODE = 'invalid_kpi_points_rule'
-REPLACEMENT_CONCEPT = 'authored-sessions-ungated'
-REDEFINED_MEANING = 'Selected session count, no qualification gate'
-ASSESSED = 'Authored replacement KPI and its assessment saved; saved facts remain distinct from fresh Garmin evidence.'
-REDEFINED = "Authored redefinition saved on the original KPI. Last week's total is partial: T0319 authored sessions · count is not measured yet."
-MEASURED = "Authored previous-week recipe saved. Last week's total is 50 / 80 points (provisional)."
-RECIPE_SQL = "select count(*) as count, sum(duration_sec) / 60.0 as duration from activity where sport in ('hiking','walking') and started_at >= :week_start_ms and started_at < :week_end_ms"
+REDEFINED_MEANING = 'Selected session duration with recorded ascent evidence'
+ASSESSED = 'Authored assessment saved on the prior set.'
+REDEFINED = "Last week's edit saved. The two recorded sessions count, but duration credit is unknown without ascent evidence: 20 / 80 points so far."
+READ_DEFINED = 'The saved score is still partial at 20 / 80; qualifying duration remains unknown. Nothing changed.'
+RECIPE_SQL = "select count(*) as count, sum(case when elevation_gain_meters is not null then duration_sec end) / 60.0 as duration, count(*)-count(elevation_gain_meters) as missing_source from activity where sport in ('hiking','walking') and started_at >= :week_start_ms and started_at < :week_end_ms"
 
 
 def commitment(origin='planned'):
@@ -127,60 +126,59 @@ def previous_week_latest(messages, week, assessed=None):
 
 
 def redefinition(index, body, week):
-    """Calls 20-25: assess, redefine on the same identity, then measure last week."""
+    """Assess the prior set, verify one adaptation, then read without a write."""
     messages = body['messages']
     tools = [tool.get('function', {}).get('name') for tool in body.get('tools', [])]
     previous = previous_week(week)
     if index == 21:
-        if not saved_evidence(messages, 'weekTotals', '"status":"available"'):
+        if not saved_evidence(messages, 'weekTotals', '"status":"available"', '"total":12.5'):
             raise ValueError('Assessment total evidence required before the answer')
         return {'role': 'assistant', 'content': ASSESSED}
     if index == 23:
         if not saved_evidence(
-            messages, '"status":"partial"', 'weekTotalNotice', 'T0319 authored sessions'
+            messages,
+            '"verifiedScoringEdit":true',
+            '"status":"partial"',
+            '"total":20',
+            '"unknownTracks":["duration"]',
+            'weekTotalNotice',
         ):
-            raise ValueError('Partial total evidence must reach the model before the answer')
+            raise ValueError('Verified save and actual incomplete total must reach the model')
         return {'role': 'assistant', 'content': REDEFINED}
     if index == 25:
-        if not saved_evidence(messages, '"status":"available"', '"total":50'):
-            raise ValueError('Measured total evidence must reach the model before the answer')
-        return {'role': 'assistant', 'content': MEASURED}
+        if not saved_evidence(messages, '"partial":true', '"total":20', '"duration":null'):
+            raise ValueError('Canonical read after the edit must still show the evidence gap')
+        return {'role': 'assistant', 'content': READ_DEFINED}
     if index == 20:
         selected = previous_week_latest(messages, week, assessed=False)
-        items = deepcopy(selected['items'])
-        if [item['conceptId'] for item in items] != ['authored-sessions']:
-            raise ValueError('Original previous-week identity required')
-        items[0]['conceptId'] = REPLACEMENT_CONCEPT
-        items[0]['tracks'][0]['meaning'] = REDEFINED_MEANING
         name, args = (
             'saveWeeklyKpis',
-            {
-                'weekStart': previous,
-                'commitment': {'origin': 'adaptation', 'items': items},
-                'assessments': [assessment('new')],
-            },
+            {'weekStart': previous, 'assessments': [assessment(selected['id'], correction=True)]},
         )
     elif index == 22:
         selected = previous_week_latest(messages, week, assessed=True)
         items = deepcopy(selected['items'])
-        if [item['conceptId'] for item in items] != [REPLACEMENT_CONCEPT]:
-            raise ValueError('Assessed replacement-concept preload required')
-        items[0]['conceptId'] = 'authored-sessions'
-        name, args = (
-            'saveWeeklyKpis',
-            {'weekStart': previous, 'commitment': {'origin': 'adaptation', 'items': items}},
+        read = preloaded_kpis(messages, previous)
+        success = (
+            ((read.get('measured') or {}).get('concepts') or {})
+            .get('authored-sessions', {})
+            .get('success', {})
         )
-    elif index == 24:
-        selected = previous_week_latest(messages, week)
-        if (
-            selected['items'][0]['conceptId'] != 'authored-sessions'
-            or selected['items'][0]['tracks'][0]['meaning'] != REDEFINED_MEANING
-        ):
-            raise ValueError('Redefined previous-week preload required')
+        if [item['conceptId'] for item in items] != ['authored-sessions'] or success.get(
+            'values'
+        ) != {
+            'count': 2,
+            'duration': 100,
+        }:
+            raise ValueError('An established and measured previous-week preload is required')
+        items[0]['tracks'][1]['meaning'] = REDEFINED_MEANING
         name, args = (
-            'saveKpiRecipes',
+            'saveWeeklyDocuments',
             {
-                'weekStart': previous,
+                'changes': [],
+                'kpiChanges': [
+                    {'weekStart': previous, 'commitment': {'origin': 'adaptation', 'items': items}}
+                ],
                 'recipes': [
                     {
                         'conceptId': 'authored-sessions',
@@ -190,6 +188,8 @@ def redefinition(index, body, week):
                 ],
             },
         )
+    elif index == 24:
+        name, args = ('getWeeklyKpis', {'weekStart': previous})
     else:
         raise ValueError('Unexpected authored redefinition call')
     if name not in tools:

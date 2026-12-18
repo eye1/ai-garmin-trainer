@@ -19,8 +19,7 @@ from weekly_kpi_provider import (
     ASSESSED,
     REDEFINED,
     REDEFINED_MEANING,
-    MEASURED,
-    REPLACEMENT_CONCEPT,
+    READ_DEFINED,
     previous_week,
 )
 from chat_smoke import AuthoredProvider
@@ -359,9 +358,14 @@ class PreviousWeekRescoringTests(unittest.TestCase):
 
 
 class RedefinitionTests(unittest.TestCase):
-    """Calls 20-25: assessed replacement concept, same-identity redefinition, recipe."""
+    """Exact-set assessment, one verified score edit, then read-only confirmation."""
 
-    def body(self, previous_read, evidence=None, tools=('saveWeeklyKpis', 'saveKpiRecipes')):
+    def body(
+        self,
+        previous_read,
+        evidence=None,
+        tools=('saveWeeklyKpis', 'saveWeeklyDocuments', 'getWeeklyKpis'),
+    ):
         messages = [
             {
                 'role': 'system',
@@ -394,57 +398,64 @@ class RedefinitionTests(unittest.TestCase):
             'tools': [{'function': {'name': name}} for name in tools],
         }
 
-    def read(self, concept='authored-sessions', meaning=None, assessed=False):
-        selected = dict(commitment('adaptation'), id='latest')
-        selected['items'][0]['conceptId'] = concept
-        if meaning:
-            selected['items'][0]['tracks'][0]['meaning'] = meaning
+    def read(self, assessed=False, measured=True):
         return {
             'weekStart': previous_week(WEEK),
             'complete': True,
             'latestPlanSetId': 'latest',
-            'sets': [selected],
+            'sets': [dict(commitment('adaptation'), id='latest')],
             'assessments': [{'setId': 'latest'}] if assessed else [],
+            'measured': {
+                'concepts': {
+                    'authored-sessions': {'success': {'values': {'count': 2, 'duration': 100}}}
+                }
+            }
+            if measured
+            else None,
         }
 
     def call(self, index, body):
         function = response(index, body, WEEK)['tool_calls'][0]['function']
         return function['name'], json.loads(function['arguments'])
 
-    def test_incident_assesses_a_replacement_concept(self):
+    def test_assessment_binds_the_prior_set_without_an_edit(self):
         name, args = self.call(20, self.body(self.read()))
         self.assertEqual(name, 'saveWeeklyKpis')
-        item = args['commitment']['items'][0]
-        self.assertEqual(item['conceptId'], REPLACEMENT_CONCEPT)
-        self.assertEqual(item['tracks'][0]['meaning'], REDEFINED_MEANING)
-        self.assertEqual(args['assessments'][0]['setId'], 'new')
+        self.assertNotIn('commitment', args)
+        self.assertEqual(args['assessments'][0]['setId'], 'latest')
         with self.assertRaises(ValueError):
             self.call(20, self.body(self.read(assessed=True)))
 
-    def test_redefinition_returns_to_the_original_identity_with_the_new_meaning(self):
-        read = self.read(REPLACEMENT_CONCEPT, REDEFINED_MEANING, assessed=True)
+    def test_one_verified_edit_keeps_identity_and_includes_the_changed_recipe(self):
+        read = self.read(assessed=True)
         name, args = self.call(22, self.body(read))
-        item = args['commitment']['items'][0]
-        self.assertEqual((name, item['conceptId']), ('saveWeeklyKpis', 'authored-sessions'))
-        self.assertEqual(item['tracks'][0]['meaning'], REDEFINED_MEANING)
+        edit = args['kpiChanges'][0]
+        item = edit['commitment']['items'][0]
+        self.assertEqual((name, item['conceptId']), ('saveWeeklyDocuments', 'authored-sessions'))
+        self.assertEqual(edit['weekStart'], previous_week(WEEK))
+        self.assertNotIn('assessments', edit)
+        self.assertEqual(item['tracks'][1]['meaning'], REDEFINED_MEANING)
+        self.assertEqual([r['tracks'] for r in args['recipes']], [['count', 'duration']])
         with self.assertRaises(ValueError):
-            self.call(22, self.body(self.read(assessed=True)))
+            self.call(22, self.body(self.read(assessed=True, measured=False)))
 
-    def test_recipe_targets_the_redefined_previous_week(self):
-        read = self.read(meaning=REDEFINED_MEANING, assessed=True)
+    def test_followup_reads_the_redefined_previous_week_without_a_recipe_save(self):
+        read = self.read(assessed=True)
         name, args = self.call(24, self.body(read))
-        self.assertEqual((name, args['weekStart']), ('saveKpiRecipes', previous_week(WEEK)))
-        with self.assertRaises(ValueError):
-            self.call(24, self.body(self.read(assessed=True)))
+        self.assertEqual((name, args), ('getWeeklyKpis', {'weekStart': previous_week(WEEK)}))
         with self.assertRaises(ValueError):
             self.call(24, self.body(read, tools=('saveWeeklyKpis',)))
 
     def test_answers_state_the_total_only_from_server_evidence(self):
         read = self.read()
         cases = [
-            (21, ASSESSED, 'weekTotals "status":"available"'),
-            (23, REDEFINED, '"status":"partial" weekTotalNotice T0319 authored sessions'),
-            (25, MEASURED, '"status":"available" "total":50'),
+            (21, ASSESSED, 'weekTotals "status":"available" "total":12.5'),
+            (
+                23,
+                REDEFINED,
+                '"verifiedScoringEdit":true "status":"partial" "total":20 "unknownTracks":["duration"] weekTotalNotice',
+            ),
+            (25, READ_DEFINED, '"partial":true "total":20 "duration":null'),
         ]
         for index, answer, evidence in cases:
             with self.assertRaises(ValueError):
