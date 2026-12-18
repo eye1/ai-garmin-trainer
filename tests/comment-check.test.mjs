@@ -310,6 +310,21 @@ describe("command", () => {
     expect(failing.stderr).toContain("a.ts:2: comment not allowed");
   });
 
+  it("checks untracked non-ignored files and skips gitignored files", () => {
+    const root = repository({ ".gitignore": "ignored/\n" }, {});
+    mkdirSync(path.join(root, "ignored"), { recursive: true });
+    writeFileSync(path.join(root, "ignored/skip.ts"), "// ignored\n");
+    expect(run(root).status).toBe(0);
+    mkdirSync(path.join(root, "nested"), { recursive: true });
+    writeFileSync(
+      path.join(root, "nested/new.ts"),
+      "const a = 1;\n// untracked\n",
+    );
+    const failing = run(root);
+    expect(failing.status).toBe(1);
+    expect(failing.stderr).toContain("nested/new.ts:2: comment not allowed");
+  });
+
   it("checks exact native source scope and exempts a real Safety doc section", () => {
     const name = "src-tauri/src/check.rs";
     const good = repository(

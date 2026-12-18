@@ -6,7 +6,7 @@
 
 New comments are not allowed. A comment that restates the code, describes a past implementation or excuses a workaround does not belong in the source. Put a durable decision in a guide or an [ADR](adr/README.md), and fix a workaround instead of explaining it. Python docstrings are strings, not comments, and Markdown is out of scope.
 
-`npm run comments` scans every tracked `.ts .tsx .js .mjs .cjs .py .rs .css .sh .swift .html .yml .yaml .toml` file with a language-aware tokenizer, so text in strings, templates, regexes and URLs is never counted. It compares per-file counts of non-exempt comments with `scripts/comment-baseline.json` and blocks in `validate` and `validate:ci`. It fails for a comment in a file that is not in the baseline, for a count above its baseline and for a baseline entry above the actual count, naming file and line.
+`npm run comments` scans every tracked and untracked non-ignored `.ts .tsx .js .mjs .cjs .py .rs .css .sh .swift .html .yml .yaml .toml` file with a language-aware tokenizer, so text in strings, templates, regexes and URLs is never counted. It compares per-file counts of non-exempt comments with `scripts/comment-baseline.json` and blocks in `validate` and `validate:ci`. It fails for a comment in a file that is not in the baseline, for a count above its baseline and for a baseline entry above the actual count, naming file and line.
 
 Exempt, in this exact functional form only:
 

@@ -106,11 +106,15 @@ export function lowerBaseline(found, baseline) {
 }
 
 export function trackedSources(root) {
-  const output = execFileSync("git", ["ls-files", "-z"], {
-    cwd: root,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const output = execFileSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
   return output
     .split("\0")
     .filter((name) => COMMENT_EXTENSIONS.includes(path.extname(name)));
