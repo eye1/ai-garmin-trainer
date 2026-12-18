@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import {
   executeSummaryCommand,
-  nativeSummaryStatus,
   readCrossChatSummary,
   tickCrossChatSummary,
   summaryRebuildPending,
@@ -101,10 +100,6 @@ const controlFailures = new Map<string, { rule: string; stale?: true }>([
 
 export async function GET(request: Request) {
   try {
-    if (new URL(request.url).searchParams.get("view") === "native")
-      return NextResponse.json(nativeSummaryStatus(), {
-        headers: { "cache-control": "no-store" },
-      });
     return NextResponse.json(
       readCrossChatSummary(
         new URL(request.url).searchParams.get("view") === "content",

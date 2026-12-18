@@ -40,27 +40,6 @@ import type {
   SummaryRebuildSelection,
 } from "./summary-controls";
 
-export function nativeSummaryStatus() {
-  const env = getOptionalEnv();
-  const status = summaryStorage.status(Date.now());
-  return {
-    version: 1,
-    configuredEnabled: env.SUMMARY_ENABLED === "true",
-    enabled: status.enabled,
-    model:
-      env.SUMMARY_MODEL === "gpt-6-luna"
-        ? "luna"
-        : env.SUMMARY_MODEL === "unselected"
-          ? "unselected"
-          : "catalog",
-    cap: Number(env.SUMMARY_CHAR_LIMIT),
-    state: status.state,
-    revision: status.revision,
-    frontier: status.frontier,
-    pending: status.pending,
-  };
-}
-
 export function readCrossChatSummary(content = false, conversationId?: string) {
   const status = summaryStorage.status(Date.now());
   const selectedChat = conversationId

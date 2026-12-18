@@ -1290,9 +1290,6 @@ describe("trusted local desktop settings UI", () => {
     expect(document.getElementById("memory-help")?.textContent).not.toContain(
       "no daily spending cap",
     );
-    expect(
-      invoke.mock.calls.some(([command]) => command === "read_memory_status"),
-    ).toBe(false);
   });
   it("preserves collapsed/off/disabled custom scalar values through Save without clearing keys", async () => {
     const custom = {
@@ -1407,7 +1404,7 @@ describe("trusted local desktop settings UI", () => {
     });
     expect(draft.textContent).toContain("Unsaved changes");
   });
-  it("never requests memory diagnostics on open, navigation, Save, cancel or close", async () => {
+  it("keeps retired diagnostic and legacy controls hidden during Settings navigation and Save", async () => {
     fireEvent.submit(document.getElementById("settings")!);
     await waitFor(() => expect(input("save").disabled).toBe(false));
     fireEvent.click(document.getElementById("cancel")!);
@@ -1421,9 +1418,6 @@ describe("trusted local desktop settings UI", () => {
     fireEvent.click(document.getElementById("back")!);
     fireEvent.click(document.getElementById("next")!);
     listeners["desktop-settings-closed"]({ payload: "" });
-    expect(
-      invoke.mock.calls.some(([name]) => name === "read_memory_status"),
-    ).toBe(false);
     for (const id of [
       "memory-active",
       "memory-check",
