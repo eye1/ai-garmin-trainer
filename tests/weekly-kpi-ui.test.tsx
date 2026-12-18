@@ -107,6 +107,170 @@ function pointsFill(text: string) {
     .closest(".weekly-kpi-points-bar")
     ?.querySelector<HTMLElement>(".weekly-kpi-points-fill");
 }
+it("shows explicitly saved ascent credits and short Goal copy only in the scorecard", () => {
+  const read = structuredClone(sample);
+  const [prototype] = read.sets[0].items;
+  const evidence = read.assessments[0].items[0].evidence;
+  const goals = [
+    {
+      id: "weekly",
+      label: "Weekly ascent credit",
+      unit: "m",
+      target: { comparator: "at-least", value: 1000 },
+      actual: 685.38,
+      points: 34.27,
+    },
+    {
+      id: "longest",
+      label: "Ascent on longest outing",
+      unit: "m",
+      target: { comparator: "range", value: 500, upper: 800 },
+      actual: 400.05,
+      points: 20,
+    },
+    {
+      id: "metres",
+      label: "Real ascent",
+      unit: "m",
+      target: { comparator: "equal", value: 120 },
+      actual: 100,
+      points: null,
+    },
+    {
+      id: "empty",
+      label: "No target yet",
+      unit: "m",
+      target: null,
+      actual: 0,
+      points: null,
+    },
+    {
+      id: "unknown",
+      label: "No value yet",
+      unit: "m",
+      target: null,
+      actual: null,
+      points: null,
+    },
+    {
+      id: "zones",
+      label: "Z1+Z2",
+      unit: "s",
+      target: null,
+      actual: null,
+      points: null,
+    },
+  ] as const;
+  read.sets[0].items = goals.map(({ id, label, unit, target, points }) => ({
+    id,
+    conceptId: id,
+    label,
+    tracks: [
+      {
+        ...prototype.tracks[0],
+        unit,
+        target,
+        availablePoints: points === null ? null : 50,
+      },
+    ],
+  }));
+  read.assessments[0].items = goals.map(({ id, actual, points }) => ({
+    itemId: id,
+    status: "supported",
+    evidence,
+    actuals: [{ trackKey: "count", value: actual, awardedPoints: points }],
+  }));
+  read.measured = {
+    weekStart: read.weekStart,
+    revision: "measured",
+    timeZone: "UTC",
+    concepts: {
+      zones: {
+        success: {
+          values: { count: 2954 },
+          status: "incomplete",
+          signatures: {
+            count: JSON.stringify([
+              "numeric",
+              "s",
+              prototype.tracks[0].meaning,
+            ]),
+          },
+          recipeVersion: 1,
+          measuredAt: read.assessments[0].asOf,
+          asOf: read.assessments[0].asOf,
+          basis: "authored",
+        },
+      },
+    },
+  };
+  const explanation =
+    "1 m climbed = 1 credit; 1 km recorded snowboard descent = 150 credits.";
+  const { rerender } = render(
+    <WeeklyKpiScorecard kpis={read} loadSet={vi.fn()} />,
+  );
+  const before = [...document.querySelectorAll(".weekly-kpi-points-bar")].map(
+    (el) => el.outerHTML,
+  );
+  read.presentation = {
+    setId: "original",
+    tracks: ["weekly", "longest", "empty", "unknown"].map((id) => ({
+      itemId: id,
+      conceptId: id,
+      trackKey: "count",
+      unitLabel: "ascent credits",
+      ...(id === "weekly" ? { explanation } : {}),
+    })),
+  };
+  rerender(<WeeklyKpiScorecard kpis={read} loadSet={vi.fn()} />);
+  const row = (name: RegExp) =>
+    within(screen.getByRole("rowheader", { name }).closest("tr")!);
+  expect(
+    row(/^Weekly ascent credit/).getByText("≥ 1,000 ascent credits"),
+  ).toBeTruthy();
+  expect(
+    row(/^Weekly ascent credit/).getByText("685.38 ascent credits"),
+  ).toBeTruthy();
+  expect(
+    within(
+      screen.getByRole("rowheader", {
+        name: /Weekly ascent credit.*recorded snowboard descent/,
+      }),
+    ).getByText(explanation),
+  ).toBeTruthy();
+  expect(
+    row(/^Ascent on longest outing/).getByText(
+      "500 ascent credits – 800 ascent credits",
+    ),
+  ).toBeTruthy();
+  expect(
+    row(/^Ascent on longest outing/).getByText("400.05 ascent credits"),
+  ).toBeTruthy();
+  expect(row(/^Real ascent/).getByText("100 m")).toBeTruthy();
+  expect(row(/^Real ascent/).getByText("Monitoring")).toBeTruthy();
+  expect(row(/^No target yet/).getAllByRole("cell")[0].textContent).toBe("—");
+  expect(row(/^No target yet/).getByText("0 ascent credits")).toBeTruthy();
+  expect(row(/^No value yet/).getByText("Unknown")).toBeTruthy();
+  expect(row(/^Z1\+Z2/).getByText("49 min 14 s")).toBeTruthy();
+  expect(row(/^Z1\+Z2/).getByText("Incomplete")).toBeTruthy();
+  expect(
+    [...document.querySelectorAll(".weekly-kpi-points-bar")].map(
+      (el) => el.outerHTML,
+    ),
+  ).toEqual(before);
+  rerender(
+    <WeeklyKpiScorecard
+      kpis={{
+        ...read,
+        presentation: { ...read.presentation, setId: "other-set" },
+      }}
+      loadSet={vi.fn()}
+    />,
+  );
+  expect(screen.queryByText(explanation)).toBeNull();
+  expect(row(/^Weekly ascent credit/).getByText("685.38 m")).toBeTruthy();
+});
+
 it("does not attribute targets, user-reported actuals or incomplete reads to Garmin", () => {
   const { rerender } = render(
     <WeeklyKpiScorecard kpis={sample} loadSet={vi.fn()} />,

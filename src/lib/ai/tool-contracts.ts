@@ -6,6 +6,10 @@ import {
   TRAINING_PLAN_TITLE_MAX_LENGTH,
 } from "@/lib/training-plan/limits";
 import type { TrainerToolName, TrainerToolCall } from "./tool-types";
+import {
+  ASCENT_CREDITS_LABEL,
+  KPI_EXPLANATION_MAX_LENGTH,
+} from "../weekly/kpi-contracts";
 
 const garminIdSchema = z
   .string()
@@ -290,6 +294,46 @@ const kpiGenerationSchema = kpiChangeSchema.extend({
     .optional(),
 });
 
+const kpiPresentationSchema = z
+  .object({
+    setId: kpiId.describe(
+      "Exact latestPlanSetId from the complete prior read of this week.",
+    ),
+    tracks: z
+      .array(
+        z
+          .object({
+            itemId: kpiId,
+            conceptId: kpiId,
+            trackKey: kpiId,
+            unitLabel: z
+              .literal(ASCENT_CREDITS_LABEL)
+              .nullable()
+              .optional()
+              .describe(
+                "Use only for an agreed blended ascent-credit metric stored in m, never for real metres. Null clears; omit to keep.",
+              ),
+            explanation: z
+              .string()
+              .min(1)
+              .max(KPI_EXPLANATION_MAX_LENGTH)
+              .nullable()
+              .optional()
+              .describe(
+                "One short plain-text sentence beneath this Goal; no line breaks or duplicated detail. Null clears; omit to keep.",
+              ),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(36),
+  })
+  .strict()
+  .optional()
+  .describe(
+    "Scorecard-only update for existing numeric tracks. Omit commitment and assessments. Copy exact track references from the read.",
+  );
+
 export const trainerToolInputSchemas = {
   getWeeklyKpis: z
     .object({
@@ -301,7 +345,9 @@ export const trainerToolInputSchemas = {
         ),
     })
     .strict(),
-  saveWeeklyKpis: kpiChangeSchema,
+  saveWeeklyKpis: kpiChangeSchema.extend({
+    presentation: kpiPresentationSchema,
+  }),
   getKpiProgress: z
     .object({ from: isoDateSchema, through: isoDateSchema })
     .strict(),
@@ -463,8 +509,10 @@ export const trainerToolContracts = {
   },
   saveWeeklyKpis: {
     description:
-      "Save/adapt weekly structured commitments or assess/correct exact saved baselines through chat. One shared weekly save attempt per turn, including saveWeeklyDocuments, with one exception: a save refused before anything was written returns its exact code, path and rule, and exactly one corrected weekly save may follow; a second refusal, a failed or uncertain save, or any save after a success is not repeated. Use kpiChanges of saveWeeklyDocuments for atomic related narrative/KPI changes. Read current header and full original/latest before commitment edits; read each assessed set first. Planned/adapted commitments are for the current/upcoming week; the immediately previous week can additionally be rescored only as an adaptation of its existing original until its review is saved, even after an assessment (refused as previous_week_reviewed or historical_or_distant_plan_read_only otherwise); older weeks are read-only. Review-defined is explicitly provisional interpretation of a recorded legacy plan, never prior agreement. Assessment setId=new binds to the same-operation new set. First discover the latest established plan via context latestPlanWeek or getKpiProgress.latestPlan and read its complete KPIs. Reuse the canonical conceptId/track key and consistent display name whenever kind and unit stay the same, adjusting meaning, selection, qualification or target there; ask the user when it is unclear whether a KPI is the same. A different unit or measured quantity is a new identity; a changed kind or unit on an existing key is refused (incompatible_kpi_track_identity). Assess only the exact latestPlanSetId for current plan achievement, not an obsolete target set. Points are per measurement: each scored numeric track has its own availablePoints and its actual its own awardedPoints; never one pool across measurements. Monitoring measurements omit points; qualifying tracks are conditions. Agree per-measurement points with the user; never invent weights. Targets/points are independently nullable; actual null means unknown, not zero. Persist reviewed scores/extra credit including above100 without clamping. Optional pointsRule executes only agreed proportional/threshold/perUnit arithmetic from stored measured actuals; requiresCondition names a reviewed qualifying key in the same item. Reviewed awards (including zero) win per track; other tracks keep advancing. Reusing an identity carries its latest established pointsRule/requiresCondition unless the user agrees a change; omission visibly saves no rule, never server-side copying. A successful current- or previous-week commitment save best-effort refreshes that week's measurements; upcoming/assessment-only saves do not. The result reports each affected week's resulting total (weekTotals); state a missing or partial total in the reply instead of calling it done. Use minimal structured inputs: omit duplicate definitions, selection/evidence essays, provenance and overall explanation. Include concise scoring only for a non-obvious agreed rule, result explanation only for a real substitution/partial-credit rationale, and extra explanation for why its credit is relevant. Garmin claims still require successful target-week SQL/math; retain cutoff, origins and references, adding qualification/limitations only for actual uncertainty not already expressed by status. A complete assessment lists every item of the exact set with one actual per track. Respect no-save; never retry uncertain writes.",
-    inputSchema: kpiGenerationSchema,
+      "Save/adapt weekly structured commitments or assess/correct exact saved baselines through chat. For an agreed scorecard label or short Goal explanation only, use presentation by itself on the exact latest set of the current, upcoming or unreviewed previous week after a complete prior read. Do not send a commitment, assessment or recipe for this; measured units, scoring and history stay unchanged and no refresh runs. Verify saved copy with getWeeklyKpis; never infer ascent credits from a track name or m unit. One shared weekly save attempt per turn, including saveWeeklyDocuments, with one exception: a save refused before anything was written returns its exact code, path and rule, and exactly one corrected weekly save may follow; a second refusal, a failed or uncertain save, or any save after a success is not repeated. Use kpiChanges of saveWeeklyDocuments for atomic related narrative/KPI changes. Read current header and full original/latest before commitment edits; read each assessed set first. Planned/adapted commitments are for the current/upcoming week; the immediately previous week can additionally be rescored only as an adaptation of its existing original until its review is saved, even after an assessment (refused as previous_week_reviewed or historical_or_distant_plan_read_only otherwise); older weeks are read-only. Review-defined is explicitly provisional interpretation of a recorded legacy plan, never prior agreement. Assessment setId=new binds to the same-operation new set. First discover the latest established plan via context latestPlanWeek or getKpiProgress.latestPlan and read its complete KPIs. Reuse the canonical conceptId/track key and consistent display name whenever kind and unit stay the same, adjusting meaning, selection, qualification or target there; ask the user when it is unclear whether a KPI is the same. A different unit or measured quantity is a new identity; a changed kind or unit on an existing key is refused (incompatible_kpi_track_identity). Assess only the exact latestPlanSetId for current plan achievement, not an obsolete target set. Points are per measurement: each scored numeric track has its own availablePoints and its actual its own awardedPoints; never one pool across measurements. Monitoring measurements omit points; qualifying tracks are conditions. Agree per-measurement points with the user; never invent weights. Targets/points are independently nullable; actual null means unknown, not zero. Persist reviewed scores/extra credit including above100 without clamping. Optional pointsRule executes only agreed proportional/threshold/perUnit arithmetic from stored measured actuals; requiresCondition names a reviewed qualifying key in the same item. Reviewed awards (including zero) win per track; other tracks keep advancing. Reusing an identity carries its latest established pointsRule/requiresCondition unless the user agrees a change; omission visibly saves no rule, never server-side copying. A successful current- or previous-week commitment save best-effort refreshes that week's measurements; upcoming/assessment-only saves do not. The result reports each affected week's resulting total (weekTotals); state a missing or partial total in the reply instead of calling it done. Use minimal structured inputs: omit duplicate definitions, selection/evidence essays, provenance and overall explanation. Include concise scoring only for a non-obvious agreed rule, result explanation only for a real substitution/partial-credit rationale, and extra explanation for why its credit is relevant. Garmin claims still require successful target-week SQL/math; retain cutoff, origins and references, adding qualification/limitations only for actual uncertainty not already expressed by status. A complete assessment lists every item of the exact set with one actual per track. Respect no-save; never retry uncertain writes.",
+    inputSchema: kpiGenerationSchema.extend({
+      presentation: kpiPresentationSchema,
+    }),
   },
   getKpiProgress: {
     description:

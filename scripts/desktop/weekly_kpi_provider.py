@@ -342,6 +342,73 @@ def assessment(set_id, correction=False):
     }
 
 
+PRESENTATION_REQUEST = 'Show ascent credits and add short explanations to both ascent goals this week. Keep the saved scoring and measurements.'
+PRESENTATION_ANSWER = 'Both ascent goals now show ascent credits and short explanations on the scorecard. Points stayed at 54.27 out of 100.'
+PRESENTATION_COPY = {
+    'weekly-ascent': '1 m climbed = 1 credit; 1 km recorded snowboard descent = 150 credits.',
+    'longest-ascent': 'The same credit rule, on the longest outing only.',
+}
+
+
+def presentation_response(index, body, week):
+    messages = body['messages']
+    if (
+        body.get('model') != 'qwen3.5:4b'
+        or body.get('stream') is True
+        or not any(
+            m.get('role') == 'user' and m.get('content') == PRESENTATION_REQUEST for m in messages
+        )
+    ):
+        raise ValueError('Fixed presentation chat scenario required')
+    if index == 1:
+        if not saved_evidence(messages, 'weekTotals', '"total":54.27'):
+            raise ValueError('Saved score preservation must reach the authored answer')
+        return {'role': 'assistant', 'content': PRESENTATION_ANSWER}
+    read = preloaded_kpis(messages, week)
+    selected = next(s for s in read['sets'] if s['id'] == read['latestPlanSetId'])
+    if (
+        index != 0
+        or read.get('presentation')
+        or not any(a['setId'] == selected['id'] for a in read['assessments'])
+        or not any(t.get('function', {}).get('name') == 'saveWeeklyKpis' for t in body['tools'])
+    ):
+        raise ValueError('Complete reviewed saved goals and focused tool required')
+    tracks = [
+        {
+            'itemId': item['id'],
+            'conceptId': item['conceptId'],
+            'trackKey': track['key'],
+            'unitLabel': 'ascent credits',
+            'explanation': PRESENTATION_COPY[item['id']],
+        }
+        for item in selected['items']
+        if item['id'] in PRESENTATION_COPY
+        for track in item['tracks']
+        if track['key'] == 'ascent' and track['unit'] == 'm'
+    ]
+    if len(tracks) != 2:
+        raise ValueError('Both exact saved ascent tracks required')
+    return {
+        'role': 'assistant',
+        'content': None,
+        'tool_calls': [
+            {
+                'id': 'authored-presentation',
+                'type': 'function',
+                'function': {
+                    'name': 'saveWeeklyKpis',
+                    'arguments': json.dumps(
+                        {
+                            'weekStart': week,
+                            'presentation': {'setId': selected['id'], 'tracks': tracks},
+                        }
+                    ),
+                },
+            }
+        ],
+    }
+
+
 def response(index, body, week):
     if (
         body.get('model') != 'qwen3.5:4b'

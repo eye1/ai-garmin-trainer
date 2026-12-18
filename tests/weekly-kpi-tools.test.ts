@@ -14,7 +14,7 @@ import { createWeekly } from "../src/lib/weekly/application";
 import { executeWeeklyTool } from "../src/lib/ai/tool-weekly";
 import { orchestrateTrainerChat } from "../src/lib/ai/orchestrator";
 import { TRAINER_SYSTEM_PROMPT } from "../src/lib/ai/trainer-instructions";
-import { authoredWeeklyKpis } from "./kpi-fixture";
+import { authoredAssessedLatestKpis, authoredWeeklyKpis } from "./kpi-fixture";
 import { weeklyCalendar } from "../src/lib/weekly/calendar";
 import { TrainerToolExecutionContext } from "../src/lib/ai/tool-execution-context";
 import type { TrainerToolCall } from "../src/lib/ai/tool-types";
@@ -255,6 +255,202 @@ async function run(passes: TrainerToolCall[][], answers: string[] = []) {
   );
   return { result, systems };
 }
+function seedPresentationCase() {
+  const saved = authoredAssessedLatestKpis(now);
+  const item = saved.sets[1].items[0];
+  for (const track of item.tracks.slice(0, 2)) track.unit = "m";
+  item.tracks[0].target!.value = 1000;
+  item.tracks[1].target!.value = 500;
+  item.tracks[1].pointsRule = { kind: "proportional" };
+  saved.assessments[1].items[0].actuals[0].value = 685.38;
+  saved.assessments[1].items[0].actuals[1].awardedPoints = null;
+  const store = createWeeklyStore(() => db);
+  store.saveKpis(weekStart, saved);
+  store.saveKpis("2026-11-02", saved);
+  const long = item.tracks[1];
+  const signature = JSON.stringify([long.kind, long.unit, long.meaning]);
+  store.registerTrack(item.conceptId, long.key, signature);
+  store.saveRecipe({
+    conceptId: item.conceptId,
+    version: 1,
+    tracks: [{ key: long.key, signature }],
+    sql: "select 400.05 as duration",
+    savedAt: now.toISOString(),
+  });
+  store.saveMeasurements({
+    weekStart,
+    timeZone: "UTC",
+    revision: "authored-measurement",
+    concepts: {
+      [item.conceptId]: {
+        success: {
+          recipeVersion: 1,
+          status: "measured",
+          values: { [long.key]: 400.05 },
+          signatures: { [long.key]: signature },
+          asOf: now.toISOString(),
+          measuredAt: now.toISOString(),
+          basis: "authored",
+        },
+      },
+    },
+  });
+  const input = {
+    weekStart,
+    presentation: {
+      setId: saved.latestId!,
+      tracks: item.tracks.slice(0, 2).map((track) => ({
+        itemId: item.id,
+        conceptId: item.conceptId,
+        trackKey: track.key,
+        unitLabel: "ascent credits" as const,
+        explanation: `Short explanation for ${track.key}.`,
+      })),
+    },
+  };
+  return { saved, store, input };
+}
+
+it("updates and clears exact track presentation through guarded saves without changing reviewed/automatic points or Progress", async () => {
+  const { saved, store, input } = seedPresentationCase();
+  const read = () => app.readKpis(weekStart);
+  const progress = () => app.progress("2026-11-02", weekStart, 2);
+  const before = read();
+  const history = progress();
+  const related = () =>
+    [
+      "weekly_artifact",
+      "weekly_kpi_track",
+      "weekly_kpi_recipe",
+      "weekly_kpi_measurement",
+    ].map((table) => db.prepare(`select * from ${table} order by 1`).all());
+  const rows = related();
+  const refresh = vi.fn();
+  const { result } = await run([
+    [{ toolName: "getWeeklyKpis", input: { weekStart } }],
+    [{ toolName: "saveWeeklyKpis", input }],
+  ]);
+  expect(result.toolSteps.map(({ status }) => status)).toEqual([
+    "succeeded",
+    "succeeded",
+  ]);
+  const { revision, presentation, ...unchanged } = read();
+  expect(presentation).toEqual(input.presentation);
+  expect(revision).not.toBe(before.revision);
+  expect(unchanged).toEqual({ ...before, revision: undefined });
+  expect(
+    before.points?.tracks.map(({ source, amount }) => [source, amount]),
+  ).toEqual([
+    ["reviewed", 50],
+    ["automatic", (400.05 / 500) * 30],
+  ]);
+  expect(related()).toEqual(rows);
+  expect(store.readKpis("2026-11-02")).toEqual(saved);
+  expect(
+    app.readKpis(weekStart, saved.originalId!).presentation,
+  ).toBeUndefined();
+  const actualProgress = progress();
+  expect(actualProgress).toEqual({
+    ...history,
+    latestPlan: { ...history.latestPlan, revision },
+    weeks: history.weeks.map((entry) =>
+      entry.weekStart === weekStart
+        ? { ...entry, kpis: { ...entry.kpis, revision } }
+        : entry,
+    ),
+  });
+  const [first, second] = input.presentation.tracks;
+  const update = {
+    weekStart,
+    presentation: {
+      setId: input.presentation.setId,
+      tracks: [
+        { ...first, unitLabel: undefined, explanation: "Revised." },
+        { ...second, unitLabel: null, explanation: null },
+      ],
+    },
+  };
+  const step = await executeTrainerTool(
+    {
+      toolName: "saveWeeklyKpis",
+      input: update,
+      index: 0,
+      context: new TrainerToolExecutionContext(),
+      weeklyTurn: turn,
+      kpiSnapshots: [read()],
+    },
+    { weekly: app, measurements: { refresh } } as unknown as TrainerToolPorts,
+  );
+  expect(step.status).toBe("succeeded");
+  expect(refresh).not.toHaveBeenCalled();
+  const reopened = createWeekly(
+    store,
+    () => now,
+    () => `kpi-${++id}`,
+  );
+  expect(reopened.readKpis(weekStart).presentation?.tracks).toEqual([
+    { ...first, explanation: "Revised." },
+  ]);
+});
+
+it("rejects stale, foreign, unread, closed or invalid presentation edits without writing", () => {
+  const { saved, store, input } = seedPresentationCase();
+  const previous = "2026-11-02";
+  const read = app.readKpis(weekStart);
+  expect(() =>
+    app.saveKpis(input, turn, [{ ...read, revision: "stale" }]),
+  ).toThrow("prior_complete_kpi_read_required");
+  expect(() =>
+    app.saveKpis(input, turn, [app.readKpis(weekStart, saved.originalId!)]),
+  ).toThrow("prior_complete_kpi_baseline_required");
+  expect(() =>
+    app.saveKpis(
+      {
+        ...input,
+        presentation: { ...input.presentation, setId: saved.originalId! },
+      },
+      turn,
+      [read],
+    ),
+  ).toThrow("unknown_kpi_presentation_set");
+  expect(() =>
+    app.saveKpis({ ...input, weekStart: previous }, turn, [read]),
+  ).toThrow("prior_complete_kpi_read_required");
+  expect(() => app.saveKpis({ ...input, commitment }, turn, [read])).toThrow(
+    "mixed_kpi_presentation_change",
+  );
+  const [track] = input.presentation.tracks;
+  for (const tracks of [
+    [{ ...track, conceptId: "another" }],
+    [{ ...track, trackKey: "condition" }],
+    [{ ...track, explanation: "First line\nSecond line" }],
+    [{ ...track, explanation: "x".repeat(141) }],
+    [track, track],
+  ])
+    expect(() =>
+      app.saveKpis(
+        { ...input, presentation: { ...input.presentation, tracks } },
+        turn,
+        [read],
+      ),
+    ).toThrow(WeeklyValidationError);
+  const historical = "2026-10-26";
+  store.saveKpis(historical, saved);
+  expect(() =>
+    app.saveKpis({ ...input, weekStart: historical }, turn, [
+      app.readKpis(historical),
+    ]),
+  ).toThrow("historical_or_distant_plan_read_only");
+  db.prepare("insert into weekly_artifact values (?, ?)").run(
+    weekStart,
+    JSON.stringify({ timeZone: "UTC", review: {} }),
+  );
+  expect(() => app.saveKpis(input, turn, [read])).toThrow(
+    "kpi_presentation_week_reviewed",
+  );
+  expect(store.readKpis(weekStart)).toEqual(saved);
+});
+
 it.each([false, true])(
   "recovers one unavailable exact-set read without a corrective call or stale save tail (existing=%s)",
   async (existing) => {

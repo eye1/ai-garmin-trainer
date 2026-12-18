@@ -3297,6 +3297,59 @@ it("reveals only the finite authored automatic points and restores all masks", a
   delete smoke.__trainerOrdinaryIsolated;
 });
 
+it("admits only the exact authored ascent scorecard and restores the mask", async () => {
+  smoke.__trainerOrdinaryIsolated = { runId: "run" };
+  vi.stubGlobal("innerWidth", 1280);
+  vi.stubGlobal("innerHeight", 850);
+  const copy =
+    "1 m climbed = 1 credit; 1 km recorded snowboard descent = 150 credits.";
+  const fixture = (explanation: string) => (
+    <section className="weekly-plan-panel">
+      <section className="weekly-kpis">
+        <table>
+          <tbody>
+            <tr>
+              <th scope="row">
+                Weekly ascent credit<small>{explanation}</small>
+              </th>
+              <td>685.38 ascent credits</td>
+            </tr>
+            <tr>
+              <th scope="row">Ascent on longest outing</th>
+              <td>400.05 m</td>
+            </tr>
+            <tr>
+              <th scope="row">
+                Z1+Z2<small>Monitoring</small>
+              </th>
+              <td>Unknown</td>
+            </tr>
+            <tr>
+              <th scope="row">
+                Real ascent<small>Monitoring</small>
+              </th>
+              <td>Private nearby value</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </section>
+  );
+  const { rerender } = render(fixture(copy));
+  const capture = { type: "captureView", view: "weeklyKpis", preset: "wide" };
+  expect((await command(capture)).result.ok).toBe(true);
+  for (const text of [copy, "685.38 ascent credits", "400.05 m"])
+    expect(screen.getByText(text).hasAttribute("data-smoke-reveal")).toBe(true);
+  expect(
+    screen.getByText("Private nearby value").hasAttribute("data-smoke-reveal"),
+  ).toBe(false);
+  smoke.__trainerSmokeRestore();
+  expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
+  rerender(fixture(copy + " Private suffix."));
+  expect((await command(capture)).result.ok).toBe(false);
+  expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
+});
+
 it("reveals only the exact safe Weekly storage failure during ordinary capture", async () => {
   smoke.__trainerOrdinaryIsolated = { runId: "run" };
   vi.stubGlobal("innerWidth", 1280);
