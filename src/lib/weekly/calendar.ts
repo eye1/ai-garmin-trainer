@@ -98,6 +98,7 @@ export function weeklyCalendar(now: Date, timeZone: string) {
 export const PROGRESS_PERIODS = ["1m", "2m", "3m", "6m", "12m"] as const;
 export type ProgressPeriod = (typeof PROGRESS_PERIODS)[number];
 export const PROGRESS_MAX_WEEKS = 54;
+export const COMPARISON_MAX_WEEKS = 12;
 
 function monthsBefore(value: string, months: number): string {
   const [year, month, day] = value.split("-").map(Number);

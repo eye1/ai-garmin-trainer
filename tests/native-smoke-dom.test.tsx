@@ -3238,6 +3238,139 @@ it("clicks only the existing two-week Refresh through the finite refresh action 
   expect(posts).toHaveLength(1);
 });
 
+it("drives only the finite ordinary comparison controls and masks unrecognized comparison text", async () => {
+  const sizeCharts = stubJsdomChartSize();
+  smoke.__trainerOrdinaryIsolated = { runId: "run" };
+  vi.stubGlobal("innerWidth", 1280);
+  vi.stubGlobal("innerHeight", 850);
+  const now = new Date();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const current = weeklyCalendar(now, timeZone).weekStart;
+  const posts: RequestInit[] = [];
+  const weekAt = (offset: number) => addDays(current, -7 * offset);
+  const saved = (week: string) => {
+    if (![current, weekAt(1), weekAt(3)].includes(week))
+      return projectKpis(week, null);
+    const state = authoredAssessedLatestKpis();
+    if (week !== current) {
+      state.latestId = state.originalId;
+      state.assessments[0].totalPoints = week === weekAt(1) ? 0 : 37.5;
+    }
+    return projectKpis(week, state);
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        expect(url).toBe("/api/weekly/comparison");
+        posts.push(init);
+        const { from } = JSON.parse(String(init.body));
+        const count = (Date.parse(current) - Date.parse(from)) / 604800000;
+        return Response.json({
+          status: "compared",
+          baseline: {
+            weekStart: current,
+            savedAt: now.toISOString(),
+            setId: "authored-latest",
+            revision: "authored",
+          },
+          available: 100,
+          weeks: Array.from({ length: count }, (_, i) => {
+            const offset = count - i;
+            const total = [30, 15, 15, 0][offset - 1] ?? null;
+            return {
+              weekStart: weekAt(offset),
+              total,
+              percentage: total,
+              timeZoneFallback: offset > 3,
+              status: total === null ? "unknown" : "partial",
+              gaps: [
+                {
+                  label: "Authored goal",
+                  track: null,
+                  reason: total === null ? "no_evidence" : "review_only",
+                },
+              ],
+            };
+          }),
+        });
+      }
+      const query = new URL(url, "http://localhost").searchParams;
+      const from = query.get("from") ?? current;
+      return Response.json(
+        query.get("view") === "progress"
+          ? {
+              from,
+              through: current,
+              latestPlan: saved(current),
+              weeks: Array.from(
+                {
+                  length:
+                    (Date.parse(current) - Date.parse(from)) / 604800000 + 1,
+                },
+                (_, index) => {
+                  const weekStart = addDays(from, index * 7);
+                  return { weekStart, kpis: saved(weekStart) };
+                },
+              ),
+            }
+          : { record: null, kpis: saved(current) },
+      );
+    }),
+  );
+  try {
+    render(<WeeklySmokeView />);
+    const weekly = async (action: string) =>
+      (await commandWithoutSleeping({ type: "weeklyKpis", action })).result;
+    expect((await weekly("progress")).ok).toBe(true);
+    expect((await weekly("compareRun")).ok).toBe(false);
+    expect((await weekly("compareOpen")).ok).toBe(true);
+    expect(posts).toHaveLength(0);
+    expect((await weekly("compareRun")).ok).toBe(true);
+    expect(posts).toHaveLength(1);
+    act(sizeCharts);
+    expect(await weekly("observe")).toMatchObject({
+      comparisonVisible: true,
+      comparisonOriginal: true,
+      trustedInput: false,
+    });
+    const legend = screen.getByRole("list", { name: "Achievement series" });
+    const panel = screen.getByRole("status");
+    panel.append(" private result");
+    const capture = { type: "captureView", view: "weeklyKpis", preset: "wide" };
+    expect((await commandWithoutSleeping(capture)).result.ok).toBe(true);
+    expect(legend.firstElementChild?.hasAttribute("data-smoke-reveal")).toBe(
+      true,
+    );
+    expect(panel.hasAttribute("data-smoke-reveal")).toBe(false);
+    smoke.__trainerSmokeRestore();
+    expect(legend.firstElementChild?.hasAttribute("data-smoke-reveal")).toBe(
+      false,
+    );
+    expect(await weekly("compareDetails")).toMatchObject({
+      comparisonDetails: true,
+    });
+    expect(await weekly("compareClear")).toMatchObject({
+      comparisonVisible: false,
+      comparisonOriginal: true,
+    });
+    expect(
+      (
+        await commandWithoutSleeping({
+          type: "weeklyKpis",
+          action: "compareRun",
+          week: weekAt(1),
+        })
+      ).result.ok,
+    ).toBe(false);
+    delete smoke.__trainerOrdinaryIsolated;
+    expect((await weekly("compareOpen")).ok).toBe(false);
+    expect(posts).toHaveLength(1);
+  } finally {
+    smoke.__trainerSmokeRestore();
+  }
+});
+
 it("reveals only the finite authored automatic points and restores all masks", async () => {
   smoke.__trainerOrdinaryIsolated = { runId: "run" };
   vi.stubGlobal("innerWidth", 1280);

@@ -1,6 +1,13 @@
 import { useId } from "react";
 import { GarminSourceLabel } from "./garmin-source-label";
 import { PROGRESS_PERIODS } from "@/lib/weekly/calendar";
+import type { KpiComparison } from "@/lib/weekly/comparison-contracts";
+import {
+  COMPARISON_SCORE,
+  comparisonScore,
+  SAVED_SCORE,
+  WeeklyKpiComparison,
+} from "./weekly-kpi-comparison";
 import {
   CartesianGrid,
   Line,
@@ -50,6 +57,123 @@ function ProgressChart({
         ))}
       </ul>
     </figure>
+  );
+}
+
+function savedScoreDetails(point: ReturnType<typeof latestKpiScore>) {
+  return `${point.percentage === null ? point.reason : `${kpiNumber(point.total!)} / ${kpiNumber(point.available!)} points, ${kpiNumber(point.percentage)}%`}${point.partial ? `, Partial (${kpiUnknownNote(point.unknown)})` : ""}${point.automatic ? ", Auto" : ""}${point.provisional ? ", provisional" : ""}`;
+}
+
+function AchievementChart({
+  scores,
+  comparison,
+}: {
+  scores: (ReturnType<typeof latestKpiScore> & { weekStart: string })[];
+  comparison: Extract<KpiComparison, { status: "compared" }> | null;
+}) {
+  const saved = scores.some((point) => point.percentage !== null);
+  const compared = new Map(
+    comparison?.weeks.map((week) => [week.weekStart, week]),
+  );
+  const data = comparison
+    ? scores.map((point) => {
+        const week = compared.get(point.weekStart);
+        return { ...point, comparison: week?.percentage ?? null };
+      })
+    : scores;
+  return (
+    <>
+      {!saved ? <p>No saved achievement scores in this range.</p> : null}
+      {comparison ? (
+        <ul
+          className="weekly-comparison-legend"
+          aria-label="Achievement series"
+        >
+          <li>{SAVED_SCORE}</li>
+          <li>{COMPARISON_SCORE}</li>
+        </ul>
+      ) : null}
+      {saved ||
+      comparison?.weeks.some(({ percentage }) => percentage !== null) ? (
+        <ProgressChart
+          label="Weekly goal achievement (%)"
+          values={scores.map((point) => {
+            const week = compared.get(point.weekStart);
+            return `${point.weekStart}: ${comparison ? `${SAVED_SCORE}: ` : ""}${savedScoreDetails(point)}${point.tracks
+              .filter((track) => track.source === "automatic")
+              .map(
+                (track) =>
+                  `; ${track.itemId}/${track.trackKey}: ${track.reason ?? "automatic"}${track.asOf ? `, as of ${kpiCutoff(track.asOf)}` : ""}${track.qualificationAsOf ? `, qualification as of ${kpiCutoff(track.qualificationAsOf)}` : ""}`,
+              )
+              .join(
+                "",
+              )}${point.assessment ? `, as of ${kpiCutoff(point.assessment.asOf)}` : ""}${week && comparison ? `; ${COMPARISON_SCORE}: ${comparisonScore(week, comparison.available)}` : ""}`;
+          })}
+        >
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart
+              data={data}
+              margin={{ top: 12, right: 24, left: 4, bottom: 8 }}
+            >
+              <CartesianGrid stroke="var(--line)" />
+              <XAxis
+                dataKey="weekStart"
+                tickFormatter={(value: string) => value.slice(5)}
+                tick={{ fill: "var(--muted)", fontSize: 11 }}
+              />
+              <YAxis
+                unit="%"
+                tickFormatter={(value: number) => kpiNumber(value)}
+                domain={[0, (maximum: number) => Math.max(100, maximum)]}
+                tick={{ fill: "var(--muted)", fontSize: 11 }}
+              />
+              <Tooltip
+                contentStyle={
+                  comparison
+                    ? {
+                        background: "var(--panel)",
+                        borderColor: "var(--line-strong)",
+                        color: "var(--text)",
+                      }
+                    : undefined
+                }
+                itemStyle={comparison ? { color: "var(--text)" } : undefined}
+                formatter={(value, name, entry) => {
+                  const point = entry.payload;
+                  if (comparison) {
+                    const week = compared.get(point?.weekStart);
+                    return name === COMPARISON_SCORE && week
+                      ? comparisonScore(week, comparison.available)
+                      : savedScoreDetails(point);
+                  }
+                  return `${kpiNumber(Number(value))}%${point?.partial ? ` · Partial · ${kpiUnknownNote(point.unknown)}` : ""}${point?.automatic ? " · Auto · Provisional" : point?.provisional ? " · Provisional" : ""}`;
+                }}
+              />
+              <Line
+                type="linear"
+                dataKey="percentage"
+                name={comparison ? SAVED_SCORE : "Weekly goal achievement"}
+                stroke="var(--chart-1)"
+                connectNulls={false}
+                isAnimationActive={false}
+              />
+              {comparison ? (
+                <Line
+                  type="linear"
+                  dataKey="comparison"
+                  name={COMPARISON_SCORE}
+                  stroke="var(--chart-5)"
+                  strokeDasharray="5 4"
+                  dot={{ r: 4, fill: "var(--panel)" }}
+                  connectNulls={false}
+                  isAnimationActive={false}
+                />
+              ) : null}
+            </LineChart>
+          </ResponsiveContainer>
+        </ProgressChart>
+      ) : null}
+    </>
   );
 }
 
@@ -180,58 +304,20 @@ export function WeeklyKpiProgress({
         </div>
       ) : (
         <>
-          {scores.some((point) => point.percentage !== null) ? (
-            <ProgressChart
-              label="Weekly goal achievement (%)"
-              values={scores.map(
-                (point) =>
-                  `${point.weekStart}: ${point.percentage === null ? point.reason : `${kpiNumber(point.total!)} / ${kpiNumber(point.available!)} points, ${kpiNumber(point.percentage)}%`}${point.partial ? `, Partial (${kpiUnknownNote(point.unknown)})` : ""}${point.automatic ? ", Auto" : ""}${point.provisional ? ", provisional" : ""}${point.tracks
-                    .filter((track) => track.source === "automatic")
-                    .map(
-                      (track) =>
-                        `; ${track.itemId}/${track.trackKey}: ${track.reason ?? "automatic"}${track.asOf ? `, as of ${kpiCutoff(track.asOf)}` : ""}${track.qualificationAsOf ? `, qualification as of ${kpiCutoff(track.qualificationAsOf)}` : ""}`,
-                    )
-                    .join(
-                      "",
-                    )}${point.assessment ? `, as of ${kpiCutoff(point.assessment.asOf)}` : ""}`,
-              )}
-            >
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart
-                  data={scores}
-                  margin={{ top: 12, right: 24, left: 4, bottom: 8 }}
-                >
-                  <CartesianGrid stroke="var(--line)" />
-                  <XAxis
-                    dataKey="weekStart"
-                    tickFormatter={(value: string) => value.slice(5)}
-                    tick={{ fill: "var(--muted)", fontSize: 11 }}
-                  />
-                  <YAxis
-                    unit="%"
-                    tickFormatter={(value: number) => kpiNumber(value)}
-                    domain={[0, (maximum: number) => Math.max(100, maximum)]}
-                    tick={{ fill: "var(--muted)", fontSize: 11 }}
-                  />
-                  <Tooltip
-                    formatter={(value, _name, entry) =>
-                      `${kpiNumber(Number(value))}%${entry.payload?.partial ? ` · Partial · ${kpiUnknownNote(entry.payload.unknown)}` : ""}${entry.payload?.automatic ? " · Auto · Provisional" : entry.payload?.provisional ? " · Provisional" : ""}`
-                    }
-                  />
-                  <Line
-                    type="linear"
-                    dataKey="percentage"
-                    name="Weekly goal achievement"
-                    stroke="#f2a66b"
-                    connectNulls={false}
-                    isAnimationActive={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </ProgressChart>
-          ) : (
-            <p>No saved achievement scores in this range.</p>
-          )}
+          <WeeklyKpiComparison
+            key={`${weekly.progressPeriod}/${weekly.progress?.from}/${weekly.progress?.through}/${weekly.basis}`}
+            weeks={weeks
+              .filter(({ weekStart }) => weekStart < weekly.week)
+              .map(({ weekStart }) => weekStart)}
+            timeZone={weekly.basis}
+            period={weekly.progressPeriod}
+            measuring={weekly.measuring === "busy"}
+            run={run}
+          >
+            {(comparison) => (
+              <AchievementChart scores={scores} comparison={comparison} />
+            )}
+          </WeeklyKpiComparison>
           <details className="weekly-individual-kpis" open>
             <summary>Individual goals</summary>
             {!charts.length ? (

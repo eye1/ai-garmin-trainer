@@ -281,13 +281,19 @@ const groups = [
     "weekly",
     "domain",
     "lib/weekly",
-    ["contracts", "calendar", "kpi-contracts", "validation-error"],
+    [
+      "contracts",
+      "calendar",
+      "kpi-contracts",
+      "comparison-contracts",
+      "validation-error",
+    ],
   ],
   [
     "weekly",
     "application",
     "lib/weekly",
-    ["application", "kpis", "measurements"],
+    ["application", "kpis", "measurements", "comparison"],
   ],
   ["weekly", "composition", "lib/weekly", ["composition"]],
   [
@@ -340,6 +346,7 @@ const groups = [
       "sync/auto/route",
       "training-plan/route",
       "weekly/route",
+      "weekly/comparison/route",
     ],
   ],
 ];
@@ -383,6 +390,7 @@ export const presentationModules = new Set([
     "weekly-plan-view",
     "weekly-kpi-scorecard",
     "weekly-kpi-progress",
+    "weekly-kpi-comparison",
     "use-health",
     "use-sync",
     "transport",

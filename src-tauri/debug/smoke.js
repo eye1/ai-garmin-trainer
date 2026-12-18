@@ -4218,7 +4218,9 @@
     return region;
   }
   function weeklyPeriodSelect(region) {
-    const selects = [...region.querySelectorAll("select")];
+    const selects = [...region.querySelectorAll("select")].filter(
+      (element) => !element.closest(".weekly-comparison"),
+    );
     const select = selects[0];
     const expected = [
       ["1m", "Last 1 month"],
@@ -4296,8 +4298,31 @@
           values.at(-1).textContent.startsWith(civil(monday) + ":")
         );
       });
-    const earlier = new Date(monday);
-    earlier.setDate(earlier.getDate() - 21);
+    const weekAt = (offset) => {
+      const date = new Date(monday);
+      date.setDate(date.getDate() - offset * 7);
+      return date;
+    };
+    const earlier = weekAt(3);
+    const achievement = charts.find(
+      (chart) =>
+        chart.querySelector("figcaption")?.textContent ===
+        "Weekly goal achievement (%)",
+    );
+    const rows = [
+      ...(achievement?.querySelectorAll("ul.visually-hidden > li") ?? []),
+    ];
+    const achievementIncludes = (offset, score) =>
+      rows.some(
+        (row) =>
+          row.textContent.startsWith(`${civil(weekAt(offset))}:`) &&
+          row.textContent.includes(score),
+      );
+    const legend = region?.querySelector(".weekly-comparison-legend");
+    const comparisonVisible = !!legend && visible(legend);
+    const comparisonDetails = region?.querySelector(
+      ".weekly-comparison-result details[open]",
+    );
     const continuity =
       progress &&
       charts.some(
@@ -4319,6 +4344,30 @@
       progress,
       rangeCorrect,
       continuity,
+      comparisonVisible,
+      comparisonOriginal:
+        achievementIncludes(1, "0 / 100 points, 0%") &&
+        achievementIncludes(3, "37.5 / 100 points, 37.5%"),
+      comparisonExpected:
+        comparisonVisible &&
+        [...legend.children].map((item) => item.textContent).join("|") ===
+          "Saved score|Today’s plan (comparison)" &&
+        achievementIncludes(1, "30 / 100 points · 30% · Partial") &&
+        achievementIncludes(
+          2,
+          "Not assessed; Today’s plan (comparison): 15 / 100 points · 15% · Partial",
+        ) &&
+        achievementIncludes(4, "0 / 100 points · 0% · Partial") &&
+        achievementIncludes(5, "— / 100 points · Unknown") &&
+        !!achievement.querySelector(
+          '.recharts-line-curve[stroke-dasharray="5 4"]',
+        ),
+      comparisonDetails:
+        !!comparisonDetails &&
+        comparisonDetails.textContent.includes("Needs review") &&
+        comparisonDetails.textContent.includes(
+          "Insufficient recorded evidence",
+        ),
       aboveHundred: text.includes("112.5") || text.includes("140.63%"),
       unknown: text.includes("Unknown"),
       gaps: text.includes("Gaps are not zero") && text.includes("Not assessed"),
@@ -4409,6 +4458,10 @@
         "threeMonths",
         "twelveMonths",
         "refresh",
+        "compareOpen",
+        "compareRun",
+        "compareClear",
+        "compareDetails",
       ].includes(command.action)
     )
       throw Error("Unsupported weekly KPI action/mode");
@@ -4438,6 +4491,35 @@
       if (buttons.length !== 1 || buttons[0].disabled)
         throw Error("Two-week Refresh unavailable");
       buttons[0].click();
+    } else if (
+      ["compareOpen", "compareRun", "compareClear", "compareDetails"].includes(
+        command.action,
+      )
+    ) {
+      const region = weeklyKpiRegion();
+      const comparison = region?.querySelector(".weekly-comparison");
+      const label = {
+        compareOpen: "Compare using today’s rules",
+        compareRun: "Run comparison",
+        compareClear: "Clear",
+        compareDetails: "Comparison week details",
+      }[command.action];
+      const controls = [
+        ...(comparison?.querySelectorAll("button,summary") ?? []),
+      ].filter((control) => visible(control) && control.textContent === label);
+      if (
+        controls.length !== 1 ||
+        controls[0].disabled ||
+        controls[0].getAttribute("aria-expanded") === "true" ||
+        controls[0].parentElement.open === true
+      )
+        throw Error("Authored comparison control unavailable");
+      if (
+        command.action === "compareRun" &&
+        weeklyPeriodSelect(region)?.value !== "2m"
+      )
+        throw Error("Authored two-month comparison required");
+      controls[0].click();
     } else if (
       ["oneMonth", "threeMonths", "twelveMonths"].includes(command.action)
     ) {
@@ -4542,6 +4624,8 @@
     }
     const dates = new Set();
     const ranges = new Set();
+    const comparisonRanges = new Set();
+    const completed = [];
     const monday = new Date();
     monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
     const civil = (date) =>
@@ -4554,6 +4638,14 @@
       dates.add(civil(date));
       dates.add(civil(date).slice(5));
       ranges.add(`${civil(date)} – ${civil(end)}`);
+      if (offset > 0) {
+        completed.push(civil(date));
+        for (let back = 0; back < 12 && offset + back < 54; back++) {
+          const first = new Date(date);
+          first.setDate(first.getDate() - back * 7);
+          comparisonRanges.add(`${civil(first)} through ${civil(end)}`);
+        }
+      }
     }
     const upcoming = new Date(monday);
     upcoming.setDate(upcoming.getDate() + 7);
@@ -4643,6 +4735,15 @@
       "Back to chat",
       "Plan",
       "Refresh",
+      "Compare using today’s rules",
+      "Run comparison",
+      "Clear",
+      "Comparison week details",
+      "Saved score",
+      "Today’s plan (comparison)",
+      "Choose up to 12 completed weeks.",
+      `Weeks without a saved calendar use ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`,
+      ...comparisonRanges,
       "2 sessions",
       "2 h 30 min",
       ...ranges,
@@ -4658,6 +4759,10 @@
       safe.add(`Actuals measured ${cutoff} · Auto points · Provisional`);
       safe.add(`As of ${cutoff} · Provisional`);
       safe.add(`Review notes · ${cutoff}`);
+      for (const count of [4, 5])
+        safe.add(
+          `Today’s plan: week of ${civil(monday)} · saved ${cutoff}. 4 partial · ${count} unknown.`,
+        );
     }
     for (const measured of cutoffs)
       for (const points of cutoffs)
@@ -4667,7 +4772,7 @@
     const panel = region.closest(".weekly-plan-panel");
     const nodes = [
       ...panel.querySelectorAll(
-        "h1,h2,h3,p,th,td,td > div,summary,button,figcaption",
+        "h1,h2,h3,p,th,td,td > div,summary,button,figcaption,.weekly-comparison-legend > li",
       ),
     ].filter((el) => visible(el));
     for (const el of nodes) {
@@ -4692,7 +4797,16 @@
               .filter((node) => node.nodeType === Node.TEXT_NODE)
               .map((node) => node.textContent)
               .join("")
-              .trim() === "Period"),
+              .trim() === "Period") ||
+          (parent.tagName === "LABEL" &&
+            parent.closest(".weekly-comparison-controls") &&
+            ["First week of", "Last week of"].includes(
+              [...parent.childNodes]
+                .filter((node) => node.nodeType === Node.TEXT_NODE)
+                .map((node) => node.textContent)
+                .join("")
+                .trim(),
+            )),
         message: "Private direct weekly ancestor refused",
       });
     };
@@ -4707,6 +4821,28 @@
         mark(label);
         mark(select);
         for (const option of select.options) mark(option);
+      }
+      const comparisonSelect = label.querySelector("select");
+      if (
+        label.closest(".weekly-comparison-controls") &&
+        visible(label) &&
+        ["First week of", "Last week of"].includes(own)
+      ) {
+        const options = [...(comparisonSelect?.options ?? [])];
+        if (
+          !options.length ||
+          options.length > 54 ||
+          !options.every((option, index) =>
+            index === 0
+              ? option.value === "" && option.textContent === "Choose week"
+              : option.value === option.textContent &&
+                completed.includes(option.value),
+          )
+        )
+          throw Error("Authored comparison dates unavailable");
+        mark(label);
+        mark(comparisonSelect);
+        for (const option of options) mark(option);
       }
     }
     const numeric = new Set([

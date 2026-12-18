@@ -215,6 +215,39 @@
   padding: 10px;
   font: inherit;
 }
+.weekly-comparison-controls {
+  gap: 8px;
+  margin-block: 10px 6px;
+}
+.weekly-comparison-controls select {
+  border-color: var(--muted);
+}
+.weekly-comparison-result {
+  overflow-wrap: anywhere;
+}
+.weekly-comparison-result p {
+  margin-block: 8px;
+}
+.weekly-comparison-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 0;
+  list-style: none;
+}
+.weekly-comparison-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.weekly-comparison-legend li::before {
+  content: "";
+  width: 20px;
+  border-top: 2px solid var(--chart-1);
+}
+.weekly-comparison-legend li + li::before {
+  border-top: 2px dashed var(--chart-5);
+}
 .weekly-progress-chart {
   height: 260px;
   min-width: 0;

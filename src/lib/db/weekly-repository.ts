@@ -144,12 +144,16 @@ export function createWeeklyStore(
         ),
       );
     },
-    recipeVersions() {
+    recipeVersions(conceptIds) {
+      if (conceptIds?.length === 0) return [];
+      const filter = conceptIds
+        ? `where concept_id in (${conceptIds.map(() => "?").join(",")})`
+        : "";
       const rows = getDatabase()
         .prepare(
-          "select recipe_json from weekly_kpi_recipe order by concept_id, version desc",
+          `select recipe_json from weekly_kpi_recipe ${filter} order by concept_id, version desc`,
         )
-        .all() as { recipe_json: string }[];
+        .all(...(conceptIds ?? [])) as { recipe_json: string }[];
       return rows.map((row) =>
         readWeeklyJson<KpiRecipe>(
           row.recipe_json,

@@ -184,6 +184,7 @@ export type KpiRecipeOutcome =
       conceptId: string;
       status: "measured" | "incomplete";
       values: Record<string, number | null>;
+      comparisonEvidence?: { recorded: boolean; knownEmpty: boolean };
     }
   | { conceptId: string; status: "failed"; reason: string };
 export type KpiMeasurementRun = {
@@ -194,6 +195,7 @@ export type KpiMeasurementExecution = {
   run(
     recipes: Pick<KpiRecipe, "conceptId" | "sql" | "tracks">[],
     window: KpiMeasurementWindow,
+    comparison?: { deadline: number; signal?: AbortSignal },
   ): Promise<KpiMeasurementRun>;
   basis(window: KpiMeasurementWindow): string;
   observeInputChanges?(): { changed(): boolean; close(): void };
