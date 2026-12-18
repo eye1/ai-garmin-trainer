@@ -27,8 +27,7 @@ from weekly_kpi_provider import (
     ASSESSED,
     REDEFINED,
     REDEFINED_MEANING,
-    MEASURED,
-    REPLACEMENT_CONCEPT,
+    READ_DEFINED,
     PRESENTATION_REQUEST,
     PRESENTATION_ANSWER,
     PRESENTATION_COPY,
@@ -611,73 +610,60 @@ def redefinition_turn(run, provider, message, tool, answer):
 
 
 def exercise_redefinition(run, provider, receipt):
-    """T0407: assessed replacement concept, same-identity redefinition, previous-week recipe."""
+    """One verified edit after an exact-set assessment, then read without a write."""
     previous = previous_week(provider.week)
     before = state(run, previous)
-    with contextlib.closing(readonly(run.database)) as db:
-        signature = db.execute(
-            "select signature from weekly_kpi_track where concept_id='authored-sessions' and track_key='count'"
-        ).fetchone()
+    current_before = (state(run, provider.week), measurement(run, provider.week))
     conversations = []
     conversation, summary = redefinition_turn(
-        run,
-        provider,
-        'Drop the session gate for last week as a new KPI and assess it.',
-        'saveWeeklyKpis',
-        ASSESSED,
+        run, provider, 'Record the corrected assessment for last week.', 'saveWeeklyKpis', ASSESSED
     )
     conversations.append(conversation)
     assessed = state(run, previous)
-    latest = next(s for s in assessed['sets'] if s['id'] == assessed['latestId'])
     if (
-        latest['items'][0]['conceptId'] != REPLACEMENT_CONCEPT
-        or [a['setId'] for a in assessed['assessments']] != [latest['id']]
-        or 'Resulting week total' not in summary
+        assessed['sets'] != before['sets']
+        or [a['setId'] for a in assessed['assessments']] != [before['latestId']]
+        or '12.5 / 80 points' not in summary
     ):
-        raise ValueError('Assessed replacement-concept adaptation was not stored')
+        raise ValueError('The assessment must stay attached to its exact saved set')
+    before_edit = weekly_snapshot(run)
     conversation, summary = redefinition_turn(
         run,
         provider,
-        'Keep it on the original KPI instead.',
-        'saveWeeklyKpis',
+        'For last week, apply the agreed change: count those sessions as before, but only credit duration with recorded ascent. Keep the same goals and weights.',
+        'saveWeeklyDocuments',
         REDEFINED,
     )
     conversations.append(conversation)
     redefined = state(run, previous)
     latest = next(s for s in redefined['sets'] if s['id'] == redefined['latestId'])
-    points = json.loads(api(run, 'GET', '/api/weekly?weekStart=' + previous + '&timeZone=UTC'))[
+    read = json.loads(api(run, 'GET', '/api/weekly?weekStart=' + previous + '&timeZone=UTC'))[
         'kpis'
-    ]['points']
-    with contextlib.closing(readonly(run.database)) as db:
-        unchanged = db.execute(
-            "select signature from weekly_kpi_track where concept_id='authored-sessions' and track_key='count'"
-        ).fetchone()
+    ]
+    measured = measurement(run, previous)
+    after_edit = weekly_snapshot(run)
     if (
         latest['items'][0]['conceptId'] != 'authored-sessions'
-        or latest['items'][0]['tracks'][0]['meaning'] != REDEFINED_MEANING
+        or latest['items'][0]['tracks'][1]['meaning'] != REDEFINED_MEANING
         or redefined['originalId'] != before['originalId']
-        or len(redefined['sets']) != len(before['sets']) + 2
-        or unchanged != signature
-        or points['total'] is None
-        or not points['partial']
-        or ': Partial ' not in summary
+        or redefined['sets'][:-1] != assessed['sets']
+        or redefined['assessments'] != assessed['assessments']
+        or after_edit['weekly_artifact'] != before_edit['weekly_artifact']
+        or after_edit['weekly_kpi_track'] != before_edit['weekly_kpi_track']
+        or len(after_edit['weekly_kpi_recipe']) != len(before_edit['weekly_kpi_recipe']) + 1
+        or (state(run, provider.week), measurement(run, provider.week)) != current_before
+        or measured.get('recipeVersion') != 2
+        or measured.get('status') != 'incomplete'
+        or measured.get('values') != {'count': 2, 'duration': None}
+        or read['points']['total'] != 20
+        or not read['points']['partial']
+        or 'Partial 20 / 80 points' not in summary
     ):
-        raise ValueError('Same-identity redefinition or its partial total failed')
-    conversation, summary = redefinition_turn(
-        run,
-        provider,
-        'Measure last week with the new rule.',
-        'saveKpiRecipes',
-        MEASURED,
+        raise ValueError('Verified redefinition, immediate partial score or preservation failed')
+    conversation, _ = redefinition_turn(
+        run, provider, 'Read the saved score without changing it.', 'getWeeklyKpis', READ_DEFINED
     )
     conversations.append(conversation)
-    refreshed = json.loads(
-        api(run, 'POST', '/api/weekly', {'action': 'refresh-current-week', 'timeZone': 'UTC'})
-    )
-    measured = {week: measurement(run, week) for week in [previous, provider.week]}
-    points = json.loads(api(run, 'GET', '/api/weekly?weekStart=' + previous + '&timeZone=UTC'))[
-        'kpis'
-    ]['points']
     progress = json.loads(
         api(
             run,
@@ -695,33 +681,23 @@ def exercise_redefinition(run, provider, receipt):
         ]
         for w in progress['weeks']
     ]
-    if (
-        refreshed.get('status') != 'refreshed'
-        or refreshed.get('previous', {}).get('status') != 'refreshed'
-        or measured[previous].get('recipeVersion') != 2
-        or measured[previous].get('values') != {'count': 2, 'duration': 100}
-        or measured[provider.week].get('recipeVersion') != 1
-        or points['total'] != 50
-        or concepts != ['authored-sessions', 'authored-sessions']
-        or '50 / 80 points' not in summary
-    ):
-        raise ValueError('Previous-week recipe, per-week versions or total failed')
+    if concepts != ['authored-sessions', 'authored-sessions'] or weekly_snapshot(run) != after_edit:
+        raise ValueError('Progress continuity or read-only verification failed')
     receipt['redefinition'] = {
         'conversations': conversations,
-        'assessedReplacementConcept': True,
+        'savedEditAttempts': 1,
+        'priorAssessmentPreserved': True,
         'redefinedOnOriginalIdentity': True,
-        'trackSignatureUnrewritten': True,
-        'reportedPartialTotal': True,
+        'trackSignaturesUnrewritten': True,
         'previousWeekRecipeVersion': 2,
-        'currentWeekRecipeVersion': 1,
-        'measuredTotal': 50,
+        'otherWeekUnchanged': True,
+        'measuredTotal': 20,
+        'partialWithUnknownDuration': True,
+        'readOnlyFollowup': True,
         'providerCalls': 6,
     }
     return conversations, hashlib.sha256(
-        json.dumps(
-            [redefined, measured[previous]],
-            sort_keys=True,
-        ).encode()
+        json.dumps([redefined, measured], sort_keys=True).encode()
     ).hexdigest()
 
 

@@ -1,6 +1,7 @@
 import {
   attachWeekTotals,
   executeMeasurementTool,
+  executeVerifiedWeeklySave,
   executeWeeklyTool,
 } from "./tool-weekly";
 import { addDays, weeklyCalendar } from "../weekly/calendar";
@@ -25,8 +26,12 @@ export async function executeTrainerTool(
         return executeWeeklyTool(input, ports.weekly);
       case "saveWeeklyDocuments":
       case "saveWeeklyKpis": {
-        const step = executeWeeklyTool(input, ports.weekly);
+        const verified = executeVerifiedWeeklySave(input, ports);
+        const step = verified
+          ? await verified
+          : executeWeeklyTool(input, ports.weekly);
         if (
+          !verified &&
           step.status === "succeeded" &&
           input.weeklyTurn &&
           ports.weekly &&

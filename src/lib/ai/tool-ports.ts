@@ -63,9 +63,13 @@ export type TrainerToolPorts = {
   weekly?: Pick<
     ReturnType<typeof createWeekly>,
     "read" | "save" | "readKpis" | "saveKpis" | "progress"
-  >;
+  > &
+    Partial<Pick<ReturnType<typeof createWeekly>, "prepareLiveAdaptation">>;
   measurements?: Pick<
     ReturnType<typeof createKpiMeasurements>,
     "saveRecipes" | "refresh"
-  >;
+  > &
+    Partial<
+      Pick<ReturnType<typeof createKpiMeasurements>, "saveLiveAdaptation">
+    >;
 };

@@ -5,7 +5,13 @@ import {
   weeklyCalendar,
   weekInterval,
 } from "./calendar";
-import { applyKpiChange, projectKpis, kpiPointsProjection } from "./kpis";
+import {
+  applyKpiChange,
+  projectKpis,
+  kpiPointsProjection,
+  requireOpenWeek,
+  setScoringInput,
+} from "./kpis";
 import { WeeklyValidationError as Rejection } from "./validation-error";
 import type { KpiChange, KpiRead, KpiProgress } from "./kpi-contracts";
 import type {
@@ -259,6 +265,156 @@ export function createWeekly(
         .filter((recipe) => concepts.has(recipe.conceptId)),
     };
   }
+  function requireDocumentReads(
+    changes: WeeklyChange[],
+    snapshots: WeeklyRead[],
+  ) {
+    for (const [index, change] of changes.entries()) {
+      const snapshot = snapshots.find((s) => s.weekStart === change.weekStart);
+      if (!snapshot)
+        throw new Rejection(
+          "prior_complete_week_read_required",
+          `changes[${index}].weekStart`,
+          `read ${change.weekStart} with getWeeklyPlan in an earlier step of this turn before saving`,
+        );
+      if (
+        JSON.stringify(read(change.weekStart).record) !==
+        JSON.stringify(snapshot.record)
+      )
+        throw new Rejection(
+          "week_changed_read_again",
+          `changes[${index}].weekStart`,
+          `week ${change.weekStart} changed after it was read; read it again`,
+        );
+    }
+  }
+  function requireCurrentTurn(turn: WeeklyTurn) {
+    if (!store.isCurrentTurn(turn))
+      throw new Rejection(
+        "weekly_turn_superseded",
+        "turn",
+        "a newer message replaced this turn, so nothing was saved",
+      );
+  }
+  function prepareLiveAdaptation(
+    changes: WeeklyChange[],
+    turn: WeeklyTurn,
+    snapshots: WeeklyRead[],
+    kpiChanges: KpiChange[],
+    kpiSnapshots: KpiRead[],
+    hasRecipes: boolean,
+    bundle: boolean,
+  ) {
+    const calendar = weeklyCalendar(clock(), turn.timeZone);
+    const eligible = [calendar.weekStart, addDays(calendar.weekStart, -7)];
+    const live = kpiChanges.find((change) => {
+      if (
+        !eligible.includes(change.weekStart) ||
+        change.commitment?.origin !== "adaptation"
+      )
+        return false;
+      const state = store.readKpis(change.weekStart);
+      const prior = state?.sets.find((set) => set.id === state.latestId);
+      return (
+        prior &&
+        store.readMeasurements(change.weekStart) &&
+        (hasRecipes ||
+          setScoringInput(prior.items) !==
+            setScoringInput(change.commitment.items))
+      );
+    });
+    if (!live && !hasRecipes) return null;
+    if (
+      !live ||
+      kpiChanges.length !== 1 ||
+      live.assessments?.length ||
+      changes.length > 1 ||
+      changes.some(
+        (change) =>
+          change.weekStart !== live.weekStart || change.kind !== "plan",
+      )
+    )
+      throw new Rejection(
+        "invalid_live_scoring_bundle",
+        bundle ? "kpiChanges" : "commitment",
+        "verified scoring edits need one established live-scored week and no review, assessment or other week",
+      );
+    const { weekStart } = live;
+    validateChanges(changes, turn, true);
+    requireCurrentTurn(turn);
+    requireDocumentReads(changes, snapshots);
+    const record = store.read(weekStart);
+    const current = store.readKpis(weekStart)!;
+    const registrations: Parameters<WeeklyStore["registerTrack"]>[] = [];
+    const path = bundle ? "kpiChanges[0]." : "";
+    const candidate = applyKpiChange(
+      live,
+      current,
+      record,
+      turn,
+      kpiSnapshots,
+      clock(),
+      newId,
+      (...track) => registrations.push(track),
+      path,
+    );
+    const before = current.sets.find((set) => set.id === current.latestId)!;
+    const set = candidate.sets.find(
+      (value) => value.id === candidate.latestId,
+    )!;
+    const measured = store.readMeasurements(weekStart)!;
+    return {
+      weekStart,
+      before,
+      set,
+      measured,
+      assertCurrentTurn: () => requireCurrentTurn(turn),
+      commit() {
+        validateChanges(changes, turn, true);
+        requireOpenWeek(weekStart, current, record, clock(), turn.timeZone, {
+          what: "plans",
+          origin: "adaptation",
+        });
+        if (
+          (store.read(weekStart)?.revision ?? null) !==
+            (record?.revision ?? null) ||
+          store.readKpis(weekStart)?.revision !== current.revision ||
+          store.readMeasurements(weekStart)?.revision !== measured.revision
+        )
+          throw new Rejection(
+            "week_changed_read_again",
+            `${path}weekStart`,
+            "the week or its saved measurements changed during verification; read the week again",
+          );
+        for (const [concept, key, signature] of registrations) {
+          try {
+            store.registerTrack(concept, key, signature);
+          } catch (error) {
+            if (!(error instanceof Rejection)) throw error;
+            const itemIndex = set.items.findIndex(
+              (item) => item.conceptId === concept,
+            );
+            const trackIndex = set.items[itemIndex].tracks.findIndex(
+              (track) => track.key === key,
+            );
+            throw new Rejection(
+              error.code,
+              `${path}commitment.items[${itemIndex}].tracks[${trackIndex}]`,
+              error.rule,
+            );
+          }
+        }
+        const result = saveChanges(changes, turn.timeZone);
+        set.planRevision = store.read(weekStart)?.latest?.revision ?? null;
+        store.saveKpis(weekStart, candidate);
+        return {
+          ...result,
+          saved: [weekStart],
+          kpiTargets: [{ weekStart, revision: candidate.revision }],
+        };
+      },
+    };
+  }
   function saveKpis(change: KpiChange, turn: WeeklyTurn, snapshots: KpiRead[]) {
     return save([], turn, [], [change], snapshots, false);
   }
@@ -289,32 +445,8 @@ export function createWeekly(
       );
     validateChanges(changes, turn, kpiChanges.length > 0);
     return store.transaction(() => {
-      if (!store.isCurrentTurn(turn))
-        throw new Rejection(
-          "weekly_turn_superseded",
-          "turn",
-          "a newer message replaced this turn, so nothing was saved",
-        );
-      for (const [index, change] of changes.entries()) {
-        const snapshot = snapshots.find(
-          (s) => s.weekStart === change.weekStart,
-        );
-        if (!snapshot)
-          throw new Rejection(
-            "prior_complete_week_read_required",
-            `changes[${index}].weekStart`,
-            `read ${change.weekStart} with getWeeklyPlan in an earlier step of this turn before saving`,
-          );
-        if (
-          JSON.stringify(read(change.weekStart).record) !==
-          JSON.stringify(snapshot.record)
-        )
-          throw new Rejection(
-            "week_changed_read_again",
-            `changes[${index}].weekStart`,
-            `week ${change.weekStart} changed after it was read; read it again`,
-          );
-      }
+      requireCurrentTurn(turn);
+      requireDocumentReads(changes, snapshots);
       const structured = kpiChanges.map((change, index) => ({
         weekStart: change.weekStart,
         state: applyKpiChange(
@@ -384,6 +516,7 @@ export function createWeekly(
     progress,
     saveKpis,
     save,
+    prepareLiveAdaptation,
     context,
   };
 }

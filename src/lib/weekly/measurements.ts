@@ -1,8 +1,9 @@
 import { acceptFailure } from "../diagnostics/accepted-failure";
 import { addDays, validWeek, weekInterval, weeklyCalendar } from "./calendar";
-import { projectKpis, requireOpenWeek } from "./kpis";
+import { projectKpis, requireOpenWeek, trackScoringInput } from "./kpis";
 import { WeeklyValidationError } from "./validation-error";
 import type { WeeklyStore, WeeklyTurn } from "./contracts";
+import type { createWeekly } from "./application";
 import type {
   KpiConceptMeasurement,
   KpiMeasurementExecution,
@@ -114,46 +115,54 @@ export function createKpiMeasurements(
       );
       if (versions(current) !== expectedVersions) return null;
       if (!run.basis || execution.basis(window) !== run.basis) return null;
-      const previous = store.readMeasurements(window.weekStart);
-      const at = clock().toISOString();
-      const concepts: Record<string, KpiConceptMeasurement> = {
-        ...previous?.concepts,
-      };
-      for (const outcome of run.outcomes) {
-        const recipe = recipes.find((r) => r.conceptId === outcome.conceptId)!;
-        concepts[outcome.conceptId] =
-          outcome.status === "failed"
-            ? {
-                ...concepts[outcome.conceptId],
-                failure: {
-                  recipeVersion: recipe.version,
-                  reason: outcome.reason,
-                  at,
-                },
-              }
-            : {
-                success: {
-                  recipeVersion: recipe.version,
-                  status: outcome.status,
-                  values: outcome.values,
-                  signatures: Object.fromEntries(
-                    recipe.tracks.map((track) => [track.key, track.signature]),
-                  ),
-                  measuredAt: at,
-                  asOf: new Date(window.asOfMs).toISOString(),
-                  basis: run.basis,
-                },
-              };
-      }
-      const state: KpiWeekMeasurements = {
-        weekStart: window.weekStart,
-        timeZone: window.timeZone,
-        revision: newId(),
-        concepts,
-      };
-      store.saveMeasurements(state);
-      return state;
+      return saveRun(window, recipes, run);
     });
+  }
+
+  function saveRun(
+    window: KpiMeasurementWindow,
+    recipes: KpiRecipe[],
+    run: KpiMeasurementRun,
+  ) {
+    const previous = store.readMeasurements(window.weekStart);
+    const at = clock().toISOString();
+    const concepts: Record<string, KpiConceptMeasurement> = {
+      ...previous?.concepts,
+    };
+    for (const outcome of run.outcomes) {
+      const recipe = recipes.find((r) => r.conceptId === outcome.conceptId)!;
+      concepts[outcome.conceptId] =
+        outcome.status === "failed"
+          ? {
+              ...concepts[outcome.conceptId],
+              failure: {
+                recipeVersion: recipe.version,
+                reason: outcome.reason,
+                at,
+              },
+            }
+          : {
+              success: {
+                recipeVersion: recipe.version,
+                status: outcome.status,
+                values: outcome.values,
+                signatures: Object.fromEntries(
+                  recipe.tracks.map((track) => [track.key, track.signature]),
+                ),
+                measuredAt: at,
+                asOf: new Date(window.asOfMs).toISOString(),
+                basis: run.basis,
+              },
+            };
+    }
+    const state: KpiWeekMeasurements = {
+      weekStart: window.weekStart,
+      timeZone: window.timeZone,
+      revision: newId(),
+      concepts,
+    };
+    store.saveMeasurements(state);
+    return state;
   }
 
   async function measure(
@@ -283,6 +292,59 @@ export function createKpiMeasurements(
         "weekStart",
         `a complete KPI read of ${weekStart} showing its latest set, in an earlier step of this turn, is required before saving recipes`,
       );
+    const { changed } = prepareRecipes(set, inputs);
+    const timeZone = timeZoneOf(weekStart, turn.timeZone);
+    const target = windowOf(weekStart, timeZone);
+    const previous = windowOf(addDays(weekStart, -7), timeZone);
+    const verification = changed.length
+      ? await execution.run(changed, target)
+      : null;
+    const prior = changed.length
+      ? await execution.run(changed, previous)
+      : null;
+    const failures = [
+      ...(verification?.outcomes ?? []),
+      ...(prior?.outcomes ?? []),
+    ].flatMap((outcome) =>
+      outcome.status === "failed"
+        ? [{ conceptId: outcome.conceptId, reason: outcome.reason }]
+        : [],
+    );
+    if (failures.length)
+      return { status: "refused" as const, failures, saved: [] };
+    const saved = store.transaction(() => {
+      if (!store.isCurrentTurn(turn))
+        throw new WeeklyValidationError(
+          "weekly_turn_superseded",
+          "turn",
+          "a newer message replaced this turn, so nothing was saved",
+        );
+      if ((store.readKpis(weekStart)?.revision ?? null) !== read.revision)
+        throw new WeeklyValidationError(
+          "week_changed_read_again",
+          "weekStart",
+          `week ${weekStart} changed after it was read; read it again`,
+        );
+      for (const recipe of changed) store.saveRecipe(recipe);
+      return changed.map(({ conceptId, version }) => ({ conceptId, version }));
+    });
+    const measured =
+      verification && changed.length
+        ? publish(target, set, changed, verification, versions(changed))
+        : null;
+    return {
+      status: "saved" as const,
+      saved,
+      unchanged: inputs.length - changed.length,
+      verified: {
+        [weekStart]: verification?.outcomes ?? [],
+        [previous.weekStart]: prior?.outcomes ?? [],
+      },
+      measured: measured ?? null,
+    };
+  }
+
+  function prepareRecipes(set: KpiSet, inputs: KpiRecipeInput[]) {
     const latestVersions = store.currentRecipes();
     const inUse = recipesFor(store, set);
     const candidates: KpiRecipe[] = inputs.map((input) => {
@@ -327,60 +389,158 @@ export function createKpiMeasurements(
         JSON.stringify(prior.tracks) !== JSON.stringify(candidate.tracks)
       );
     });
-    const timeZone = timeZoneOf(weekStart, turn.timeZone);
-    const target = windowOf(weekStart, timeZone);
-    const previous = windowOf(addDays(weekStart, -7), timeZone);
-    const verification = changed.length
-      ? await execution.run(changed, target)
-      : null;
-    const prior = changed.length
-      ? await execution.run(changed, previous)
-      : null;
-    const failures = [
-      ...(verification?.outcomes ?? []),
-      ...(prior?.outcomes ?? []),
-    ].flatMap((outcome) =>
-      outcome.status === "failed"
-        ? [{ conceptId: outcome.conceptId, reason: outcome.reason }]
-        : [],
-    );
-    if (failures.length)
-      return { status: "refused" as const, failures, saved: [] };
-    const saved = store.transaction(() => {
-      if (!store.isCurrentTurn(turn))
-        throw new WeeklyValidationError(
-          "weekly_turn_superseded",
-          "turn",
-          "a newer message replaced this turn, so nothing was saved",
+    return { changed, inUse, latestVersions };
+  }
+
+  async function saveLiveAdaptation(
+    edit: NonNullable<
+      ReturnType<ReturnType<typeof createWeekly>["prepareLiveAdaptation"]>
+    >,
+    inputs: KpiRecipeInput[],
+  ) {
+    const { weekStart, before, set, measured } = edit;
+    if (
+      inputs.length > 6 ||
+      new Set(inputs.map((input) => input.conceptId)).size !== inputs.length
+    )
+      throw new WeeklyValidationError(
+        "invalid_recipe_bundle",
+        "recipes",
+        "supply at most 6 recipes with distinct conceptIds",
+      );
+    const { changed, inUse, latestVersions } = prepareRecipes(set, inputs);
+    const selected = new Map(inUse.map((recipe) => [recipe.conceptId, recipe]));
+    const formerlyUsed = recipesFor(store, before);
+    for (const recipe of changed) selected.set(recipe.conceptId, recipe);
+    const affected = new Set(changed.map((recipe) => recipe.conceptId));
+    for (const item of set.items) {
+      const id = item.conceptId;
+      const old = before.items.find((candidate) => candidate.conceptId === id);
+      const oldRecipe = formerlyUsed.find((recipe) => recipe.conceptId === id);
+      const recipe = selected.get(id);
+      for (const track of item.tracks) {
+        if (track.kind !== "numeric") continue;
+        const prior = old?.tracks.find(
+          (candidate) => candidate.key === track.key,
         );
-      if ((store.readKpis(weekStart)?.revision ?? null) !== read.revision)
-        throw new WeeklyValidationError(
-          "week_changed_read_again",
-          "weekStart",
-          `week ${weekStart} changed after it was read; read it again`,
+        const wasMeasured =
+          prior &&
+          (oldRecipe?.tracks.some((entry) => entry.key === track.key) ||
+            measured.concepts[id]?.success?.signatures[track.key] ===
+              signature(prior));
+        const scoringChanged =
+          !prior ||
+          JSON.stringify(trackScoringInput(prior)) !==
+            JSON.stringify(trackScoringInput(track));
+        if (scoringChanged && (track.pointsRule || wasMeasured))
+          affected.add(id);
+        if (
+          (wasMeasured || (track.pointsRule && scoringChanged)) &&
+          !recipe?.tracks.some((entry) => entry.key === track.key)
+        )
+          throw new WeeklyValidationError(
+            "live_scoring_recipe_required",
+            "recipes",
+            `supply a compatible calculation for ${id}/${track.key} with this scoring edit`,
+          );
+      }
+    }
+    const recipes = [...affected].flatMap((id) => selected.get(id) ?? []);
+    const relevant = new Set(set.items.map((item) => item.conceptId));
+    const dependencies = (
+      versionsByConcept: KpiRecipe[],
+      applicableVersions: KpiRecipe[],
+    ) =>
+      `${versions(versionsByConcept.filter((recipe) => relevant.has(recipe.conceptId)))}/${versions(applicableVersions)}`;
+    const expected = dependencies(latestVersions, inUse);
+    const target = windowOf(weekStart, measured.timeZone);
+    const previous = windowOf(addDays(weekStart, -7), measured.timeZone);
+    const verify = async (window: KpiMeasurementWindow) => {
+      if (!recipes.length) return null;
+      const run = await execution.run(recipes, window);
+      for (const recipe of recipes) {
+        const outcome = run.outcomes.find(
+          (result) => result.conceptId === recipe.conceptId,
         );
-      for (const recipe of changed) store.saveRecipe(recipe);
-      return changed.map(({ conceptId, version }) => ({ conceptId, version }));
-    });
-    const measured =
-      verification && changed.length
-        ? publish(target, set, changed, verification, versions(changed))
-        : null;
-    return {
-      status: "saved" as const,
-      saved,
-      unchanged: candidates.length - changed.length,
-      verified: {
-        [weekStart]: verification?.outcomes ?? [],
-        [previous.weekStart]: prior?.outcomes ?? [],
-      },
-      measured: measured ?? null,
+        if (!outcome || outcome.status === "failed")
+          throw new WeeklyValidationError(
+            "recipe_verification_failed",
+            "recipes",
+            `${recipe.conceptId} failed verification for ${window.weekStart}: ${outcome?.reason ?? "no result"}`,
+          );
+      }
+      return run;
     };
+    const observer = recipes.length ? execution.observeInputChanges?.() : null;
+    try {
+      const targetRun = await verify(target);
+      const previousRun = await verify(previous);
+      return store.transaction(() => {
+        edit.assertCurrentTurn();
+        if (
+          dependencies(store.currentRecipes(), recipesFor(store, set)) !==
+          expected
+        )
+          throw new WeeklyValidationError(
+            "recipe_changed_read_again",
+            "recipes",
+            "a recipe version changed during verification; read the week again",
+          );
+        if (observer?.changed())
+          throw new WeeklyValidationError(
+            "measurement_basis_changed",
+            "recipes",
+            "local data changed during verification; read the week again",
+          );
+        for (const [window, run] of [
+          [target, targetRun],
+          [previous, previousRun],
+        ] as const) {
+          if (run && (!run.basis || execution.basis(window) !== run.basis))
+            throw new WeeklyValidationError(
+              "measurement_basis_changed",
+              "recipes",
+              `the imported evidence for ${window.weekStart} changed during verification; nothing was saved`,
+            );
+        }
+        const saved = edit.commit();
+        for (const recipe of changed) store.saveRecipe(recipe);
+        if (targetRun) saveRun(target, recipes, targetRun);
+        return {
+          ...saved,
+          verifiedScoringEdit: true,
+          recipeVersions: changed.map(({ conceptId, version }) => ({
+            conceptId,
+            version,
+          })),
+          coverage:
+            targetRun?.outcomes.flatMap((outcome) =>
+              outcome.status === "failed"
+                ? []
+                : [
+                    {
+                      conceptId: outcome.conceptId,
+                      status: outcome.status,
+                      unknownTracks:
+                        outcome.status === "incomplete"
+                          ? Object.entries(outcome.values)
+                              .filter(([, value]) => value === null)
+                              .map(([key]) => key)
+                          : [],
+                    },
+                  ],
+            ) ?? [],
+        };
+      }, "immediate");
+    } finally {
+      observer?.close();
+    }
   }
 
   return {
     refresh,
     saveRecipes,
+    saveLiveAdaptation,
     recipes: () => store.currentRecipes(),
   };
 }

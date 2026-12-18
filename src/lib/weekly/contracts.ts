@@ -42,7 +42,7 @@ export type WeeklyTurn = {
 };
 export type WeeklyRead = { weekStart: string; record: WeeklyRecord | null };
 export type WeeklyStore = {
-  transaction<T>(action: () => T): T;
+  transaction<T>(action: () => T, mode?: "immediate"): T;
   read(weekStart: string): WeeklyRecord | null;
   history(before: string, limit: number): WeeklySummary[];
   latestPlanWeek(): string | null;

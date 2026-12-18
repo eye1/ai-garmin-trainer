@@ -10,6 +10,7 @@ import {
   rejectionDetail,
 } from "./tool-error-detail";
 import { hasToolEffect } from "./tool-effects";
+import { WeeklyValidationError } from "../weekly/validation-error";
 
 const KPI_PROGRESS_TOOL_MAX_WEEKS = 12;
 export function executeWeeklyTool(
@@ -111,6 +112,56 @@ export function executeWeeklyTool(
   }
 }
 
+export function executeVerifiedWeeklySave(
+  input: TrainerToolExecutionInput,
+  ports: Pick<TrainerToolPorts, "weekly" | "measurements">,
+): TrainerToolStep | Promise<TrainerToolStep> | null {
+  const bundle = input.toolName === "saveWeeklyDocuments";
+  if ((!bundle && input.toolName !== "saveWeeklyKpis") || !input.weeklyTurn)
+    return null;
+  const base = {
+    index: input.index,
+    tool: input.toolName,
+    privacy:
+      "Measured actuals use local imported data; diagnostics contain metadata only.",
+  };
+  try {
+    const recipes = bundle ? (input.input.recipes ?? []) : [];
+    const edit = ports.weekly?.prepareLiveAdaptation?.(
+      bundle ? input.input.changes : [],
+      input.weeklyTurn,
+      input.weeklySnapshots ?? [],
+      bundle ? (input.input.kpiChanges ?? []) : [input.input],
+      input.kpiSnapshots ?? [],
+      recipes.length > 0,
+      bundle,
+    );
+    if (!edit && !recipes.length) return null;
+    if (!edit || !ports.measurements?.saveLiveAdaptation)
+      throw new WeeklyValidationError(
+        "live_scoring_verification_unavailable",
+        "recipes",
+        "live scoring verification is unavailable; nothing was saved",
+      );
+    return ports.measurements.saveLiveAdaptation(edit, recipes).then(
+      (result) => {
+        const gaps = result.coverage.filter(
+          (outcome) => outcome.status === "incomplete",
+        );
+        return {
+          ...base,
+          status: "succeeded",
+          result,
+          summary: `Saved the ${edit.weekStart} scoring change with verified calculations.${gaps.length ? ` Imported evidence is incomplete for ${gaps.map((gap) => gap.conceptId).join(", ")}; report known contributions and do not claim complete coverage.` : ""}`,
+        };
+      },
+      (error: unknown) => weeklyFailureStep(base, input, error),
+    );
+  } catch (error) {
+    return weeklyFailureStep(base, input, error);
+  }
+}
+
 function weeklyFailureStep(
   base: Pick<TrainerToolStep, "index" | "tool" | "privacy">,
   input: TrainerToolExecutionInput,
@@ -162,17 +213,29 @@ export function attachWeekTotals(
   weeks: string[],
   weekly: Pick<NonNullable<TrainerToolPorts["weekly"]>, "readKpis">,
 ) {
+  const { verifiedScoringEdit, kpiTargets } = step.result as {
+    verifiedScoringEdit?: boolean;
+    kpiTargets?: { weekStart: string; revision: string }[];
+  };
   const totals = [...new Set(weeks)].map((weekStart) => {
     try {
-      return { weekStart, total: kpiWeekTotal(weekly.readKpis(weekStart)) };
+      const read = weekly.readKpis(weekStart);
+      if (
+        verifiedScoringEdit &&
+        read.revision !==
+          kpiTargets?.find((target) => target.weekStart === weekStart)?.revision
+      )
+        return { weekStart, total: null };
+      return { weekStart, total: kpiWeekTotal(read) };
     } catch {
       return { weekStart, total: null };
     }
   });
   if (!totals.length) return;
   const incomplete = totals.some(({ total }) => total?.status !== "available");
-  const notice =
-    "Say in the reply that this week's total is missing or Partial, name what is missing or counted as 0, and do not call the change done.";
+  const notice = verifiedScoringEdit
+    ? "The scoring edit saved; distinguish its saved outcome from the partial or missing score. Name what evidence is missing; unknown is not a measured zero."
+    : "Say in the reply that this week's total is missing or Partial, name what is missing or counted as 0, and do not call the change done.";
   step.result = {
     ...(step.result as object),
     weekTotals: totals.map(
