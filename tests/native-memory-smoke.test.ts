@@ -580,7 +580,6 @@ it("binds the finite progressive response sequence to actual production hook obs
         stored: { version: 2, text: "" },
         preferences: [],
         legacy: [],
-        historical: { candidates: [], manifests: [] },
         reservedUsdToday: 0,
         estimatedUsdToday: 0,
         unknownReservedUsd: 0,

@@ -25,7 +25,6 @@ import {
   validateSummaryReplacement,
   type SummaryBatch,
 } from "@/lib/memory/summary-policy";
-import { createSummaryImport } from "@/lib/db/summary-import";
 import { removeDeletionContinuityFixtureSchema } from "./conversation-migration-fixture";
 
 let db: Database.Database;
@@ -332,7 +331,7 @@ describe("bounded local debug revisions", () => {
   it("records every committed writer path with typed metadata and no preference text", async () => {
     complete("A", "Routine source one.");
     const routine = publishPending();
-    complete("A", "Imported-or-routine two.");
+    complete("A", "Routine source two.");
     publishPending();
     storage.edit(storage.version(), null, "Private preference text.", now);
     storage.editSummary(storage.version(), prior, now);
@@ -381,39 +380,18 @@ describe("bounded local debug revisions", () => {
     });
   });
 
-  it("records reviewed import and final rebuild publication with their own source domains", () => {
+  it("records final rebuild publication with the reviewed history source domain", () => {
     storage.configure(false, "gpt-6-luna", 6000);
-    complete("A", "Off-time authored source for reviewed import.");
+    complete("A", "Off-time authored source for history rebuild.");
     storage.configure(true, "gpt-6-luna", 6000);
-    const sourceId = (
-      db
-        .prepare(
-          "select turn_id||':'||source_version as id from conversation_turn",
-        )
-        .get() as { id: string }
-    ).id;
-    createSummaryImport([sourceId]);
     now = Date.now() + 130000;
-    const job = storage.admit(now, "import-job")!;
-    expect(job.import).toBeTruthy();
-    storage.reserve(job, now);
-    expect(storage.publish(job, append(job), now)).toBe(true);
-    expect(debugRows().at(-1)).toMatchObject({
-      kind: "import",
-      domain: "import-selection",
-      count: 1,
-      first: null,
-      last: null,
-    });
     const review = summaryRebuildInventory("boot");
     startSummaryRebuild("op", review.snapshot, "boot", now);
-    const staged: number[] = [];
     while (summaryRebuildStatus()!.state === "active") {
       now += 2100;
       const batch = storage.admit(now, `rebuild-${now}`)!;
       storage.reserve(batch, now);
       expect(storage.publish(batch, append(batch), now)).toBe(true);
-      staged.push(debugRows().length);
     }
     expect(debugRows().at(-1)).toMatchObject({
       kind: "rebuild",

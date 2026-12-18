@@ -51,31 +51,6 @@ const controlFailures = new Map<string, { rule: string; stale?: true }>([
     "summary_not_configured",
     { rule: "Select an available memory model in Settings." },
   ],
-  ["summary_import_busy", { rule: "Another history import is active." }],
-  [
-    "summary_import_conflict",
-    { rule: "The import conflicts with the currently saved history state." },
-  ],
-  [
-    "summary_import_review_required",
-    { rule: "Review the saved import again before continuing." },
-  ],
-  [
-    "summary_import_selection_invalid",
-    { rule: "Select eligible conversations for the import." },
-  ],
-  [
-    "summary_import_selection_limit",
-    { rule: "The selected history exceeds the import size limit." },
-  ],
-  [
-    "summary_import_source_unavailable",
-    { rule: "A selected source is no longer available for import." },
-  ],
-  [
-    "summary_import_unavailable",
-    { rule: "No matching import is available for this action." },
-  ],
   [
     "summary_rebuild_not_ready",
     { rule: "History review has unresolved prerequisites." },

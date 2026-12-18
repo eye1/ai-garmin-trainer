@@ -13,7 +13,6 @@ import {
   restrictSummaryInputs,
 } from "./summary-privacy";
 import type { DensifyStorage } from "../memory/summary-densify";
-import { readSummaryImportBatch, publishSummaryImport } from "./summary-import";
 import {
   readSummaryRebuildBatch,
   stageSummaryRebuild,
@@ -227,12 +226,7 @@ function sameSources(batch: SummaryBatch): boolean {
           0,
           batch.sources.length,
         )
-      : batch.import
-        ? readSummaryImportBatch(batch.import)?.sources.slice(
-            0,
-            batch.sources.length,
-          )
-        : sources(batch.frontier, batch.upper);
+      : sources(batch.frontier, batch.upper);
     return JSON.stringify(current) === JSON.stringify(batch.sources);
   } catch {
     return false;
@@ -371,16 +365,9 @@ function writeValue(value: SummaryValue, now: number): void {
 }
 const DEBUG_REVISIONS = 50;
 type DebugRecord = {
-  kind:
-    | "routine"
-    | "import"
-    | "rebuild"
-    | "densify"
-    | "manual-edit"
-    | "preference-change";
+  kind: "routine" | "rebuild" | "densify" | "manual-edit" | "preference-change";
   model: string | null;
-  domain:
-    "completion-events" | "import-selection" | "reviewed-history" | "none";
+  domain: "completion-events" | "reviewed-history" | "none";
   first?: number | null;
   last?: number | null;
   count: number;
@@ -481,12 +468,7 @@ function assertDensifyIdle(): void {
   const db = getDatabase();
   if (
     control().job_id ||
-    db.prepare("select 1 from summary_rebuild where state='active'").get() ||
-    db
-      .prepare(
-        "select 1 from summary_import where state in ('active','paused','review-required')",
-      )
-      .get()
+    db.prepare("select 1 from summary_rebuild where state='active'").get()
   )
     throw new Error("summary_densify_busy");
 }
@@ -849,20 +831,7 @@ export const summaryStorage: SummaryStorage = {
         );
         return null;
       }
-      let imported: ReturnType<typeof readSummaryImportBatch>;
-      try {
-        imported = rebuilt ? null : readSummaryImportBatch();
-      } catch {
-        db.prepare(
-          "update summary_import set state='review-required' where state='active'",
-        ).run();
-        db.prepare(
-          "update summary_control set reason='summary_import_review_required' where id=1",
-        ).run();
-        return null;
-      }
-      const batch =
-        rebuilt?.sources ?? imported?.sources ?? sources(s.frontier);
+      const batch = rebuilt?.sources ?? sources(s.frontier);
       if (!batch.length) return null;
       const since = c.pending_since ?? now;
       db.prepare("update summary_control set pending_since=? where id=1").run(
@@ -888,14 +857,8 @@ export const summaryStorage: SummaryStorage = {
         s.privacy_generation,
         c.generation,
       );
-      if (imported)
-        db.prepare("update summary_attempt set import_id=? where job_id=?").run(
-          imported.identity.id,
-          jobId,
-        );
       return {
         jobId,
-        ...(imported ? { import: imported.identity } : {}),
         ...(rebuilt
           ? {
               rebuild: {
@@ -995,11 +958,7 @@ export const summaryStorage: SummaryStorage = {
       const payload = JSON.stringify(value);
       const next = {
         revision: batch.revision + 1,
-        frontier: batch.rebuild
-          ? batch.rebuild.upperCompletion
-          : batch.import
-            ? batch.frontier
-            : batch.upper,
+        frontier: batch.rebuild ? batch.rebuild.upperCompletion : batch.upper,
         privacy_generation: batch.privacyGeneration,
         payload,
       };
@@ -1021,9 +980,7 @@ export const summaryStorage: SummaryStorage = {
             "reviewed-by-rebuild",
             next.revision,
           );
-      } else if (batch.import)
-        publishSummaryImport(batch.import, candidate.dispositions);
-      else
+      } else
         for (const item of candidate.dispositions)
           db.prepare(
             "insert into summary_disposition(event_seq,source_id,reason,revision) values(?,?,?,?)",
@@ -1049,23 +1006,15 @@ export const summaryStorage: SummaryStorage = {
               ).n,
               text: value.text,
             }
-          : batch.import
-            ? {
-                kind: "import",
-                model,
-                domain: "import-selection",
-                count: candidate.dispositions.length,
-                text: value.text,
-              }
-            : {
-                kind: "routine",
-                model,
-                domain: "completion-events",
-                first: batch.sources[0]?.eventSeq ?? null,
-                last: batch.upper,
-                count: batch.sources.length,
-                text: value.text,
-              },
+          : {
+              kind: "routine",
+              model,
+              domain: "completion-events",
+              first: batch.sources[0]?.eventSeq ?? null,
+              last: batch.upper,
+              count: batch.sources.length,
+              text: value.text,
+            },
       );
       if (batch.rebuild)
         db.prepare(

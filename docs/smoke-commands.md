@@ -122,7 +122,7 @@ Add `--live-settings` to `smoke:settings`. Exclusive owned `127.0.0.1:11435` fix
 
 `npm run smoke:chat -- --scratch "$scratch" --bundle "$bundle"`
 
-Owned loopback provider proves JSON/NDJSON, tools, persistence and fresh-boot history. Mutually exclusive variants: `--terrain-tuning` for effective parameters on tool wire and in-memory reset on restart; `--memory-curation` for privacy/import mechanics; `--activity-images` for four rendered panels; `--extra-data` for nonvisual recovery/known-ID/SQL/math evidence; `--provider-error` for one authored HTTP 403, safe diagnostics and masked native rendering after restart. No semantic-quality claim. [Chat scenarios](smoke/features.md#finite-authored-ordinary-chat-proof).
+Owned loopback provider proves JSON/NDJSON, tools, persistence and fresh-boot history. Mutually exclusive variants: `--terrain-tuning` for effective parameters on tool wire and in-memory reset on restart; `--memory-curation` for routine curation and privacy exclusion; `--activity-images` for four rendered panels; `--extra-data` for nonvisual recovery/known-ID/SQL/math evidence; `--provider-error` for one authored HTTP 403, safe diagnostics and masked native rendering after restart. No semantic-quality claim. [Chat scenarios](smoke/features.md#finite-authored-ordinary-chat-proof).
 
 ## tables — Ordinary authored Markdown table layout
 

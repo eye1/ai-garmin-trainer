@@ -136,7 +136,6 @@ const groups = [
       "conversation-history",
       "summary-storage",
       "summary-privacy",
-      "summary-import",
       "summary-rebuild",
       "local-data-lifecycle",
       "extra-data-repository",

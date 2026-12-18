@@ -5485,11 +5485,6 @@ describe("TrainerDashboard memory and new chat", () => {
           expiresAt: null,
         },
       ],
-      historical: {
-        candidates: [],
-        manifests: [],
-        exclusions: "Unproven sources excluded.",
-      },
       selectedChat: null,
       authority: "Untrusted user-derived continuity.",
     };

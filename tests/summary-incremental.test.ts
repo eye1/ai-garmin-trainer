@@ -31,10 +31,9 @@ const batch: SummaryBatch = {
 };
 const inputs = [{ sourceId: "authored:1", user: "New authored context" }];
 describe("complete replacement modes", () => {
-  it("keeps initial, import, rebuild and manual rewrite on their replacement contract", () => {
+  it("keeps initial, rebuild and manual rewrite on their replacement contract", () => {
     for (const special of [
       { ...batch, previous: { version: 2 as const, text: "" } },
-      { ...batch, import: { id: "import", position: 0 } },
       { ...batch, rebuild: { id: "rebuild", position: 0, upperCompletion: 1 } },
       { ...batch, manualRewrite: true as const },
     ]) {

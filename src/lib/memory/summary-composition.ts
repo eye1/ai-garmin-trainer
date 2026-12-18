@@ -6,11 +6,6 @@ import {
   cancelSummaryRebuild,
   reconcileSummaryRebuild,
 } from "../db/summary-rebuild";
-import {
-  summaryImportInspection,
-  createSummaryImport,
-  controlSummaryImport,
-} from "../db/summary-import";
 import { getOptionalEnv, liveConfigurationStatus } from "../env";
 import {
   summaryStorage,
@@ -86,7 +81,6 @@ export function readCrossChatSummary(content = false, conversationId?: string) {
           review: summaryLifetime().densify?.inspect() ?? null,
         },
         legacy: [],
-        historical: summaryImportInspection(false),
         rebuild: readRebuildInspection(),
         summary: summaryStorage.revision(),
         selectedChat,
@@ -328,21 +322,6 @@ function applySummaryCommand(command: SummaryCommand) {
     notifySummaryActivity();
   } else if (command.action === "rebuild-cancel") {
     if (cancelSummaryRebuild(command.id)) summaryLifetime().active?.abort();
-  } else if (command.action === "import-create") {
-    createSummaryImport(command.sourceIds);
-  } else if (
-    command.action === "import-pause" ||
-    command.action === "import-resume" ||
-    command.action === "import-cancel"
-  ) {
-    const action =
-      command.action === "import-pause"
-        ? "pause"
-        : command.action === "import-resume"
-          ? "resume"
-          : "cancel";
-    if (controlSummaryImport(command.id, action))
-      summaryLifetime().active?.abort();
   } else if (
     command.action === "clear" ||
     command.action === "disable" ||

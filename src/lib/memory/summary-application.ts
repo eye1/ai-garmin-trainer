@@ -207,7 +207,7 @@ export function createSummaryEngine(ports: {
               : "summary_provider_failure";
           const providerFailure = ports.generation?.failure?.(error);
           const jitter = Math.min(15000, Math.max(0, ports.jitter()));
-          const routine = !job.import && !job.rebuild && !job.manualRewrite;
+          const routine = !job.rebuild && !job.manualRewrite;
           const transient =
             !signal.aborted &&
             reason === "summary_provider_failure" &&

@@ -427,7 +427,6 @@ describe("actual production summary composition and foreground cancellation", ()
     const content = readCrossChatSummary(true);
     expect(content).toMatchObject({
       legacy: [],
-      historical: { candidates: [], manifests: [] },
     });
     expect(JSON.stringify(content)).not.toContain("Authored preserved");
     expect(

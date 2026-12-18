@@ -809,41 +809,6 @@ export function MemoryContent({
                     Review a new update
                   </button>
                 )}
-              {memory.historical.manifests
-                .filter((m) =>
-                  ["active", "paused", "review-required"].includes(m.state),
-                )
-                .map((m) => (
-                  <section
-                    className="memory-notice"
-                    key={m.id}
-                    aria-label="Earlier update recovery"
-                  >
-                    <p>
-                      An earlier source update is{" "}
-                      {m.state === "active"
-                        ? "running"
-                        : "paused or needs review"}
-                      : {m.position} of {m.total} messages processed. Cancel it
-                      before reviewing a new history update; previous costs
-                      remain.
-                    </p>
-                    <button
-                      type="button"
-                      disabled={isMemoryLoading || isMemoryReadUnavailable}
-                      onClick={() =>
-                        confirm(
-                          { action: "import-cancel", id: m.id },
-                          "Cancel earlier update?",
-                          "Cancel earlier update",
-                          "Stop further processing of this older selection. Saved progress and previous costs remain; no new update starts automatically.",
-                        )
-                      }
-                    >
-                      Cancel earlier update
-                    </button>
-                  </section>
-                ))}
               {memory.rebuild?.operation?.state !== "active" &&
                 !retainedResult && (
                   <>

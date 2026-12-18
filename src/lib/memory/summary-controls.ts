@@ -59,7 +59,6 @@ export type SummaryCommand = {
   | { action: "edit"; id: string | null; text: string }
   | { action: "forget"; id: string }
   | { action: "refresh"; conversationId: string; segmentRevision: number }
-  | { action: "import-create"; sourceIds: string[] }
   | { action: "rebuild-review"; selection: SummaryRebuildSelection }
   | {
       action: "rebuild-start";
@@ -68,7 +67,6 @@ export type SummaryCommand = {
       selection?: SummaryRebuildSelection;
     }
   | { action: "rebuild-cancel"; id: string }
-  | { action: "import-pause" | "import-resume" | "import-cancel"; id: string }
 );
 
 export type SummaryRebuildInspection = {
@@ -184,26 +182,6 @@ export function parseSummaryCommand(value: unknown): SummaryCommand | null {
     )
       return null;
   } else if (value.action === "rebuild-cancel") {
-    if (fields !== "action,expected,id,version" || !id(value.id)) return null;
-  } else if (value.action === "import-create") {
-    if (
-      fields !== "action,expected,sourceIds,version" ||
-      !Array.isArray(value.sourceIds) ||
-      !value.sourceIds.length ||
-      value.sourceIds.length > 200 ||
-      new Set(value.sourceIds).size !== value.sourceIds.length ||
-      value.sourceIds.some(
-        (sourceId) =>
-          typeof sourceId !== "string" ||
-          !/^[a-zA-Z0-9_-]{1,80}:[0-9]{1,16}$/.test(sourceId),
-      )
-    )
-      return null;
-  } else if (
-    ["import-pause", "import-resume", "import-cancel"].includes(
-      String(value.action),
-    )
-  ) {
     if (fields !== "action,expected,id,version" || !id(value.id)) return null;
   } else if (value.action === "refresh") {
     if (

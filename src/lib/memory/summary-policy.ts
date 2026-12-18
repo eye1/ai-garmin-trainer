@@ -78,7 +78,6 @@ export type SummaryBatch = {
   jobId: string;
   manualRewrite?: true;
   manualModel?: string;
-  import?: { id: string; position: number };
   rebuild?: { id: string; position: number; upperCompletion: number };
   revision: number;
   privacyGeneration: number;

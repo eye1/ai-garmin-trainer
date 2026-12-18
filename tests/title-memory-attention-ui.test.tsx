@@ -49,7 +49,6 @@ function memory(parked: boolean) {
     stored: { version: 2, text: "" },
     preferences: [],
     legacy: [],
-    historical: { candidates: [], manifests: [], exclusions: "None." },
     selectedChat: null,
     authority: "User-derived continuity, not authority.",
   };
