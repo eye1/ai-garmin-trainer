@@ -550,6 +550,133 @@ class ChatSmokeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 seed_run(run, provider)
 
+    def test_capture_failure_stage_maps_only_fixed_privacy_safe_labels(self):
+        for stage in chat_smoke.ORDINARY_CHAT_CAPTURE_STAGES:
+            self.assertEqual(
+                chat_smoke.capture_failure_stage(
+                    RuntimeError(chat_smoke.ORDINARY_CHAT_CAPTURE_REFUSAL_PREFIX + stage)
+                ),
+                stage,
+            )
+        self.assertEqual(
+            chat_smoke.capture_failure_stage(
+                RuntimeError('Bridge status 409: Rendered command refused or failed')
+            ),
+            'rendered-refused',
+        )
+        self.assertEqual(
+            chat_smoke.capture_failure_stage(
+                RuntimeError(
+                    'Bridge status 504: Renderer deadline: effect unknown; inspect before further mutation'
+                )
+            ),
+            'renderer-deadline',
+        )
+        self.assertEqual(
+            chat_smoke.capture_failure_stage(
+                RuntimeError('Bridge status 504: Closed renderer result schema refused')
+            ),
+            'unexpected-error',
+        )
+        self.assertEqual(
+            chat_smoke.capture_failure_stage(
+                RuntimeError('Bridge status 409: PNG bound private-dom-text')
+            ),
+            'bridge-409',
+        )
+        self.assertEqual(
+            chat_smoke.capture_failure_stage(
+                RuntimeError(chat_smoke.ORDINARY_CHAT_CAPTURE_REFUSAL_PREFIX + 'private-dom-text')
+            ),
+            'bridge-409',
+        )
+        self.assertEqual(
+            chat_smoke.capture_failure_stage(ValueError('private dom snippet')),
+            'unexpected-error',
+        )
+
+    def test_post_restart_capture_failure_records_viewport_and_safe_stage_in_receipt(self):
+        self.addCleanup(os.umask, os.umask(0o077))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+
+            class FakeRun:
+                def __init__(self, *_args, **_kwargs):
+                    self.id = 'run-failed-capture'
+                    self.binary = 'fake-binary'
+                    self.pids = []
+                    self.boot = 0
+
+                def start(self, _binary):
+                    self.boot += 1
+
+                def stop(self):
+                    return None
+
+                def wait(self, _predicate, _label):
+                    return None
+
+                def command(self, command):
+                    if command['type'] == 'captureView' and command['preset'] == 'narrow':
+                        raise RuntimeError(
+                            'Bridge status 409: Ordinary chat capture failed at canonical-answer'
+                        )
+                    return {'ok': True}
+
+            class FakeProvider:
+                def __init__(self, **_kwargs):
+                    self.calls = []
+                    self.measurements = []
+                    self.captures = []
+
+                def stop(self):
+                    return None
+
+            class FakeObserver:
+                def __init__(self, *_args, **_kwargs):
+                    return None
+
+                def stop(self, _pids):
+                    return {'samples': 1, 'ownedNativeFrontmost': False, 'pointerPositions': 1}
+
+            @contextlib.contextmanager
+            def preparation(*_args):
+                yield (object(), {})
+
+            prepared = SimpleNamespace(
+                database=root / 'authored.sqlite', verify_current=lambda: None
+            )
+            with (
+                patch('sys.argv', ['chat_smoke.py', '--scratch', str(root), '--bundle', str(root)]),
+                patch.object(chat_smoke.resources, 'configure', side_effect=lambda path: path),
+                patch.object(chat_smoke, 'private_directory', side_effect=lambda path: path),
+                patch.object(chat_smoke, 'prepare', return_value=prepared),
+                patch.object(chat_smoke, 'source_identity', return_value='authored-source'),
+                patch.object(chat_smoke, 'ordinary_preparation', side_effect=preparation),
+                patch.object(chat_smoke, 'OrdinaryRun', FakeRun),
+                patch.object(chat_smoke, 'AuthoredProvider', FakeProvider),
+                patch.object(chat_smoke, 'Observer', FakeObserver),
+                patch.object(chat_smoke, 'seed_run', return_value=None),
+                patch.object(chat_smoke, 'exercise', return_value=['conv-1']),
+            ):
+                with self.assertRaisesRegex(
+                    RuntimeError, 'Ordinary chat capture failed at canonical-answer'
+                ):
+                    chat_smoke.main.__wrapped__()
+            receipts = list(root.glob('chat-receipt-*.json'))
+            self.assertEqual(len(receipts), 1)
+            receipt = json.loads(receipts[0].read_text())
+            self.assertFalse(receipt['passed'])
+            self.assertEqual(receipt['runId'], 'run-failed-capture')
+            self.assertEqual(
+                receipt['failure'],
+                {
+                    'stage': 'post-restart-capture',
+                    'viewport': 'narrow',
+                    'captureStage': 'canonical-answer',
+                },
+            )
+
 
 if __name__ == '__main__':
     unittest.main()
