@@ -4200,6 +4200,8 @@
       "T0321 authored context · recoveryMonitoring",
       "T0418 authored outing",
       "T0418 authored unmeasured",
+      "T0321 authored context · load",
+      "Authored sleep days",
     ];
     if (
       !progress &&

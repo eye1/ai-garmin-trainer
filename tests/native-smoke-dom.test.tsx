@@ -3255,6 +3255,23 @@ it("drives only the finite ordinary comparison controls and masks unrecognized c
     if (week !== current) {
       state.latestId = state.originalId;
       state.assessments[0].totalPoints = week === weekAt(1) ? 0 : 37.5;
+    } else {
+      state.sets[1].items[1].tracks[0].availablePoints = 5;
+      state.sets[1].items.push({
+        id: "sleep-days",
+        conceptId: "authored-sleep",
+        label: "Authored sleep days",
+        tracks: [
+          {
+            key: "days",
+            kind: "numeric",
+            unit: "days",
+            meaning: "Days with recorded sleep detail",
+            target: null,
+            availablePoints: 20,
+          },
+        ],
+      });
     }
     return projectKpis(week, state);
   };
@@ -3302,7 +3319,10 @@ it("drives only the finite ordinary comparison controls and masks unrecognized c
           ? {
               from,
               through: current,
-              latestPlan: saved(current),
+              latestPlan: projectKpis(
+                addDays(current, 7),
+                authoredAssessedLatestKpis(),
+              ),
               weeks: Array.from(
                 {
                   length:
@@ -3322,6 +3342,9 @@ it("drives only the finite ordinary comparison controls and masks unrecognized c
     render(<WeeklySmokeView />);
     const weekly = async (action: string) =>
       (await commandWithoutSleeping({ type: "weeklyKpis", action })).result;
+    expect((await weekly("current")).ok).toBe(true);
+    await screen.findByRole("table");
+    expect((await weekly("observe")).ready).toBe(true);
     expect((await weekly("progress")).ok).toBe(true);
     expect((await weekly("compareRun")).ok).toBe(false);
     expect((await weekly("compareOpen")).ok).toBe(true);
