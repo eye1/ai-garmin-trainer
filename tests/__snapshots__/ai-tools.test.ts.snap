@@ -485,7 +485,7 @@ exports[`trainer tool registry schemas > preserves every provider description an
     },
   },
   "saveWeeklyDocuments": {
-    "description": "Save related weekly changes directly after complete prior-pass reads of the applicable template, week and KPI sets. For an agreed live scoring edit, send one adaptation in kpiChanges for the current or eligible unreviewed previous week, with optional eligible same-week plan text and only the new or changed numeric recipes (same recipe contract as saveKpiRecipes). Changes to measured selection must be expressed in affected track meanings. Keep unrelated targets, weights and rules. The server verifies calculations on both weeks and saves the plan, matching recipes and target-week values together or saves nothing. Do not mix in assessments, reviews or other weeks. Use weekTotals and coverage to report the saved outcome and any real evidence gap. Otherwise, a bundle holds at most one plan and one review, optional kpiChanges across at most two weeks, and may be KPI-only. Narrative plans stay current/upcoming; reviews need an ISO UTC asOf. Follow saveWeeklyKpis identity and assessment rules, and the shared weekly-attempt limit. No background, draft-only or due-only save.",
+    "description": "Save related weekly changes directly after complete prior-pass reads of the applicable template, week and KPI sets. For an agreed live scoring edit, send one adaptation in kpiChanges for the current or eligible unreviewed previous week, with optional eligible same-week plan text and only the new or changed numeric recipes (same recipe contract as saveKpiRecipes). Changes to measured selection must be expressed in affected track meanings. Keep unrelated targets, weights and rules. Same-week adaptations carry forward matching scorecard subtitles and suffixes; include presentation (setId=new) on a commitment entry to update or clear any subtitle or suffix made outdated by the edit. The server verifies calculations on both weeks and saves the plan, matching recipes and target-week values together or saves nothing. Do not mix in assessments, reviews or other weeks. Use weekTotals and coverage to report the saved outcome and any real evidence gap. Otherwise, a bundle holds at most one plan and one review, optional kpiChanges across at most two weeks, and may be KPI-only. Narrative plans stay current/upcoming; reviews need an ISO UTC asOf. Follow saveWeeklyKpis identity and assessment rules, and the shared weekly-attempt limit. No background, draft-only or due-only save.",
     "schema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -964,6 +964,84 @@ exports[`trainer tool registry schemas > preserves every provider description an
                 ],
                 "type": "object",
               },
+              "presentation": {
+                "additionalProperties": false,
+                "description": "Scorecard display patch for numeric tracks; never combine with assessments. Alone in saveWeeklyKpis, target latestPlanSetId with exact read references. With a commitment (setId=new), adaptations carry forward matching tracks automatically; patch only changed or cleared rows using the new commitment's references.",
+                "properties": {
+                  "setId": {
+                    "description": "Exact latestPlanSetId from the complete prior read for a standalone presentation update, or new when patching presentation alongside a commitment in this save.",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$",
+                    "type": "string",
+                  },
+                  "tracks": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "conceptId": {
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$",
+                          "type": "string",
+                        },
+                        "explanation": {
+                          "anyOf": [
+                            {
+                              "maxLength": 140,
+                              "minLength": 1,
+                              "type": "string",
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "One short plain-text sentence beneath this Goal; no line breaks or duplicated detail. Null clears; omit to keep.",
+                        },
+                        "itemId": {
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$",
+                          "type": "string",
+                        },
+                        "trackKey": {
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$",
+                          "type": "string",
+                        },
+                        "unitLabel": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "maxLength": 32,
+                                  "minLength": 1,
+                                  "type": "string",
+                                },
+                                {
+                                  "const": false,
+                                  "type": "boolean",
+                                },
+                              ],
+                            },
+                            {
+                              "type": "null",
+                            },
+                          ],
+                          "description": "Target/Actual suffix: use agreed short plain text (one line), false to hide, null to restore the saved-unit display, or omit to keep.",
+                        },
+                      },
+                      "required": [
+                        "itemId",
+                        "conceptId",
+                        "trackKey",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 36,
+                    "minItems": 1,
+                    "type": "array",
+                  },
+                },
+                "required": [
+                  "setId",
+                  "tracks",
+                ],
+                "type": "object",
+              },
               "weekStart": {
                 "description": "ISO calendar date YYYY-MM-DD from the user request.",
                 "pattern": "^20\\d{2}-\\d{2}-\\d{2}$",
@@ -1021,7 +1099,7 @@ exports[`trainer tool registry schemas > preserves every provider description an
     },
   },
   "saveWeeklyKpis": {
-    "description": "Save a focused structured commitment or assess/correct a saved set. For changes to live scoring use saveWeeklyDocuments with related kpiChanges and any changed recipes. For agreed scorecard copy only, use presentation by itself on the exact latest set of the current, upcoming or unreviewed previous week after a complete prior read. It never changes measured units, scores or history or triggers a refresh. Read saved copy with getWeeklyKpis. Read the complete original/latest before editing, or the exact set before assessing; discover the latest established plan using latestPlanWeek/getKpiProgress.latestPlan when needed. Current/upcoming commitments and adaptations of the existing unreviewed previous week are writable, even after a KPI assessment; older commitments are read-only. Review-defined is provisional interpretation of a recorded legacy plan. Assessment setId=new binds an accompanying new set; for current achievement assess only the exact latestPlanSetId. Include each assessed item and one actual per track with cutoff and evidence. Keep conceptId, track key, kind and unit for the same measurement. Points are per measurement: each scored numeric track owns availablePoints and awardedPoints; never invent allocations or a point pool. Monitoring tracks omit points; qualifying tracks are conditions. Keep agreed pointsRule and requiresCondition unless changed by agreement; omission removes them. Exact-set reviewed awards win, including zero; unknown is not zero, and valid extra credit is not clamped. Use minimal structured inputs; add prose only to explain substitution, partial credit or uncertainty. This shares the weekly write limit and returns canonical weekTotals.",
+    "description": "Save a focused structured commitment, assess/correct a saved set, or update scorecard presentation on the current, upcoming or unreviewed previous week after a complete prior read. For changes to live scoring use saveWeeklyDocuments with related kpiChanges and any changed recipes. Same-week adaptations automatically carry forward matching numeric track subtitles and Target/Actual suffixes onto the new set while leaving prior sets unchanged. With a commitment (never with assessments), optional presentation (setId=new) updates or clears changed rows on top of carried-forward settings. For scorecard copy alone, use presentation by itself on the exact latestPlanSetId; it never changes measured units, scores or history or triggers a refresh. Read saved copy with getWeeklyKpis. Read the complete original/latest before editing, or the exact set before assessing; discover the latest established plan using latestPlanWeek/getKpiProgress.latestPlan when needed. Current/upcoming commitments and adaptations of the existing unreviewed previous week are writable, even after a KPI assessment; older commitments are read-only. Review-defined is provisional interpretation of a recorded legacy plan. Assessment setId=new binds an accompanying new set; for current achievement assess only the exact latestPlanSetId. Include each assessed item and one actual per track with cutoff and evidence. Keep conceptId, track key, kind and unit for the same measurement. Points are per measurement: each scored numeric track owns availablePoints and awardedPoints; never invent allocations or a point pool. Monitoring tracks omit points; qualifying tracks are conditions. Keep agreed pointsRule and requiresCondition unless changed by agreement; omission removes them. Exact-set reviewed awards win, including zero; unknown is not zero, and valid extra credit is not clamped. Use minimal structured inputs; add prose only to explain substitution, partial credit or uncertainty. This shares the weekly write limit and returns canonical weekTotals.",
     "schema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -1455,10 +1533,10 @@ exports[`trainer tool registry schemas > preserves every provider description an
         },
         "presentation": {
           "additionalProperties": false,
-          "description": "Scorecard-only update for existing numeric tracks. Omit commitment and assessments. Copy exact track references from the read.",
+          "description": "Scorecard display patch for numeric tracks; never combine with assessments. Alone in saveWeeklyKpis, target latestPlanSetId with exact read references. With a commitment (setId=new), adaptations carry forward matching tracks automatically; patch only changed or cleared rows using the new commitment's references.",
           "properties": {
             "setId": {
-              "description": "Exact latestPlanSetId from the complete prior read of this week.",
+              "description": "Exact latestPlanSetId from the complete prior read for a standalone presentation update, or new when patching presentation alongside a commitment in this save.",
               "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$",
               "type": "string",
             },

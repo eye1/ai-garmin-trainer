@@ -3459,9 +3459,17 @@ it("admits only the exact authored suffix scorecard and restores the mask", asyn
   vi.stubGlobal("innerHeight", 850);
   const copy =
     "1 m climbed = 1 credit; 1 km recorded snowboard descent = 150 credits.";
-  const fixture = (explanation: string) => (
+  const adaptedLongest = "600-credit threshold on the longest outing only.";
+  const cutoff = new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date());
+  const fixture = (explanation: string, longestCopy?: string | null) => (
     <section className="weekly-plan-panel">
       <section className="weekly-kpis">
+        <p className="training-plan-meta">
+          {`Actuals measured ${cutoff} · Points not assessed`}
+        </p>
         <table>
           <tbody>
             <tr>
@@ -3471,8 +3479,15 @@ it("admits only the exact authored suffix scorecard and restores the mask", asyn
               <td>685.38 ascent credits</td>
             </tr>
             <tr>
-              <th scope="row">Ascent on longest outing</th>
-              <td>400.05 m</td>
+              <th scope="row">
+                Ascent on longest outing
+                {longestCopy ? <small>{longestCopy}</small> : null}
+              </th>
+              <td>
+                {longestCopy === undefined
+                  ? "400.05 m"
+                  : "≥ 600 ascent credits"}
+              </td>
             </tr>
             <tr>
               <th scope="row">
@@ -3508,6 +3523,7 @@ it("admits only the exact authored suffix scorecard and restores the mask", asyn
   const capture = { type: "captureView", view: "weeklyKpis", preset: "wide" };
   expect((await command(capture)).result.ok).toBe(true);
   for (const text of [
+    `Actuals measured ${cutoff} · Points not assessed`,
     copy,
     "685.38 ascent credits",
     "400.05 m",
@@ -3522,6 +3538,24 @@ it("admits only the exact authored suffix scorecard and restores the mask", asyn
   expect(unrelatedValue.hasAttribute("data-smoke-reveal")).toBe(false);
   expect(hiddenSuffixValue.hasAttribute("data-smoke-reveal")).toBe(true);
   smoke.__trainerSmokeRestore();
+  expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
+  rerender(fixture(copy, adaptedLongest));
+  expect((await command(capture)).result.ok).toBe(true);
+  expect(
+    screen.getByText(adaptedLongest).hasAttribute("data-smoke-reveal"),
+  ).toBe(true);
+  expect(
+    screen.getByText("≥ 600 ascent credits").hasAttribute("data-smoke-reveal"),
+  ).toBe(true);
+  smoke.__trainerSmokeRestore();
+  rerender(fixture(copy, null));
+  expect((await command(capture)).result.ok).toBe(true);
+  expect(
+    screen.getByText("≥ 600 ascent credits").hasAttribute("data-smoke-reveal"),
+  ).toBe(true);
+  smoke.__trainerSmokeRestore();
+  rerender(fixture(copy, "Private longest subtitle."));
+  expect((await command(capture)).result.ok).toBe(false);
   expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
   rerender(fixture(copy + " Private suffix."));
   expect((await command(capture)).result.ok).toBe(false);

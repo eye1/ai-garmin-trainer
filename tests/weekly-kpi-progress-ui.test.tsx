@@ -11,7 +11,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { WeeklyKpiProgress } from "../src/app/dashboard/weekly-kpi-progress";
 import { useWeeklyFeature } from "../src/app/dashboard/use-weekly";
-import { projectKpis } from "../src/lib/weekly/kpis";
+import { applyKpiChange, projectKpis } from "../src/lib/weekly/kpis";
 import { authoredWeeklyKpis } from "./kpi-fixture";
 import type { KpiProgress, KpiRead } from "../src/lib/weekly/kpi-contracts";
 import { addDays } from "../src/lib/weekly/calendar";
@@ -963,4 +963,129 @@ it("requires explicit dates for longer periods instead of silently cropping, and
   expect(
     await screen.findByText("No saved KPI plan for this week."),
   ).toBeTruthy();
+});
+
+it("keeps Progress chart labels and accessible values in saved measurement units when an adapted set carries forward custom or hidden suffixes", async () => {
+  const turn = {
+    conversationId: "progress-ui",
+    turnId: "t1",
+    previousAssistantId: null,
+    timeZone: "UTC",
+  };
+  let seq = 0;
+  const nextId = () => `prog-${++seq}`;
+  const v1 = applyKpiChange(
+    {
+      weekStart: "2026-11-09",
+      commitment: {
+        origin: "planned",
+        items: [
+          {
+            id: "sessions-1",
+            conceptId: "authored-sessions",
+            label: "T0319 authored sessions",
+            tracks: [
+              {
+                key: "count",
+                kind: "numeric",
+                unit: "sessions",
+                meaning: "Selected session count",
+                target: { comparator: "at-least", value: 3 },
+                availablePoints: 60,
+              },
+              {
+                key: "duration",
+                kind: "numeric",
+                unit: "minutes",
+                meaning: "Selected session duration",
+                target: { comparator: "at-least", value: 90 },
+                availablePoints: 40,
+              },
+            ],
+          },
+        ],
+      },
+      presentation: {
+        setId: "new",
+        tracks: [
+          {
+            itemId: "sessions-1",
+            conceptId: "authored-sessions",
+            trackKey: "count",
+            unitLabel: "credits",
+            explanation: "Scorecard-only credits label.",
+          },
+          {
+            itemId: "sessions-1",
+            conceptId: "authored-sessions",
+            trackKey: "duration",
+            unitLabel: false,
+          },
+        ],
+      },
+    },
+    null,
+    null,
+    turn,
+    [projectKpis("2026-11-09", null)],
+    now,
+    nextId,
+    () => {},
+  );
+  const v2 = applyKpiChange(
+    {
+      weekStart: "2026-11-09",
+      commitment: {
+        origin: "adaptation",
+        items: [
+          {
+            ...v1.sets[0].items[0],
+            id: "sessions-2",
+            tracks: [
+              {
+                ...v1.sets[0].items[0].tracks[0],
+                target: { comparator: "at-least", value: 4 },
+              },
+              v1.sets[0].items[0].tracks[1],
+            ],
+          },
+        ],
+      },
+      presentation: {
+        setId: "new",
+        tracks: [
+          {
+            itemId: "sessions-2",
+            conceptId: "authored-sessions",
+            trackKey: "count",
+            explanation: "Updated scorecard-only note.",
+          },
+        ],
+      },
+    },
+    v1,
+    null,
+    turn,
+    [projectKpis("2026-11-09", v1)],
+    now,
+    nextId,
+    () => {},
+  );
+  expect(v2.presentations).toHaveLength(2);
+  const latestRead = projectKpis("2026-11-09", v2, v2.latestId!);
+  setup(() => ({
+    from: "2026-11-09",
+    through: "2026-11-09",
+    weeks: [{ weekStart: "2026-11-09", kpis: latestRead }],
+    latestPlan: latestRead,
+  }));
+  const countFigure = await screen.findByRole("figure", {
+    name: "T0319 authored sessions · sessions",
+  });
+  const durationFigure = screen.getByRole("figure", {
+    name: "T0319 authored sessions · minutes",
+  });
+  expect(countFigure.textContent).toContain("target ≥ 4 sessions");
+  expect(countFigure.textContent).not.toContain("credits");
+  expect(durationFigure.textContent).toContain("target ≥ 1 h 30 min");
 });

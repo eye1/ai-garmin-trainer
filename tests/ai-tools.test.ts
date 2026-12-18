@@ -94,6 +94,34 @@ describe("trainer tool registry schemas", async () => {
       expect(
         (await schema.validate!({ ...input, arbitrary: "refused" })).success,
       ).toBe(false);
+      const withPresentation = {
+        weekStart: "2026-11-09",
+        commitment: {
+          origin: "adaptation" as const,
+          items: items.map(({ id, conceptId, label, tracks }) => ({
+            id,
+            conceptId,
+            label,
+            tracks,
+          })),
+        },
+        presentation: {
+          setId: "new",
+          tracks: [
+            {
+              itemId: items[0].id,
+              conceptId: items[0].conceptId,
+              trackKey: items[0].tracks[0].key,
+              explanation: "Updated subtitle for this row.",
+            },
+          ],
+        },
+      };
+      const patchedInput =
+        name === "saveWeeklyKpis"
+          ? withPresentation
+          : { changes: [], kpiChanges: [withPresentation] };
+      expect((await schema.validate!(patchedInput)).success).toBe(true);
     }
   });
 

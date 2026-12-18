@@ -33,6 +33,11 @@ from weekly_kpi_provider import (
     PRESENTATION_COPY,
     PRESENTATION_RESET,
     PRESENTATION_RESET_ANSWER,
+    PRESENTATION_ADAPT_REQUEST,
+    PRESENTATION_ADAPT_ANSWER,
+    PRESENTATION_ADAPTED_LONGEST,
+    PRESENTATION_CLEAR_REQUEST,
+    PRESENTATION_CLEAR_ANSWER,
     previous_week,
 )
 from weekly_kpi_smoke import enter_weekly, wait_kpis
@@ -873,6 +878,17 @@ def seed_presentation(run, week):
                     ),
                 ),
             )
+        zones_recipe = {
+            'conceptId': 'zones',
+            'version': 1,
+            'sql': 'select coalesce(max(duration_sec), 2954) as duration, 1 as missing_source from activity where started_at >= :week_start_ms and started_at < :week_end_ms',
+            'tracks': [{'key': 'duration', 'signature': '["numeric","s","Z1+Z2"]'}],
+            'savedAt': stamp,
+        }
+        db.execute(
+            'insert into weekly_kpi_recipe values (?, ?, ?)',
+            ('zones', 1, json.dumps(zones_recipe)),
+        )
         if (
             db.execute('pragma integrity_check').fetchone()[0] != 'ok'
             or db.execute('pragma foreign_key_check').fetchone()
@@ -934,23 +950,43 @@ def exercise_presentation(run, provider, receipt):
         ),
     ]
     hidden = presentation_track('real-ascent', 'gain', unitLabel=False)
+    prior_tracks = [*unchanged, hidden, distance]
+    adapted_tracks = [
+        unchanged[0],
+        hidden,
+        distance,
+        presentation_track(
+            'longest-ascent',
+            'ascent',
+            unitLabel='ascent credits',
+            explanation=PRESENTATION_ADAPTED_LONGEST,
+        ),
+    ]
+    cleared_tracks = [
+        unchanged[0],
+        hidden,
+        distance,
+        presentation_track('longest-ascent', 'ascent', unitLabel='ascent credits'),
+    ]
     captures = receipt['captures'] = []
     conversations = receipt['conversations'] = []
     last_revision = before['revision']
     enter_weekly(run)
-    for index, (view, request, answer, tracks) in enumerate(
+    for index, (view, tool, request, answer, tracks) in enumerate(
         (
             (
                 'custom-and-hidden',
+                'saveWeeklyKpis',
                 PRESENTATION_REQUEST,
                 PRESENTATION_ANSWER,
                 [*unchanged, dict(distance, unitLabel='credits'), hidden],
             ),
             (
                 'restored-default',
+                'saveWeeklyKpis',
                 PRESENTATION_RESET,
                 PRESENTATION_RESET_ANSWER,
-                [*unchanged, hidden, distance],
+                prior_tracks,
             ),
         ),
         start=1,
@@ -958,7 +994,7 @@ def exercise_presentation(run, provider, receipt):
         run.command({'type': 'click', 'target': 'Back to chat'})
         run.wait(lambda value: value['view'] == 'Trainer', 'Trainer before suffix save')
         conversation, _summary = redefinition_turn(
-            run, provider, request, 'saveWeeklyKpis', answer, prefix='T0511-presentation'
+            run, provider, request, tool, answer, prefix='T0513-presentation'
         )
         conversations.append(conversation)
         saved = json.loads(api(run, 'GET', weekly_path + week))['kpis']
@@ -992,6 +1028,90 @@ def exercise_presentation(run, provider, receipt):
             raise ValueError('Native reopen failed to preserve presentation, scores or Progress')
         enter_weekly(run)
         presentation_captures(run, captures, view)
+
+    prior_presentation = {'setId': set_id, 'tracks': prior_tracks}
+    adapted_set_id = None
+    for index, (view, tool, request, answer, expected_summary, tracks) in enumerate(
+        (
+            (
+                'adapted-updated-subtitle',
+                'saveWeeklyDocuments',
+                PRESENTATION_ADAPT_REQUEST,
+                PRESENTATION_ADAPT_ANSWER,
+                'and scorecard presentation with verified calculations',
+                adapted_tracks,
+            ),
+            (
+                'cleared-edited-subtitle',
+                'saveWeeklyKpis',
+                PRESENTATION_CLEAR_REQUEST,
+                PRESENTATION_CLEAR_ANSWER,
+                'Weekly scorecard presentation saved',
+                cleared_tracks,
+            ),
+        ),
+        start=3,
+    ):
+        run.command({'type': 'click', 'target': 'Back to chat'})
+        run.wait(lambda value: value['view'] == 'Trainer', 'Trainer before adaptation save')
+        conversation, summary = redefinition_turn(
+            run, provider, request, tool, answer, prefix='T0513-presentation'
+        )
+        if expected_summary not in summary:
+            raise ValueError('Expected accurate presentation save summary: ' + summary)
+        conversations.append(conversation)
+        saved = json.loads(api(run, 'GET', weekly_path + week))['kpis']
+        revision = saved['revision']
+        if adapted_set_id is None:
+            adapted_set_id = saved['latestPlanSetId']
+            if not adapted_set_id or adapted_set_id == set_id:
+                raise ValueError('Adaptation must publish a new active set ID')
+        adapted_presentation = {'setId': adapted_set_id, 'tracks': tracks}
+        persisted = state(run, week)
+        historical = json.loads(api(run, 'GET', weekly_path + week + '&setId=' + set_id))['kpis']
+        progress = json.loads(api(run, 'GET', progress_path))
+        latest_set = next(s for s in saved['sets'] if s['id'] == adapted_set_id)
+        longest_target = next(i for i in latest_set['items'] if i['id'] == 'longest-ascent')[
+            'tracks'
+        ][0]['target']['value']
+        if (
+            revision == last_revision
+            or saved['originalId'] != set_id
+            or saved['latestPlanSetId'] != adapted_set_id
+            or longest_target != 600
+            or saved.get('presentation') != adapted_presentation
+            or persisted['presentations'] != [prior_presentation, adapted_presentation]
+            or persisted['assessments'] != stored['assessments']
+            or persisted['sets'][0] != stored['sets'][0]
+            or historical.get('presentation') != prior_presentation
+            or historical['sets'][0]['items'][1]['tracks'][0]['target']['value'] != 500
+            or progress['weeks'][0] != history['weeks'][0]
+            or 'presentation' in progress['latestPlan']
+            or 'presentation' in progress['weeks'][1]['kpis']
+            or progress['latestPlan']['latestPlanSetId'] != adapted_set_id
+            or other_rows() != rows
+        ):
+            raise ValueError(
+                'Adaptation failed to carry forward presentation or keep prior set/Progress intact'
+            )
+        last_revision = revision
+        old_boot = run.boot
+        run.stop()
+        run.start(run.binary)
+        if (
+            run.boot == old_boot
+            or len(provider.calls) != index * 2
+            or json.loads(api(run, 'GET', weekly_path + week))['kpis'] != saved
+            or json.loads(api(run, 'GET', weekly_path + week + '&setId=' + set_id))['kpis']
+            != historical
+            or json.loads(api(run, 'GET', progress_path)) != progress
+            or json.loads(api(run, 'GET', weekly_path + previous))['kpis'].get('presentation')
+            is not None
+        ):
+            raise ValueError('Native reopen failed to preserve adapted presentation or History')
+        enter_weekly(run)
+        presentation_captures(run, captures, view)
+
     with contextlib.closing(readonly(run.database)) as db:
         for conversation in conversations:
             if db.execute(
@@ -1003,7 +1123,12 @@ def exercise_presentation(run, provider, receipt):
     wait_kpis(run)
     presentation_captures(run, captures, 'previous')
     receipt.update(
-        restartPersistence=True, unchangedScoringInputsAndHistory=True, reviewedPoints=54.27
+        restartPersistence=True,
+        unchangedScoringInputsAndHistory=True,
+        priorPresentationImmutable=True,
+        carriedForwardAcrossAdaptation=True,
+        singleRowSubtitleUpdateAndClear=True,
+        reviewedPoints=54.27,
     )
 
 
@@ -1027,7 +1152,7 @@ def main():
     )
     args = parser.parse_args()
     if args.presentation:
-        args.task_id = 'T0511'
+        args.task_id = 'T0513'
     os.umask(0o077)
     scratch = private_directory(resources.configure(canonical(args.scratch)))
     prepared = prepare(scratch, args, 'ordinary')
@@ -1090,9 +1215,11 @@ def main():
             run.observer = observer
             run.start(run.binary)
             if args.presentation:
-                receipt['scenario'] = 'authored-weekly-kpi-suffix-save-reset-reopen'
+                receipt['scenario'] = (
+                    'authored-weekly-kpi-presentation-carry-forward-patch-clear-reopen'
+                )
                 receipt['screenshot'] = (
-                    'Wide/narrow custom, reset and History originals; manual inspection required.'
+                    'Wide/narrow custom, reset, adapted-updated, cleared-subtitle and History originals; manual inspection required.'
                 )
                 exercise_presentation(run, provider, receipt)
                 if (

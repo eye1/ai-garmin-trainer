@@ -4157,18 +4157,27 @@
   const authoredPresentationRows = [
     [
       "Weekly ascent credit",
-      "1 m climbed = 1 credit; 1 km recorded snowboard descent = 150 credits.",
+      [
+        "1 m climbed = 1 credit; 1 km recorded snowboard descent = 150 credits.",
+      ],
     ],
     [
       "Ascent on longest outing",
-      "The same credit rule, on the longest outing only.",
+      [
+        "The same credit rule, on the longest outing only.",
+        "600-credit threshold on the longest outing only.",
+      ],
     ],
-    ["Weekly distance credit", "Blended distance for the week.", "Monitoring"],
+    [
+      "Weekly distance credit",
+      ["Blended distance for the week."],
+      "Monitoring",
+    ],
   ];
   function authoredPresentationLabels() {
-    return authoredPresentationRows.map(([name, copy, suffix = ""]) => [
+    return authoredPresentationRows.map(([name, copies, suffix = ""]) => [
       name + suffix,
-      name + copy + suffix,
+      ...copies.map((copy) => name + copy + suffix),
     ]);
   }
   function authoredPresentationGrid(labels) {
@@ -4776,6 +4785,7 @@
       const cutoff = format.format(new Date(Date.now() + minute * 60000));
       cutoffs.push(cutoff);
       safe.add(`Actuals measured ${cutoff} · Auto points · Provisional`);
+      safe.add(`Actuals measured ${cutoff} · Points not assessed`);
       safe.add(`As of ${cutoff} · Provisional`);
       safe.add(`Review notes · ${cutoff}`);
       for (const count of [4, 5])
@@ -4798,6 +4808,7 @@
       ...region.querySelectorAll("tbody th[scope='row']"),
     ]);
     const presentationValues = new Map([
+      ["Ascent on longest outing", ["≥ 600 ascent credits"]],
       [
         "Weekly distance credit",
         ["≥ 30 credits", "23.5 credits", "≥ 30 km", "23.5 km"],

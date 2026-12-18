@@ -710,6 +710,67 @@ function applyPresentation(
   else delete state.presentations;
 }
 
+function carryForwardPresentation(
+  state: WeeklyKpis,
+  priorSetId: string,
+  priorSet: KpiSet | undefined,
+  newSet: KpiSet,
+) {
+  const priorEntry = state.presentations?.find(
+    ({ setId }) => setId === priorSetId,
+  );
+  if (!priorEntry) return;
+  const tracks: NonNullable<WeeklyKpis["presentations"]>[number]["tracks"] = [];
+  for (const priorTrack of priorEntry.tracks) {
+    const newItem = newSet.items.find(
+      (item) => item.conceptId === priorTrack.conceptId,
+    );
+    const newTrack = newItem?.tracks.find(
+      (track) => track.key === priorTrack.trackKey && track.kind === "numeric",
+    );
+    if (!newItem || !newTrack) continue;
+    const priorItem =
+      priorSet?.items.find(
+        (item) =>
+          item.id === priorTrack.itemId &&
+          item.conceptId === priorTrack.conceptId,
+      ) ??
+      priorSet?.items.find((item) => item.conceptId === priorTrack.conceptId);
+    const priorSetTrack = priorItem?.tracks.find(
+      (track) => track.key === priorTrack.trackKey,
+    );
+    if (
+      priorSetTrack &&
+      (priorSetTrack.kind !== "numeric" || priorSetTrack.unit !== newTrack.unit)
+    )
+      continue;
+    const hasUnitLabel = priorTrack.unitLabel !== undefined;
+    const hasExplanation =
+      typeof priorTrack.explanation === "string" &&
+      priorTrack.explanation.length > 0;
+    if (!hasUnitLabel && !hasExplanation) continue;
+    if (
+      tracks.some(
+        (entry) =>
+          entry.itemId === newItem.id && entry.trackKey === newTrack.key,
+      )
+    )
+      continue;
+    tracks.push({
+      itemId: newItem.id,
+      conceptId: newItem.conceptId,
+      trackKey: newTrack.key,
+      ...(hasUnitLabel && { unitLabel: priorTrack.unitLabel }),
+      ...(hasExplanation && { explanation: priorTrack.explanation }),
+    });
+  }
+  if (!tracks.length) return;
+  state.presentations = [
+    ...(state.presentations?.filter(({ setId }) => setId !== newSet.id) ?? []),
+    { setId: newSet.id, tracks },
+  ];
+}
+
 export function applyKpiChange(
   change: KpiChange,
   current: WeeklyKpis | null,
@@ -771,9 +832,9 @@ export function applyKpiChange(
   if (change.presentation) {
     const presentation = change.presentation;
     requireValid(
-      !change.commitment && !change.assessments,
+      !change.assessments,
       at("presentation"),
-      "presentation is a focused update; omit commitment and assessments",
+      "presentation cannot be combined with assessments",
       "mixed_kpi_presentation_change",
     );
     requireOpenWeek(
@@ -791,22 +852,35 @@ export function applyKpiChange(
       "a saved review closes this week's presentation",
       "kpi_presentation_week_reviewed",
     );
-    const set = state.sets.find(({ id }) => id === presentation.setId);
+    if (!change.commitment) {
+      const set =
+        presentation.setId === "new"
+          ? undefined
+          : state.sets.find(({ id }) => id === presentation.setId);
+      requireValid(
+        set && set.id === latestPlanSetId(state, record),
+        at("presentation.setId"),
+        presentation.setId === "new"
+          ? '"new" needs a commitment in the same change; otherwise use this week\'s exact latest plan set ID'
+          : "use this week's exact latest plan set ID",
+        "unknown_kpi_presentation_set",
+      );
+      requireValid(
+        hasRead(set.id),
+        at("presentation.setId"),
+        "the exact set must appear in a complete earlier read of this week",
+        "prior_complete_kpi_baseline_required",
+      );
+      applyPresentation(state, set, presentation, at);
+      state.revision = newId();
+      return state;
+    }
     requireValid(
-      set && set.id === latestPlanSetId(state, record),
+      presentation.setId === "new",
       at("presentation.setId"),
-      "use this week's exact latest plan set ID",
+      'use "new" when updating presentation alongside a commitment',
       "unknown_kpi_presentation_set",
     );
-    requireValid(
-      hasRead(set.id),
-      at("presentation.setId"),
-      "the exact set must appear in a complete earlier read of this week",
-      "prior_complete_kpi_baseline_required",
-    );
-    applyPresentation(state, set, presentation, at);
-    state.revision = newId();
-    return state;
   }
   let newSetId: string | null = null;
   requireValid(
@@ -854,6 +928,21 @@ export function applyKpiChange(
       "this week already holds the maximum of 128 saved sets",
       "kpi_revision_limit",
     );
+    const priorSetId = state.latestId;
+    const priorSet = priorSetId
+      ? state.sets.find((set) => set.id === priorSetId)
+      : undefined;
+    newSetId = newId();
+    const newSet: KpiSet = {
+      ...commitment,
+      id: newSetId,
+      savedAt: now.toISOString(),
+      planRevision: record?.latest?.revision ?? null,
+    };
+    if (commitment.origin === "adaptation" && priorSetId)
+      carryForwardPresentation(state, priorSetId, priorSet, newSet);
+    if (change.presentation)
+      applyPresentation(state, newSet, change.presentation, at);
     for (const [itemIndex, item] of commitment.items.entries())
       for (const [trackIndex, track] of item.tracks.entries())
         try {
@@ -871,13 +960,7 @@ export function applyKpiChange(
             );
           throw error;
         }
-    newSetId = newId();
-    state.sets.push({
-      ...commitment,
-      id: newSetId,
-      savedAt: now.toISOString(),
-      planRevision: record?.latest?.revision ?? null,
-    });
+    state.sets.push(newSet);
     if (commitment.origin === "review-defined")
       state.reviewDefinedId = newSetId;
     else {

@@ -717,4 +717,179 @@ describe("verified weekly scoring edits", () => {
     expect(stopped).not.toHaveProperty("correctionAllowed");
     expect(snapshot()).toEqual(old);
   });
+
+  it("carries forward unrelated scorecard overrides, patches or clears one subtitle with setId=new and rolls back on failure", async () => {
+    const { weekly, store, ports, document } = await setup();
+    const initialState = store.readKpis(current)!;
+    const priorSetId = initialState.latestId!;
+    const legacyCaloriesSuffix = "long legacy wording ".repeat(3);
+    const initialPresentation = {
+      setId: priorSetId,
+      tracks: [
+        {
+          itemId: "distance",
+          conceptId: "distance",
+          trackKey: "km",
+          unitLabel: "credits",
+          explanation: "Foot distance only.",
+        },
+        {
+          itemId: "long",
+          conceptId: "long",
+          trackKey: "ascent",
+          unitLabel: "ascent credits",
+          explanation: "Foot ascent on longest outing.",
+        },
+        {
+          itemId: "strength",
+          conceptId: "strength",
+          trackKey: "minutes",
+          unitLabel: false as const,
+          explanation: "Unrelated strength timer.",
+        },
+        {
+          itemId: "calories",
+          conceptId: "calories",
+          trackKey: "kcal",
+          unitLabel: legacyCaloriesSuffix,
+        },
+      ],
+    };
+    store.saveKpis(current, {
+      ...initialState,
+      presentations: [structuredClone(initialPresentation)],
+    });
+    const readBefore = weekly.readKpis(current);
+    const beforeTables = snapshot();
+    const oldPrevious = weekly.readKpis(previous);
+
+    const runLiveSave = (
+      presentation: Record<string, unknown> | undefined,
+      recipes = replacement,
+    ) =>
+      executeTrainerTool(
+        {
+          toolName: "saveWeeklyDocuments",
+          context: new TrainerToolExecutionContext(),
+          index: 1,
+          weeklyTurn: turn,
+          weeklySnapshots: [document],
+          kpiSnapshots: [readBefore],
+          input: {
+            changes: [
+              {
+                weekStart: current,
+                kind: "plan",
+                title: "Authored week",
+                contentMarkdown:
+                  "Recorded downhill runs can substitute; keep the other goals.",
+              },
+            ],
+            kpiChanges: [
+              {
+                weekStart: current,
+                commitment: commitment(true),
+                ...(presentation ? { presentation } : {}),
+              },
+            ],
+            recipes,
+          },
+        } as Parameters<typeof executeTrainerTool>[0],
+        ports,
+      );
+
+    await expect(
+      runLiveSave({
+        setId: priorSetId,
+        tracks: [
+          {
+            itemId: "distance",
+            conceptId: "distance",
+            trackKey: "km",
+            explanation: "Updated.",
+          },
+        ],
+      }),
+    ).resolves.toMatchObject({
+      status: "rejected",
+      reason: "unknown_kpi_presentation_set",
+      correctionAllowed: true,
+    });
+    expect(snapshot()).toEqual(beforeTables);
+
+    const failingSql = `select case when :week_start_ms=${Date.parse(previous)} then 'bad' else count(*) end as km from activity where ${timeFilter}`;
+    await expect(
+      runLiveSave(
+        {
+          setId: "new",
+          tracks: [
+            {
+              itemId: "distance",
+              conceptId: "distance",
+              trackKey: "km",
+              explanation: "Foot km plus half of recorded downhill km.",
+            },
+          ],
+        },
+        [formula("distance", ["km"], failingSql), ...replacement.slice(1)],
+      ),
+    ).resolves.toMatchObject({
+      status: "rejected",
+      reason: "recipe_verification_failed",
+    });
+    expect(snapshot()).toEqual(beforeTables);
+
+    const saved = await runLiveSave({
+      setId: "new",
+      tracks: [
+        {
+          itemId: "distance",
+          conceptId: "distance",
+          trackKey: "km",
+          explanation: "Foot km plus half of recorded downhill km.",
+        },
+        {
+          itemId: "long",
+          conceptId: "long",
+          trackKey: "ascent",
+          explanation: null,
+        },
+      ],
+    });
+    expect(saved).toMatchObject({
+      status: "succeeded",
+      result: { verifiedScoringEdit: true },
+    });
+    expect(saved.summary).toContain(
+      `Saved the ${current} scoring change and scorecard presentation with verified calculations.`,
+    );
+    const updated = weekly.readKpis(current);
+    expect(updated.latestPlanSetId).not.toBe(priorSetId);
+    expect(updated.presentation).toEqual({
+      setId: updated.latestPlanSetId,
+      tracks: [
+        initialPresentation.tracks[2],
+        initialPresentation.tracks[3],
+        {
+          itemId: "distance",
+          conceptId: "distance",
+          trackKey: "km",
+          unitLabel: "credits",
+          explanation: "Foot km plus half of recorded downhill km.",
+        },
+        {
+          itemId: "long",
+          conceptId: "long",
+          trackKey: "ascent",
+          unitLabel: "ascent credits",
+        },
+      ],
+    });
+    expect(weekly.readKpis(current, priorSetId).presentation).toEqual(
+      initialPresentation,
+    );
+    expect(kpiWeekTotal(updated).total).toBeCloseTo(73 + 1 / 3);
+    expect(weekly.readKpis(previous)).toEqual(oldPrevious);
+    expect(snapshot()[2]).toEqual(beforeTables[2]);
+  });
 });

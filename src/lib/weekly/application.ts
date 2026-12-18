@@ -324,6 +324,19 @@ export function createWeekly(
       );
     });
     if (!live && !hasRecipes) return null;
+    const mixedPresentationIndex = kpiChanges.findIndex(
+      ({ presentation, commitment, assessments }) =>
+        presentation &&
+        (Boolean(assessments?.length) || (bundle && !commitment)),
+    );
+    if (mixedPresentationIndex >= 0)
+      throw new Rejection(
+        "mixed_kpi_presentation_change",
+        `${bundle ? `kpiChanges[${mixedPresentationIndex}].` : ""}presentation`,
+        kpiChanges[mixedPresentationIndex].assessments?.length
+          ? "presentation cannot be combined with assessments"
+          : "in saveWeeklyDocuments, presentation is only allowed alongside a commitment; use saveWeeklyKpis for presentation-only edits",
+      );
     if (
       !live ||
       kpiChanges.length !== 1 ||
@@ -375,6 +388,16 @@ export function createWeekly(
           what: "plans",
           origin: "adaptation",
         });
+        if (live.presentation)
+          requireOpenWeek(
+            weekStart,
+            current,
+            record,
+            clock(),
+            turn.timeZone,
+            { what: "presentation" },
+            (field) => `${path}${field}`,
+          );
         if (
           (store.read(weekStart)?.revision ?? null) !==
             (record?.revision ?? null) ||
@@ -437,30 +460,50 @@ export function createWeekly(
         "kpiChanges",
         "a bundle needs at least one change, at most two KPI changes for distinct weeks, and at most two distinct weeks overall",
       );
-    if (bundle && kpiChanges.some(({ presentation }) => presentation))
+    const standalonePresentationIndex = bundle
+      ? kpiChanges.findIndex(
+          ({ presentation, commitment }) => presentation && !commitment,
+        )
+      : -1;
+    if (standalonePresentationIndex >= 0)
       throw new Rejection(
         "mixed_kpi_presentation_change",
-        "kpiChanges",
-        "save presentation on its own with saveWeeklyKpis",
+        `kpiChanges[${standalonePresentationIndex}].presentation`,
+        "in saveWeeklyDocuments, presentation is only allowed alongside a commitment; use saveWeeklyKpis for presentation-only edits",
       );
     validateChanges(changes, turn, kpiChanges.length > 0);
     return store.transaction(() => {
       requireCurrentTurn(turn);
       requireDocumentReads(changes, snapshots);
-      const structured = kpiChanges.map((change, index) => ({
-        weekStart: change.weekStart,
-        state: applyKpiChange(
-          change,
-          store.readKpis(change.weekStart),
-          store.read(change.weekStart),
-          turn,
-          kpiSnapshots,
-          clock(),
-          newId,
-          store.registerTrack,
-          bundle ? `kpiChanges[${index}].` : "",
-        ),
-      }));
+      const structured = kpiChanges.map((change, index) => {
+        const prefix = bundle ? `kpiChanges[${index}].` : "";
+        if (
+          change.presentation &&
+          changes.some(
+            (doc) =>
+              doc.weekStart === change.weekStart && doc.kind === "review",
+          )
+        )
+          throw new Rejection(
+            "kpi_presentation_week_reviewed",
+            `${prefix}weekStart`,
+            "a saved review closes this week's presentation",
+          );
+        return {
+          weekStart: change.weekStart,
+          state: applyKpiChange(
+            change,
+            store.readKpis(change.weekStart),
+            store.read(change.weekStart),
+            turn,
+            kpiSnapshots,
+            clock(),
+            newId,
+            store.registerTrack,
+            prefix,
+          ),
+        };
+      });
       const result = saveChanges(changes, turn.timeZone);
       for (const { weekStart, state } of structured) {
         const commitment = kpiChanges.find(

@@ -105,6 +105,56 @@ const kpiEvidence = z
       ),
   })
   .strict();
+const kpiPresentationSchema = z
+  .object({
+    setId: kpiId.describe(
+      "Exact latestPlanSetId from the complete prior read for a standalone presentation update, or new when patching presentation alongside a commitment in this save.",
+    ),
+    tracks: z
+      .array(
+        z
+          .object({
+            itemId: kpiId,
+            conceptId: kpiId,
+            trackKey: kpiId,
+            unitLabel: z
+              .union([
+                z
+                  .string()
+                  .min(1)
+                  .max(KPI_VALUE_SUFFIX_MAX_LENGTH)
+                  .refine(
+                    isKpiValueSuffix,
+                    "Use one non-blank line of plain text",
+                  ),
+                z.literal(false),
+              ])
+              .nullable()
+              .optional()
+              .describe(
+                "Target/Actual suffix: use agreed short plain text (one line), false to hide, null to restore the saved-unit display, or omit to keep.",
+              ),
+            explanation: z
+              .string()
+              .min(1)
+              .max(KPI_EXPLANATION_MAX_LENGTH)
+              .nullable()
+              .optional()
+              .describe(
+                "One short plain-text sentence beneath this Goal; no line breaks or duplicated detail. Null clears; omit to keep.",
+              ),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(36),
+  })
+  .strict()
+  .optional()
+  .describe(
+    "Scorecard display patch for numeric tracks; never combine with assessments. Alone in saveWeeklyKpis, target latestPlanSetId with exact read references. With a commitment (setId=new), adaptations carry forward matching tracks automatically; patch only changed or cleared rows using the new commitment's references.",
+  );
+
 const kpiChangeSchema = z
   .object({
     weekStart: isoDateSchema,
@@ -257,6 +307,7 @@ const kpiChangeSchema = z
       .min(1)
       .max(3)
       .optional(),
+    presentation: kpiPresentationSchema,
   })
   .strict();
 
@@ -308,56 +359,6 @@ const kpiRecipesSchema = z
   .min(1)
   .max(6);
 
-const kpiPresentationSchema = z
-  .object({
-    setId: kpiId.describe(
-      "Exact latestPlanSetId from the complete prior read of this week.",
-    ),
-    tracks: z
-      .array(
-        z
-          .object({
-            itemId: kpiId,
-            conceptId: kpiId,
-            trackKey: kpiId,
-            unitLabel: z
-              .union([
-                z
-                  .string()
-                  .min(1)
-                  .max(KPI_VALUE_SUFFIX_MAX_LENGTH)
-                  .refine(
-                    isKpiValueSuffix,
-                    "Use one non-blank line of plain text",
-                  ),
-                z.literal(false),
-              ])
-              .nullable()
-              .optional()
-              .describe(
-                "Target/Actual suffix: use agreed short plain text (one line), false to hide, null to restore the saved-unit display, or omit to keep.",
-              ),
-            explanation: z
-              .string()
-              .min(1)
-              .max(KPI_EXPLANATION_MAX_LENGTH)
-              .nullable()
-              .optional()
-              .describe(
-                "One short plain-text sentence beneath this Goal; no line breaks or duplicated detail. Null clears; omit to keep.",
-              ),
-          })
-          .strict(),
-      )
-      .min(1)
-      .max(36),
-  })
-  .strict()
-  .optional()
-  .describe(
-    "Scorecard-only update for existing numeric tracks. Omit commitment and assessments. Copy exact track references from the read.",
-  );
-
 export const trainerToolInputSchemas = {
   getWeeklyKpis: z
     .object({
@@ -369,9 +370,7 @@ export const trainerToolInputSchemas = {
         ),
     })
     .strict(),
-  saveWeeklyKpis: kpiChangeSchema.extend({
-    presentation: kpiPresentationSchema,
-  }),
+  saveWeeklyKpis: kpiChangeSchema,
   getKpiProgress: z
     .object({ from: isoDateSchema, through: isoDateSchema })
     .strict(),
@@ -527,10 +526,8 @@ export const trainerToolContracts = {
   },
   saveWeeklyKpis: {
     description:
-      "Save a focused structured commitment or assess/correct a saved set. For changes to live scoring use saveWeeklyDocuments with related kpiChanges and any changed recipes. For agreed scorecard copy only, use presentation by itself on the exact latest set of the current, upcoming or unreviewed previous week after a complete prior read. It never changes measured units, scores or history or triggers a refresh. Read saved copy with getWeeklyKpis. Read the complete original/latest before editing, or the exact set before assessing; discover the latest established plan using latestPlanWeek/getKpiProgress.latestPlan when needed. Current/upcoming commitments and adaptations of the existing unreviewed previous week are writable, even after a KPI assessment; older commitments are read-only. Review-defined is provisional interpretation of a recorded legacy plan. Assessment setId=new binds an accompanying new set; for current achievement assess only the exact latestPlanSetId. Include each assessed item and one actual per track with cutoff and evidence. Keep conceptId, track key, kind and unit for the same measurement. Points are per measurement: each scored numeric track owns availablePoints and awardedPoints; never invent allocations or a point pool. Monitoring tracks omit points; qualifying tracks are conditions. Keep agreed pointsRule and requiresCondition unless changed by agreement; omission removes them. Exact-set reviewed awards win, including zero; unknown is not zero, and valid extra credit is not clamped. Use minimal structured inputs; add prose only to explain substitution, partial credit or uncertainty. This shares the weekly write limit and returns canonical weekTotals.",
-    inputSchema: kpiGenerationSchema.extend({
-      presentation: kpiPresentationSchema,
-    }),
+      "Save a focused structured commitment, assess/correct a saved set, or update scorecard presentation on the current, upcoming or unreviewed previous week after a complete prior read. For changes to live scoring use saveWeeklyDocuments with related kpiChanges and any changed recipes. Same-week adaptations automatically carry forward matching numeric track subtitles and Target/Actual suffixes onto the new set while leaving prior sets unchanged. With a commitment (never with assessments), optional presentation (setId=new) updates or clears changed rows on top of carried-forward settings. For scorecard copy alone, use presentation by itself on the exact latestPlanSetId; it never changes measured units, scores or history or triggers a refresh. Read saved copy with getWeeklyKpis. Read the complete original/latest before editing, or the exact set before assessing; discover the latest established plan using latestPlanWeek/getKpiProgress.latestPlan when needed. Current/upcoming commitments and adaptations of the existing unreviewed previous week are writable, even after a KPI assessment; older commitments are read-only. Review-defined is provisional interpretation of a recorded legacy plan. Assessment setId=new binds an accompanying new set; for current achievement assess only the exact latestPlanSetId. Include each assessed item and one actual per track with cutoff and evidence. Keep conceptId, track key, kind and unit for the same measurement. Points are per measurement: each scored numeric track owns availablePoints and awardedPoints; never invent allocations or a point pool. Monitoring tracks omit points; qualifying tracks are conditions. Keep agreed pointsRule and requiresCondition unless changed by agreement; omission removes them. Exact-set reviewed awards win, including zero; unknown is not zero, and valid extra credit is not clamped. Use minimal structured inputs; add prose only to explain substitution, partial credit or uncertainty. This shares the weekly write limit and returns canonical weekTotals.",
+    inputSchema: kpiGenerationSchema,
   },
   getKpiProgress: {
     description:
@@ -563,7 +560,7 @@ export const trainerToolContracts = {
   },
   saveWeeklyDocuments: {
     description:
-      "Save related weekly changes directly after complete prior-pass reads of the applicable template, week and KPI sets. For an agreed live scoring edit, send one adaptation in kpiChanges for the current or eligible unreviewed previous week, with optional eligible same-week plan text and only the new or changed numeric recipes (same recipe contract as saveKpiRecipes). Changes to measured selection must be expressed in affected track meanings. Keep unrelated targets, weights and rules. The server verifies calculations on both weeks and saves the plan, matching recipes and target-week values together or saves nothing. Do not mix in assessments, reviews or other weeks. Use weekTotals and coverage to report the saved outcome and any real evidence gap. Otherwise, a bundle holds at most one plan and one review, optional kpiChanges across at most two weeks, and may be KPI-only. Narrative plans stay current/upcoming; reviews need an ISO UTC asOf. Follow saveWeeklyKpis identity and assessment rules, and the shared weekly-attempt limit. No background, draft-only or due-only save.",
+      "Save related weekly changes directly after complete prior-pass reads of the applicable template, week and KPI sets. For an agreed live scoring edit, send one adaptation in kpiChanges for the current or eligible unreviewed previous week, with optional eligible same-week plan text and only the new or changed numeric recipes (same recipe contract as saveKpiRecipes). Changes to measured selection must be expressed in affected track meanings. Keep unrelated targets, weights and rules. Same-week adaptations carry forward matching scorecard subtitles and suffixes; include presentation (setId=new) on a commitment entry to update or clear any subtitle or suffix made outdated by the edit. The server verifies calculations on both weeks and saves the plan, matching recipes and target-week values together or saves nothing. Do not mix in assessments, reviews or other weeks. Use weekTotals and coverage to report the saved outcome and any real evidence gap. Otherwise, a bundle holds at most one plan and one review, optional kpiChanges across at most two weeks, and may be KPI-only. Narrative plans stay current/upcoming; reviews need an ISO UTC asOf. Follow saveWeeklyKpis identity and assessment rules, and the shared weekly-attempt limit. No background, draft-only or due-only save.",
     inputSchema: trainerToolInputSchemas.saveWeeklyDocuments.safeExtend({
       kpiChanges: z.array(kpiGenerationSchema).max(2).optional(),
     }),
