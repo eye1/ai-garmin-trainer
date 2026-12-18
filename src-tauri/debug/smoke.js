@@ -833,7 +833,6 @@
             : null,
       },
       preferences: empty ? [] : preferences,
-      legacy: [],
       selectedChat: {
         conversationId: "fixture_chat",
         segmentRevision: 1,

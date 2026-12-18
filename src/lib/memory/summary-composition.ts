@@ -59,7 +59,6 @@ export function readCrossChatSummary(content = false, conversationId?: string) {
           models: densifyModels(),
           review: summaryLifetime().densify?.inspect() ?? null,
         },
-        legacy: [],
         rebuild: readRebuildInspection(),
         summary: summaryStorage.revision(),
         selectedChat,

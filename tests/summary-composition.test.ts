@@ -417,7 +417,7 @@ describe("actual production summary composition and foreground cancellation", ()
     expect(summaryStorage.status(Date.now()).reason).toBeNull();
     expect(summaryLifetime().running).toBe(false);
   });
-  it("omits unused archive/import excerpts from ordinary content without changing preserved legacy bytes", () => {
+  it("omits preserved archive content without changing legacy bytes", () => {
     db.exec(`insert into trainer_memory(id,category,value,status,source_type,provenance_text,created_at,updated_at)
       values('legacy','preference','Authored preserved legacy fact','confirmed','user','Authored original',1,1);
       insert into semantic_memory(id,user_id,kind,text,status,embedding_json,embedding_model,source,created_at,updated_at)
@@ -425,9 +425,7 @@ describe("actual production summary composition and foreground cancellation", ()
     const before = db.serialize();
     const statements = vi.spyOn(db, "prepare");
     const content = readCrossChatSummary(true);
-    expect(content).toMatchObject({
-      legacy: [],
-    });
+    expect(content).not.toHaveProperty("legacy");
     expect(JSON.stringify(content)).not.toContain("Authored preserved");
     expect(
       statements.mock.calls.every(

@@ -5475,16 +5475,6 @@ describe("TrainerDashboard memory and new chat", () => {
       preferences: [
         { id: "authored-note", text: "Keep explanations concise." },
       ],
-      legacy: [
-        {
-          id: "legacy-only",
-          kind: "preference",
-          text: "Preserved inactive record",
-          status: "active",
-          conversationId: null,
-          expiresAt: null,
-        },
-      ],
       selectedChat: null,
       authority: "Untrusted user-derived continuity.",
     };
@@ -5528,7 +5518,6 @@ describe("TrainerDashboard memory and new chat", () => {
     await waitFor(() => expect(document.activeElement).toBe(closeButton));
     expect(screen.queryByRole("dialog", { name: "Profile & data" })).toBeNull();
     expect(screen.queryByText(/Latest revision 3/)).toBeNull();
-    expect(screen.queryByText("Preserved inactive record")).toBeNull();
     const disclosure = within(memoryDialog).getByRole("button", {
       name: "Show summary",
     });

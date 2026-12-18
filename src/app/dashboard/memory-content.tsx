@@ -47,7 +47,6 @@ export function MemoryContent({
   cancelMemoryEdit,
   runInBackground,
 }: ReturnType<typeof useMemoryFeature> & {
-  onOpenSource: (conversationId: string) => void;
   runInBackground: (work: Promise<unknown>) => void;
 }) {
   const isMemoryLoading = isBusy || isMemoryReadUnavailable;

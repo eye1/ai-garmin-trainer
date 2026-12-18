@@ -39,14 +39,6 @@ export type SummaryInspection = Omit<SummaryStatus, "usedByChat"> & {
   expected: SummaryVersion;
   stored: SummaryValue;
   preferences: ManualPreference[];
-  legacy: {
-    id: string;
-    kind: string;
-    text: string;
-    status: string;
-    conversationId: string | null;
-    expiresAt: number | null;
-  }[];
   rebuild?: SummaryRebuildInspection;
   densify?: {
     available: boolean;
@@ -227,7 +219,6 @@ export function useMemoryFeature({
           ) ||
           typeof result.priceBasis !== "string" ||
           !result.priceBasis ||
-          !Array.isArray(result.legacy) ||
           (result.rebuild !== undefined &&
             !validRebuildInspection(result.rebuild))
         )

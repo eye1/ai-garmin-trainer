@@ -45,7 +45,6 @@ function snapshot(conversationId = "A"): SummaryInspection {
     expected: { revision: 3, privacy: 0, control: 1, manual: 0 },
     stored: { version: 2, text: "" },
     preferences: [],
-    legacy: [],
     rebuild: {
       version: 1,
       snapshot: "a".repeat(64),
@@ -134,7 +133,6 @@ function MemoryHarness() {
   return (
     <MemoryContent
       {...feature}
-      onOpenSource={vi.fn()}
       runInBackground={(work) => {
         work.catch(() => {
           throw new Error("Test action failed");
@@ -1274,11 +1272,7 @@ describe("integrated Memory visible controls and stale-response safety", () => {
       result.current.beginMemoryEdit("summary", "Authored multiline\n😀 café"),
     );
     const content = () => (
-      <MemoryContent
-        {...result.current}
-        onOpenSource={vi.fn()}
-        runInBackground={vi.fn()}
-      />
+      <MemoryContent {...result.current} runInBackground={vi.fn()} />
     );
     const view = render(content());
     const editor = screen.getByRole("textbox") as HTMLTextAreaElement;
@@ -1507,18 +1501,7 @@ describe("integrated Memory visible controls and stale-response safety", () => {
   });
   it("retains source/history controls without exposing preserved archive or obsolete import routes", () => {
     const value = snapshot();
-    value.legacy = [
-      {
-        id: "legacy:1",
-        kind: "preference",
-        text: "Preserved legacy preference",
-        status: "active",
-        expiresAt: null,
-        conversationId: "A",
-      },
-    ];
-    const change = vi.fn().mockResolvedValue(undefined),
-      open = vi.fn();
+    const change = vi.fn().mockResolvedValue(undefined);
     render(
       <MemoryContent
         memory={value}
@@ -1542,7 +1525,6 @@ describe("integrated Memory visible controls and stale-response safety", () => {
         setEditingMemoryId={vi.fn()}
         setEditingMemoryText={vi.fn()}
         cancelMemoryEdit={vi.fn()}
-        onOpenSource={open}
         runInBackground={() => {}}
       />,
     );
@@ -1585,7 +1567,6 @@ describe("integrated Memory visible controls and stale-response safety", () => {
       "Process reviewed selection (0)",
     ])
       expect(screen.queryByRole("button", { name })).toBeNull();
-    expect(screen.queryByText(/Preserved legacy preference/)).toBeNull();
     expect(screen.queryByPlaceholderText(/Search memory/)).toBeNull();
     expect(
       screen.getByRole("button", { name: "Clear saved memory" }),
