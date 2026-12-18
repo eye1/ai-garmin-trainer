@@ -136,7 +136,6 @@ const groups = [
       "conversation-history",
       "summary-storage",
       "summary-privacy",
-      "summary-import",
       "summary-rebuild",
       "local-data-lifecycle",
       "extra-data-repository",
@@ -425,9 +424,8 @@ export const allowedLayers = {
   delivery: ["domain", "application", "composition", "delivery"],
 };
 
-export function allowedExternalDependency(source, layer, specifier, runtime) {
-  if (layer === "delivery")
-    return specifier === "next/server" || (!runtime && specifier === "ai");
+export function allowedExternalDependency(source, layer, specifier) {
+  if (layer === "delivery") return specifier === "next/server";
   if (!["domain", "application"].includes(layer)) return true;
   return (
     specifier === "zod" &&

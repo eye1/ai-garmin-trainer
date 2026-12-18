@@ -789,13 +789,6 @@ vi.mock("@/lib/local-data/composition", async (original) => ({
   verifyActivityReference,
   analyzeActivityTerrain,
 }));
-vi.mock("@/lib/db/conversation-lifecycle", () => ({
-  clearConversationHistory: vi.fn((conversationId = "default") => {
-    messages = messages.filter(
-      (message) => message.conversationId !== conversationId,
-    );
-  }),
-}));
 vi.mock("@/lib/db/training-plan-repository", () => ({
   getTrainingPlan: () => trainingPlanStatus().plan,
   persistTrainingPlan: (input: { title: string; contentMarkdown: string }) => {

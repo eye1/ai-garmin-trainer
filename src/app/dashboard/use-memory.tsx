@@ -32,36 +32,13 @@ const INITIAL_NOTICE = {
   text: "Memory has not been inspected.",
   transient: false,
 };
-const CAVEAT_NOTICE_ACTIONS: ReadonlySet<string> = new Set([
-  "retry",
-  "enable",
-  "import-pause",
-  "import-cancel",
-]);
+const CAVEAT_NOTICE_ACTIONS: ReadonlySet<string> = new Set(["retry", "enable"]);
 
 export type SummaryInspection = Omit<SummaryStatus, "usedByChat"> & {
   usedByChat: boolean;
   expected: SummaryVersion;
   stored: SummaryValue;
   preferences: ManualPreference[];
-  legacy: {
-    id: string;
-    kind: string;
-    text: string;
-    status: string;
-    conversationId: string | null;
-    expiresAt: number | null;
-  }[];
-  historical: {
-    candidates: {
-      id: string;
-      conversationId: string;
-      text: string;
-      referent: string | null;
-    }[];
-    manifests: { id: string; state: string; position: number; total: number }[];
-    exclusions: string;
-  };
   rebuild?: SummaryRebuildInspection;
   densify?: {
     available: boolean;
@@ -242,9 +219,6 @@ export function useMemoryFeature({
           ) ||
           typeof result.priceBasis !== "string" ||
           !result.priceBasis ||
-          !Array.isArray(result.legacy) ||
-          !Array.isArray(result.historical?.candidates) ||
-          !Array.isArray(result.historical?.manifests) ||
           (result.rebuild !== undefined &&
             !validRebuildInspection(result.rebuild))
         )
@@ -292,8 +266,7 @@ export function useMemoryFeature({
     if (
       !observeOrdinary &&
       memory?.rebuild?.operation?.state !== "active" &&
-      !isMemoryReadUnavailable &&
-      !memory?.historical.manifests.some((m) => m.state === "active")
+      !isMemoryReadUnavailable
     )
       return;
     const timer = setInterval(() => {
@@ -303,7 +276,6 @@ export function useMemoryFeature({
   }, [
     observeOrdinary,
     memory?.rebuild?.operation?.state,
-    memory?.historical.manifests,
     isMemoryReadUnavailable,
     loadMemories,
   ]);
@@ -402,15 +374,6 @@ export function useMemoryFeature({
       return;
     if (
       !reviewed &&
-      (action.action === "import-create" ||
-        action.action === "import-resume") &&
-      !window.confirm(
-        "Process only the explicitly reviewed historical selection with the configured cloud summary model? Minimized text may leave this device and incur cost. No original is deleted; uncertain previous billing remains reserved. Finite foreground jobs apply, but there is no daily summary spend/count ceiling; no embeddings or transcript-wide sweep.",
-      )
-    )
-      return;
-    if (
-      !reviewed &&
       action.action === "rebuild-start" &&
       !window.confirm(
         "Rebuild generated memory from the reviewed original-message inventory with the configured cloud model? Minimized originals and screened assistant context may leave this device and incur the displayed cost. Old generated text stays active until one complete validated replacement, including direct summary edits. Separate preferences, suppressed sources and originals remain; next chat turns use available valid memory. Unknown prior costs remain reserved. Keep the app open; cancellation or interruption does not replay unknown effects.",
@@ -471,11 +434,6 @@ export function useMemoryFeature({
           "History update started. Keep the app open. Saved memory changes only after the update finishes.",
         "rebuild-cancel":
           "Cancellation checked. Review the actual update status; sent requests and costs cannot be recalled.",
-        "import-create": "Reviewed source import created.",
-        "import-pause":
-          "Import pause checked; sent requests cannot be recalled.",
-        "import-resume": "Reviewed import resumed.",
-        "import-cancel": "Import cancellation checked; prior costs remain.",
       };
       setMemoryMessage(
         currentInspection.current

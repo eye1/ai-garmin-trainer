@@ -50,7 +50,7 @@ Auto-sync is a default-On startup-only switch beside Garmin history. Its [hourly
 
 History limit On reveals required YYYY-MM-DD; Off hides/disables, preserves toggled draft but Off-and-Save clears saved limit. No manufactured date. Invalid saved text stays visible for correction; blank selects automatic discovery after reopen, not proven remote inception.
 
-[Settings](settings.md) owns model/key/Memory controls; [memory](memory.md) owns use/privacy. Catalog and key controls persist through row edits/correction/reconciliation. Setup-only identity-bound `read_memory_status` returns active metadata, never content/probes/provider work. Normal Settings has no diagnostic timer/button/automatic read. Draft/saved is not active readiness; missing/stale status is unknown.
+[Settings](settings.md) owns model/key/Memory controls; [memory](memory.md) owns use/privacy. Catalog and key controls persist through row edits/correction/reconciliation.
 
 ### First-run commit and retry
 

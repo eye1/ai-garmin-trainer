@@ -6,11 +6,6 @@ import {
   cancelSummaryRebuild,
   reconcileSummaryRebuild,
 } from "../db/summary-rebuild";
-import {
-  summaryImportInspection,
-  createSummaryImport,
-  controlSummaryImport,
-} from "../db/summary-import";
 import { getOptionalEnv, liveConfigurationStatus } from "../env";
 import {
   summaryStorage,
@@ -45,27 +40,6 @@ import type {
   SummaryRebuildSelection,
 } from "./summary-controls";
 
-export function nativeSummaryStatus() {
-  const env = getOptionalEnv();
-  const status = summaryStorage.status(Date.now());
-  return {
-    version: 1,
-    configuredEnabled: env.SUMMARY_ENABLED === "true",
-    enabled: status.enabled,
-    model:
-      env.SUMMARY_MODEL === "gpt-6-luna"
-        ? "luna"
-        : env.SUMMARY_MODEL === "unselected"
-          ? "unselected"
-          : "catalog",
-    cap: Number(env.SUMMARY_CHAR_LIMIT),
-    state: status.state,
-    revision: status.revision,
-    frontier: status.frontier,
-    pending: status.pending,
-  };
-}
-
 export function readCrossChatSummary(content = false, conversationId?: string) {
   const status = summaryStorage.status(Date.now());
   const selectedChat = conversationId
@@ -85,8 +59,6 @@ export function readCrossChatSummary(content = false, conversationId?: string) {
           models: densifyModels(),
           review: summaryLifetime().densify?.inspect() ?? null,
         },
-        legacy: [],
-        historical: summaryImportInspection(false),
         rebuild: readRebuildInspection(),
         summary: summaryStorage.revision(),
         selectedChat,
@@ -328,21 +300,6 @@ function applySummaryCommand(command: SummaryCommand) {
     notifySummaryActivity();
   } else if (command.action === "rebuild-cancel") {
     if (cancelSummaryRebuild(command.id)) summaryLifetime().active?.abort();
-  } else if (command.action === "import-create") {
-    createSummaryImport(command.sourceIds);
-  } else if (
-    command.action === "import-pause" ||
-    command.action === "import-resume" ||
-    command.action === "import-cancel"
-  ) {
-    const action =
-      command.action === "import-pause"
-        ? "pause"
-        : command.action === "import-resume"
-          ? "resume"
-          : "cancel";
-    if (controlSummaryImport(command.id, action))
-      summaryLifetime().active?.abort();
   } else if (
     command.action === "clear" ||
     command.action === "disable" ||

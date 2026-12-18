@@ -445,7 +445,6 @@ function SummaryFixtureHarness() {
   }, [loadMemories]);
   return React.createElement(MemoryContent, {
     ...feature,
-    onOpenSource: vi.fn(),
     runInBackground: (work) => {
       work.catch(() => {
         throw new Error("Test action failed");
@@ -579,8 +578,6 @@ it("binds the finite progressive response sequence to actual production hook obs
         expected: { revision: 3, privacy: 0, control: 1, manual: 0 },
         stored: { version: 2, text: "" },
         preferences: [],
-        legacy: [],
-        historical: { candidates: [], manifests: [] },
         reservedUsdToday: 0,
         estimatedUsdToday: 0,
         unknownReservedUsd: 0,
@@ -704,7 +701,6 @@ it.each([
         cancelMemoryEdit: vi.fn(),
         beginMemoryEdit: vi.fn(),
         canDiscardMemoryEdit: () => true,
-        onOpenSource: vi.fn(),
         runInBackground: vi.fn(),
       }),
       { container: aside.appendChild(document.createElement("div")) },
@@ -752,7 +748,6 @@ it("exercises only supplied Densify presentation through the actual hook, refuse
     }, [loadMemories]);
     return React.createElement(MemoryContent, {
       ...feature,
-      onOpenSource: vi.fn(),
       runInBackground: (work) => {
         work.catch(() => {
           throw Error("Test action failed");

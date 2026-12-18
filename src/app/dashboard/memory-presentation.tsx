@@ -39,8 +39,6 @@ export function memoryStatus(memory: SummaryInspection) {
       "Saved memory was erased by a privacy change. New updates do not restore earlier history; use Update from chat history.",
     summary_configuration_changed:
       "Settings changed during an update. Review again.",
-    summary_import_review_required:
-      "An earlier update needs attention in Update from chat history.",
     summary_rebuild_review_required: "The history update needs a new review.",
     summary_rebuild_unavailable: "History update status needs checking.",
   };
@@ -207,14 +205,6 @@ export function historyBlockers(memory: SummaryInspection) {
     );
   if (!r.counts.includedUserMessages)
     reasons.push("No usable messages in this selection.");
-  if (
-    memory.historical.manifests.some((m) =>
-      ["active", "paused", "review-required"].includes(m.state),
-    )
-  )
-    reasons.push(
-      "Cancel the earlier update below before reviewing a new history update.",
-    );
   if (!r.ready && !reasons.length && r.operation?.state !== "active")
     reasons.push("History is not ready. Check update status and review again.");
   return reasons;

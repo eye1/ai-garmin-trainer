@@ -323,13 +323,6 @@ function conversationFixture() {
       return conversation;
     }),
     renameConversation: vi.fn(() => conversation),
-    ensureConversation: vi.fn(() => {
-      order.push("ensure");
-    }),
-    listRecentChatMessages: vi.fn(() => {
-      order.push("history");
-      return [];
-    }),
     listChatMessagePage: vi.fn(() => {
       order.push("page");
       return { conversationId: "c", messages: [], nextCursor: null };
@@ -337,9 +330,6 @@ function conversationFixture() {
     deleteConversation: vi.fn(() => {
       order.push("delete-atomic");
       return false;
-    }),
-    clearConversationHistory: vi.fn(() => {
-      order.push("clear-atomic");
     }),
     isDebugTraceEnabled: () => {
       order.push("debug");
@@ -379,7 +369,7 @@ describe("conversation use cases", () => {
     expect(ports.listConversations).not.toHaveBeenCalled();
     expect(ports.createConversation).not.toHaveBeenCalled();
   });
-  it("keeps missing-page early return, debug/page ordering, validation and synchronous clear/ensure", () => {
+  it("keeps missing-page early return, debug/page ordering and validation", () => {
     const { app, ports, order } = conversationFixture();
     vi.mocked(ports.getConversation).mockImplementationOnce(() => {
       order.push("get");
@@ -402,10 +392,6 @@ describe("conversation use cases", () => {
     });
     expect(() => app.deleteConversation("bad/id")).toThrow("Conversation id");
     expect(ports.deleteConversation).not.toHaveBeenCalled();
-    app.clearChatHistory("c");
-    expect(order.slice(-2)).toEqual(["clear-atomic", "ensure"]);
-    app.chatHistory("c");
-    expect(ports.listRecentChatMessages).toHaveBeenCalledWith("c", 40);
     app.createConversation({ id: "", title: "title" });
     expect(ports.createConversation).toHaveBeenCalledWith({
       id: undefined,
@@ -430,6 +416,6 @@ describe("conversation use cases", () => {
       throw new Error("write failed");
     });
     expect(() => app.selectConversation("c")).toThrow("write failed");
-    expect(ports.ensureConversation).not.toHaveBeenCalled();
+    expect(ports.createConversation).not.toHaveBeenCalled();
   });
 });

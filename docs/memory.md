@@ -45,9 +45,9 @@ While memory is parked after a provider failure and Retry is allowed, the chat s
 
 Provider failure details starts collapsed and exposes validated categories/stages/available timing/status/correlation/receipt observations only, not raw errors/traces. Observations are not root causes; historical missing details say not recorded. Only current relevant failure is shown; Retry/new outcome removes it from current view while historical metadata remains. Passive refresh preserves disclosure/drafts/focus/scroll.
 
-## Preserved legacy records and explicit historical transition
+## Preserved legacy records
 
-Legacy facts, vectors, markers and receipts stay inactive and are not automatically migrated, re-embedded or exported. The legacy embedding and extraction fields are gone from Settings; saved values stay in the private settings file. No archive/technical/per-chat-snapshot dashboard. [Reviewed compatibility import](cross-chat-summary.md#explicit-historical-transition) owns bounds, original dates and unknown-effect handling; availability is not consent.
+Legacy facts, vectors, markers and receipts stay inactive and are not automatically migrated, re-embedded or exported. The legacy embedding and extraction fields are gone from Settings; saved values stay in the private settings file. No archive/technical/per-chat-snapshot dashboard.
 
 ### Rebuild from chat history
 

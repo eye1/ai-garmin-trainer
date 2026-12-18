@@ -539,14 +539,7 @@ export function startSummaryRebuild(
     }
     if (
       live() ||
-      db
-        .prepare("select 1 from summary_control where job_id is not null")
-        .get() ||
-      db
-        .prepare(
-          "select 1 from summary_import where state in ('active','paused')",
-        )
-        .get()
+      db.prepare("select 1 from summary_control where job_id is not null").get()
     )
       throw new Error("summary_rebuild_busy");
     const inventory = summaryRebuildInventory(boot, selection);

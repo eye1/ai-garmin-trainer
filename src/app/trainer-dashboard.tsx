@@ -543,14 +543,7 @@ export function TrainerDashboard() {
   );
 
   const memoryManagementContent = (
-    <MemoryContent
-      {...memoryFeature}
-      runInBackground={runInBackground}
-      onOpenSource={(id) => {
-        closeView();
-        runInBackground(selectConversation(id));
-      }}
-    />
+    <MemoryContent {...memoryFeature} runInBackground={runInBackground} />
   );
 
   return (

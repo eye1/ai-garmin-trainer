@@ -14,7 +14,6 @@ mod garmin_key_check;
 mod history_setup;
 mod isolated_run;
 mod live_settings;
-mod memory_status;
 mod onboarding;
 mod private_fs;
 mod private_store;
@@ -715,27 +714,6 @@ async fn read_settings(
     .map_err(str::to_owned)
 }
 #[tauri::command]
-async fn read_memory_status(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
-) -> Result<memory_status::Status, String> {
-    setup_only(&window)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let runtime = app.state::<Runtime>();
-        let mut guard = runtime
-            .service
-            .try_lock()
-            .map_err(|_| "Owned runtime busy; status unknown.")?;
-        guard
-            .as_mut()
-            .ok_or("Owned backend not running.")?
-            .memory_status()
-    })
-    .await
-    .map_err(|_| "Status read interrupted.".to_string())?
-    .map_err(str::to_owned)
-}
-#[tauri::command]
 async fn save_settings(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
@@ -1083,7 +1061,6 @@ fn main() {
         choose_path,
         open_garmin_key_page,
         reveal_diagnostics,
-        read_memory_status,
         chatgpt_connections,
         chatgpt_connect,
         chatgpt_action,
@@ -1109,7 +1086,6 @@ fn main() {
         choose_path,
         open_garmin_key_page,
         reveal_diagnostics,
-        read_memory_status,
         chatgpt_connections,
         chatgpt_connect,
         chatgpt_action,

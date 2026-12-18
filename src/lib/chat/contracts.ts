@@ -37,7 +37,6 @@ export type ConversationContextObservation = {
   summaryRevision?: number;
   summaryRevoked?: boolean;
   coveredThrough?: number;
-  inputBudget?: number;
   tokenAccounting: "Responses/input_tokens" | "legacy" | "provider-managed";
 };
 

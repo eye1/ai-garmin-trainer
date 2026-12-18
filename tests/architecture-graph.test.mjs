@@ -247,17 +247,17 @@ describe("type-inclusive backend ownership", () => {
     'import "better-sqlite3";',
     'import "@ai-sdk/openai";',
     'import "ai";',
+    'import type { LanguageModel } from "ai";',
     'import type { Database } from "better-sqlite3";',
   ])("rejects HTTP bypassing feature composition with %s", (source) => {
     expect(layers({ "app/api/profile/route.ts": source })).toContain(
       "layer-dependency:",
     );
   });
-  it("accepts framework transport and erased UI wire types only in delivery", () => {
+  it("accepts framework transport in delivery", () => {
     expect(
       layers({
-        "app/api/chat/route.ts":
-          'import "next/server"; import type { UIMessage } from "ai";',
+        "app/api/chat/route.ts": 'import "next/server";',
       }),
     ).toBe("");
   });

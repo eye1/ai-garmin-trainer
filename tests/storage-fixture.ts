@@ -15,7 +15,7 @@ export type {
 } from "../src/lib/local-data/contracts";
 export * from "../src/lib/db/connection";
 export * from "../src/lib/db/conversation-repository";
-export { clearConversationHistory } from "../src/lib/db/conversation-lifecycle";
+export { deleteConversation } from "../src/lib/db/conversation-lifecycle";
 export {
   clearChatAndProfile,
   clearGarminData,

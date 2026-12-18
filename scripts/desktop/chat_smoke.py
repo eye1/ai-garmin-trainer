@@ -50,12 +50,7 @@ LONG_CONTINUITY = (
     'Assistant option one: long weekdays, rejected because caregiving limits time. Option two: short weekdays remains preferred. '
     + ('Unverified continuity. ' * 200)
 )
-IMPORT_TIME = 1577923200000
-IMPORT_TEXTS = [
-    'Today I want you to know I prefer short weekdays because caregiving limits time until my child is older.',
-    "Don't save this week's plan yet; I prefer short weekdays because caregiving limits time.",
-    'Do not remember this private note.',
-]
+ROUTINE_PRIVACY_TEXT = 'Do not remember this private note.'
 DOCUMENT_EXAMPLE = 'Example reference: /Users/example/plan.md; fictional OPENAI_API_KEY=example and access_token: example. Keep the caregiving rationale.'
 
 
@@ -87,7 +82,7 @@ def memory_chat_response(index, body, week):
     if index == 13:
         return {'role': 'assistant', 'content': LONG_CONTINUITY}
     if index == 15:
-        if IMPORT_TEXTS[2] not in json.dumps(body['messages']):
+        if ROUTINE_PRIVACY_TEXT not in json.dumps(body['messages']):
             raise ValueError('Exact authored privacy turn required')
         return {'role': 'assistant', 'content': FOLLOWUP}
     if index == 14:
@@ -136,19 +131,8 @@ def memory_response(body):
     if 'currentProfile' not in payload or payload['targetCharacters'] != 6000:
         raise ValueError('Current Profile/advisory target missing')
     sources = payload['newSources']
-    if any(source.get('user') in IMPORT_TEXTS[:2] for source in sources):
-        if (
-            [source.get('user') for source in sources] != IMPORT_TEXTS
-            or [source.get('createdAt') for source in sources]
-            != [IMPORT_TIME, IMPORT_TIME + 2000, IMPORT_TIME + 4000]
-            or sources[1].get('assistantContextCreatedAt') != IMPORT_TIME + 1000
-            or not sources[1].get('assistantContext')
-            or payload.get('now', 0) <= IMPORT_TIME + 3000
-            or 'Unix milliseconds' not in json.dumps(messages)
-        ):
-            raise ValueError('Actual reviewed import original user/context date contract missing')
     excluded = [
-        index for index, source in enumerate(sources) if source.get('user') == IMPORT_TEXTS[2]
+        index for index, source in enumerate(sources) if source.get('user') == ROUTINE_PRIVACY_TEXT
     ]
     return {
         'role': 'assistant',
@@ -747,63 +731,6 @@ def memory_settings(base):
     }
 
 
-def seed_import_dates(run):
-    if run.child is not None or run.database.parent != run.root or run.database.is_symlink():
-        raise ValueError('Stopped exclusive authored run required')
-    chat = 't0305-import-' + str(uuid.uuid4())
-    ids = []
-    with contextlib.closing(sqlite3.connect(run.database)) as db:
-        if db.execute('select enabled from summary_control where id=1').fetchone() != (0,):
-            raise ValueError('Authored import seed requires memory Off')
-        privacy = db.execute(
-            'select privacy_generation from conversation_history_control where id=1'
-        ).fetchone()[0]
-        db.execute(
-            'insert into conversation(id,title,created_at,updated_at) values(?,?,?,?)',
-            (chat, 'Authored date/privacy import', IMPORT_TIME, IMPORT_TIME + 6000),
-        )
-        for index, text in enumerate(IMPORT_TEXTS):
-            turn, user, assistant = [str(uuid.uuid4()) for _ in range(3)]
-            db.execute(
-                "insert into message(id,conversation_id,role,content,created_at) values(?,?,'user',?,?)",
-                (user, chat, text, IMPORT_TIME + index * 2000),
-            )
-            db.execute(
-                "insert into message(id,conversation_id,role,content,created_at) values(?,?,'assistant',?,?)",
-                (
-                    assistant,
-                    chat,
-                    'Authored preceding context, not endorsement.',
-                    IMPORT_TIME + index * 2000 + 1000,
-                ),
-            )
-            db.execute(
-                "insert into conversation_turn(turn_id,conversation_id,user_id,assistant_id,source_version,summary_eligible,status,boot_id,privacy_generation) values(?,?,?,?,1,0,'completed','authored-import',?)",
-                (turn, chat, user, assistant, privacy),
-            )
-            db.execute('insert into conversation_completion(turn_id) values(?)', (turn,))
-            ids.append(turn + ':1')
-        db.commit()
-        if (
-            db.execute('pragma integrity_check').fetchone()[0] != 'ok'
-            or db.execute('pragma foreign_key_check').fetchone()
-        ):
-            raise ValueError('Authored import copy integrity failed')
-    return ids
-
-
-def wait_reviewed_import(run):
-    deadline = time.monotonic() + 65
-    while time.monotonic() < deadline:
-        value = json.loads(api(run, 'GET', '/api/cross-chat-summary?view=content'))
-        if value['historical']['manifests'][0]['state'] == 'complete':
-            return value
-        if value['reason']:
-            raise ValueError('Authored import failed: ' + value['reason'])
-        time.sleep(0.2)
-    raise ValueError('Reviewed authored import did not settle')
-
-
 def memory_curation(run, provider):
     def inspection():
         return json.loads(api(run, 'GET', '/api/cross-chat-summary?view=content'))
@@ -819,9 +746,6 @@ def memory_curation(run, provider):
             )
         )
 
-    run.stop()
-    import_ids = seed_import_dates(run)
-    run.start(run.binary)
     command('edit-summary', text=MEMORY_PRIOR)
     command('edit', id=None, text='Separate authored preference')
     run.stop()
@@ -893,34 +817,21 @@ def memory_curation(run, provider):
         != DOCUMENT_EXAMPLE
     ):
         raise ValueError('Document refusal changed stored plan')
-    json.loads(api(run, 'POST', '/api/chat', {'conversationId': chat, 'message': IMPORT_TEXTS[2]}))
-    settled()
+    json.loads(
+        api(run, 'POST', '/api/chat', {'conversationId': chat, 'message': ROUTINE_PRIVACY_TEXT})
+    )
+    final = settled()
     if len(provider.summary_calls) != 3 or provider.summary_calls[-1]['excludedInputs'] != 1:
         raise ValueError('Actual routine privacy decision/request missing')
-    command('import-create', sourceIds=import_ids)
-    final = wait_reviewed_import(run)
-    if (
-        len(provider.summary_calls) != 4
-        or final['historical']['manifests'][0]['position'] != 3
-        or provider.summary_calls[-1]['excludedInputs'] != 1
-    ):
-        raise ValueError('Exact selected import generation/disposition count failed')
     with contextlib.closing(readonly(run.database)) as db:
-        if (
-            db.execute('select reason from summary_import_disposition order by rowid').fetchall()
-            != [('processed',), ('processed',), ('privacy-excluded',)]
-            or db.execute(
-                'select count(*) from conversation_turn where conversation_id=?', (chat,)
-            ).fetchone()[0]
-            != 3
-        ):
-            raise ValueError('Import processing or privacy original preservation failed')
         if db.execute(
-            'select count(*) from summary_suppression where source_id=?', (import_ids[2],)
-        ).fetchone() != (1,) or db.execute(
+            'select count(*) from conversation_turn where conversation_id=?', (chat,)
+        ).fetchone() != (3,):
+            raise ValueError('Routine curation did not preserve original turns')
+        if db.execute(
             "select count(*) from summary_suppression where source_id like 'original-message:%'"
-        ).fetchone() != (2,):
-            raise ValueError('Durable routine/import native privacy mapping missing')
+        ).fetchone() != (1,):
+            raise ValueError('Durable routine privacy mapping missing')
     run.stop()
     run.start(run.binary)
     persisted = inspection()
@@ -928,21 +839,9 @@ def memory_curation(run, provider):
         persisted['stored']['text'] != MEMORY_CURATED
         or persisted['preferences'] != final['preferences']
         or persisted['pending'] != 0
-        or len(provider.summary_calls) != 4
+        or len(provider.summary_calls) != 3
     ):
         raise ValueError('Curation restart persistence/no-replay failed')
-    api(
-        run,
-        'POST',
-        '/api/cross-chat-summary',
-        {
-            'version': 2,
-            'expected': persisted['expected'],
-            'action': 'import-create',
-            'sourceIds': [import_ids[2]],
-        },
-        expected_status=503,
-    )
     return {
         'conversation': chat,
         'profileNoOpAndChangedPreservedPrior': True,
@@ -952,15 +851,7 @@ def memory_curation(run, provider):
         'preferencesPreserved': True,
         'restartNoReplay': True,
         'summaryCalls': len(provider.summary_calls),
-        'reviewedImport': {
-            'sources': import_ids,
-            'excludedPrivate': import_ids[2],
-            'sameCallExclusion': True,
-            'durableRestrictions': True,
-            'originalUserAndContextDates': True,
-            'noAutomaticReplay': True,
-            'processed': 2,
-        },
+        'routinePrivacyExclusion': True,
         'liveModelQuality': 'not exercised; deterministic loopback supplied generation',
     }
 

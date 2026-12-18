@@ -116,9 +116,6 @@ vi.mock("@/lib/training-plan/composition", () => ({
     return null;
   },
 }));
-vi.mock("@/lib/db/conversation-lifecycle", () => ({
-  clearConversationHistory: vi.fn(),
-}));
 vi.mock("@/lib/db/conversation-history", async () => {
   const store = await import("@/lib/db/conversation-repository");
   return {
@@ -663,34 +660,24 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
     },
   );
 
-  it("retains direct-message precedence, SDK text extraction and empty rejection", async () => {
-    expect(
-      (
-        await post({
-          message: "  ",
-          messages: [{ parts: [{ type: "text", text: "ignored" }] }],
-        })
-      ).status,
-    ).toBe(400);
+  it("requires a single nonblank message before storing a turn", async () => {
+    const staleTranscript = [{ parts: [{ type: "text", text: "ignored" }] }];
+    for (const body of [
+      { message: "  ", messages: staleTranscript },
+      { message: 123 },
+      { messages: staleTranscript },
+    ]) {
+      const response = await post(body);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "Message is required" });
+    }
     expect(f.messages).toEqual([]);
-    await post({
+    const response = await post({
       message: " direct ",
-      messages: [{ parts: [{ type: "text", text: "ignored" }] }],
+      messages: staleTranscript,
     });
+    expect(response.status).toBe(200);
     expect(f.messages[0].content).toBe("direct");
-    await post({
-      messages: [
-        { parts: [{ type: "text", text: "old" }] },
-        {
-          parts: [
-            { type: "text", text: "new" },
-            { type: "file" },
-            { type: "text", text: "text" },
-          ],
-        },
-      ],
-    });
-    expect(f.messages[2].content).toBe("new  text");
   });
 
   it("observes abort after generation without cancelling provider work or persisting an assistant", async () => {

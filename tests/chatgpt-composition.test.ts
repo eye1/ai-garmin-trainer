@@ -33,7 +33,6 @@ import {
   readCrossChatSummary,
 } from "../src/lib/memory/summary-composition";
 import { stopSummaryLifetime } from "../src/lib/memory/summary-lifetime";
-import { summaryImportInspection } from "../src/lib/db/summary-import";
 import type { SummaryRebuildInspection } from "../src/lib/memory/summary-controls";
 let db: Database.Database;
 let useNativeWire = false;
@@ -417,76 +416,58 @@ it("production failed summary persists the same closed SDK diagnostic and explic
   });
 });
 
-it.each(["rebuild", "import"])(
-  "production reviewed %s uses the independent plan factory with no API key or embedding/counting prerequisite",
-  async (mode) => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-11-11T12:00:00Z"));
-    for (let index = 0; index < 2; index++) {
-      const source = conversationHistory.admit(
-        `off-source-${index}`,
-        `Authored historical preference ${index}: short weekday recovery sessions.`,
-      );
-      conversationHistory.complete(source.admission, {
-        content: "Historical preference acknowledged.",
-        grounding: null,
-      });
-    }
-    vi.stubEnv("SUMMARY_ENABLED", "true");
-    initializeLiveConfiguration(boot);
-    await tickCrossChatSummary(boot);
-    if (mode === "import") {
-      const ids = summaryImportInspection().candidates.map(
-        (source) => source.id,
-      );
-      expect(ids).toHaveLength(2);
-      await executeSummaryCommand({
-        version: 2,
-        action: "import-create",
-        sourceIds: ids,
-        expected: summaryStorage.version(),
-      });
-    } else {
-      const selection = {
-        version: 1 as const,
-        conversationIds: null,
-        includeLegacy: false,
-      };
-      const review = (await executeSummaryCommand({
-        version: 2,
-        action: "rebuild-review",
-        selection,
-        expected: summaryStorage.version(),
-      })) as SummaryRebuildInspection;
-      expect(review.ready).toBe(true);
-      expect(review.counts.includedUserMessages).toBe(2);
-      await executeSummaryCommand({
-        version: 2,
-        action: "rebuild-start",
-        id: randomUUID(),
-        snapshot: review.snapshot,
-        selection,
-        expected: summaryStorage.version(),
-      });
-    }
-    vi.setSystemTime(Date.now() + 130000);
-    await tickCrossChatSummary(boot);
-    expect(summaryStorage.read().text).toBe(
-      "Prefers short weekday recovery sessions.",
+it("production reviewed rebuild uses the independent plan factory with no API key or embedding/counting prerequisite", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-11-11T12:00:00Z"));
+  for (let index = 0; index < 2; index++) {
+    const source = conversationHistory.admit(
+      `off-source-${index}`,
+      `Authored historical preference ${index}: short weekday recovery sessions.`,
     );
-    expect(requests).toHaveLength(1);
-    expect(JSON.stringify(requests[0].input)).toContain(
-      "Authored historical preference 0",
-    );
-    expect(JSON.stringify(requests[0].input)).toContain(
-      "Authored historical preference 1",
-    );
-    expect(requests[0]).toMatchObject({ store: false, stream: true });
-    if (mode === "import")
-      expect(summaryImportInspection().manifests[0].state).toBe("complete");
-    expect(getOptionalEnv().OPENAI_API_KEY).toBe("");
-  },
-);
+    conversationHistory.complete(source.admission, {
+      content: "Historical preference acknowledged.",
+      grounding: null,
+    });
+  }
+  vi.stubEnv("SUMMARY_ENABLED", "true");
+  initializeLiveConfiguration(boot);
+  await tickCrossChatSummary(boot);
+  const selection = {
+    version: 1 as const,
+    conversationIds: null,
+    includeLegacy: false,
+  };
+  const review = (await executeSummaryCommand({
+    version: 2,
+    action: "rebuild-review",
+    selection,
+    expected: summaryStorage.version(),
+  })) as SummaryRebuildInspection;
+  expect(review.ready).toBe(true);
+  expect(review.counts.includedUserMessages).toBe(2);
+  await executeSummaryCommand({
+    version: 2,
+    action: "rebuild-start",
+    id: randomUUID(),
+    snapshot: review.snapshot,
+    selection,
+    expected: summaryStorage.version(),
+  });
+  vi.setSystemTime(Date.now() + 130000);
+  await tickCrossChatSummary(boot);
+  expect(summaryStorage.read().text).toBe(
+    "Prefers short weekday recovery sessions.",
+  );
+  expect(requests).toHaveLength(1);
+  expect(JSON.stringify(requests[0].input)).toContain(
+    "Authored historical preference 0",
+  );
+  expect(JSON.stringify(requests[0].input)).toContain(
+    "Authored historical preference 1",
+  );
+  expect(requests[0]).toMatchObject({ store: false, stream: true });
+  expect(getOptionalEnv().OPENAI_API_KEY).toBe("");
+});
 it("authenticated native refusal updates availability without credential grant, inference replay or stale metadata resurrection", async () => {
   initializeLiveConfiguration(boot);
   modelSettings.save({ modelId: entry.id });

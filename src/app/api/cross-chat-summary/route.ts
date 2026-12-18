@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import {
   executeSummaryCommand,
-  nativeSummaryStatus,
   readCrossChatSummary,
   tickCrossChatSummary,
   summaryRebuildPending,
@@ -50,31 +49,6 @@ const controlFailures = new Map<string, { rule: string; stale?: true }>([
   [
     "summary_not_configured",
     { rule: "Select an available memory model in Settings." },
-  ],
-  ["summary_import_busy", { rule: "Another history import is active." }],
-  [
-    "summary_import_conflict",
-    { rule: "The import conflicts with the currently saved history state." },
-  ],
-  [
-    "summary_import_review_required",
-    { rule: "Review the saved import again before continuing." },
-  ],
-  [
-    "summary_import_selection_invalid",
-    { rule: "Select eligible conversations for the import." },
-  ],
-  [
-    "summary_import_selection_limit",
-    { rule: "The selected history exceeds the import size limit." },
-  ],
-  [
-    "summary_import_source_unavailable",
-    { rule: "A selected source is no longer available for import." },
-  ],
-  [
-    "summary_import_unavailable",
-    { rule: "No matching import is available for this action." },
   ],
   [
     "summary_rebuild_not_ready",
@@ -126,10 +100,6 @@ const controlFailures = new Map<string, { rule: string; stale?: true }>([
 
 export async function GET(request: Request) {
   try {
-    if (new URL(request.url).searchParams.get("view") === "native")
-      return NextResponse.json(nativeSummaryStatus(), {
-        headers: { "cache-control": "no-store" },
-      });
     return NextResponse.json(
       readCrossChatSummary(
         new URL(request.url).searchParams.get("view") === "content",

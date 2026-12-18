@@ -49,7 +49,7 @@ describe("local chat history repository", () => {
     expect(recentTwo[0].grounding?.tool).toBe("runMathAnalysis");
     expect(recentTwo[0].grounding?.activityName).toBe("Vrh Zakotja");
 
-    repository.clearConversationHistory();
+    expect(repository.deleteConversation()).toBe(true);
     expect(repository.listRecentChatMessages()).toEqual([]);
   });
 

@@ -157,7 +157,6 @@ export function fakeOfficialReaderModule(
   control?: GarminReadControl,
 ) {
   return {
-    OFFICIAL_RANGE_LIMITS: {},
     createOfficialReader: (deps: OfficialReaderDeps) =>
       createFakeGarminReader(remote(deps), deps.control ?? control),
   };
