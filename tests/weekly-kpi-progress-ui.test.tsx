@@ -67,10 +67,17 @@ function progress(): KpiProgress {
     latestPlan: projectKpis("2026-11-16", latest),
   };
 }
-function setup(get: () => KpiProgress) {
+function setup(
+  get: () => KpiProgress,
+  compare?: (init: RequestInit) => Promise<Response>,
+) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (_url: string, init?: RequestInit) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST" && compare) {
+        expect(url).toBe("/api/weekly/comparison");
+        return compare(init);
+      }
       expect(init?.method ?? "GET").toBe("GET");
       return Response.json(get());
     }),
@@ -775,4 +782,185 @@ it("plots a Partial week and says Partial with the Unknown KPI in the accessible
   )?.textContent;
   expect(text).toContain("5 / 20 points, 25%");
   expect(text).toContain("Partial (Unknown, counted as 0: Outing)");
+});
+
+const comparedWeeks = () =>
+  Response.json({
+    status: "compared",
+    baseline: {
+      weekStart: "2026-11-09",
+      revision: "authored-rev",
+      setId: "authored",
+      savedAt: now.toISOString(),
+    },
+    available: 80,
+    weeks: [
+      {
+        weekStart: "2026-10-26",
+        total: null,
+        percentage: null,
+        status: "unknown",
+        gaps: [],
+        timeZoneFallback: false,
+      },
+      {
+        weekStart: "2026-11-02",
+        total: 25,
+        percentage: 31.25,
+        status: "partial",
+        gaps: [{ label: "Manual goal", track: null, reason: "review_only" }],
+        timeZoneFallback: true,
+      },
+    ],
+  });
+
+it("runs only on explicit action and plots the counterfactual beside the unchanged saved line, including weeks without a saved score", async () => {
+  vi.setSystemTime(now);
+  const post = vi.fn(async (_init: RequestInit) => comparedWeeks());
+  setup(progress, post);
+  const open = await screen.findByRole("button", {
+    name: "Compare using today’s rules",
+  });
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(open);
+  expect(screen.getByText("2026-10-26 through 2026-11-08")).toBeTruthy();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Run comparison" }));
+  expect(
+    await screen.findByRole("list", { name: "Achievement series" }),
+  ).toBeTruthy();
+  expect(JSON.parse(post.mock.calls[0][0].body as string)).toMatchObject({
+    from: "2026-10-26",
+    through: "2026-11-02",
+    period: "2m",
+  });
+  const chart = screen.getByRole("figure", {
+    name: "Weekly goal achievement (%)",
+  });
+  expect(
+    series(within(chart).getByTestId("saved-chart")).map(
+      ({
+        percentage,
+        comparison,
+      }: {
+        percentage: number | null;
+        comparison: number | null;
+      }) => [percentage, comparison],
+    ),
+  ).toEqual([
+    [112.5, null],
+    [null, 31.25],
+    [null, null],
+  ]);
+  expect(chart.textContent).toContain(
+    "Today’s plan (comparison): 25 / 80 points · 31.25% · Partial",
+  );
+  expect(screen.getByRole("status").textContent).toContain(
+    "1 partial · 1 unknown",
+  );
+  expect(
+    screen.getByText("Comparison week details").closest("details")?.textContent,
+  ).toContain("Manual goal: Needs review");
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  expect(document.activeElement).toBe(open);
+  expect(screen.queryByRole("list", { name: "Achievement series" })).toBeNull();
+  expect(within(chart).getAllByTestId("chart-line")).toHaveLength(1);
+});
+
+it("aborts and rejects delayed responses after changing the picker or viewing period; errors leave the saved chart usable", async () => {
+  vi.setSystemTime(now);
+  let resolveOld!: (value: Response) => void;
+  let resolveLater!: (value: Response) => void;
+  const old = new Promise<Response>((resolve) => {
+    resolveOld = resolve;
+  });
+  const later = new Promise<Response>((resolve) => {
+    resolveLater = resolve;
+  });
+  const post = vi
+    .fn<(init: RequestInit) => Promise<Response>>()
+    .mockReturnValueOnce(old)
+    .mockReturnValueOnce(later)
+    .mockResolvedValueOnce(
+      Response.json({ error: "authored failure" }, { status: 503 }),
+    );
+  setup(progress, post);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Compare using today’s rules" }),
+  );
+  const apply = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Run comparison" }));
+  apply();
+  fireEvent.change(screen.getByRole("combobox", { name: "Last week of" }), {
+    target: { value: "2026-10-26" },
+  });
+  expect(post.mock.calls[0][0].signal?.aborted).toBe(true);
+  apply();
+  await act(async () => resolveOld(comparedWeeks()));
+  expect(screen.getByRole("status").textContent).toBe(
+    "Comparing completed weeks…",
+  );
+  fireEvent.change(screen.getByRole("combobox", { name: "Period" }), {
+    target: { value: "1m" },
+  });
+  expect(post.mock.calls[1][0].signal?.aborted).toBe(true);
+  await act(async () => resolveLater(comparedWeeks()));
+  expect(screen.queryByRole("list", { name: "Achievement series" })).toBeNull();
+  expect(post).toHaveBeenCalledTimes(2);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Compare using today’s rules" }),
+  );
+  apply();
+  expect(
+    await screen.findByText(
+      "Could not compare these weeks. Saved scores are unchanged.",
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("figure", { name: "Weekly goal achievement (%)" }),
+  ).toBeTruthy();
+});
+
+it("requires explicit dates for longer periods instead of silently cropping, and limits the chosen window", async () => {
+  vi.setSystemTime(now);
+  const post = vi.fn(async (_init: RequestInit) =>
+    Response.json({ status: "no_plan" }),
+  );
+  setup(
+    () => ({
+      ...progress(),
+      weeks: Array.from({ length: 20 }, (_, i) => {
+        const weekStart = addDays("2026-11-09", (i - 19) * 7);
+        return { weekStart, kpis: projectKpis(weekStart, null) };
+      }),
+    }),
+    post,
+  );
+  fireEvent.change(screen.getByRole("combobox", { name: "Period" }), {
+    target: { value: "6m" },
+  });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Compare using today’s rules" }),
+  );
+  const first = screen.getByRole<HTMLSelectElement>("combobox", {
+    name: "First week of",
+  });
+  const last = screen.getByRole<HTMLSelectElement>("combobox", {
+    name: "Last week of",
+  });
+  const run = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Run comparison",
+  });
+  expect(first.value).toBe("");
+  expect(last.disabled).toBe(true);
+  expect(run.disabled).toBe(true);
+  fireEvent.change(first, { target: { value: "2026-06-29" } });
+  expect(last.options).toHaveLength(13);
+  expect(last.value).toBe("");
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(last, { target: { value: last.options[12].value } });
+  fireEvent.click(run);
+  expect(
+    await screen.findByText("No saved KPI plan for this week."),
+  ).toBeTruthy();
 });

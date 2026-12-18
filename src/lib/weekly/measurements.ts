@@ -64,9 +64,14 @@ function applicable(recipe: KpiRecipe, set: KpiSet): boolean {
   );
 }
 
-function recipesFor(store: WeeklyStore, set: KpiSet): KpiRecipe[] {
+export function recipesFor(
+  store: Pick<WeeklyStore, "recipeVersions">,
+  set: KpiSet,
+): KpiRecipe[] {
   const selected = new Map<string, KpiRecipe>();
-  for (const recipe of store.recipeVersions())
+  for (const recipe of store.recipeVersions(
+    set.items.map((item) => item.conceptId),
+  ))
     if (!selected.has(recipe.conceptId) && applicable(recipe, set))
       selected.set(recipe.conceptId, recipe);
   return [...selected.values()];

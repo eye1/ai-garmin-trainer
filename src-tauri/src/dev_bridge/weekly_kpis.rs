@@ -16,6 +16,11 @@ pub(super) fn valid(action: &str) -> bool {
         "threeMonths",
         "twelveMonths",
         "refresh",
+        "compareOpen",
+        "compareRun",
+        "compareClear",
+        "compareDetails",
+        "compareChart",
     ]
     .contains(&action)
 }
@@ -33,6 +38,10 @@ pub(super) fn safe_result(action: &str, value: &Value, ordinary: bool) -> bool {
         "chartsSized",
         "rangeCorrect",
         "continuity",
+        "comparisonVisible",
+        "comparisonOriginal",
+        "comparisonExpected",
+        "comparisonDetails",
         "notesCorrect",
         "bottomVisible",
     ];
@@ -84,13 +93,18 @@ mod tests {
             "threeMonths",
             "twelveMonths",
             "refresh",
+            "compareOpen",
+            "compareRun",
+            "compareClear",
+            "compareDetails",
+            "compareChart",
         ] {
             let command = Command::WeeklyKpis {
                 action: action.into(),
             };
             assert!(command.valid());
             assert!(!config().permits(&command));
-            let result = json!({"ok":true,"action":action,"trustedInput":false,"ready":true,"storageErrorVisible":false,"progress":false,"aboveHundred":true,"unknown":true,"gaps":false,"contained":true,"allCharts":true,"chartsSized":true,"rangeCorrect":true,"continuity":true,"notesCorrect":true,"bottomVisible":false,"viewportHeight":600,"paneHeight":400,"paneScrollHeight":2000,"paneScrollTop":0,"lastChartBottom":2000,"paneBottom":600});
+            let result = json!({"ok":true,"action":action,"trustedInput":false,"ready":true,"storageErrorVisible":false,"progress":false,"aboveHundred":true,"unknown":true,"gaps":false,"contained":true,"allCharts":true,"chartsSized":true,"rangeCorrect":true,"continuity":true,"comparisonVisible":true,"comparisonOriginal":true,"comparisonExpected":true,"comparisonDetails":false,"notesCorrect":true,"bottomVisible":false,"viewportHeight":600,"paneHeight":400,"paneScrollHeight":2000,"paneScrollTop":0,"lastChartBottom":2000,"paneBottom":600});
             assert!(bridge::safe_result(&command, &result, true));
             let mut invalid_storage_error = result.clone();
             invalid_storage_error["storageErrorVisible"] = json!("private failure content");
@@ -100,6 +114,7 @@ mod tests {
                 ("private", json!("secret")),
                 ("ready", json!("secret")),
                 ("continuity", json!("private chart text")),
+                ("comparisonExpected", json!("private comparison text")),
                 ("action", json!("settings")),
                 ("trustedInput", json!(true)),
             ] {

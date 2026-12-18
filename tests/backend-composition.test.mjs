@@ -25,6 +25,7 @@ const routes = {
   "sync/auto/route": "garmin/composition",
   "training-plan/route": "training-plan/composition",
   "weekly/route": "weekly/composition",
+  "weekly/comparison/route": "weekly/composition",
 };
 
 afterEach(() => {
@@ -75,6 +76,7 @@ it("constructs every production route/factory without opening DB, reading env, s
     vi.spyOn(env, "requireRuntimeEnv").mockImplementation(forbidden),
     vi.spyOn(env, "isLlmDebugTraceEnabled").mockImplementation(forbidden),
     vi.spyOn(storage, "getDatabase").mockImplementation(forbidden),
+    vi.spyOn(storage, "openReadOnlyDatabase").mockImplementation(forbidden),
     vi.spyOn(providers, "selectedModel").mockImplementation(forbidden),
     vi.spyOn(connection, "garminApiKey").mockImplementation(forbidden),
     vi.spyOn(connection, "garminTransport").mockImplementation(forbidden),
@@ -99,6 +101,7 @@ it("constructs every production route/factory without opening DB, reading env, s
     import("../src/app/api/sync/auto/route"),
     import("../src/app/api/training-plan/route"),
     import("../src/app/api/weekly/route"),
+    import("../src/app/api/weekly/comparison/route"),
     import("../src/lib/ai/sql-analysis"),
   ]);
   for (const probe of probes) expect(probe).not.toHaveBeenCalled();

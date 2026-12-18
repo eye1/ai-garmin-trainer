@@ -215,6 +215,32 @@
   padding: 10px;
   font: inherit;
 }
+.weekly-comparison-controls {
+  gap: 8px;
+  margin-block: 10px 6px;
+}
+.weekly-comparison-controls select {
+  border-color: var(--muted);
+}
+.weekly-comparison-details {
+  overflow-wrap: anywhere;
+}
+.weekly-comparison-status {
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+}
+.weekly-comparison-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 0;
+  list-style: none;
+}
+.weekly-comparison-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .weekly-progress-chart {
   height: 260px;
   min-width: 0;

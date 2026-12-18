@@ -51,7 +51,7 @@ export type WeeklyStore = {
   saveKpis(weekStart: string, state: WeeklyKpis): void;
   registerTrack(concept: string, key: string, signature: string): void;
   currentRecipes(): KpiRecipe[];
-  recipeVersions(): KpiRecipe[];
+  recipeVersions(conceptIds?: string[]): KpiRecipe[];
   saveRecipe(recipe: KpiRecipe): void;
   readMeasurements(weekStart: string): KpiWeekMeasurements | null;
   saveMeasurements(state: KpiWeekMeasurements): void;

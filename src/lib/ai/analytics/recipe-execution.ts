@@ -61,6 +61,44 @@ BASIS_SQL.push(
   `select c.* from main.garmin_data_coverage c join main.activity a on c.subject_type='activity' and a.garmin_id=c.subject_id where a.started_at >= :week_start_ms and a.started_at < :week_end_ms order by c.data_group, c.subject_id`,
 );
 
+const dailyCoverageGroup: Record<string, string> = {
+  daily_sleep_detail: "sleep",
+  daily_sleep_score_component: "sleep",
+  daily_hrv_detail: "hrv",
+  vo2_max_reading: "vo2_max",
+  daily_body_battery: "body_battery",
+  body_battery_event: "body_battery",
+  daily_stress: "stress",
+};
+
+function comparisonSources(sql: string) {
+  const tokens = new Set(
+    sql
+      .toLowerCase()
+      .replace(/'(?:[^']|'')*'/g, "")
+      .match(/[a-z_][a-z0-9_]*/g),
+  );
+  return Object.values(ANALYTICAL_SCHEMA).flatMap(({ name, columns }) => {
+    if (
+      !tokens.has(name) ||
+      name === "garmin_data_coverage" ||
+      name === "activity_calculated_grade"
+    )
+      return [];
+    const activityWindow =
+      "a.started_at >= :week_start_ms and a.started_at < :week_end_ms";
+    const query =
+      name === "activity"
+        ? `select 1 from main.activity a where ${activityWindow} limit 1`
+        : columns.some(({ name }) => name === "garmin_id")
+          ? `select 1 from main.activity a join main.${name} e using (garmin_id) where ${activityWindow} limit 1`
+          : columns.some(({ name }) => name === "date")
+            ? `select 1 from main.${name} where date between :week_start_date and :week_last_date${name === "daily_health" ? " and availability != 'missing'" : ""} limit 1`
+            : null;
+    return [{ name, query, emptyGroup: dailyCoverageGroup[name] }];
+  });
+}
+
 const CHILD = String.raw`
 const { Worker } = require("node:worker_threads");
 const { createHash } = require("node:crypto");
@@ -69,7 +107,7 @@ process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => { input += chunk; });
 process.stdin.on("end", () => {
   const job = JSON.parse(input);
-  new Worker("const { workerData: w } = require('node:worker_threads'); const t = Date.now(); setInterval(() => { if (process.ppid !== w.parent || Date.now() - t > w.ms) process.kill(process.pid, 'SIGKILL'); }, 50);", { eval: true, workerData: { parent: process.ppid, ms: job.totalMs } }).unref();
+  new Worker("const { workerData: w } = require('node:worker_threads'); const t = performance.now(); setInterval(() => { if (process.ppid !== w.parent || performance.now() - t > w.ms) process.kill(process.pid, 'SIGKILL'); }, 50);", { eval: true, workerData: { parent: process.ppid, ms: job.totalMs } }).unref();
   const write = (value) => process.stdout.write(JSON.stringify(value) + "\n");
   const Database = require("better-sqlite3");
   const db = new Database(job.path, { readonly: true, fileMustExist: true, timeout: 750 });
@@ -80,6 +118,18 @@ process.stdin.on("end", () => {
   const hash = createHash("sha256");
   for (const sql of job.basis) hash.update(JSON.stringify(db.prepare(sql).safeIntegers(false).all(job.basisParams)));
   write({ basis: hash.digest("hex") });
+  const empty = job.comparison ? new Set(db.prepare("select data_group from main.garmin_data_coverage where subject_type = 'date' and subject_id between :week_start_date and :week_last_date and status = 'empty' group by data_group having count(*) = 7").all(job.basisParams).map((row) => row.data_group)) : null;
+  const recorded = new Map();
+  function evidence(sources) {
+    if (!sources) return undefined;
+    for (const { name, query } of sources) {
+      if (!recorded.has(name)) recorded.set(name, !!(query && db.prepare(query).get(job.basisParams)));
+    }
+    return {
+      recorded: sources.some(({ name }) => recorded.get(name)),
+      knownEmpty: sources.length > 0 && sources.every(({ name, emptyGroup }) => !recorded.get(name) && empty.has(emptyGroup)),
+    };
+  }
   for (const [index, recipe] of job.recipes.entries()) {
     write({ start: index });
     try {
@@ -110,7 +160,7 @@ process.stdin.on("end", () => {
       }
       const values = {};
       for (const name of named) values[name] = row[name];
-      write({ index, values, incomplete: typeof row.missing_source === "number" && row.missing_source > 0 });
+      write({ index, values, incomplete: typeof row.missing_source === "number" && row.missing_source > 0, comparisonEvidence: evidence(recipe.sources) });
     } catch (error) {
       const message = String(error && error.message);
       write({ index, failed: /no such column/i.test(message) ? "unknown_column" : /no such table/i.test(message) ? "unknown_table" : /syntax/i.test(message) ? "syntax_error" : /memory/i.test(message) ? "resource_limit" : "sql_error" });
@@ -125,6 +175,7 @@ process.stdin.on("end", () => {
 
 type ChildLine = {
   basis?: string;
+  comparisonEvidence?: { recorded: boolean; knownEmpty: boolean };
   start?: number;
   index?: number;
   values?: Record<string, number | null>;
@@ -151,6 +202,7 @@ function runChild(
   recipes: Recipe[],
   window: KpiMeasurementWindow,
   deadline: number,
+  comparison?: { signal?: AbortSignal },
 ): Promise<{ lines: ChildLine[]; stuck: number | null; crashed: boolean }> {
   return new Promise((resolve) => {
     const child = spawn(
@@ -172,9 +224,11 @@ function runChild(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      comparison?.signal?.removeEventListener("abort", cancel);
       if (child.exitCode === null) child.kill("SIGKILL");
       resolve({ lines, stuck: current, crashed });
     };
+    const cancel = () => finish(true);
     const arm = () => {
       clearTimeout(timer);
       timer = setTimeout(
@@ -183,7 +237,7 @@ function runChild(
           1,
           Math.min(
             RECIPE_LIMITS.recipeMs + (current === null ? 1000 : 0),
-            deadline - Date.now(),
+            deadline - performance.now(),
           ),
         ),
       );
@@ -209,6 +263,8 @@ function runChild(
     child.on("error", () => finish(true));
     child.on("exit", () => finish(true));
     child.stdin.on("error", () => finish(true));
+    comparison?.signal?.addEventListener("abort", cancel, { once: true });
+    if (comparison?.signal?.aborted) return cancel();
     arm();
     child.stdin.end(
       JSON.stringify({
@@ -220,8 +276,10 @@ function runChild(
         recipes: recipes.map(({ sql, tracks }) => ({
           sql: sql.trim().replace(/;$/, ""),
           tracks: tracks.map((track) => track.key),
+          sources: comparison ? comparisonSources(sql) : undefined,
         })),
-        totalMs: Math.max(1, deadline - Date.now()),
+        totalMs: Math.max(1, deadline - performance.now()),
+        comparison: Boolean(comparison),
         sqliteHeapBytes: RECIPE_LIMITS.sqliteHeapBytes,
       }),
     );
@@ -230,8 +288,11 @@ function runChild(
 
 export function createKpiRecipeExecution(): KpiMeasurementExecution {
   return {
-    async run(recipes, window) {
-      const deadline = Date.now() + RECIPE_LIMITS.totalMs;
+    async run(recipes, window, comparison) {
+      const deadline = Math.min(
+        performance.now() + RECIPE_LIMITS.totalMs,
+        comparison?.deadline ?? Infinity,
+      );
       const outcomes = new Map<string, KpiRecipeOutcome>();
       let pending = recipes.filter((recipe) => {
         const admission = validateRecipeSql(recipe.sql);
@@ -245,8 +306,8 @@ export function createKpiRecipeExecution(): KpiMeasurementExecution {
       });
       let basis = "";
       const path = getOptionalEnv().DATABASE_PATH;
-      while (pending.length) {
-        if (Date.now() >= deadline) {
+      while (pending.length && !comparison?.signal?.aborted) {
+        if (performance.now() >= deadline) {
           for (const recipe of pending)
             outcomes.set(recipe.conceptId, {
               conceptId: recipe.conceptId,
@@ -255,7 +316,13 @@ export function createKpiRecipeExecution(): KpiMeasurementExecution {
             });
           break;
         }
-        const result = await runChild(path, pending, window, deadline);
+        const result = await runChild(
+          path,
+          pending,
+          window,
+          deadline,
+          comparison,
+        );
         basis = result.lines.find((line) => line.basis)?.basis ?? "";
         if (!result.crashed) {
           for (const line of result.lines) {
@@ -273,6 +340,9 @@ export function createKpiRecipeExecution(): KpiMeasurementExecution {
                     conceptId: recipe.conceptId,
                     status: line.incomplete ? "incomplete" : "measured",
                     values: line.values ?? {},
+                    ...(line.comparisonEvidence
+                      ? { comparisonEvidence: line.comparisonEvidence }
+                      : {}),
                   },
             );
           }

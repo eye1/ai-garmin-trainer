@@ -166,8 +166,8 @@ export function seedWeeklyKpis(
   db: Database.Database,
   automatic = false,
   upcoming = true,
+  now = new Date(),
 ) {
-  const now = new Date();
   const week = weeklyCalendar(
     now,
     Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -378,4 +378,104 @@ function seedMeasurementRecipe(
     6480,
     432,
   );
+}
+
+export function seedWeeklyComparison(db: Database.Database, now = new Date()) {
+  seedWeeklyKpis(db, false, true, now);
+  const week = weeklyCalendar(
+    now,
+    Intl.DateTimeFormat().resolvedOptions().timeZone,
+  ).weekStart;
+  const { state_json } = db
+    .prepare("select state_json from weekly_kpi where week_start = ?")
+    .get(week) as { state_json: string };
+  const current = JSON.parse(state_json) as WeeklyKpis;
+  const latest = current.sets.find(({ id }) => id === current.latestId)!;
+  latest.savedAt = now.toISOString();
+  const [count, duration] = latest.items[0].tracks;
+  count.pointsRule = { kind: "proportional" };
+  count.meaning = "Selected hiking, walking and snowboard session count";
+  duration.meaning = "Selected hiking, walking and snowboard timer Time";
+  duration.pointsRule = { kind: "proportional" };
+  duration.requiresCondition = "condition";
+  const sleep = {
+    key: "days",
+    kind: "numeric" as const,
+    unit: "days",
+    meaning: "Days with recorded sleep detail",
+    target: { comparator: "at-least" as const, value: 7 },
+    availablePoints: 20,
+    pointsRule: { kind: "proportional" as const },
+  };
+  latest.items.push({
+    id: "sleep-days",
+    conceptId: "authored-sleep",
+    label: "Authored sleep days",
+    tracks: [sleep],
+  });
+  const manual = latest.items.find(({ id }) => id === "context")!.tracks[0];
+  manual.availablePoints = 5;
+  count.availablePoints = 45;
+  count.target!.value = 3;
+  db.prepare("update weekly_kpi set state_json = ? where week_start = ?").run(
+    JSON.stringify(current),
+    week,
+  );
+  const recipe = db.prepare("insert into weekly_kpi_recipe values (?,?,?)");
+  const save = (
+    conceptId: string,
+    version: number,
+    sql: string,
+    tracks: KpiSet["items"][number]["tracks"],
+  ) =>
+    recipe.run(
+      conceptId,
+      version,
+      JSON.stringify({
+        conceptId,
+        version,
+        sql,
+        savedAt: latest.savedAt,
+        tracks: tracks.map(({ key, kind, unit, meaning }) => ({
+          key,
+          signature: JSON.stringify([kind, unit, meaning]),
+        })),
+      }),
+    );
+  const sql =
+    "select count(*) as count, sum(duration_sec) / 60.0 as duration, count(*) - count(duration_sec) as missing_source from activity where sport in ('hiking','walking','snowboarding') and started_at >= :week_start_ms and started_at < :week_end_ms";
+  save("authored-sessions", 2, sql, [count, duration]);
+  save("authored-sessions", 3, sql, [
+    { ...count, meaning: "Different selection; not compatible" },
+    duration,
+  ]);
+  save(
+    "authored-sleep",
+    1,
+    "select count(distinct date) as days from daily_sleep_detail where date >= date(:week_start_ms/1000, 'unixepoch') and date < date(:week_end_ms/1000, 'unixepoch')",
+    [sleep],
+  );
+  const activity = db.prepare(
+    "insert into activity(id,garmin_id,name,sport,started_at,duration_sec) values (?,?,?,?,?,?)",
+  );
+  for (const [offset, sport, seconds] of [
+    [7, "snowboarding", null],
+    [14, "snowboarding", 3600],
+    [21, "walking", 7200],
+  ] as const) {
+    const id = `T0510-${offset}`;
+    activity.run(
+      id,
+      id,
+      "Authored comparison activity",
+      sport,
+      Date.parse(`${addDays(week, -offset)}T12:00:00Z`),
+      seconds,
+    );
+  }
+  const coverage = db.prepare(
+    "insert into garmin_data_coverage values ('sleep','date',?,'empty',null,?)",
+  );
+  for (let day = 0; day < 7; day++)
+    coverage.run(addDays(week, -28 + day), now.getTime());
 }

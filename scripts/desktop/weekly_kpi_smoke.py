@@ -297,6 +297,83 @@ def scenario(run, automatic=False, refresh_only=False, no_upcoming=False):
     return captures
 
 
+def comparison_proof(run, receipt):
+    def weekly(action):
+        return run.command({'type': 'weeklyKpis', 'action': action})
+
+    def compare():
+        weekly('compareOpen')
+        weekly('compareRun')
+        deadline = time.monotonic() + 24
+        while time.monotonic() < deadline:
+            if weekly('observe')['comparisonExpected']:
+                return
+            time.sleep(0.1)
+        raise ValueError('Authored scores, gaps or dashed series missing from native Progress')
+
+    def assert_saved(observation):
+        if observation['comparisonVisible'] or not observation['comparisonOriginal']:
+            raise ValueError('Saved achievement did not remain alone and unchanged')
+
+    def saved_data():
+        with contextlib.closing(readonly(run.database)) as db:
+            return fingerprint(db)
+
+    run.command({'type': 'setViewport', 'preset': 'wide'})
+    enter_weekly(run)
+    weekly('progress')
+    assert_saved(wait_kpis(run, True))
+    before = saved_data()
+    compare()
+    for preset in ['wide', 'narrow']:
+        run.command({'type': 'setViewport', 'preset': preset})
+        for edge in ['frame', 'compareChart']:
+            observed = weekly(edge)
+            receipt['captures'].append(
+                {
+                    'view': 'comparison',
+                    'preset': preset,
+                    'edge': edge,
+                    'observation': observed,
+                    **run.command({'type': 'captureView', 'view': 'weeklyKpis', 'preset': preset}),
+                }
+            )
+            if not (
+                observed['comparisonExpected']
+                and observed['comparisonOriginal']
+                and observed['contained']
+                and observed['chartsSized']
+            ) or (edge == 'compareChart' and observed['paneScrollTop'] <= 0):
+                raise ValueError(
+                    'Authored comparison scores or layout missing; inspect the retained capture'
+                )
+    if not weekly('compareDetails')['comparisonDetails']:
+        raise ValueError('Expandable comparison status/details unavailable')
+    assert_saved(weekly('compareClear'))
+    compare()
+    weekly('oneMonth')
+    assert_saved(wait_kpis(run, True))
+    if saved_data() != before:
+        raise ValueError('Comparison or its navigation changed owned application data')
+    run.stop()
+    run.start(run.binary)
+    run.command({'type': 'setViewport', 'preset': 'wide'})
+    enter_weekly(run)
+    weekly('progress')
+    assert_saved(wait_kpis(run, True))
+    if saved_data() != before or run.pids[-1] == run.pids[-2]:
+        raise ValueError('Original scores and application data were not preserved on fresh boot')
+    receipt['comparison'] = {
+        'savedPrevious': '0 / 100',
+        'comparedPrevious': '30 / 100, partial',
+        'withoutSavedScore': '15 / 100, partial',
+        'knownEmpty': '0 / 100, partial',
+        'noEvidence': 'unknown',
+        'detailsClearPeriodAndRestart': 'passed',
+        'applicationDataUnchanged': True,
+    }
+
+
 @resources.invocation
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -327,7 +404,20 @@ def main():
         action='store_true',
         help='Isolated Weekly malformed-document failure with unchanged persisted bytes',
     )
+    parser.add_argument(
+        '--comparison',
+        action='store_true',
+        help='Finite explicit historical comparison, wide/narrow captures, period/Clear and original preservation on reopen',
+    )
     args = parser.parse_args()
+    if args.comparison and (
+        args.storage_error
+        or args.automatic_points
+        or args.refresh_only
+        or args.no_upcoming
+        or args.release_record
+    ):
+        parser.error('--comparison is a separate development scenario')
     if args.storage_error and (args.automatic_points or args.refresh_only):
         parser.error('--storage-error cannot be combined with another scenario')
     os.umask(0o077)
@@ -353,7 +443,9 @@ def main():
                 '--',
                 str(allocation),
                 name,
-                '--weekly-auto-points'
+                '--weekly-kpi-comparison'
+                if args.comparison
+                else '--weekly-auto-points'
                 if args.automatic_points
                 else '--weekly-kpis-no-upcoming'
                 if args.no_upcoming
@@ -402,6 +494,22 @@ def main():
             observer = Observer(scratch, preparation_locked=True)
             run.observer = observer
             run.start(run.binary)
+            if args.comparison:
+                receipt['scenario'] = 'weekly-progress-readonly-current-plan-comparison'
+                receipt['limits'] = (
+                    'Owned ordinary WebView and authored SQLite copy; synthetic DOM actions and masked captures. '
+                    'No trusted input, production migration, private inputs, provider or Garmin service proof.'
+                )
+                receipt['captures'] = []
+                comparison_proof(run, receipt)
+                if (
+                    source_identity() != source
+                    or audit(bundle) != inventory
+                    or audit(run.bundle) != inventory
+                ):
+                    raise ValueError('Candidate/source changed during comparison scenario')
+                receipt['passed'] = True
+                return
             if args.storage_error:
                 receipt['scenario'] = 'weekly-stored-document-json-failure'
                 receipt['limits'] = (

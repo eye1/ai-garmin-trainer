@@ -28,7 +28,7 @@ import { validateSettings } from "../desktop/settings";
 import { weeklyCalendar } from "../../src/lib/weekly/calendar";
 import { simpleTableFixture, tableFixture } from "./table-fixture";
 import type { WeeklyRecord } from "../../src/lib/weekly/contracts";
-import { seedWeeklyKpis } from "./kpi-fixture";
+import { seedWeeklyComparison, seedWeeklyKpis } from "./kpi-fixture";
 
 export function seedTerrain(db: Database.Database) {
   const store = drizzle(db);
@@ -125,7 +125,7 @@ export function seed(
   tables = false,
   terrain = false,
   activityLabels = false,
-  weeklyKpis: boolean | "automatic" | "no-upcoming" = false,
+  weeklyKpis: boolean | "automatic" | "no-upcoming" | "comparison" = false,
 ): string {
   if (
     [llmDebug, tables, terrain, activityLabels, weeklyKpis].filter(Boolean)
@@ -250,7 +250,8 @@ export function seed(
     }
     if (terrain) seedTerrain(db);
     if (activityLabels) seedActivityLabels(db);
-    if (weeklyKpis)
+    if (weeklyKpis === "comparison") seedWeeklyComparison(db);
+    else if (weeklyKpis)
       seedWeeklyKpis(
         db,
         weeklyKpis === "automatic",
@@ -287,6 +288,7 @@ if (
         "--weekly-kpis",
         "--weekly-auto-points",
         "--weekly-kpis-no-upcoming",
+        "--weekly-kpi-comparison",
       ].includes(process.argv[4])
     )
   )
@@ -304,7 +306,9 @@ if (
       ? "automatic"
       : process.argv[4] === "--weekly-kpis-no-upcoming"
         ? "no-upcoming"
-        : process.argv[4] === "--weekly-kpis",
+        : process.argv[4] === "--weekly-kpi-comparison"
+          ? "comparison"
+          : process.argv[4] === "--weekly-kpis",
   );
   console.log(
     "Fresh synthetic current-schema Profile seed ready; no private inputs or credentials.",

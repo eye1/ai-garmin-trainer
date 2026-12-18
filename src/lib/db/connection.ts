@@ -41,6 +41,14 @@ function ensureActivityDetailColumns(db: Database.Database): void {
   );
 }
 
+export function openReadOnlyDatabase(): Database.Database {
+  return new Database(getOptionalEnv().DATABASE_PATH, {
+    readonly: true,
+    fileMustExist: true,
+    timeout: 750,
+  });
+}
+
 export function getDatabase(): Database.Database {
   if (database) return database;
   const env = getOptionalEnv();
