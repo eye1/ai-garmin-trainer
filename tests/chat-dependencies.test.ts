@@ -141,7 +141,7 @@ it.each([
   'type Store = import("@/lib/db/conversation-repository");',
   'import { prepareChatTurn } from "./composition";',
   'import { selectedModel } from "@/lib/ai/providers";',
-  'import type { UIMessage } from "ai";',
+  'import type { LanguageModel } from "ai";',
   'const database = import("@/lib/db/connection");',
   'const database = require("@/lib/db/connection");',
   'import db = require("@/lib/db/connection");',

@@ -62,7 +62,7 @@ class SummarySettingsTests(unittest.TestCase):
         path = '/api/cross-chat-summary'
         with patch.object(settings.http.client, 'HTTPConnection') as connect:
             for method, route, body in [
-                ('GET', '/api/chat', None),
+                ('GET', '/api/conversations', None),
                 ('POST', path, {'action': 'x'}),
             ]:
                 with self.assertRaisesRegex(ValueError, 'credential-free'):

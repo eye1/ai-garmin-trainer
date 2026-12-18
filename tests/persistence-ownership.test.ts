@@ -181,7 +181,7 @@ describe("persistence ownership compatibility", () => {
         .prepare("select status from semantic_memory where id = 'orphan'")
         .get(),
     ).toEqual({ status: "deleted" });
-    lifecycle.clearConversationHistory("other");
+    expect(lifecycle.deleteConversation("other")).toBe(true);
     expect(conversations.getConversation("other")).toBeNull();
   });
 

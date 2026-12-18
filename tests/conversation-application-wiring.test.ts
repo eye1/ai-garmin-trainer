@@ -50,7 +50,7 @@ it("preserves malformed creation defaults, duplicate IDs, blank IDs and date DTO
   expect((await list.json()).conversations).toHaveLength(1);
 });
 
-it("preserves page not-found, malformed rename, invalid-ID and history clear/recreate behavior", async () => {
+it("preserves page not-found, malformed rename, invalid-ID and conversation deletion behavior", async () => {
   const route = await import("@/app/api/conversations/[conversationId]/route");
   const missing = { params: { conversationId: "missing" } };
   expect(
@@ -68,12 +68,27 @@ it("preserves page not-found, malformed rename, invalid-ID and history clear/rec
   const invalid = { params: { conversationId: "bad/id" } };
   expect((await route.GET(request("{}"), invalid)).status).toBe(500);
   expect((await route.DELETE(request("{}"), invalid)).status).toBe(500);
-  const chat = await import("@/app/api/chat/route");
-  const url = "http://localhost/api/chat?conversationId=history";
-  expect((await chat.GET(new Request(url))).status).toBe(200);
-  expect(
-    await (await chat.DELETE(new Request(url, { method: "DELETE" }))).json(),
-  ).toEqual({ conversationId: "history", messages: [], cleared: true });
   const repository = await import("@/lib/db/conversation-repository");
-  expect(repository.getConversation("history")?.title).toBe("Trainer chat");
+  repository.appendChatMessage({
+    conversationId: "history",
+    role: "user",
+    content: "Authored history",
+  });
+  const history = { params: { conversationId: "history" } };
+  const url = "http://localhost/api/conversations/history";
+  const loaded = await route.GET(new Request(url), history);
+  expect(loaded.status).toBe(200);
+  expect(await loaded.json()).toMatchObject({
+    messages: [{ content: "Authored history" }],
+  });
+  const deleted = await route.DELETE(
+    new Request(url, { method: "DELETE" }),
+    history,
+  );
+  expect(deleted.status).toBe(200);
+  expect(await deleted.json()).toMatchObject({
+    conversationId: "history",
+    deleted: true,
+  });
+  expect(repository.getConversation("history")).toBeNull();
 });
