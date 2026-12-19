@@ -3,7 +3,7 @@
   "nodeVersion": "22.24.0",
   "nodeSource": "https://nodejs.org/dist/v22.24.0/",
   "nodeLicense": "MIT and bundled third-party notices (archive LICENSE)",
-  "tauri": "2.12.5",
+  "tauri": "2.13.1",
   "tauriLicense": "Apache-2.0 OR MIT",
   "targets": {
     "macos-arm64": {
