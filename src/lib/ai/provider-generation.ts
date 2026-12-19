@@ -37,6 +37,12 @@ function tokenUsage(
     details && typeof details === "object" && !Array.isArray(details)
       ? details
       : {};
+  const cached =
+    "cached_tokens" in inputDetails ? inputDetails.cached_tokens : undefined;
+  const cacheWrite =
+    "cache_write_tokens" in inputDetails
+      ? inputDetails.cache_write_tokens
+      : undefined;
   const inputTokens = count(
     raw
       ? responses
@@ -58,16 +64,16 @@ function tokenUsage(
   const cacheReadTokens = count(
     raw
       ? responses
-        ? inputDetails.cached_tokens
+        ? cached
         : chat
-          ? (raw.prompt_cache_hit_tokens ?? inputDetails.cached_tokens)
+          ? (raw.prompt_cache_hit_tokens ?? cached)
           : undefined
       : usage.inputTokenDetails?.cacheReadTokens,
   );
   const cacheWriteTokens = count(
     raw
       ? responses
-        ? inputDetails.cache_write_tokens
+        ? cacheWrite
         : undefined
       : usage.inputTokenDetails?.cacheWriteTokens,
   );
@@ -213,6 +219,10 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
       const policyBreakpoint = anthropicCache
         ? ANTHROPIC_CACHE_BREAKPOINT
         : OPENAI_CACHE_BREAKPOINT;
+      const openaiCacheOptions = {
+        systemMessageMode: "system",
+        promptCacheOptions: { mode: "explicit", ttl: "30m" },
+      } as const;
       const system =
         typeof request.system === "string"
           ? request.system
@@ -277,9 +287,7 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
                 openai: {
                   parallelToolCalls: true,
                   ...(hasImages ? { store: false } : {}),
-                  ...(openaiCache
-                    ? { promptCacheOptions: { mode: "explicit", ttl: "30m" } }
-                    : {}),
+                  ...(openaiCache ? openaiCacheOptions : {}),
                 },
                 deepseek: { parallelToolCalls: true },
               },
@@ -290,14 +298,7 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
                     providerOptions: {
                       openai: {
                         ...(hasImages ? { store: false } : {}),
-                        ...(openaiCache
-                          ? {
-                              promptCacheOptions: {
-                                mode: "explicit",
-                                ttl: "30m",
-                              },
-                            }
-                          : {}),
+                        ...(openaiCache ? openaiCacheOptions : {}),
                       },
                     },
                   }
