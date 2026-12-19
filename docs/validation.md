@@ -29,6 +29,8 @@ Checks never install/rewrite; missing tools fail. Keep actual Cargo/rustc/enviro
 
 `pages.yml` deploys only the static project site in `site/` (plus four existing README screenshots) on pushes to `main` that touch it or on manual dispatch. It runs no app build or Validate job, and `tests/ci-profiles.test.ts` pins its actions and permissions.
 
+The workflows use immutable action SHAs. The corresponding release tags are `checkout` v7.0.1, `setup-node` v7.2.0, `setup-python` v7.1.0, `upload-artifact` v7.0.2, `download-artifact` v8.0.2, `upload-pages-artifact` v5.0.1 and `Swatinem/rust-cache` v2.9.3. The Windows upload and download versions use the same artifact client generation; update and test the handoff together.
+
 ## Windows jobs
 
 [Windows](windows.md#on-demand-execution) owns the manual-only, non-required `windows.yml` release checks. Its parallel tests are shared with the [Windows nightly](#windows-tests-nightly). Per scenario host only [six masked synthetic images plus manifest](windows.md#installed-app-scenario-and-narrow-evidence-exception) get three-day upload; the run-scoped candidate hand-over keeps one day; default-off release export is separate. Automated evidence does not cover Windows 10, Windows on ARM as a target, trusted input/full chrome/default onboarding/real integration or source-CLI migration. [Release](release.md#dual-platform-candidate-and-publication-procedure) owns candidate qualification. With `release_export=true`, the [rendered disclosure preflight](release.md#rendered-disclosure-preflight) checks the cut's Windows notes and baseline/schema context before expensive preparation.
