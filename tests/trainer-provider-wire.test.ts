@@ -1,7 +1,96 @@
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { createDeepSeek } from "@ai-sdk/deepseek";
 import { createOpenAI } from "@ai-sdk/openai";
 import { expect, it, vi } from "vitest";
 import { createTrainerGeneration } from "../src/lib/ai/provider-generation";
 import { TRAINER_SYSTEM_PROMPT } from "../src/lib/ai/trainer-instructions";
+
+const authoredRequest = {
+  purpose: "planner",
+  system: { policy: TRAINER_SYSTEM_PROMPT, context: "Current data" },
+  prompt: "Authored query",
+} as const;
+
+it("retains the Anthropic cache breakpoint and decodes the authored reply", async () => {
+  const network = vi.fn(
+    async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({
+        id: "msg_authored",
+        type: "message",
+        role: "assistant",
+        model: "claude-sonnet-4-6",
+        content: [{ type: "text", text: "Authored answer" }],
+        stop_reason: "end_turn",
+        usage: { input_tokens: 100, output_tokens: 5 },
+      }),
+  );
+  const model = createAnthropic({
+    apiKey: "authored-not-a-credential",
+    fetch: network,
+  })("claude-sonnet-4-6");
+  const result = await createTrainerGeneration(model)(authoredRequest);
+  expect(result.text).toBe("Authored answer");
+  expect(network).toHaveBeenCalledTimes(1);
+  const body = JSON.parse(String(network.mock.calls[0][1]?.body));
+  expect(body.system).toEqual([
+    {
+      type: "text",
+      text: TRAINER_SYSTEM_PROMPT,
+      cache_control: { type: "ephemeral" },
+    },
+    { type: "text", text: "Current data" },
+  ]);
+});
+
+it("retains DeepSeek planner tool calls across the locked adapter", async () => {
+  const network = vi.fn(
+    async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      Response.json({
+        id: "authored",
+        object: "chat.completion",
+        created: 1,
+        model: "deepseek-chat",
+        choices: [
+          {
+            index: 0,
+            finish_reason: "tool_calls",
+            message: {
+              role: "assistant",
+              content: null,
+              tool_calls: [
+                {
+                  id: "call_authored",
+                  type: "function",
+                  function: {
+                    name: "getTrainingPlan",
+                    arguments: "{}",
+                  },
+                },
+              ],
+            },
+          },
+        ],
+        usage: { prompt_tokens: 100, completion_tokens: 5, total_tokens: 105 },
+      }),
+  );
+  const model = createDeepSeek({
+    apiKey: "authored-not-a-credential",
+    fetch: network,
+  }).chat("deepseek-chat");
+  const result = await createTrainerGeneration(model)(authoredRequest);
+  expect(result.toolCalls).toMatchObject([
+    { toolCallId: "call_authored", toolName: "getTrainingPlan", input: {} },
+  ]);
+  expect(network).toHaveBeenCalledTimes(1);
+  const body = JSON.parse(String(network.mock.calls[0][1]?.body));
+  expect(body.tool_choice).toBe("auto");
+  expect(body.tools).toContainEqual(
+    expect.objectContaining({
+      type: "function",
+      function: expect.objectContaining({ name: "getTrainingPlan" }),
+    }),
+  );
+});
 
 it.each([
   [

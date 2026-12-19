@@ -80,7 +80,7 @@ describe("economical CI profiles", () => {
     const pins = read("scripts/python-quality-requirements.txt")
       .trim()
       .split("\n");
-    expect(pins).toEqual(["ruff==0.17.5", "vulture==2.16"]);
+    expect(pins).toEqual(["ruff==0.17.8", "vulture==2.16"]);
     expect(read("ruff.toml")).toContain(
       `required-version = "${pins[0].split("==")[1]}"`,
     );
