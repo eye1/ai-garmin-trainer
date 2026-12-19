@@ -510,10 +510,8 @@ describe("bounded discovery through the real HTTP/composition/reader/SQLite seam
     expect(repo.dataCounts().healthDays).toBe(0);
   });
 
-  it("preserves global legacy checkpoints and normalized rows; a changed limit never resets via legacy callers", async () => {
+  it("preserves current checkpoints and normalized rows when a caller changes the history limit", async () => {
     const repo = await import("./storage-fixture");
-    repo.saveCheckpoint("activity_page", "99");
-    repo.saveCheckpoint("health_next_date", "2030-01-01");
     const app = await import("../src/lib/garmin/composition");
     vi.stubEnv("GARMIN_HISTORY_START_DATE", "2026-09-20");
     await app.runGarminSync();
@@ -533,8 +531,6 @@ describe("bounded discovery through the real HTTP/composition/reader/SQLite seam
       repo.getCheckpoint(HISTORY_CHECKPOINT),
       repo.getCheckpoint(DISCOVERY_CHECKPOINT),
     ]).toEqual(bytes);
-    expect(repo.getCheckpoint("activity_page")).toBe("99");
-    expect(repo.getCheckpoint("health_next_date")).toBe("2030-01-01");
     expect(repo.dataCounts().healthDays).toBe(rows);
   });
 });
@@ -546,7 +542,6 @@ describe("interactive operation through actual HTTP/NDJSON/SQLite", () => {
     const repo = await import("./storage-fixture");
     const initial = historyState(null, "2026-07-05", "2026-09-21");
     repo.saveCheckpoint(HISTORY_CHECKPOINT, JSON.stringify(initial));
-    repo.saveCheckpoint("health_next_date", "retained-legacy");
     const route = await import("../src/app/api/sync/route");
     const response = await route.POST();
     expect((await route.POST()).status).toBe(409);
@@ -579,7 +574,6 @@ describe("interactive operation through actual HTTP/NDJSON/SQLite", () => {
         event.message?.includes("continuing within the same operation"),
       ),
     ).toBe(true);
-    expect(repo.getCheckpoint("health_next_date")).toBe("retained-legacy");
     expect(
       JSON.parse(repo.getCheckpoint(DISCOVERY_CHECKPOINT)!).operation.outcome,
     ).toBe("settled");

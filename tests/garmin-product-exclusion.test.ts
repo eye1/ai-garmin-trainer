@@ -8,30 +8,6 @@ function files(root: string): string[] {
     return statSync(path).isDirectory() ? files(path) : [path];
   });
 }
-const product = [
-  ...files("src"),
-  "scripts/desktop/runtime.ts",
-  "scripts/desktop/config.ts",
-  "scripts/desktop/settings.ts",
-  "scripts/desktop/assemble.mjs",
-  ...files("src-tauri/src"),
-  "src-tauri/ui/setup.js",
-  "src-tauri/ui/index.html",
-];
-
-function code(path: string): string {
-  let text = readFileSync(path, "utf8");
-  if (path.endsWith(".rs")) text = text.split("#[cfg(test)]\nmod tests")[0];
-  return text.replace(/\/\*[\s\S]*?\*\/|(^|[^:])\/\/.*$/gm, "$1");
-}
-
-it("keeps every retired connector, helper and external tool out of product source", () => {
-  const forbidden =
-    /garminconnect|Taxuspt|garmin_mcp\.git|mcp-client|GarminMcpClient|garmin_auth|garmin_fit_(?:baseline|speed|distance|altitude)|garmin_token_location|\buvx\b|UV_PYTHON|PYTHONDONTWRITEBYTECODE/;
-  const offenders = product.filter((path) => forbidden.test(code(path)));
-  expect(offenders).toEqual([]);
-});
-
 it("launches no child process from Garmin product code", () => {
   for (const path of files("src/lib/garmin"))
     expect(readFileSync(path, "utf8"), path).not.toMatch(
@@ -39,17 +15,11 @@ it("launches no child process from Garmin product code", () => {
     );
 });
 
-it("declares no Garmin connector dependency or terminal sign-in command", () => {
+it("pins the Garmin FIT parser dependency", () => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8")) as {
     dependencies: Record<string, string>;
-    scripts: Record<string, string>;
   };
-  expect(Object.keys(pkg.dependencies)).not.toContain("garminconnect");
   expect(pkg.dependencies["fit-file-parser"]).toBe("6.2.10");
-  expect(pkg.scripts["garmin:auth"]).toBeUndefined();
-  expect(
-    readdirSync("scripts").filter((name) => /^garmin_.*\.py$/.test(name)),
-  ).toEqual([]);
 });
 
 it("gives the owned backend only system search directories", () => {

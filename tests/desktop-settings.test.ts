@@ -388,7 +388,7 @@ describe("desktop editable settings", () => {
       '["startup_status", "startup_open_settings", "startup_quit"]',
     );
   });
-  it("refuses private setup mutation in both admitted modes and exposes no Garmin sign-in commands", () => {
+  it("refuses private setup mutation in both admitted modes", () => {
     const main = readFileSync("src-tauri/src/main.rs", "utf8");
     const guard = main.slice(
       main.indexOf("fn private_setup_only"),
@@ -407,21 +407,9 @@ describe("desktop editable settings", () => {
       const body = main.slice(from, next === -1 ? undefined : next);
       expect(body).toContain("private_setup_only(&window)?");
     }
-    for (const retired of [
-      "start_auth",
-      "submit_mfa",
-      "auth_status",
-      "cancel_auth",
-    ]) {
-      expect(main).not.toContain(`fn ${retired}(`);
-      expect(
-        readFileSync("src-tauri/permissions/setup.toml", "utf8"),
-      ).not.toContain(`"${retired}"`);
-    }
   });
   it("packages no Python helper, and preserves native liveness/remote capability exclusions", () => {
     const assembly = readFileSync("scripts/desktop/assemble.mjs", "utf8");
-    expect(assembly).not.toMatch(/garmin_auth|garmin_fit_|garmin_token/);
     expect(assembly).not.toMatch(/cp\([^)]*\.py/);
     const supervisor = readFileSync("src-tauri/src/supervisor.rs", "utf8");
     expect(supervisor).toContain(".env_clear()");

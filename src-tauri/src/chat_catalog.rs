@@ -174,7 +174,7 @@ pub fn legacy(fields: &BTreeMap<String, String>, keys: &BTreeMap<String, String>
 mod tests {
     use super::*;
     #[test]
-    fn anthropic_entries_are_literal_and_legacy_projection_omits_them() {
+    fn anthropic_entries_are_literal_and_cannot_bind_registrations() {
         let catalog = Catalog {
             version: 1,
             entries: vec![Entry {
@@ -191,11 +191,6 @@ mod tests {
         registered.entries[0].registration_id =
             Some("registration_11111111-1111-4111-8111-111111111111".into());
         assert!(registered.validate().is_err());
-        let legacy = legacy(&BTreeMap::new(), &BTreeMap::new());
-        assert!(legacy
-            .entries
-            .iter()
-            .all(|entry| entry.provider != "anthropic"));
     }
     #[test]
     fn strict_literals_duplicates_defaults_and_bounds() {

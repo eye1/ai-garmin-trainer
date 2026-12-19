@@ -22,21 +22,6 @@ const storedDownload = {
 };
 
 describe("local daily-health freshness compatibility", () => {
-  it("parses stored MCP-era download and legacy entries without recomputing finality", () => {
-    process.env.TZ = "Europe/Prague";
-    const state = {
-      version: 1,
-      startDate: "2026-03-20",
-      days: { "2026-03-28": storedDownload },
-      profileDay: null,
-      ftpDay: null,
-      fitActivity: null,
-    };
-    expect(
-      latestFreshness(JSON.stringify(state), [], "2026-03-29", null),
-    ).toEqual(state);
-  });
-
   it("rejects corrupt stored download entries and keeps the saved state unchanged", () => {
     const state = {
       version: 1,

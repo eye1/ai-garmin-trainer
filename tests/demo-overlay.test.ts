@@ -540,13 +540,6 @@ describe("overlay refusals name the overlay file and field", () => {
       ).message,
     ).toMatch(/does not exist/);
   });
-
-  it("refuses the retired memory overlay key and names the file", () => {
-    const file = overlay({ ...base, memory: {} });
-    const error = refusal(() => readOverlays([{ file }]));
-    expect(error.file).toBe(file);
-    expect(error.message).toMatch(/unknown key "memory"/);
-  });
 });
 
 describe("overlay chat turns", () => {

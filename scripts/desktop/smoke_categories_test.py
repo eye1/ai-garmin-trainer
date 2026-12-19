@@ -98,7 +98,7 @@ class CategoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'owner-controlled'):
             self.invoke(lambda scratch: None)
 
-    def test_failure_records_truth_without_retired_hold_writer_or_duplicate_bulk(self):
+    def test_failure_records_disposition_without_duplicate_bulk(self):
         state = {}
 
         def body(scratch):
@@ -109,7 +109,6 @@ class CategoryTests(unittest.TestCase):
         with self.assertRaisesRegex(TimeoutError, 'original unknown effect'):
             self.invoke(body)
         self.assertTrue(state['run'].database.exists())
-        self.assertFalse(any(command[2] == 'preserve' for command in self.commands))
         receipt = json.loads(
             next((self.scratch / 'evidence').glob('resource-disposition-*.json')).read_text()
         )

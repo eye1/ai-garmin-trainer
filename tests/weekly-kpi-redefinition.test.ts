@@ -299,35 +299,6 @@ describe("incident regression: redefining an assessed, unreviewed previous week"
   });
 });
 
-describe("track identity", () => {
-  it("keeps a legacy [kind, unit, meaning] signature readable: meaning edits pass, kind/unit changes refuse, rows stay unrewritten", () => {
-    const store = createWeeklyStore(() => db);
-    const row = () =>
-      db
-        .prepare(
-          "select signature from weekly_kpi_track where concept_id='long-outing' and track_key='time'",
-        )
-        .get();
-    const before = row();
-    store.registerTrack(
-      "long-outing",
-      "time",
-      JSON.stringify(["numeric", "min", UNGATED]),
-    );
-    expect(row()).toEqual(before);
-    for (const changed of [
-      ["numeric", "km", GATED],
-      ["qualifying", "min", GATED],
-    ])
-      expect(
-        rejection(() =>
-          store.registerTrack("long-outing", "time", JSON.stringify(changed)),
-        ).code,
-      ).toBe("incompatible_kpi_track_identity");
-    expect(row()).toEqual(before);
-  });
-});
-
 describe("previous-week recipes", () => {
   it("refuses a previous week without a saved original", async () => {
     db.prepare("delete from weekly_kpi where week_start=?").run(previous);

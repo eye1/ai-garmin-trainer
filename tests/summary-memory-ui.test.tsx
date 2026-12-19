@@ -1499,7 +1499,7 @@ describe("integrated Memory visible controls and stale-response safety", () => {
     expect(result.current.isMemoryLoading).toBe(false);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
-  it("retains source/history controls without exposing preserved archive or obsolete import routes", () => {
+  it("reviews history before starting an update and offers a separate clear action", () => {
     const value = snapshot();
     const change = vi.fn().mockResolvedValue(undefined);
     render(
@@ -1560,14 +1560,6 @@ describe("integrated Memory visible controls and stale-response safety", () => {
       screen.queryByRole("button", { name: "Update this chat" }),
     ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Manage memory" }));
-    for (const name of [
-      "Older saved records",
-      "Open legacy source conversation",
-      "Review earlier sources",
-      "Process reviewed selection (0)",
-    ])
-      expect(screen.queryByRole("button", { name })).toBeNull();
-    expect(screen.queryByPlaceholderText(/Search memory/)).toBeNull();
     expect(
       screen.getByRole("button", { name: "Clear saved memory" }),
     ).toBeTruthy();

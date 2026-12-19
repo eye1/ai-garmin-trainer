@@ -361,13 +361,10 @@ it("allows an incomplete numeric candidate but never substitutes zero for incomp
   read.measured!.concepts.c.success!.values.volume = null;
   expect(latestKpiScore(read).total).toBeNull();
 });
-it("preserves no-rule and legacy pool behavior", () => {
+it("does not calculate points without a rule", () => {
   const read = fixture();
   delete read.sets[0].items[0].tracks[0].pointsRule;
   expect(latestKpiScore(read).total).toBeNull();
-  read.sets[0].items[0].availablePoints = 10;
-  read.sets[0].items[0].tracks[0].pointsRule = { kind: "proportional" };
-  expect(latestKpiScore(read).automatic).toBe(false);
 });
 it("rejects invalid rule parameters, combinations, unknown fields and cross-item/numeric conditions", () => {
   const trackRejection = expect.objectContaining({

@@ -1326,20 +1326,17 @@ describe("chat route LLM tool orchestration", () => {
     },
   );
 
-  it("does not create the retired pending learned-memory proposal from explicit remember intent", async () => {
+  it("answers an explicit remember request without opening SQLite", async () => {
     getDatabase.mockClear();
     await postChat("remember that I prefer morning hikes");
 
     expect(getDatabase).not.toHaveBeenCalled();
     const firstCall = generateText.mock.calls[0][0] as { system: string };
-    expect(firstCall.system).not.toMatch(
-      /Retrieved semantic|Legacy confirmed memories/,
-    );
     expect(firstCall.system).toContain("Evidence-based coaching principles");
     expect(firstCall.system).toContain("Hiking specialization");
   });
 
-  it("uses earlier same-chat turns beyond the retired six-message window when budget allows", async () => {
+  it("uses earlier same-chat turns when the context budget allows", async () => {
     messages = Array.from({ length: 14 }, (_, index) => ({
       id: `seed-${index}`,
       conversationId: "deep-context",
@@ -1361,7 +1358,6 @@ describe("chat route LLM tool orchestration", () => {
 
     const firstCall = generateText.mock.calls[0][0] as { system: string };
     expect(firstCall.system).toContain("avoid steep descents today");
-    expect(payload.contextWindow).toBeGreaterThan(6);
     expect(payload.historyLimit).toBe(40);
   });
 

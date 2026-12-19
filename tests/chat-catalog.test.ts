@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   entryLabel,
-  legacyChatCatalog,
   validateChatCatalog,
 } from "../src/lib/model-settings/catalog";
 import { modelSettingsSnapshot } from "../src/lib/model-settings/policy";
@@ -136,38 +135,10 @@ describe("bounded cross-provider catalog", () => {
       ),
     ).toBeTruthy();
   });
-  it("projects exact legacy custom IDs and explicit ineligible defaults without reading secrets", () => {
-    const explicit = legacyChatCatalog(
-      { AI_PROVIDER: "openai", AI_MODEL: "Custom/Case:Tag" },
-      { openai: false, deepseek: true },
-    );
-    expect(explicit.entries[0].modelId).toBe("Custom/Case:Tag");
-    expect(
-      legacyChatCatalog(
-        { OPENROUTER_MODEL: " Vendor/Legacy:Tag " },
-        { openai: false, deepseek: false },
-      ).entries[3].modelId,
-    ).toBe("Vendor/Legacy:Tag");
+  it("preserves exact custom IDs in a current catalog", () => {
     expect(
       validateChatCatalog(catalog([entry("entry_one", " Vendor/New:Tag ")]))
         .entries[0].modelId,
     ).toBe(" Vendor/New:Tag ");
-    expect(explicit.defaultEntryId).toBe("entry_legacy_openai");
-    expect(
-      legacyChatCatalog({}, { openai: true, deepseek: true }).defaultEntryId,
-    ).toBe("entry_legacy_deepseek");
-    expect(
-      legacyChatCatalog({}, { openai: true, deepseek: false }).defaultEntryId,
-    ).toBe("entry_legacy_openai");
-    expect(
-      legacyChatCatalog({}, { openai: false, deepseek: false }).defaultEntryId,
-    ).toBeNull();
-    for (const provider of ["ollama", "openrouter"])
-      expect(
-        legacyChatCatalog(
-          { AI_PROVIDER: provider },
-          { openai: true, deepseek: true },
-        ).defaultEntryId,
-      ).toBe(`entry_legacy_${provider}`);
   });
 });

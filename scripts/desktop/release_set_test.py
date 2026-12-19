@@ -84,10 +84,8 @@ class ReleaseSetTests(unittest.TestCase):
         self.assertNotIn(str(self.root), json.dumps(value))
         release_set.validate(value)
 
-    def test_single_platform_and_legacy_macos_records_remain_valid(self):
-        legacy = write_platform(self.root / 'legacy', 'macos-arm64', legacy=True)
-        value, _ = release_set.build([legacy], NOTES)
-        self.assertEqual(value['platforms'], ['macos-arm64'])
+    def test_single_platform_records_remain_valid(self):
+        self.assertEqual(release_set.build([self.mac], NOTES)[0]['platforms'], ['macos-arm64'])
         self.assertEqual(release_set.build([self.win], NOTES)[0]['platforms'], ['windows-x64'])
 
     def test_immutable_former_name_assets_remain_readable_without_relabelling(self):
