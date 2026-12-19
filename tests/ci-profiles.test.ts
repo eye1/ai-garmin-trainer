@@ -90,7 +90,7 @@ describe("economical CI profiles", () => {
       expect(yaml).toContain('python-version: "3.12"');
       expect(yaml).toContain("RUSTUP_TOOLCHAIN: 1.98.0");
       expect(yaml).toContain(
-        "actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+        "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
       );
       expect(yaml).toContain(
         "python3 -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --no-deps -r scripts/python-quality-requirements.txt",
@@ -168,7 +168,7 @@ describe("economical CI profiles", () => {
     expect(gate).toContain("runs-on: ubuntu-24.04");
     expect(gate).toContain("actions: read");
     expect(gate).toContain(
-      "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+      "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
     );
     expect(gate).toContain("persist-credentials: false");
     expect(gate).toContain('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"');
