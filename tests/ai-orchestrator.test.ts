@@ -622,16 +622,16 @@ describe("trainer orchestrator fail-closed policy", async () => {
     );
   });
 
-  it("rejects removed fixed-analysis tools and malformed generic inputs", async () => {
+  it("rejects unknown tools and malformed inputs", async () => {
     generateText.mockResolvedValueOnce({
-      toolCalls: [{ toolName: "rankActivities", input: {} }],
+      toolCalls: [{ toolName: "unregisteredTool", input: {} }],
     });
-    const removed = await orchestrateTrainerChat({
+    const unknown = await orchestrateTrainerChat({
       model: "mock",
       system: "system",
       userRequest: "rank my activities",
     });
-    expect(removed.toolSteps[0]).toMatchObject({
+    expect(unknown.toolSteps[0]).toMatchObject({
       tool: "providerToolSelection",
       reason: "unknown_tool",
     });

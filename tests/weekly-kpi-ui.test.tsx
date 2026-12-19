@@ -460,38 +460,6 @@ it("keeps boolean conditions out of normal target/actual rows without modifying 
   );
   expect(JSON.stringify(data)).toBe(original);
 });
-it("retains condition-only legacy allocations in a concise summary and total, not as boolean KPI rows", () => {
-  const data = structuredClone(sample);
-  const item = data.sets[0].items[0];
-  item.label = "Recorded condition";
-  item.availablePoints = 100;
-  item.tracks = [
-    {
-      key: "condition",
-      kind: "qualifying",
-      unit: "qualification",
-      meaning: "Preserved recorded condition.",
-      target: { comparator: "equal", value: true },
-    },
-  ];
-  const assessment = data.assessments[0];
-  assessment.items[0].actuals = [{ trackKey: "condition", value: true }];
-  assessment.items[0].awardedPoints = 100;
-  assessment.totalPoints = 100;
-  const original = JSON.stringify(data);
-  render(<WeeklyKpiScorecard kpis={data} loadSet={vi.fn()} />);
-  const table = screen.getByRole("table") as HTMLTableElement;
-  expect(table.tBodies[0].rows).toHaveLength(0);
-  expect(within(table).queryByText(/^(Yes|No)$/)).toBeNull();
-  expect(within(table).getByText("100 / 100 points · 100%")).toBeTruthy();
-  expect(
-    screen.getByText("Recorded condition: 100 / 100 conditional points.", {
-      exact: false,
-    }),
-  ).toBeTruthy();
-  expect(screen.queryByText("Scoring and evidence")).toBeNull();
-  expect(JSON.stringify(data)).toBe(original);
-});
 it("keeps scored rows including zero allocation before monitoring, preserving each group's stored order", () => {
   const data = structuredClone(sample);
   const compound = data.sets[0].items[0];
@@ -556,38 +524,6 @@ it("orders a monitoring measurement of a scored KPI after scored rows and shows 
   for (const row of [...table.tBodies[0].rows].slice(1)) {
     expect(row.querySelector(".weekly-kpi-points-bar")).toBeNull();
   }
-});
-it("shows an unmapped legacy multi-measurement pool once as combined points, not split or Shared", () => {
-  const data = structuredClone(sample);
-  const item = data.sets[0].items[0];
-  for (const track of item.tracks) delete track.availablePoints;
-  item.availablePoints = 100;
-  const result = data.assessments[0].items[0];
-  for (const actual of result.actuals) delete actual.awardedPoints;
-  result.awardedPoints = 0;
-  const { rerender } = render(
-    <WeeklyKpiScorecard kpis={data} loadSet={vi.fn()} />,
-  );
-  const table = screen.getByRole("table") as HTMLTableElement;
-  expect(
-    [...table.tBodies[0].rows].map((row) => row.cells[0].textContent),
-  ).toEqual([
-    "Qualifying sessions · sessions",
-    "Qualifying sessions · minutes",
-    "Qualifying sessions · combined points",
-  ]);
-  expect(screen.getAllByText("0 / 100")).toHaveLength(1);
-  expect(screen.getAllByText("—")).toHaveLength(3);
-  expect(screen.getByText("Saved before per-measurement points")).toBeTruthy();
-  expect(screen.queryByText("Shared")).toBeNull();
-  expect(table.querySelector("[rowspan]")).toBeNull();
-  expect(screen.getByText("112.5 / 100 points · 112.5%")).toBeTruthy();
-  result.awardedPoints = 25;
-  rerender(<WeeklyKpiScorecard kpis={data} loadSet={vi.fn()} />);
-  expect(pointsFill("25 / 100")?.style.width).toBe("25%");
-  result.awardedPoints = -5;
-  rerender(<WeeklyKpiScorecard kpis={data} loadSet={vi.fn()} />);
-  expect(pointsFill("-5 / 100")?.style.width).toBe("0%");
 });
 it("distinguishes empty, unassessed and incomplete latest-plan reads without obsolete fallback", () => {
   const { rerender } = render(

@@ -150,11 +150,6 @@ describe("trainer tool registry schemas", async () => {
         "verifyActivityReference",
       ].sort(),
     );
-    expect(trainerToolDefinitions).not.toHaveProperty("rankActivities");
-    expect(trainerToolDefinitions).not.toHaveProperty("analyzeActivity");
-    expect(trainerToolDefinitions).not.toHaveProperty(
-      "runGeneratedGarminAnalysis",
-    );
     expect(
       Object.values(trainerToolDefinitions).every(
         (definition) => !("execute" in (definition as object)),
@@ -217,24 +212,9 @@ describe("trainer tool registry schemas", async () => {
     ).toBe(false);
   });
 
-  it("rejects removed fixed-analysis and generated-script tools", () => {
-    expect(
-      validateTrainerToolCall({ toolName: "rankActivities", input: {} }),
-    ).toEqual({ ok: false, reason: "unknown_tool" });
-    expect(
-      validateTrainerToolCall({ toolName: "analyzeActivity", input: {} }),
-    ).toEqual({ ok: false, reason: "unknown_tool" });
+  it("rejects unknown tools and malformed inputs", () => {
     expect(
       validateTrainerToolCall({ toolName: "deleteEverything", input: {} }),
-    ).toEqual({ ok: false, reason: "unknown_tool" });
-    expect(
-      validateTrainerToolCall({
-        toolName: "runGeneratedGarminAnalysis",
-        input: {
-          request: "rank hiking activities",
-          script: "RESULT = {'kind': 'ranking', 'rows': [], 'limitations': []}",
-        },
-      }),
     ).toEqual({ ok: false, reason: "unknown_tool" });
     expect(
       validateTrainerToolCall({

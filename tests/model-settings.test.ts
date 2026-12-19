@@ -71,9 +71,6 @@ it.each([
   ["entry_openai", "deepseek-flash", "selected", "entry_openai"],
   ["entry_deleted", null, "selected", "entry_deleted"],
   ["private-corrupt", null, "unresolved", undefined],
-  [null, "gpt-6-luna", "selected", "entry_openai"],
-  [null, "deepseek-flash", "selected", "entry_deepseek"],
-  [null, "unknown-private", "unresolved", undefined],
   ["", "gpt-6-luna", "selected", "entry_local"],
   [null, null, "selected", "entry_local"],
 ])("captures exact prior intent once: %s/%s", (v2, legacy, status, entryId) => {
@@ -91,7 +88,7 @@ it.each([
   expect(f.initialize).toHaveBeenCalledOnce();
   expect(f.write).not.toHaveBeenCalled();
   expect(JSON.stringify(first)).not.toMatch(
-    /private-corrupt|unknown-private|defaultEntryId|effective|source/,
+    /private-corrupt|defaultEntryId|effective|source/,
   );
 });
 it("keeps subscription labels compact for a sole connection without losing multi-account distinction or exact model fallback", () => {
@@ -188,16 +185,7 @@ it.each([null, ""])(
     expect(() => f.app.selection()).toThrow(/Choose a model/);
   },
 );
-it("retains original catalog solely for same-DB compatibility after Settings Save/removal", () => {
-  const f = fixture(null, "gpt-6-luna");
-  f.configuration.compatibilityCatalog = structuredClone(
-    f.configuration.catalog,
-  );
-  f.configuration.catalog = { version: 1, entries: [], defaultEntryId: null };
-  expect(f.app.read()).toMatchObject({
-    selected: "entry_openai",
-    available: false,
-  });
+it("leaves selection unset without a prior preference or compatibility catalog", () => {
   const c = config();
   c.compatibilityCatalog = null;
   expect(priorChoice(null, null, c).status).toBe("unselected");

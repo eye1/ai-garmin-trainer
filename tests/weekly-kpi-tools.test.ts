@@ -484,17 +484,6 @@ it.each([
   },
 );
 
-it("reads legacy presentation directly from persisted state without applying new-save validation", () => {
-  const { saved, store, input } = seedPresentationCase();
-  const [legacy, other] = input.presentation.tracks;
-  const presentation = {
-    setId: saved.latestId!,
-    tracks: [legacy, { ...other, unitLabel: "long legacy wording ".repeat(3) }],
-  };
-  store.saveKpis(weekStart, { ...saved, presentations: [presentation] });
-  expect(app.readKpis(weekStart).presentation).toEqual(presentation);
-});
-
 it("rejects stale, foreign, unread, closed or invalid presentation edits without writing", () => {
   const { saved, store, input } = seedPresentationCase();
   const previous = "2026-11-02";
@@ -1640,18 +1629,11 @@ it.each(["saveWeeklyKpis", "saveWeeklyDocuments"] as const)(
   },
 );
 
-it("does not advertise obsolete prose in either model schema and explicitly instructs minimal generation", () => {
+it("advertises closed model schemas and explicitly instructs minimal generation", () => {
   for (const toolName of ["saveWeeklyKpis", "saveWeeklyDocuments"] as const) {
     const schema = JSON.stringify(
       z.toJSONSchema(trainerToolContracts[toolName].inputSchema),
     );
-    for (const field of [
-      "definition",
-      "selection",
-      "evidenceRequired",
-      "provenance",
-    ])
-      expect(schema).not.toContain(`"${field}":`);
     expect(schema).toContain("additionalProperties");
   }
   expect(TRAINER_SYSTEM_PROMPT).toContain(

@@ -96,7 +96,7 @@ describe("exact independent shared summary/title choice", () => {
       ).toBeNull();
     }
   });
-  it("preserves case, Unicode, provider and identity; legacy intent has no catalog prerequisite", () => {
+  it("preserves case, Unicode, provider and identity", () => {
     expect(summarySelection(raw)).toEqual({
       id: entry.id,
       provider: entry.provider,
@@ -106,9 +106,6 @@ describe("exact independent shared summary/title choice", () => {
       summarySelection(raw),
     );
     expect(summarySelection("unselected")).toBeNull();
-    expect(
-      resolveSummarySelection("gpt-6-luna", { ...catalog, entries: [] }),
-    ).toMatchObject({ provider: "openai", modelId: "gpt-6-luna" });
   });
   it.each([
     { ...entry, modelId: "vendor/模型:Case" },

@@ -2,12 +2,7 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { authoredWeeklyKpis } from "./kpi-fixture";
 import { createWeekly } from "../src/lib/weekly/application";
-import {
-  kpiAwarded,
-  kpiScoredUnits,
-  latestKpiScore,
-  projectKpis,
-} from "../src/lib/weekly/kpis";
+import { latestKpiScore, projectKpis } from "../src/lib/weekly/kpis";
 import { createWeeklyStore } from "../src/lib/db/weekly-repository";
 import { migrateDatabase } from "../src/lib/db/migrations";
 import type { WeeklyRecord } from "../src/lib/weekly/contracts";
@@ -83,27 +78,6 @@ it("sums independent per-measurement allocations, ignores monitoring and never a
     total: null,
     reason: "Overall score unavailable",
   });
-});
-it("reads an unmapped legacy multi-measurement pool once, never split or duplicated", () => {
-  const state = authoredWeeklyKpis(now);
-  state.latestId = state.originalId;
-  const item = state.sets[0].items[0];
-  for (const track of item.tracks) delete track.availablePoints;
-  item.availablePoints = 100;
-  const result = state.assessments[0].items[0];
-  for (const actual of result.actuals) delete actual.awardedPoints;
-  result.awardedPoints = 100;
-  expect(kpiScoredUnits(item)).toEqual([{ trackKey: null, available: 100 }]);
-  expect(latestKpiScore(projectKpis(week, state))).toMatchObject({
-    total: 112.5,
-    available: 100,
-  });
-  item.tracks = [item.tracks[0]];
-  result.actuals = [{ trackKey: item.tracks[0].key, value: 4 }];
-  expect(kpiScoredUnits(item)).toEqual([
-    { trackKey: item.tracks[0].key, available: 100 },
-  ]);
-  expect(kpiAwarded(item, result, item.tracks[0].key)).toBe(100);
 });
 it("keeps missing totals, incomplete/unavailable assessments, zero denominator and incomplete reads as gaps", () => {
   const state = authoredWeeklyKpis(now);

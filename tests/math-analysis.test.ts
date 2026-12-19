@@ -237,7 +237,7 @@ describe("bounded Garmin math analysis", () => {
     },
   );
 
-  it("rejects unsafe formulas, unknown columns, missing handles, non-finite math, and removed rubric operations", () => {
+  it("rejects unknown columns, missing handles, non-finite math, and unsupported operations", () => {
     expect(
       runMathAnalysis({
         inputResult: "missing",
@@ -265,7 +265,7 @@ describe("bounded Garmin math analysis", () => {
     expect(
       runMathAnalysis({
         inputResult: "activity_rows",
-        operation: "sportNormalizedDemand" as never,
+        operation: "unregisteredOperation" as never,
         rowsByResult: rowsByResult(rows),
       }),
     ).toMatchObject({ status: "rejected", reason: "unsupported_operation" });

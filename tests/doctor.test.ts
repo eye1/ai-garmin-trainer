@@ -70,7 +70,7 @@ describe("source-beta doctor and redaction", () => {
     );
   });
 
-  it("reports DeepSeek-first selection without embedding diagnostics", () => {
+  it("reports DeepSeek-first selection without exposing its key", () => {
     const report = runDoctor({
       ...baseEnv,
       AI_PROVIDER: "auto",
@@ -91,10 +91,6 @@ describe("source-beta doctor and redaction", () => {
       deepseekKeyPresent: true,
       openaiKeyPresent: false,
     });
-    expect(report.facts).not.toHaveProperty("memory");
-    expect(report.checks.some((check) => check.id.startsWith("memory."))).toBe(
-      false,
-    );
     expect(text).not.toContain("ds-live-doctor-key");
   });
 

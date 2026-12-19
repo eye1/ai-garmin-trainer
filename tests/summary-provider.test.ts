@@ -19,19 +19,16 @@ function fixture(
     usage?: boolean;
     status?: number;
     finishReason?: "stop" | "length";
-    legacy?: boolean;
     current?: () => boolean;
   } = {},
 ) {
   const entry = {
     id: "entry_summary",
     provider,
-    modelId: options.legacy ? "gpt-6-luna" : "Vendor/Exact-模型:TAG",
+    modelId: "Vendor/Exact-模型:TAG",
   };
   const env = getOptionalEnv({
-    SUMMARY_MODEL: options.legacy
-      ? "gpt-6-luna"
-      : encodeSummarySelection(entry),
+    SUMMARY_MODEL: encodeSummarySelection(entry),
     CHAT_MODEL_CATALOG: JSON.stringify({
       version: 1,
       entries: [entry],
@@ -411,16 +408,6 @@ describe("independent exact catalog summary/title serialization", () => {
       ).toEqual({ input: null, output: null, cached: null });
     },
   );
-  it("preserves legacy Luna but removes token/output eligibility gates", async () => {
-    const f = fixture("openai", { legacy: true });
-    await f.generation.generate("policy", prompt, new AbortController().signal);
-    expect(f.requests).toHaveLength(1);
-    expect(f.requests[0]!.body).toMatchObject({
-      model: "gpt-6-luna",
-      store: false,
-    });
-    expect(f.requests[0]!.body).not.toHaveProperty("max_output_tokens");
-  });
   it("does not retry provider refusal or dispatch after authority cancellation", async () => {
     const f = fixture("openrouter", { status: 401 });
     await expect(

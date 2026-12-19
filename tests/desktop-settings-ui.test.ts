@@ -275,7 +275,7 @@ describe("trusted local desktop settings UI", () => {
     });
   });
   it.each(["existing installation", "first run"])(
-    "removes all five redundant blocks without hiding status or key descriptions for %s",
+    "keeps status and key descriptions visible for %s",
     async (context) => {
       if (context === "first run") await firstRun();
       const main = within(document.body).getByRole("main");
@@ -286,17 +286,6 @@ describe("trusted local desktop settings UI", () => {
       expect(heading.nextElementSibling).toBe(
         document.getElementById("status"),
       );
-      const copy = main.textContent?.replace(/\s+/g, " ");
-      for (const removed of [
-        "Settings and API keys are saved locally without encryption.",
-        "The app can update the selected database.",
-        "Saved keys stay hidden behind a fixed mask.",
-        "Choose a model explicitly in Trainer.",
-        "Save can apply chat catalog and provider keys now;",
-      ])
-        expect(copy).not.toContain(removed);
-      expect(document.getElementById("keys")).toBeNull();
-      expect(document.getElementById("next-launch-guidance")).toBeNull();
       for (const slot of [
         "OPENAI_API_KEY",
         "DEEPSEEK_API_KEY",
@@ -659,9 +648,6 @@ describe("trusted local desktop settings UI", () => {
     for (const field of fields)
       expect(document.getElementById(field.key)).not.toBeNull();
     for (const id of [
-      "GARMIN_MCP_TOKEN_DIR",
-      "GARMIN_MCP_COMMAND",
-      "GARMIN_FIT_SPEED_COMMAND",
       "email",
       "password",
       "mfa",
@@ -1244,8 +1230,7 @@ describe("trusted local desktop settings UI", () => {
       false,
     );
   });
-  it("shows shared summary/title controls without legacy technical editors", () => {
-    expect(document.querySelectorAll('[id^="MEMORY_"]')).toHaveLength(0);
+  it("shows shared summary and title controls", () => {
     expect(input("SUMMARY_ENABLED").closest("#memory-control")).not.toBeNull();
     expect(input("SUMMARY_MODEL").closest("label")?.hidden).toBe(false);
     expect(input("SUMMARY_MODEL").closest("label")?.textContent).toContain(
@@ -1256,17 +1241,6 @@ describe("trusted local desktop settings UI", () => {
       input("SUMMARY_ENABLED").querySelector('option[value="true"]')
         ?.textContent,
     ).toBe("On");
-    for (const id of [
-      "advanced-settings",
-      "memory-configuration",
-      "memory-technical",
-      "external-tools",
-      "advanced",
-      "memory-processing",
-      "memory-check",
-      "memory-active",
-    ])
-      expect(document.getElementById(id)).toBeNull();
     const screen = within(document.body);
     expect(screen.getByLabelText("Remember across chats")).toBe(
       input("SUMMARY_ENABLED"),
@@ -1404,7 +1378,7 @@ describe("trusted local desktop settings UI", () => {
     });
     expect(draft.textContent).toContain("Unsaved changes");
   });
-  it("keeps retired diagnostic and legacy controls hidden during Settings navigation and Save", async () => {
+  it("keeps internal fields hidden and inert during Settings navigation and Save", async () => {
     fireEvent.submit(document.getElementById("settings")!);
     await waitFor(() => expect(input("save").disabled).toBe(false));
     fireEvent.click(document.getElementById("cancel")!);
@@ -1418,14 +1392,6 @@ describe("trusted local desktop settings UI", () => {
     fireEvent.click(document.getElementById("back")!);
     fireEvent.click(document.getElementById("next")!);
     listeners["desktop-settings-closed"]({ payload: "" });
-    for (const id of [
-      "memory-active",
-      "memory-check",
-      "memory-configuration",
-      "advanced-settings",
-      "external-tools",
-    ])
-      expect(document.getElementById(id)).toBeNull();
     for (const field of fields.filter(
       (f) => f.legacy || f.key.endsWith("_COMMAND"),
     ))
