@@ -104,7 +104,7 @@ describe("economical CI profiles", () => {
   it("retains routine Validate identity and no build/native allocation", () => {
     const ci = read(".github/workflows/ci.yml");
     expect(ci).toContain("name: Validate");
-    expect(ci).toContain("run: npm run validate:ci");
+    expect(ci).toMatch(/^ {10}npm run validate:ci$/m);
     expect(ci).toContain("cancel-in-progress: true");
     expect(ci).toContain("runs-on: ubuntu-24.04");
     expect(
@@ -116,6 +116,41 @@ describe("economical CI profiles", () => {
     expect(ci.match(/branches: \[main\]/g)).toHaveLength(2);
     expect(ci).not.toMatch(
       /run: npm run validate\s*$|macos|cargo|desktop:|upload-artifact|actions\/cache@/m,
+    );
+  });
+
+  it("skips setup and full Validate only for a successful, affirmative protected-main proof", () => {
+    const ci = read(".github/workflows/ci.yml");
+    const steps = job(ci, "validate").split("      - name: ").slice(1);
+    const [checkout, proof, ...full] = steps;
+    expect(checkout).toContain("persist-credentials: false");
+    expect(checkout).not.toContain("if:");
+    expect(proof).toContain("id: reuse");
+    expect(proof).toContain(
+      "if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == '1' }}",
+    );
+    expect(proof).toContain("continue-on-error: true");
+    expect(proof).toContain("timeout 25s python3 -B scripts/ci/main_reuse.py");
+    expect(ci).not.toMatch(
+      /github\.token|checks: read|actions: read|pull-requests: read/,
+    );
+    expect(full.map((step) => step.split("\n")[0])).toEqual([
+      "Setup Node",
+      "Setup Python",
+      "Install Python quality tools",
+      "Setup fixed rustfmt",
+      "Install dependencies",
+      "Runner CPU",
+      "${{ github.event_name == 'pull_request' && format('Validate PR merge v1 {0} {1}', github.event.pull_request.number, github.sha) || 'Validate' }}",
+    ]);
+    for (const step of full) {
+      expect(step).toContain(
+        "if: ${{ steps.reuse.outcome != 'success' || steps.reuse.outputs.route != 'reuse' }}",
+      );
+      expect(step).not.toContain("continue-on-error:");
+    }
+    expect(full.at(-1)).toMatch(
+      /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"\n {10}npm run validate:ci\n$/,
     );
   });
 
