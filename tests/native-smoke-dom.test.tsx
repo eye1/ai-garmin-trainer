@@ -2779,7 +2779,7 @@ async function commandWithoutSleeping(request: unknown) {
   };
 }
 
-it("exercises finite previous-week and current-plan measurement actions on real weekly views without exposing arbitrary options", async () => {
+function setupWeeklyMeasurementView() {
   const sizeCharts = stubJsdomChartSize();
   smoke.__trainerOrdinaryIsolated = { runId: "run" };
   vi.stubGlobal("innerWidth", 1280);
@@ -2869,6 +2869,19 @@ it("exercises finite previous-week and current-plan measurement actions on real 
     }),
   );
   render(<WeeklySmokeView />);
+  return {
+    week,
+    previous,
+    sizeCharts,
+    changeEarlierUnit: () => {
+      earlier = structuredClone(earlier);
+      earlier.sets[0].items[0].tracks[0].unit = "outings";
+    },
+  };
+}
+
+it("exercises current and previous weekly measurement actions and capture privacy", async () => {
+  const { previous } = setupWeeklyMeasurementView();
   expect(
     (await commandWithoutSleeping({ type: "weeklyKpis", action: "current" }))
       .result.ok,
@@ -2953,6 +2966,10 @@ it("exercises finite previous-week and current-plan measurement actions on real 
   expect(
     screen.getByText(`${previous} – ${addDays(previous, 6)}`),
   ).toBeTruthy();
+});
+
+it("exercises weekly progress ranges and continuity on the real view", async () => {
+  const { week, changeEarlierUnit } = setupWeeklyMeasurementView();
   expect(
     (await commandWithoutSleeping({ type: "weeklyKpis", action: "progress" }))
       .result.ok,
@@ -3006,8 +3023,7 @@ it("exercises finite previous-week and current-plan measurement actions on real 
     (await commandWithoutSleeping({ type: "weeklyKpis", action: "observe" }))
       .result.continuity,
   ).toBe(true);
-  earlier = structuredClone(earlier);
-  earlier.sets[0].items[0].tracks[0].unit = "outings";
+  changeEarlierUnit();
   expect(
     (
       await commandWithoutSleeping({
@@ -3020,6 +3036,22 @@ it("exercises finite previous-week and current-plan measurement actions on real 
     (await commandWithoutSleeping({ type: "weeklyKpis", action: "observe" }))
       .result.continuity,
   ).toBe(false);
+});
+
+it("captures weekly progress charts without exposing arbitrary data", async () => {
+  const { sizeCharts } = setupWeeklyMeasurementView();
+  expect(
+    (await commandWithoutSleeping({ type: "weeklyKpis", action: "progress" }))
+      .result.ok,
+  ).toBe(true);
+  expect(
+    (
+      await commandWithoutSleeping({
+        type: "weeklyKpis",
+        action: "threeMonths",
+      })
+    ).result.ok,
+  ).toBe(true);
   act(sizeCharts);
   const charts = [...document.querySelectorAll(".weekly-progress-chart")];
   expect(charts).toHaveLength(5);
