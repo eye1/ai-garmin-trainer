@@ -27,9 +27,13 @@ Build identity includes the environment: run `npm run desktop:build` and ordinar
 
 Checks never install/rewrite; missing tools fail. Keep actual Cargo/rustc/environment unchanged through build/smoke, not unrelated Homebrew tools. Rustfmt includes Windows; hosted Clippy is post-merge macOS only. Python/JS analysis is not typechecking.
 
-`pages.yml` deploys only the static project site in `site/` (plus four existing README screenshots) on pushes to `main` that touch it or on manual dispatch. It runs no app build or Validate job, and `tests/ci-profiles.test.ts` pins its actions and permissions.
+## Workflow changes
 
-The workflows use immutable action SHAs. The corresponding release tags are `checkout` v7.0.1, `setup-node` v7.2.0, `setup-python` v7.1.0, `upload-artifact` v7.0.2, `download-artifact` v8.0.2, `upload-pages-artifact` v5.0.1 and `Swatinem/rust-cache` v2.9.3. The Windows upload and download versions use the same artifact client generation; update and test the handoff together.
+For workflow-only changes, run `npm run comments` before the first push alongside formatting and the affected CI-profile tests. These focused checks do not replace required hosted Validate on the exact PR head or any applicable Windows qualification.
+
+Keep actions pinned to full commit SHAs in YAML. Update the release tags here in the same change as the pins, not in YAML comments ([comment policy](project-guardrails.md#comments)). The current tags are `checkout` v7.0.1, `setup-node` v7.2.0, `setup-python` v7.1.0, `upload-artifact` v7.0.2, `download-artifact` v8.0.2, `upload-pages-artifact` v5.0.1 and `Swatinem/rust-cache` v2.9.3. The Windows upload and download versions use the same artifact client generation; update and test the handoff together.
+
+`pages.yml` deploys only the static project site in `site/` (plus four existing README screenshots) on pushes to `main` that touch it or on manual dispatch. It runs no app build or Validate job, and `tests/ci-profiles.test.ts` pins its actions and permissions.
 
 ## Windows jobs
 
