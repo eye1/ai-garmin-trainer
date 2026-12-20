@@ -350,38 +350,51 @@ it.each([
   "response.output_item.added",
   "response.output_item.done",
   "response.output_text.delta",
-])("actual SDK handler oracle for %s fallback", async (kind) => {
-  const model = createOpenAI({
-    apiKey: "authored",
-    fetch: async () =>
-      stream([textOutput("Hi", message("Hi"))], undefined, (events) => {
-        for (const event of events)
-          if (event.type === kind) {
-            if (kind === "response.output_text.delta") event.delta = 7;
-            else (event.item as Item).id = 7;
-          }
-      }),
-  }).responses(admission.model);
-  const result = await model.doStream({
-    prompt: [{ role: "user", content: [{ type: "text", text: "Question" }] }],
-    includeRawChunks: true,
-  });
-  let pending = false,
-    emitted = false,
-    drops = 0;
-  const reader = result.stream.getReader();
-  for (;;) {
-    const next = await reader.read();
-    if (next.done) break;
-    const part = next.value;
-    if (part.type === "raw") {
-      if (pending && !emitted) drops++;
-      pending = (part.rawValue as Item).type === kind;
-      emitted = false;
-    } else emitted = true;
-  }
-  expect(drops).toBe(kind === "response.output_text.delta" ? 2 : 1);
-});
+])(
+  "the locked SDK reports malformed %s as a typed stream error",
+  async (kind) => {
+    const model = createOpenAI({
+      apiKey: "authored",
+      fetch: async () =>
+        stream([textOutput("Hi", message("Hi"))], undefined, (events) => {
+          for (const event of events)
+            if (event.type === kind) {
+              if (kind === "response.output_text.delta") event.delta = 7;
+              else (event.item as Item).id = 7;
+            }
+        }),
+    }).responses(admission.model);
+    const result = await model.doStream({
+      prompt: [{ role: "user", content: [{ type: "text", text: "Question" }] }],
+      includeRawChunks: true,
+    });
+    const reader = result.stream.getReader();
+    const malformedParts: string[] = [];
+    let malformedEvent = false;
+    let finishReason: string | undefined;
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      const part = next.value;
+      if (part.type === "raw")
+        malformedEvent = (part.rawValue as Item).type === kind;
+      else if (part.type === "finish") finishReason = part.finishReason.unified;
+      else if (malformedEvent)
+        malformedParts.push(
+          part.type === "error" && part.error instanceof Error
+            ? part.error.name
+            : part.type,
+        );
+    }
+    expect(malformedParts).toEqual(
+      Array.from(
+        { length: kind === "response.output_text.delta" ? 2 : 1 },
+        () => "AI_TypeValidationError",
+      ),
+    );
+    expect(finishReason).toBe("error");
+  },
+);
 
 it("refuses an earlier malformed item in stream order, before a later typed upstream error", async () => {
   let release!: () => void;

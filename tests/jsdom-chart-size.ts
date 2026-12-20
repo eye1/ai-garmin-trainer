@@ -15,6 +15,12 @@ export function stubJsdomChartSize() {
 
       observe(target: Element) {
         this.disconnect();
+        if (target.classList.contains("recharts-responsive-container")) {
+          Object.defineProperties(target, {
+            clientWidth: { configurable: true, value: 720 },
+            clientHeight: { configurable: true, value: 240 },
+          });
+        }
         this.measure = () =>
           this.callback([
             { target, contentRect: new DOMRectReadOnly(0, 0, 720, 240) },

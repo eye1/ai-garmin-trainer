@@ -484,13 +484,13 @@ class LifecycleContracts(unittest.TestCase):
                     self.assertEqual(
                         app.allocate(args(root / 's', root / 'e')), (root / 's', root / 'e')
                     )
-                for scratch, evidence in [
+                for scratch, evidence_path in [
                     (runner / 's', user / 'Temp' / 'e'),
                     (runner / 'nested' / 's', runner / 'e'),
                     (user / 's', user / 'e'),
                 ]:
                     with self.subTest(scratch=scratch), self.assertRaises(ValueError):
-                        app.allocate(args(scratch, evidence))
+                        app.allocate(args(scratch, evidence_path))
 
     def test_registration_must_name_owned_program_and_installed_version(self):
         program = Path('C:/owned/program')
