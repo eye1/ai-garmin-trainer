@@ -4,10 +4,10 @@ import json
 import os
 import re
 import subprocess
+from contextlib import closing
 from datetime import datetime
-from http.client import HTTPException
+from http.client import HTTPException, HTTPSConnection
 from pathlib import Path
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 REPO = 'eye1/ai-garmin-trainer'
 MAIN = 'refs/heads/main'
@@ -81,24 +81,26 @@ def complete_page(response, key):
     return rows
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise NoReuse('provider redirected')
-
-
 def github_get(path):
-    request = Request(
-        f'https://api.github.com/repos/{REPO}/{path}',
-        headers={'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'},
-    )
-    with build_opener(NoRedirect()).open(request, timeout=4) as response:
-        require('rel="next"' not in response.headers.get('Link', ''), 'provider listing continues')
-        return bounded_json(response)
+    headers = {
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'outbeat-ci-reuse',
+        'X-GitHub-Api-Version': '2022-11-28',
+    }
+    with closing(HTTPSConnection('api.github.com', timeout=4)) as connection:
+        connection.request('GET', f'/repos/{REPO}/{path}', headers=headers)
+        with connection.getresponse() as response:
+            require(response.status == 200, 'provider did not return success')
+            require(
+                'rel="next"' not in response.getheader('Link', ''), 'provider listing continues'
+            )
+            return bounded_json(response, response.getheader('Content-Length'))
 
 
-def bounded_json(stream):
+def bounded_json(stream, content_length=None):
     raw = stream.read(LIMIT + 1)
     require(len(raw) <= LIMIT, 'evidence exceeds size bound')
+    require(content_length is None or content_length == str(len(raw)), 'incomplete provider body')
     return json.loads(raw)
 
 

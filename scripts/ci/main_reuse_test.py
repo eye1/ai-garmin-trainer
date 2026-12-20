@@ -8,6 +8,7 @@ import unittest
 from contextlib import chdir, redirect_stdout
 from http.client import IncompleteRead
 from pathlib import Path
+from unittest.mock import patch
 
 import main_reuse
 
@@ -15,6 +16,43 @@ REPO = {'id': 42, 'full_name': 'eye1/ai-garmin-trainer'}
 BEFORE_MERGE = '2026-12-20T00:06:28Z'
 MERGED = '2026-12-20T00:28:33Z'
 WORKFLOW_PATH = Path(__file__).resolve().parents[2] / '.github/workflows/ci.yml'
+
+
+class PublicEvidenceTransportTest(unittest.TestCase):
+    def test_reads_only_bounded_complete_responses_without_credentials_or_redirects(self):
+        for status, headers, body, refusal in (
+            (200, {'Content-Length': '2'}, b'{}', None),
+            (302, {'Location': 'https://other.invalid/'}, b'{}', 'provider did not return success'),
+            (403, {}, b'{}', 'provider did not return success'),
+            (200, {'Link': '<next>; rel="next"'}, b'{}', 'provider listing continues'),
+            (200, {'Content-Length': '10'}, b'{}', 'incomplete provider body'),
+            (200, {}, b' ' * (main_reuse.LIMIT + 1), 'evidence exceeds size bound'),
+        ):
+            with (
+                self.subTest(status=status, headers=headers),
+                patch('main_reuse.HTTPSConnection') as connect,
+            ):
+                connection = connect.return_value
+                response = connection.getresponse.return_value.__enter__.return_value
+                response.status = status
+                response.getheader.side_effect = headers.get
+                response.read.return_value = body
+                if refusal:
+                    with self.assertRaisesRegex(main_reuse.NoReuse, refusal):
+                        main_reuse.github_get('pulls/7')
+                else:
+                    self.assertEqual(main_reuse.github_get('pulls/7'), {})
+                    response.read.assert_called_once_with(main_reuse.LIMIT + 1)
+                connect.assert_called_once_with('api.github.com', timeout=4)
+                connection.request.assert_called_once()
+                self.assertEqual(
+                    connection.request.call_args.args,
+                    ('GET', '/repos/eye1/ai-garmin-trainer/pulls/7'),
+                )
+                sent_headers = connection.request.call_args.kwargs['headers']
+                self.assertEqual(sent_headers['User-Agent'], 'outbeat-ci-reuse')
+                self.assertNotIn('Authorization', sent_headers)
+                connection.close.assert_called_once()
 
 
 class MainReuseTest(unittest.TestCase):
