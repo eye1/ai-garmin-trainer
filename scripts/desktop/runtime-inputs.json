@@ -1,18 +1,18 @@
 {
   "version": 2,
-  "nodeVersion": "22.23.5",
-  "nodeSource": "https://nodejs.org/dist/v22.23.5/",
+  "nodeVersion": "22.24.0",
+  "nodeSource": "https://nodejs.org/dist/v22.24.0/",
   "nodeLicense": "MIT and bundled third-party notices (archive LICENSE)",
-  "tauri": "2.12.5",
+  "tauri": "2.13.1",
   "tauriLicense": "Apache-2.0 OR MIT",
   "targets": {
     "macos-arm64": {
       "host": ["darwin", "arm64"],
       "triple": "aarch64-apple-darwin",
       "bundle": "app",
-      "nodeArchive": "node-v22.23.5-darwin-arm64.tar.gz",
-      "nodeSha256": "e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d",
-      "nodeRoot": "node-v22.23.5-darwin-arm64",
+      "nodeArchive": "node-v22.24.0-darwin-arm64.tar.gz",
+      "nodeSha256": "3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b",
+      "nodeRoot": "node-v22.24.0-darwin-arm64",
       "nodeBinary": "bin/node",
       "node": "node"
     },
@@ -20,9 +20,9 @@
       "host": ["win32", "x64"],
       "triple": "x86_64-pc-windows-msvc",
       "bundle": "nsis",
-      "nodeArchive": "node-v22.23.5-win-x64.zip",
-      "nodeSha256": "4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3",
-      "nodeRoot": "node-v22.23.5-win-x64",
+      "nodeArchive": "node-v22.24.0-win-x64.zip",
+      "nodeSha256": "4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366",
+      "nodeRoot": "node-v22.24.0-win-x64",
       "nodeBinary": "node.exe",
       "node": "node.exe"
     }

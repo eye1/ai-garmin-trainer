@@ -18,11 +18,11 @@ class PlatformTargetTests(unittest.TestCase):
         )
         self.assertEqual(
             windows['nodeSha256'],
-            '4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3',
+            '4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366',
         )
         self.assertEqual(
             targets['macos-arm64']['nodeSha256'],
-            'e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d',
+            '3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b',
         )
         inputs = json.loads(platform_target.INPUTS.read_text())
         for target in targets.values():
