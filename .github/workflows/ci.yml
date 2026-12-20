@@ -26,30 +26,52 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'push' && 2 || 1 }}
+
+      - name: Prove prior PR validation
+        id: reuse
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == '1' }}
+        continue-on-error: true
+        run: |
+          timeout 25s python3 -B scripts/ci/main_reuse.py || {
+            status=$?
+            echo 'Running full validation: the reuse proof did not complete.' >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          }
 
       - name: Setup Node
+        if: ${{ steps.reuse.outcome != 'success' || steps.reuse.outputs.route != 'reuse' }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22.24.0
 
       - name: Setup Python
+        if: ${{ steps.reuse.outcome != 'success' || steps.reuse.outputs.route != 'reuse' }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
 
       - name: Install Python quality tools
+        if: ${{ steps.reuse.outcome != 'success' || steps.reuse.outputs.route != 'reuse' }}
         run: |
           python3 -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --no-deps -r scripts/python-quality-requirements.txt
 
       - name: Setup fixed rustfmt
+        if: ${{ steps.reuse.outcome != 'success' || steps.reuse.outputs.route != 'reuse' }}
         run: rustup toolchain install 1.98.0 --profile minimal --component rustfmt
 
       - name: Install dependencies
+        if: ${{ steps.reuse.outcome != 'success' || steps.reuse.outputs.route != 'reuse' }}
         run: npm ci --no-fund
 
       - name: Runner CPU
+        if: ${{ steps.reuse.outcome != 'success' || steps.reuse.outputs.route != 'reuse' }}
         run: |
           echo "CPU: $(lscpu | sed -n 's/^Model name: *//p') cores=$(nproc)"
 
-      - name: Validate
-        run: npm run validate:ci
+      - name: ${{ github.event_name == 'pull_request' && format('Validate PR merge v1 {0} {1}', github.event.pull_request.number, github.sha) || 'Validate' }}
+        id: full
+        if: ${{ steps.reuse.outcome != 'success' || steps.reuse.outputs.route != 'reuse' }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm run validate:ci
