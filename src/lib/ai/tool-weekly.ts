@@ -1,5 +1,5 @@
 import type { KpiLookupRecovery } from "../weekly/kpi-contracts";
-import { kpiWeekTotal, type KpiWeekTotal } from "../weekly/kpis";
+import { kpiWeekTotal, type KpiWeekTotal } from "../weekly/kpi-scoring";
 import type { TrainerToolExecutionInput } from "./tool-execution-input";
 import type { TrainerToolPorts } from "./tool-ports";
 import type { TrainerToolStep } from "./tool-types";

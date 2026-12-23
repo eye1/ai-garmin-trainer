@@ -4,7 +4,7 @@ import { migrateDatabase } from "../src/lib/db/migrations";
 import { createWeeklyStore } from "../src/lib/db/weekly-repository";
 import { createWeekly } from "../src/lib/weekly/application";
 import { createKpiMeasurements } from "../src/lib/weekly/measurements";
-import { kpiActual, latestKpiScore } from "../src/lib/weekly/kpis";
+import { kpiActual, latestKpiScore } from "../src/lib/weekly/kpi-scoring";
 import { executeTrainerTool } from "../src/lib/ai/tool-execution";
 import { TrainerToolExecutionContext } from "../src/lib/ai/tool-execution-context";
 import type { TrainerToolPorts } from "../src/lib/ai/tool-ports";

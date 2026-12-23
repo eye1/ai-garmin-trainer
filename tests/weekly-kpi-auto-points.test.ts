@@ -8,7 +8,7 @@ import {
   kpiPointsProjection,
   kpiWeekTotal,
   latestKpiScore,
-} from "../src/lib/weekly/kpis";
+} from "../src/lib/weekly/kpi-scoring";
 import { applyFreshKpiCommitment } from "./kpi-fixture";
 
 function fixture(

@@ -1,8 +1,9 @@
 import Database from "better-sqlite3";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { authoredWeeklyKpis } from "./kpi-fixture";
 import { createWeekly } from "../src/lib/weekly/application";
-import { latestKpiScore, projectKpis } from "../src/lib/weekly/kpis";
+import { latestKpiScore } from "../src/lib/weekly/kpi-scoring";
+import { projectKpis } from "../src/lib/weekly/kpis";
 import { createWeeklyStore } from "../src/lib/db/weekly-repository";
 import { migrateDatabase } from "../src/lib/db/migrations";
 import type { WeeklyRecord } from "../src/lib/weekly/contracts";
@@ -23,12 +24,6 @@ const source: WeeklyRecord = {
   latest: { ...doc, revision: "adapted-document" },
   review: null,
 };
-let db: Database.Database;
-beforeEach(() => {
-  db = new Database(":memory:");
-  migrateDatabase(db);
-});
-afterEach(() => db.close());
 
 it("uses only latest targets and exact assessment, not an obsolete high score or newer correction", () => {
   const state = authoredWeeklyKpis(now);
@@ -119,6 +114,11 @@ it("admits a review-defined saved score only with explicit latest-plan source bi
   ).toBeNull();
 });
 it("finds latest established plan independently of chart range, skips empty slots and never resurrects old choices for a real KPI-free plan", () => {
+  const db = new Database(":memory:");
+  onTestFinished(() => {
+    db.close();
+  });
+  migrateDatabase(db);
   const store = createWeeklyStore(() => db);
   store.saveKpis(week, authoredWeeklyKpis(now));
   const app = createWeekly(

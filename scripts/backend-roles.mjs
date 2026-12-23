@@ -292,7 +292,7 @@ const groups = [
     "weekly",
     "application",
     "lib/weekly",
-    ["application", "kpis", "measurements", "comparison"],
+    ["application", "kpis", "kpi-scoring", "measurements", "comparison"],
   ],
   ["weekly", "composition", "lib/weekly", ["composition"]],
   [

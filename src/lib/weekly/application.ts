@@ -5,13 +5,8 @@ import {
   weeklyCalendar,
   weekInterval,
 } from "./calendar";
-import {
-  applyKpiChange,
-  projectKpis,
-  kpiPointsProjection,
-  requireOpenWeek,
-  setScoringInput,
-} from "./kpis";
+import { applyKpiChange, projectKpis, requireOpenWeek } from "./kpis";
+import { kpiPointsProjection, setScoringInput } from "./kpi-scoring";
 import { WeeklyValidationError as Rejection } from "./validation-error";
 import type { KpiChange, KpiRead, KpiProgress } from "./kpi-contracts";
 import type {

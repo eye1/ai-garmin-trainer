@@ -19,7 +19,7 @@ import {
 } from "recharts";
 import type { ReactNode } from "react";
 import type { useWeeklyFeature } from "./use-weekly";
-import { kpiActual, latestKpiScore } from "@/lib/weekly/kpis";
+import { kpiActual, latestKpiScore } from "@/lib/weekly/kpi-scoring";
 import {
   kpiCutoff,
   kpiNumber,
