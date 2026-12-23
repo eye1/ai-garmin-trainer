@@ -2,6 +2,8 @@
 
 After [tool setup](#local-tool-setup), run validation in the subshell shown there. Ubuntu `validate:ci` checks formatting, lint/dead code, architecture, the comment ratchet, both Knip modes, fresh types and Vitest/Python tests; full validate adds Next build. `scripts/validate-stages.mjs` owns that stage list: it generates types first, runs the static checks side by side, then Vitest and the Python suites side by side, and starts a later wave only when every stage of the earlier one passed. Every stage runs to completion so one run reports every failure; the verdict is non-zero when any stage fails, is killed or cannot start, and each stage's output and seconds are printed. Required hosted checks must **succeed on exact PR head** before merge; pending/skipped/neutral is not success. [Guardrails](project-guardrails.md) owns individual rules.
 
+Use the [testing guide](testing.md) to choose which test level should prove a behavior.
+
 ## Routine main validation
 
 PRs always run the full `Validate` job. On the first run for a protected `main` push, `Validate` can skip setup and tests only when GitHub shows that the successful `Validate` job for the exact merged PR head tested the same integration tree. The PR's validation step records its PR number and synthetic merge SHA in GitHub's job metadata and verifies that SHA before running the suite. Reuse requires a uniquely associated same-repository squash, a current successful PR attempt completed before merge, and a tested commit with exactly the pre-push base and PR head as parents. Tree equality includes file modes.

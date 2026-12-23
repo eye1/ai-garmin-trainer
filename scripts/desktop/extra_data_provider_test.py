@@ -195,7 +195,7 @@ class ExtraDataProviderTests(unittest.TestCase):
             provider.seed(db)
             row = db.execute(provider.SQL).fetchone()
             names = [column[0] for column in db.execute(provider.SQL).description]
-            self.assertEqual(dict(zip(names, row)), provider.EXPECTED)
+            self.assertEqual(dict(zip(names, row, strict=True)), provider.EXPECTED)
             self.assertEqual(
                 db.execute(
                     "select overall_score from daily_sleep_detail where date='2026-11-20'"
