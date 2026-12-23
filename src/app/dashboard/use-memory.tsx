@@ -2,22 +2,18 @@ import type { Dispatch, SetStateAction } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Status } from "./contracts";
 import type {
-  SummaryStatus,
-  SummaryValue,
-  SummaryVersion,
-  ManualPreference,
-} from "@/lib/memory/summary-policy";
-import type {
   SummaryCommand,
   SummaryRebuildInspection,
   SummaryRebuildSelection,
-  DensifyModels,
 } from "@/lib/memory/summary-controls";
-import { parseRebuildSelection } from "@/lib/memory/summary-controls";
-import type { SummaryPin } from "@/lib/chat/summary-pin";
 import type { DensifyReview } from "@/lib/memory/summary-densify";
 import { JsonResponseError, readJsonResponse } from "./transport";
-import { safeFailureDiagnostic } from "@/lib/diagnostics/provider-failure";
+import { canDensifyWithModel } from "./memory-rules";
+import {
+  decodeMemoryInspection,
+  validRebuildInspection,
+  type SummaryInspection,
+} from "./memory-inspection";
 
 function memoryFailure(error: unknown): string {
   if (error instanceof JsonResponseError) return error.message;
@@ -34,57 +30,11 @@ const INITIAL_NOTICE = {
 };
 const CAVEAT_NOTICE_ACTIONS: ReadonlySet<string> = new Set(["retry", "enable"]);
 
-export type SummaryInspection = Omit<SummaryStatus, "usedByChat"> & {
-  usedByChat: boolean;
-  expected: SummaryVersion;
-  stored: SummaryValue;
-  preferences: ManualPreference[];
-  rebuild?: SummaryRebuildInspection;
-  densify?: {
-    available: boolean;
-    sourceAvailable?: boolean;
-    models?: DensifyModels;
-    review: DensifyReview | null;
-  };
-  selectedChat: {
-    conversationId: string;
-    segmentRevision: number;
-    pin: SummaryPin | null;
-    reason: string | null;
-  } | null;
-  authority: string;
-};
 export type MemoryAction = SummaryCommand extends infer C
   ? C extends SummaryCommand
     ? Omit<C, "version" | "expected">
     : never
   : never;
-
-function validRebuildInspection(
-  r: SummaryRebuildInspection | undefined,
-): boolean {
-  return (
-    !!r &&
-    r.version === 1 &&
-    typeof r.ready === "boolean" &&
-    /^[a-f0-9]{64}$/.test(r.snapshot) &&
-    !!parseRebuildSelection(r.selection) &&
-    Array.isArray(r.conversations) &&
-    r.conversations.every(
-      (chat) => typeof chat.id === "string" && typeof chat.title === "string",
-    ) &&
-    !!r.counts &&
-    Object.values(r.counts).every((n) => Number.isSafeInteger(n) && n >= 0) &&
-    Number.isFinite(r.estimatedUsd?.low) &&
-    r.estimatedUsd.low >= 0 &&
-    (r.estimatedUsd.conservativeMaximum === null ||
-      (Number.isFinite(r.estimatedUsd.conservativeMaximum) &&
-        r.estimatedUsd.conservativeMaximum >= r.estimatedUsd.low)) &&
-    typeof r.capability === "string" &&
-    !!r.reasons &&
-    Object.values(r.reasons).every((n) => Number.isSafeInteger(n) && n >= 0)
-  );
-}
 
 export function useMemoryFeature({
   setStatus,
@@ -166,66 +116,13 @@ export function useMemoryFeature({
       try {
         const query = new URLSearchParams({ view: "content" });
         if (selected.current) query.set("conversationId", selected.current);
-        const result = await readJsonResponse<SummaryInspection>(
+        const body = await readJsonResponse<unknown>(
           await fetch(`/api/cross-chat-summary?${query}`, {
             cache: "no-store",
           }),
           true,
         );
-        result.providerFailure = safeFailureDiagnostic(result.providerFailure);
-        const processing = result.processing;
-        if (
-          processing &&
-          (!["inactive", "running", "parked", "delayed", "eligible"].includes(
-            processing.state,
-          ) ||
-            Object.keys(processing).some(
-              (key) => !["state", "retryAt"].includes(key),
-            ) ||
-            (processing.state === "delayed"
-              ? !Number.isSafeInteger(processing.retryAt) ||
-                processing.retryAt! < 0 ||
-                processing.retryAt === Number.MAX_SAFE_INTEGER
-              : processing.retryAt !== undefined))
-        )
-          result.processing = undefined;
-        if (
-          result.version !== 1 ||
-          ![
-            "disabled",
-            "unselected",
-            "unavailable",
-            "never-produced",
-            "fresh",
-            "stale",
-          ].includes(result.state) ||
-          typeof result.enabled !== "boolean" ||
-          typeof result.coverageLost !== "boolean" ||
-          (result.reason !== null && typeof result.reason !== "string") ||
-          !result.expected ||
-          !result.stored ||
-          result.stored.version !== 2 ||
-          typeof result.stored.text !== "string" ||
-          !Array.isArray(result.preferences) ||
-          result.preferences.some(
-            (preference) =>
-              typeof preference.id !== "string" ||
-              typeof preference.text !== "string",
-          ) ||
-          ![
-            result.reservedUsdToday,
-            result.estimatedUsdToday,
-            result.unknownReservedUsd,
-          ].every(
-            (value) =>
-              typeof value === "number" && Number.isFinite(value) && value >= 0,
-          ) ||
-          typeof result.priceBasis !== "string" ||
-          !result.priceBasis ||
-          (result.rebuild !== undefined &&
-            !validRebuildInspection(result.rebuild))
-        )
-          throw new Error("Unsupported memory inspection");
+        const result = decodeMemoryInspection(body);
         if (request !== sequence.current) return;
         const same =
           JSON.stringify(currentInspection.current) === JSON.stringify(result);
@@ -449,12 +346,7 @@ export function useMemoryFeature({
       action === "densify-request" &&
       (densifyPending.current ||
         editingMemoryId ||
-        (model === undefined
-          ? !before.densify?.available
-          : !before.densify?.sourceAvailable ||
-            !before.densify.models?.options.some(
-              (option) => option.value === model,
-            )))
+        !canDensifyWithModel(before.densify, model))
     )
       return;
     if (

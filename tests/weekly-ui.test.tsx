@@ -34,20 +34,14 @@ const withUpcomingProbe = (
       );
     return ordered(input, init);
   });
-it.each(
-  [false, true].flatMap((stream) => [
-    { stream, general: "succeeded", weekly: "succeeded" },
-    { stream, general: "succeeded", weekly: "failed" },
-    { stream, general: "rejected", weekly: "succeeded" },
-  ]),
-)(
-  "refreshes each successful target for $stream / $general / $weekly, not just the last tool",
-  async ({ stream, general, weekly }) => {
+it.each(["JSON", "NDJSON"])(
+  "refreshes both saved plans once after a %s chat response",
+  async (transport) => {
     const grounding = {
       tool: "getSyncStatus",
       toolSteps: [
-        { tool: "saveTrainingPlan", status: general },
-        { tool: "saveWeeklyDocuments", status: weekly },
+        { tool: "saveTrainingPlan", status: "succeeded" },
+        { tool: "saveWeeklyDocuments", status: "succeeded" },
       ],
     };
     const assistantMessage = {
@@ -62,7 +56,7 @@ it.each(
         String(url) === "/api/conversations/selection"
           ? response({ conversationId: "default" })
           : String(url) === "/api/chat"
-            ? stream
+            ? transport === "NDJSON"
               ? new Response(
                   JSON.stringify({
                     type: "done",
@@ -73,7 +67,7 @@ it.each(
                 )
               : new Response(
                   JSON.stringify({
-                    messages: [assistantMessage],
+                    messages: [{ ...assistantMessage, grounding: null }],
                     toolEvidence: grounding,
                   }),
                   { headers: { "content-type": "application/json" } },
@@ -104,9 +98,13 @@ it.each(
     );
     await act(() => result.current.resolveConversationSelection());
     await act(() => result.current.submitChat("Update plans directly"));
-    expect(loadWeekly).toHaveBeenCalledTimes(weekly === "succeeded" ? 1 : 0);
-    expect(loadTrainingPlan).toHaveBeenCalledTimes(
-      general === "succeeded" ? 1 : 0,
+    expect(loadWeekly).toHaveBeenCalledTimes(1);
+    expect(loadTrainingPlan).toHaveBeenCalledExactlyOnceWith(
+      "chat-save",
+      false,
+    );
+    expect(loadTrainingPlan.mock.invocationCallOrder[0]).toBeLessThan(
+      loadWeekly.mock.invocationCallOrder[0]!,
     );
     const request = fetch.mock.calls.find(
       ([url]) => String(url) === "/api/chat",

@@ -367,6 +367,9 @@ export const presentationModules = new Set([
   "app/page.tsx",
   "app/use-active-conversation.ts",
   "app/dashboard/chat-chart-spec.ts",
+  "app/dashboard/chat-rules.ts",
+  "app/dashboard/memory-inspection.ts",
+  "app/dashboard/memory-rules.ts",
   "app/dashboard/activity-labels.ts",
   "app/dashboard/activity-presentation.ts",
   ...[
