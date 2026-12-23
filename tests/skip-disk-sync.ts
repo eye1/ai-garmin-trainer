@@ -1,4 +1,6 @@
 export async function skipDiskSync(): Promise<void> {
   const { getDatabase } = await import("../src/lib/db/connection");
-  getDatabase().pragma("synchronous = OFF");
+  const database = getDatabase();
+  database.pragma("synchronous = OFF");
+  database.pragma("journal_mode = MEMORY");
 }

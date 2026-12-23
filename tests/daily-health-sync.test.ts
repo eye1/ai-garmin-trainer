@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installSyntheticKey } from "./garmin-reader-fake";
+import { skipDiskSync } from "./skip-disk-sync";
 import type { NormalizedDailyHealth } from "../src/lib/garmin/types";
 
 let dbDir: string | undefined;
@@ -224,6 +225,7 @@ beforeEach(async () => {
   mcpState.bodyBatteryByDate = new Map();
   vi.resetModules();
   await installSyntheticKey();
+  await skipDiskSync();
 });
 
 afterEach(async () => {
