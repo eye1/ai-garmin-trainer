@@ -9,9 +9,9 @@ import type {
 import {
   kpiActual,
   kpiAwarded,
-  kpiScoredUnits,
   latestKpiScore,
-} from "@/lib/weekly/kpis";
+} from "@/lib/weekly/kpi-scoring";
+import { kpiScoredUnits } from "@/lib/weekly/kpis";
 
 export function kpiNumber(value: number): string {
   return Number.isFinite(value)

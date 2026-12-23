@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
@@ -20,6 +21,37 @@ function discover(...args) {
   expect(result.error).toBeUndefined();
   return result;
 }
+
+function documentedScripts(markdown) {
+  return new Set(
+    Array.from(markdown.matchAll(/\bnpm run ([^\s`]+)/g), ([, name]) => name),
+  );
+}
+
+it("documents every smoke, demo and release script by its exact name", () => {
+  const readSource = (path) =>
+    readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const { scripts } = JSON.parse(readSource("package.json"));
+  const catalogEntryHeading = /^## [a-z0-9-]+ — .+$/m;
+  const catalogEntries = readSource("docs/smoke-commands.md")
+    .split(catalogEntryHeading)
+    .slice(1)
+    .join("\n");
+  const catalog = documentedScripts(catalogEntries);
+  const release = documentedScripts(readSource("docs/release.md"));
+  const missing = Object.keys(scripts)
+    .filter((name) => {
+      if (name.startsWith("release")) {
+        return !catalog.has(name) && !release.has(name);
+      }
+      return /^(smoke|demo):/.test(name) && !catalog.has(name);
+    })
+    .sort();
+  expect(
+    missing,
+    "Add an exact `npm run <script>` command to a smoke catalog entry (or docs/release.md for release scripts).",
+  ).toEqual([]);
+});
 
 describe("read-only smoke command discovery", () => {
   it(
