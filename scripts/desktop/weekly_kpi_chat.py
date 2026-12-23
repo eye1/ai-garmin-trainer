@@ -141,6 +141,7 @@ def seed_previous_week(run, week):
                     ('duration', 'minutes', 'Selected session duration', 90),
                 ],
                 points,
+                strict=True,
             )
         ]
         sets.append(
