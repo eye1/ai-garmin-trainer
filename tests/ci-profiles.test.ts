@@ -67,7 +67,7 @@ describe("economical CI profiles", () => {
       "cargo fmt --manifest-path src-tauri/Cargo.toml -- --check",
     );
     expect(manifest.scripts["lint:rust"]).toBe(
-      "cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings -D clippy::dbg_macro -D clippy::todo -D clippy::unimplemented",
+      "cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings -D clippy::dbg_macro -D clippy::todo -D clippy::unimplemented -D clippy::unwrap_used -D clippy::panic -D clippy::get_unwrap -D clippy::unused_result_ok -D clippy::mem_forget -D clippy::await_holding_lock",
     );
     for (const [name, mode] of [
       ["format:python", "format"],
