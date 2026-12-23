@@ -208,7 +208,7 @@ it("keeps maintenance requests, blank rejection, failures and late feedback in S
       });
     if (url === "/api/activity-detail")
       return response({ coverage: "available" });
-    if (url === "/api/sync") return response({ connector: "present" });
+    if (url === "/api/sync") return response({ ok: true, state: "verified" });
   });
   fireEvent.click(screen.getByRole("button", { name: "Sync" }));
   expect(
@@ -225,7 +225,9 @@ it("keeps maintenance requests, blank rejection, failures and late feedback in S
     fetcher.mock.calls.some(([url]) => url === "/api/activity-detail"),
   ).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Verify connection" }));
-  await screen.findByText(/Verify connection: success/);
+  await screen.findByText(
+    "Garmin connection verified. You can run Sync latest.",
+  );
   fireEvent.click(screen.getByRole("button", { name: "Show detail coverage" }));
   await screen.findByText(/Activity detail coverage: success/);
   fireEvent.click(

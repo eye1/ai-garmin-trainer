@@ -1120,6 +1120,21 @@ describe("TrainerDashboard Profile hydration", () => {
       const url = String(input);
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
+      if (
+        url.startsWith("/api/conversations/default?") &&
+        init?.method === "GET"
+      )
+        return jsonResponse({
+          ...emptyChat,
+          messages: [
+            {
+              id: "earlier-turn",
+              role: "assistant",
+              content: "Earlier training advice.",
+              createdAt: "2026-07-24T12:00:00.000Z",
+            },
+          ],
+        });
       if (url === "/api/profile") return jsonResponse(profile([]));
       if (url === "/api/model-settings")
         return jsonResponse({
@@ -1161,6 +1176,7 @@ describe("TrainerDashboard Profile hydration", () => {
 
     render(React.createElement(TrainerDashboard));
 
+    await screen.findByText("Earlier training advice.");
     const message = screen.getByLabelText("Message") as HTMLTextAreaElement;
     fireEvent.change(message, {
       target: { value: "  What should I do tomorrow?  " },
