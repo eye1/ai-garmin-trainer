@@ -15,7 +15,7 @@ def comments(text):
                 start = starts[token.start[0] - 1] + token.start[1]
                 found.append([token.start[0], token.string, start, start + len(token.string)])
     except (tokenize.TokenError, IndentationError) as error:
-        raise SystemExit(f'cannot tokenize: {error}')
+        raise SystemExit(f'cannot tokenize: {error}') from None
     return found
 
 

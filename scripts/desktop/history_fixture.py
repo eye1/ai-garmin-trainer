@@ -424,7 +424,7 @@ class Fixture:
             def do_POST(self):
                 fixture.handle(self, 'POST')
 
-        setattr(Handler, 'do_GET', lambda handler: fixture.handle(handler, 'GET'))
+        Handler.do_GET = lambda handler: fixture.handle(handler, 'GET')
 
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         self.server.daemon_threads = True
