@@ -18,6 +18,28 @@ class RedistributionTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
+    def test_assemble_rejects_missing_reviewed_source(self):
+        inputs = self.root / 'scripts/desktop/redistribution-inputs.json'
+        inputs.parent.mkdir(parents=True)
+        inputs.write_text(
+            json.dumps(
+                {
+                    'basis': {},
+                    'sources': [{'name': 'missing', 'file': 'missing.tgz'}],
+                    'excludedRuntime': [],
+                    'rasterizerArchive': 'rasterizer.tgz',
+                }
+            )
+        )
+        with (
+            patch.object(notices.concurrent.futures.ThreadPoolExecutor, 'map', return_value=[]),
+            patch.object(notices, 'verify_excluded'),
+            patch.object(notices, 'verify_rasterizer'),
+        ):
+            with self.assertRaisesRegex(ValueError, r'zip\(\) argument 2 is shorter'):
+                notices.assemble(self.root)
+        self.assertFalse((self.root / 'src-tauri/resources/redistribution/index.json').exists())
+
     def test_exact_source_download_cached_bytes_and_corruption_refusal(self):
         data = b'reviewed public source'
         entry = {
