@@ -17,6 +17,7 @@ import {
 } from "@/lib/db/conversation-summary-pin";
 import { summaryPinInput } from "@/lib/chat/summary-pin";
 import type { SummaryGeneration } from "@/lib/memory/summary-application";
+import { densifyProviderFailureDiagnostic } from "@/lib/ai/provider-errors";
 
 let db: Database.Database;
 vi.mock("@/lib/db/connection", () => ({ getDatabase: () => db }));
@@ -60,6 +61,7 @@ function owner(
     patch: { summary: shorter },
     usage: { input: 120, output: 40, cached: 0 },
   })),
+  failure?: SummaryGeneration["failure"],
 ) {
   const native = new AbortController();
   let current = true;
@@ -73,7 +75,7 @@ function owner(
       storage: summaryDensifyStorage,
       now: () => now,
       begin: () => ({
-        generation: { generate },
+        generation: { generate, failure },
         current: () => current && !native.signal.aborted,
         signal: native.signal,
         finish: () => {},
@@ -200,12 +202,93 @@ describe("explicit summary-only review and real schema24 SQLite acceptance", () 
         usage: { input: null, output: null, cached: null },
       }));
       expect(await service.request("invalid", storage.version())).toMatchObject(
-        { state: "failed", text: null },
+        {
+          state: "failed",
+          text: null,
+          failureDetail: expect.stringMatching(
+            /Try again or choose another model/,
+          ),
+        },
       );
       expect(storage.inspect().text).toBe(original);
       expect(
         db.prepare("select reserved,usage_json from summary_attempt").get(),
       ).toMatchObject({ reserved: 1, usage_json: expect.any(String) });
+    },
+  );
+  it.each([
+    [404, "model_not_found", /selected model is not available.*HTTP 404/],
+    [400, "unrecognised", /provider rejected the request.*HTTP 400/],
+    [404, "unrecognised", /provider rejected the request.*HTTP 404/],
+    [401, "unrecognised", /HTTP 401.*Renew your sign-in/],
+    [429, "insufficient_quota", /API quota is exhausted.*HTTP 429/],
+  ] as const)(
+    "shows an actionable reason for HTTP %s, %s",
+    async (statusCode, code, message) => {
+      const { service } = owner(
+        async () => {
+          throw Object.assign(new Error("Private response"), {
+            statusCode,
+            data: { error: { type: "invalid_request_error", code } },
+          });
+        },
+        (error) => densifyProviderFailureDiagnostic("openai", error),
+      );
+      expect(await service.request("failed", storage.version())).toMatchObject({
+        state: "failed",
+        failureDetail: expect.stringMatching(message),
+      });
+      expect(storage.inspect().text).toBe(original);
+    },
+  );
+  it("explains a closed local configuration error without a provider diagnostic", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { service } = owner(async () => {
+        throw new Error("summary_configuration_changed");
+      });
+      expect(await service.request("changed", storage.version())).toMatchObject(
+        {
+          state: "failed",
+          failureDetail: expect.stringMatching(/Settings changed.*Refresh/),
+        },
+      );
+      expect(
+        db.prepare("select usage_json from summary_attempt").get(),
+      ).toEqual({ usage_json: null });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+  it.each(["timer", "inspection"])(
+    "times out a pending request via %s and records the deadline without publishing or retrying",
+    async (path) => {
+      const generate = vi.fn<SummaryGeneration["generate"]>(
+        () => new Promise(() => {}),
+      );
+      const { service } = owner(generate);
+      const expected = storage.version();
+      const pending = service.request("deadline", expected);
+      if (path === "timer") {
+        await vi.advanceTimersByTimeAsync(59999);
+        expect(service.inspect()?.state).toBe("running");
+        await vi.advanceTimersByTimeAsync(1);
+      } else {
+        now += 60_000;
+        expect(service.inspect()?.state).toBe("timed-out");
+      }
+      expect(await pending).toMatchObject({ state: "timed-out", text: null });
+      expect(generate.mock.calls[0][2].aborted).toBe(true);
+      await service.request("deadline", expected);
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(
+        db.prepare("select outcome,usage_json from summary_attempt").get(),
+      ).toEqual({
+        outcome: "densify_deadline_exceeded",
+        usage_json: null,
+      });
+      expect(storage.version()).toEqual(expected);
+      expect(storage.inspect().text).toBe(original);
     },
   );
   it("cancels late success, deduplicates concurrent requests and never poisons routine recovery", async () => {
