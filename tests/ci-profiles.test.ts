@@ -117,7 +117,7 @@ describe("economical CI profiles", () => {
     expect(ci).not.toMatch(/\bcache:/);
     expect(ci.match(/branches: \[main\]/g)).toHaveLength(2);
     expect(ci).not.toMatch(
-      /run: npm run validate\s*$|macos|cargo|desktop:|upload-artifact|actions\/cache@/m,
+      /run: npm run validate\s*$|macos|cargo|desktop:|lint:rust|upload-artifact|actions\/cache@/m,
     );
   });
 
@@ -219,6 +219,7 @@ describe("economical CI profiles", () => {
         "    uses: ./.github/workflows/windows-tests.yml",
         "    with:",
         "      source_sha: ${{ needs.change-gate.outputs.source_sha }}",
+        "      lint_rust: true",
       ].join("\n"),
     );
   });
@@ -234,7 +235,7 @@ describe("economical CI profiles", () => {
     expect(events).toContain("release_export:");
     expect(events).toContain("type: boolean\n        default: false");
     expect(windows).not.toMatch(
-      /pull_request|workflow_call|schedule:|\n {2}push:/,
+      /pull_request|workflow_call|schedule:|\n {2}push:|lint:rust/,
     );
     expect(windows).toContain("TESTED_SOURCE: ${{ github.sha }}");
     expect(windows).toContain("ref: ${{ env.TESTED_SOURCE }}");
@@ -321,7 +322,7 @@ describe("economical CI profiles", () => {
     const native = job(workload, "native");
     const verdict = job(workload, "verdict");
     expect(workload).toContain(
-      "on:\n  workflow_call:\n    inputs:\n      source_sha:\n        type: string\n        required: true",
+      "on:\n  workflow_call:\n    inputs:\n      source_sha:\n        type: string\n        required: true\n      lint_rust:\n        type: boolean\n        default: false\n",
     );
     expect(workload).not.toMatch(
       /workflow_dispatch:|pull_request:|schedule:|\n {2}push:|actions: read|upload-artifact|desktop:build/,
@@ -382,6 +383,25 @@ describe("economical CI profiles", () => {
     expect(verdict.trimEnd().split("\n").at(-1)?.trim()).toBe(
       'test "$CHECKS_RESULT" = success && test "$NATIVE_RESULT" = success',
     );
+  });
+
+  it("runs blocking Windows Clippy after assembly only when the caller opts in", () => {
+    const workload = read(".github/workflows/windows-tests.yml");
+    const native = job(workload, "native");
+    const steps = native.split("      - name: ").slice(1);
+    expect(
+      steps.find((step) => step.includes("rustup component add clippy")),
+    ).toBe(
+      "Install pinned Clippy component\n        if: ${{ inputs.lint_rust }}\n        run: rustup component add clippy --toolchain 1.98.0\n",
+    );
+    expect(steps.find((step) => step.includes("npm run lint:rust"))).toBe(
+      "Locked all-target Windows Clippy (with assembled resources)\n        id: clippy\n        if: ${{ inputs.lint_rust }}\n        run: npm run lint:rust\n",
+    );
+    expect(workload.match(/npm run lint:rust/g)).toHaveLength(1);
+    const lint = native.indexOf("npm run lint:rust");
+    expect(lint).toBeGreaterThan(native.indexOf("npm run desktop:resources"));
+    expect(lint).toBeLessThan(native.indexOf("run: cargo test"));
+    expect(native).toContain("CLIPPY_RESULT: ${{ steps.clippy.outcome }}");
   });
 
   it("joins the cache-miss compile and caches only lock-keyed third-party Rust dependencies", () => {

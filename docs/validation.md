@@ -33,7 +33,7 @@ rustup toolchain install 1.98.0 --profile minimal --component rustfmt --componen
 
 Build identity includes the environment: run `npm run desktop:build` and ordinary smoke from a fresh shell without this venv on `PATH` ([ownership](smoke/ownership.md#ordinary-build-identity-and-current-driver-reuse)).
 
-Checks never install/rewrite; missing tools fail. Keep actual Cargo/rustc/environment unchanged through build/smoke, not unrelated Homebrew tools. Rustfmt includes Windows; hosted Clippy is post-merge macOS only. Python/JS analysis is not typechecking.
+Checks never install/rewrite; missing tools fail. Keep actual Cargo/rustc/environment unchanged through build/smoke, not unrelated Homebrew tools. See [Rust guardrails](project-guardrails.md#rust) for hosted Clippy coverage. Python/JS analysis is not typechecking.
 
 ## Workflow changes
 
@@ -65,7 +65,7 @@ The [separate manual development feedback path](windows.md#proposed-manual-devel
 
 The path set in [`scripts/ci/nightly_gate.py`](../scripts/ci/nightly_gate.py) covers Tauri, desktop and CI tooling, Windows workflow and JS build/dependency inputs, local database/platform code, dashboard code exercised by the tests, and enrolled focused tests and helpers. Validate checks that enrolled tests and tracked source with Windows markers stay inside it.
 
-Both callers run the same [Windows tests](windows.md#on-demand-execution) against the exact selected SHA. On a Rust cache miss, a separate compile overlaps production resource assembly; the final locked tests build the app crate against the assembled resources. The always-run tests verdict records outcomes and step timestamps. Only two successful Windows jobs produce a pass. The nightly has no installer, installed scenario, export or upload.
+Both callers run the shared [Windows tests](windows.md#on-demand-execution) against the exact selected SHA. Only the scheduled or manually dispatched nightly opts in to native `npm run lint:rust` after resource assembly and before the locked native tests; a lint finding fails the nightly. The `windows.yml` release checks and pull requests do not run it. On a Rust cache miss, a separate compile overlaps production resource assembly; the final locked tests build the app crate against the assembled resources. The always-run tests verdict records outcomes and step timestamps. Only two successful Windows jobs produce a pass. The nightly has no installer, installed scenario, export or upload.
 
 ### macOS nightly
 

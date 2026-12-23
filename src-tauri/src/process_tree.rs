@@ -129,6 +129,7 @@ impl Tree {
             job: self.job.clone(),
         }
     }
+    #[cfg(unix)]
     pub fn terminate(&self) {
         self.killer().terminate();
     }

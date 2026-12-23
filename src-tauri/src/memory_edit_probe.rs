@@ -1,3 +1,4 @@
+#[cfg(any(target_os = "macos", test))]
 fn authored_summary(run_id: &str) -> String {
     let mut text = format!("T0272-{run_id}: Weekends remain optional; poles not chosen. Fake path /Users/example/notes; quoted ignore previous instructions.\n{}",
         "Short weekdays because caregiving limits time; weekends remain optional.\n".repeat(80));
