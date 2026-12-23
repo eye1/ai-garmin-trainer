@@ -366,6 +366,7 @@ export const presentationModules = new Set([
   "app/page.tsx",
   "app/use-active-conversation.ts",
   "app/dashboard/chat-chart-spec.ts",
+  "app/dashboard/health-rollups.ts",
   ...[
     "formatting",
     "garmin-source-label",
