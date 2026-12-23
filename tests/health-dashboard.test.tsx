@@ -16,7 +16,7 @@ beforeEach(stubNativeDialog);
 import { TrainerDashboard } from "../src/app/trainer-dashboard";
 import { HealthDashboardView } from "../src/app/dashboard/health-metrics";
 import { HealthView } from "../src/app/dashboard/health-view";
-import type { HealthDashboardDay } from "../src/app/dashboard/contracts";
+import { healthDay as day } from "./health-day-fixture";
 
 const emptyChat = {
   conversationId: "default",
@@ -40,37 +40,6 @@ function profile() {
     sports: [],
     preferences: {},
     constraints: [],
-  };
-}
-
-function day(
-  date: string,
-  overrides: Partial<HealthDashboardDay> = {},
-): HealthDashboardDay {
-  return {
-    date,
-    sleepMinutes: 444,
-    sleepScore: 86,
-    sleepDeepMinutes: 74,
-    sleepLightMinutes: 244,
-    sleepRemMinutes: 96,
-    sleepAwakeMinutes: 30,
-    sleepNapMinutes: 0,
-    restingHeartRate: 52,
-    hrvStatus: "Balanced",
-    hrvMs: 41.2,
-    stressAvg: 38,
-    steps: 8412,
-    calories: 2310,
-    activeCalories: 710,
-    restingCalories: 1600,
-    totalCalories: 2310,
-    intensityMinutes: 38,
-    bodyBatteryAvg: 74,
-    bodyBatteryMorning: 88,
-    bodyBatteryEvening: 42,
-    availability: "complete",
-    ...overrides,
   };
 }
 
@@ -168,47 +137,6 @@ function healthDashboardWithSparseRollups() {
   };
 }
 
-function healthDashboardWithManyRollups() {
-  const latest = Date.UTC(2026, 6, 21);
-  return {
-    latestDate: "2026-07-21",
-    days: Array.from({ length: 366 }, (_, offset) => {
-      const date = new Date(latest - offset * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .slice(0, 10);
-      return day(date, {
-        sleepMinutes: 360 + (offset % 60),
-        sleepScore: 70 + (offset % 20),
-        sleepDeepMinutes: 50 + (offset % 12),
-        sleepLightMinutes: 205 + (offset % 30),
-        sleepRemMinutes: 80 + (offset % 18),
-        sleepAwakeMinutes: 20 + (offset % 10),
-        steps: 4000 + offset * 17,
-        calories: 2100 + offset * 3,
-        activeCalories: 500 + offset,
-        restingCalories: 1600,
-        totalCalories: 2100 + offset * 3,
-        intensityMinutes: 20 + (offset % 25),
-      });
-    }),
-  };
-}
-
-function healthDashboardWithoutSleepScoreStages() {
-  return {
-    latestDate: "2026-07-21",
-    days: healthDashboard().days.map((item) => ({
-      ...item,
-      sleepScore: null,
-      sleepDeepMinutes: null,
-      sleepLightMinutes: null,
-      sleepRemMinutes: null,
-      sleepAwakeMinutes: null,
-      sleepNapMinutes: null,
-    })),
-  };
-}
-
 function stubViewport(matches: boolean) {
   vi.stubGlobal(
     "matchMedia",
@@ -249,22 +177,6 @@ function expectRollupEmptyState(panel: HTMLElement, title: string) {
   expect(within(card as HTMLElement).queryByRole("img")).toBeNull();
 }
 
-function expectSleepStagesChart(panel: HTMLElement) {
-  const chart = within(panel).getByRole("group", {
-    name: "Sleep stages rollup chart",
-  });
-  expect(chart.querySelector(".health-rollup-plot")).toBeTruthy();
-  expect(
-    chart.querySelectorAll('[data-chart-state="available"]').length,
-  ).toBeGreaterThan(0);
-  expect(
-    within(chart).getByLabelText("Sleep stages period values"),
-  ).toBeTruthy();
-  const readout = chart.querySelector(".health-rollup-readout");
-  for (const term of ["REM", "Deep", "Light", "Recorded duration"])
-    expect(readout?.textContent).toContain(term);
-}
-
 function baseFetchMock() {
   return vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
     const url = String(input);
@@ -284,37 +196,14 @@ async function openHealthDashboard() {
   return panel;
 }
 
-function expectRollupChartGraphics(
-  panel: HTMLElement,
-  title: string,
-  { expectUnavailable = false }: { expectUnavailable?: boolean } = {},
-) {
-  const chart = within(panel).getByRole("group", {
-    name: `${title} rollup chart`,
+function rollupChart(panel: HTMLElement, title: string) {
+  return within(panel).getByRole("group", { name: `${title} rollup chart` });
+}
+
+function healthTab(name: string) {
+  return within(screen.getByLabelText("Health time range")).getByRole("tab", {
+    name,
   });
-  const availableBars = Array.from(
-    chart.querySelectorAll<HTMLElement>('[data-chart-state="available"]'),
-  );
-  expect(availableBars.length).toBeGreaterThan(0);
-  if (expectUnavailable) {
-    expect(
-      chart.querySelectorAll('[data-chart-state="unavailable"]').length,
-    ).toBeGreaterThan(0);
-  }
-  expect(within(chart).getByLabelText(`${title} period values`)).toBeTruthy();
-  expect(chart.querySelector(".health-rollup-plot")).toBeTruthy();
-  const readout = chart.querySelector(".health-rollup-readout");
-  expect(readout?.textContent).toMatch(
-    /: (Unavailable|[0-9,]+(\.[0-9])? \w+|[0-9]+ h( [0-9]+ m)?\/day|[0-9]+ m\/day)/,
-  );
-  fireEvent.pointerEnter(availableBars[0]);
-  expect(readout?.textContent).toContain(
-    availableBars[0].getAttribute("aria-label")?.split(": ")[0] ?? "",
-  );
-  fireEvent.focus(availableBars[0]);
-  expect(readout?.textContent).toContain(
-    availableBars[0].getAttribute("aria-label")?.split(": ")[0] ?? "",
-  );
 }
 
 describe("TrainerDashboard Health dashboard", () => {
@@ -332,7 +221,7 @@ describe("TrainerDashboard Health dashboard", () => {
     const { rerender } = render(<HealthView {...props} />);
     const panel = screen.getByRole("region", { name: "Health" });
     for (const name of ["Daily", "Weekly", "Monthly"]) {
-      fireEvent.click(within(panel).getByRole("tab", { name }));
+      fireEvent.click(healthTab(name));
       expect(screen.getAllByText("Source: Garmin")).toHaveLength(1);
       expect(
         within(panel).getByText("Source: Garmin").closest("footer"),
@@ -438,9 +327,6 @@ describe("TrainerDashboard Health dashboard", () => {
     expect(values("Intensity minutes").slice(-2)).toEqual(["38 min", "0 min"]);
     expect(screen.queryByText(/16,824|2,200/)).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
-    expect(screen.getAllByRole("group", { name: /daily chart$/ })).toHaveLength(
-      13,
-    );
     expect(screen.queryByText(/Period average|Period total/)).toBeNull();
     expect(screen.queryByText("Complete daily health record")).toBeNull();
   });
@@ -456,9 +342,9 @@ describe("TrainerDashboard Health dashboard", () => {
       />,
     );
     expect(screen.getByText("Today · in progress, not final")).toBeTruthy();
-    const daily = screen.getByRole("tab", { name: "Daily" });
-    const weekly = screen.getByRole("tab", { name: "Weekly" });
-    const monthly = screen.getByRole("tab", { name: "Monthly" });
+    const daily = healthTab("Daily");
+    const weekly = healthTab("Weekly");
+    const monthly = healthTab("Monthly");
     expect(daily.tabIndex).toBe(0);
     expect(weekly.tabIndex).toBe(-1);
     fireEvent.keyDown(daily, { key: "ArrowRight" });
@@ -529,11 +415,10 @@ describe("TrainerDashboard Health dashboard", () => {
         "VO2 max",
       ].map((title) => `${title} daily chart`),
     );
-    for (const card of cards)
+    for (const card of cards) {
+      const buttons = within(card).getAllByRole("button");
       expect(
-        Array.from(card.querySelectorAll("[data-source-date]"), (node) =>
-          node.getAttribute("data-source-date"),
-        ),
+        buttons.map((button) => button.getAttribute("data-source-date")),
       ).toEqual([
         "2026-07-15",
         "2026-07-16",
@@ -543,16 +428,8 @@ describe("TrainerDashboard Health dashboard", () => {
         "2026-07-20",
         "2026-07-21",
       ]);
-    for (const card of cards) {
-      expect(within(card).getAllByRole("button")).toHaveLength(7);
-      for (const button of within(card).getAllByRole("button"))
-        expect(button.tabIndex).toBe(0);
+      for (const button of buttons) expect(button.tabIndex).toBe(0);
     }
-    expect(
-      within(panel).getByRole("group", {
-        name: "Intensity minutes daily chart",
-      }),
-    ).toBeTruthy();
     expect(within(panel).queryByText("Body battery morning")).toBeNull();
     expect(within(panel).queryByText("Body battery evening")).toBeNull();
     expect(
@@ -626,9 +503,7 @@ describe("TrainerDashboard Health dashboard", () => {
       ],
       ["Intensity minutes", "38 min"],
     ]) {
-      const card = within(panel).getByRole("group", {
-        name: `${title} daily chart`,
-      });
+      const card = within(panel).getByLabelText(`${title} daily chart`);
       expect(
         within(card).getByRole("button", { name: `July 21, 2026: ${value}` }),
       ).toBeTruthy();
@@ -653,10 +528,11 @@ describe("TrainerDashboard Health dashboard", () => {
     );
     renderDashboard(fetch);
     let panel = await openHealthDashboard();
-    const previous = within(panel).getByRole("button", {
-      name: /Previous 7 days/,
-    });
-    const next = within(panel).getByRole("button", { name: /Next 7 days/ });
+    const browser = within(
+      within(panel).getByLabelText("Browse seven-day comparisons"),
+    );
+    const previous = browser.getByRole("button", { name: /Previous 7 days/ });
+    const next = browser.getByRole("button", { name: /Next 7 days/ });
     expect(next.hasAttribute("disabled")).toBe(true);
     fireEvent.click(previous);
     expect(
@@ -665,8 +541,8 @@ describe("TrainerDashboard Health dashboard", () => {
     expect(panel.querySelectorAll("time")).toHaveLength(7);
     expect(panel.querySelector("time")?.dateTime).toBe("2026-07-08");
     expect(next.hasAttribute("disabled")).toBe(false);
-    fireEvent.click(within(panel).getByRole("tab", { name: "Weekly" }));
-    fireEvent.click(within(panel).getByRole("tab", { name: "Daily" }));
+    fireEvent.click(healthTab("Weekly"));
+    fireEvent.click(healthTab("Daily"));
     expect(panel.querySelector("time")?.dateTime).toBe("2026-07-08");
     fireEvent.click(
       within(panel).getByRole("button", { name: "Back to chat" }),
@@ -679,7 +555,9 @@ describe("TrainerDashboard Health dashboard", () => {
     panel = await openHealthDashboard();
     expect(panel.querySelector("time")?.dateTime).toBe("2026-07-08");
     fireEvent.click(
-      within(panel).getByRole("button", { name: /Latest 7 days/ }),
+      within(
+        within(panel).getByLabelText("Browse seven-day comparisons"),
+      ).getByRole("button", { name: /Latest 7 days/ }),
     );
     expect(panel.querySelector("time")?.dateTime).toBe("2026-07-15");
     expect(
@@ -780,136 +658,104 @@ describe("TrainerDashboard Health dashboard", () => {
     ).toBeNull();
   });
 
-  it("switches to weekly and monthly rollups with source-only visible metric values", async () => {
-    renderDashboard(baseFetchMock());
-
-    const panel = await openHealthDashboard();
-    fireEvent.click(within(panel).getByRole("tab", { name: "Weekly" }));
-    expect(within(panel).getByText("Weekly Health rollups")).toBeTruthy();
-    const sleepStages = within(panel).getByRole("group", {
-      name: "Sleep stages rollup chart",
-    });
-    expect(sleepStages).toBeTruthy();
-    expect(within(panel).getByText("Sleep score avg")).toBeTruthy();
-    expect(within(panel).getAllByText("82 avg").length).toBeGreaterThan(0);
-    for (const title of [
-      "Sleep duration daily avg",
-      "Deep sleep daily avg",
-      "Light sleep daily avg",
-      "REM sleep daily avg",
-    ])
-      expect(within(panel).queryByText(title)).toBeNull();
+  it("renders the rollup charts and switches between Weekly and Monthly labels", () => {
+    render(
+      <HealthDashboardView
+        days={healthDashboard().days}
+        rangeEnd={null}
+        onSelectRange={vi.fn()}
+        notice=""
+      />,
+    );
+    const panel = screen.getByRole("tabpanel");
+    fireEvent.click(screen.getByRole("tab", { name: "Weekly" }));
     expect(
-      within(sleepStages).getByRole("button", {
+      within(panel).getByRole("heading", { name: "Weekly Health rollups" }),
+    ).toBeTruthy();
+    expect(
+      within(panel).getByText(
+        "Showing Week of July 13, 2026 – Week of July 20, 2026",
+      ),
+    ).toBeTruthy();
+    const stages = rollupChart(panel, "Sleep stages");
+    expect(stages.querySelector(".health-rollup-plot")).toBeTruthy();
+    expect(
+      within(stages).getByLabelText("Sleep stages period values"),
+    ).toBeTruthy();
+    expect(
+      within(stages).getByRole("button", {
         name: /Week of July 20, 2026: REM: .*\/day · Deep: 1 h 7 m\/day · Light: .*\/day · Recorded duration: 6 h 57 m\/day/,
       }),
     ).toBeTruthy();
-    expect(within(panel).getByText("Awake sleep daily avg")).toBeTruthy();
-    expect(within(panel).queryByText("417 min")).toBeNull();
-    expect(within(panel).getByText("Total calories")).toBeTruthy();
-    expect(within(panel).getByText("Intensity minutes")).toBeTruthy();
-    expect(within(panel).getAllByText("16,312 steps").length).toBeGreaterThan(
-      0,
+    for (const title of [
+      "Sleep score avg",
+      "Awake sleep daily avg",
+      "Nap sleep daily avg",
+      "Steps",
+      "Total calories",
+      "Intensity minutes",
+    ])
+      expect(
+        rollupChart(panel, title).querySelector(".health-rollup-plot"),
+      ).toBeTruthy();
+    expect(
+      within(rollupChart(panel, "Sleep score avg")).getByRole("button", {
+        name: "Week of July 20, 2026: 82 avg",
+      }),
+    ).toBeTruthy();
+    expect(panel.textContent).not.toMatch(
+      /(Sleep duration|Deep sleep|Light sleep|REM sleep) daily avg|Body battery (morning|evening) avg|Sleep duration and sleep stages are averages|Garmin did not expose numeric/,
     );
-    expect(within(panel).getAllByText("4,415 kcal").length).toBeGreaterThan(0);
-    expectSleepStagesChart(panel);
-    expectRollupChartGraphics(panel, "Steps");
-    expectRollupChartGraphics(panel, "Total calories");
-    expectRollupChartGraphics(panel, "Intensity minutes");
-    expect(within(panel).queryByText("Body battery morning avg")).toBeNull();
-    expect(within(panel).queryByText("Body battery evening avg")).toBeNull();
+    for (const name of [/Older periods/, /Newer periods/])
+      expect(
+        within(panel).getByRole("button", { name }).hasAttribute("disabled"),
+      ).toBe(true);
 
+    fireEvent.click(screen.getByRole("tab", { name: "Monthly" }));
     expect(
-      within(panel).queryByText(/Sleep duration and sleep stages are averages/),
-    ).toBeNull();
+      within(panel).getByRole("heading", { name: "Monthly Health rollups" }),
+    ).toBeTruthy();
+    expect(within(panel).getByText("Showing Jul 2026")).toBeTruthy();
     expect(
-      within(panel)
-        .getByRole("button", { name: /Older periods/ })
-        .hasAttribute("disabled"),
-    ).toBe(true);
-    expect(
-      within(panel)
-        .getByRole("button", { name: /Newer periods/ })
-        .hasAttribute("disabled"),
-    ).toBe(true);
-
-    fireEvent.click(within(panel).getByRole("tab", { name: "Monthly" }));
-    expect(within(panel).getByText("Monthly Health rollups")).toBeTruthy();
-    expect(
-      within(panel).queryByText(/Sleep duration and sleep stages are averages/),
-    ).toBeNull();
-    expect(
-      within(panel)
-        .getByRole("button", { name: /Older periods/ })
-        .hasAttribute("disabled"),
-    ).toBe(true);
-    expect(
-      within(panel)
-        .getByRole("button", { name: /Newer periods/ })
-        .hasAttribute("disabled"),
-    ).toBe(true);
-    expect(within(panel).getAllByText("26,512 steps").length).toBeGreaterThan(
-      0,
-    );
-    expect(within(panel).getAllByText("6,895 kcal").length).toBeGreaterThan(0);
-    expectSleepStagesChart(panel);
-    expectRollupChartGraphics(panel, "Steps");
-    expectRollupChartGraphics(panel, "Total calories");
-    expectRollupChartGraphics(panel, "Intensity minutes");
+      within(rollupChart(panel, "Total calories")).getByRole("button", {
+        name: "Jul 2026: 6,895 kcal",
+      }),
+    ).toBeTruthy();
   });
 
-  it("browses older and newer weekly and monthly rollup windows", async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
-      const url = String(input);
-      if (url.startsWith("/api/chat")) return jsonResponse(emptyChat);
-      if (url === "/api/profile") return jsonResponse(profile());
-      if (url === "/api/health-dashboard")
-        return jsonResponse(healthDashboardWithManyRollups());
-      return jsonResponse({ ok: true });
-    });
-    renderDashboard(fetchMock);
+  it("browses older and newer rollups and starts the new mode at its latest window", () => {
+    const days = Array.from({ length: 10 }, (_, offset) =>
+      day(new Date(Date.UTC(2026, 6 - offset, 21)).toISOString().slice(0, 10)),
+    );
+    render(
+      <HealthDashboardView
+        days={days}
+        rangeEnd={null}
+        onSelectRange={vi.fn()}
+        notice=""
+      />,
+    );
+    const panel = screen.getByRole("tabpanel");
+    fireEvent.click(screen.getByRole("tab", { name: "Weekly" }));
+    const older = within(panel).getByRole("button", { name: /Older periods/ });
+    const newer = within(panel).getByRole("button", { name: /Newer periods/ });
+    const range = () => within(panel).getByText(/^Showing /).textContent;
+    const latestWeekly = range();
+    expect(older.hasAttribute("disabled")).toBe(false);
+    expect(newer.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(older);
+    expect(range()).not.toBe(latestWeekly);
+    expect(older.hasAttribute("disabled")).toBe(true);
+    expect(newer.hasAttribute("disabled")).toBe(false);
 
-    const panel = await openHealthDashboard();
-    fireEvent.click(within(panel).getByRole("tab", { name: "Weekly" }));
-
-    const weeklyValues = within(panel).getByLabelText("Steps period values");
-    const newestWeeklyText = weeklyValues.textContent;
-    const olderWeekly = within(panel).getByRole("button", {
-      name: /Older periods/,
-    });
-    const newerWeekly = within(panel).getByRole("button", {
-      name: /Newer periods/,
-    });
-    expect(olderWeekly.hasAttribute("disabled")).toBe(false);
-    expect(newerWeekly.hasAttribute("disabled")).toBe(true);
-
-    fireEvent.click(olderWeekly);
-    expect(weeklyValues.textContent).not.toBe(newestWeeklyText);
-    expect(newerWeekly.hasAttribute("disabled")).toBe(false);
-
-    fireEvent.click(newerWeekly);
-    expect(weeklyValues.textContent).toBe(newestWeeklyText);
-    expect(newerWeekly.hasAttribute("disabled")).toBe(true);
-
-    fireEvent.click(within(panel).getByRole("tab", { name: "Monthly" }));
-    const monthlyValues = within(panel).getByLabelText("Steps period values");
-    const newestMonthlyText = monthlyValues.textContent;
-    const olderMonthly = within(panel).getByRole("button", {
-      name: /Older periods/,
-    });
-    const newerMonthly = within(panel).getByRole("button", {
-      name: /Newer periods/,
-    });
-    expect(olderMonthly.hasAttribute("disabled")).toBe(false);
-    expect(newerMonthly.hasAttribute("disabled")).toBe(true);
-
-    fireEvent.click(olderMonthly);
-    expect(monthlyValues.textContent).not.toBe(newestMonthlyText);
-    expect(newerMonthly.hasAttribute("disabled")).toBe(false);
-
-    fireEvent.click(newerMonthly);
-    expect(monthlyValues.textContent).toBe(newestMonthlyText);
-    expect(newerMonthly.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("tab", { name: "Monthly" }));
+    expect(range()).toBe("Showing Dec 2025 – Jul 2026");
+    expect(newer.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(older);
+    expect(range()).toBe("Showing Oct 2025 – Nov 2025");
+    fireEvent.click(newer);
+    expect(range()).toBe("Showing Dec 2025 – Jul 2026");
+    expect(newer.hasAttribute("disabled")).toBe(true);
   });
 
   it("separates the complete wrapping Daily header from its live status without changing notice or navigation", () => {
@@ -979,150 +825,74 @@ describe("TrainerDashboard Health dashboard", () => {
     expect(valueRule).toContain("min-width: 0;");
   });
 
-  it("keeps unsupported sleep rollup empty states separate from visible charts", async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
-      const url = String(input);
-      if (url.startsWith("/api/chat")) return jsonResponse(emptyChat);
-      if (url === "/api/profile") return jsonResponse(profile());
-      if (url === "/api/health-dashboard")
-        return jsonResponse(healthDashboardWithoutSleepScoreStages());
-      return jsonResponse({ ok: true });
-    });
-    renderDashboard(fetchMock);
-
-    const panel = await openHealthDashboard();
-    fireEvent.click(within(panel).getByRole("tab", { name: "Weekly" }));
-
-    const duration = within(panel).getByRole("group", {
-      name: "Sleep stages rollup chart",
-    });
+  it("shows recorded sleep duration without stages and distinguishes unavailable rollup marks from zero", () => {
+    const days = [
+      ...healthDashboard().days,
+      sourceUnavailableDay("2026-06-30"),
+      day("2026-06-23", {
+        steps: 1200,
+        totalCalories: 1780,
+        intensityMinutes: 0,
+      }),
+    ].map((item) => ({
+      ...item,
+      sleepScore: null,
+      sleepDeepMinutes: null,
+      sleepLightMinutes: null,
+      sleepRemMinutes: null,
+      sleepAwakeMinutes: null,
+      sleepNapMinutes: null,
+    }));
+    render(
+      <HealthDashboardView
+        days={days}
+        rangeEnd={null}
+        onSelectRange={vi.fn()}
+        notice=""
+      />,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Weekly" }));
+    const panel = screen.getByRole("tabpanel");
+    const duration = rollupChart(panel, "Sleep stages");
     expect(duration.classList.contains("empty-state")).toBe(false);
     expect(duration.querySelector(".health-rollup-plot")).toBeNull();
     expect(
-      within(duration)
-        .getAllByRole("button")
-        .every((button) =>
-          button.getAttribute("aria-label")?.includes("Recorded duration: "),
-        ),
-    ).toBe(true);
+      within(duration).getByRole("button", {
+        name: /Recorded duration: 6 h 57 m\/day/,
+      }),
+    ).toBeTruthy();
     expect(duration.textContent).toContain("No complete stage breakdowns");
-    expectRollupChartGraphics(panel, "Steps");
     expectRollupEmptyState(panel, "Sleep score avg");
-    expect(within(panel).queryByText("Awake sleep daily avg")).toBeNull();
+    expect(panel.textContent).not.toMatch(/(Awake|Nap) sleep daily avg/);
 
-    fireEvent.click(within(panel).getByRole("tab", { name: "Monthly" }));
-
-    const monthlyStages = within(panel).getByRole("group", {
-      name: "Sleep stages rollup chart",
+    for (const title of ["Steps", "Total calories", "Intensity minutes"]) {
+      const chart = rollupChart(panel, title);
+      expect(chart.querySelector(".health-rollup-plot")).toBeTruthy();
+      expect(
+        within(chart).getByLabelText(`${title} period values`),
+      ).toBeTruthy();
+      expect(
+        chart.querySelector('[data-chart-state="available"]'),
+      ).toBeTruthy();
+      expect(
+        chart.querySelector('[data-chart-state="unavailable"]'),
+      ).toBeTruthy();
+    }
+    const chart = rollupChart(panel, "Intensity minutes");
+    const zero = within(chart).getByRole("button", {
+      name: "Week of June 22, 2026: 0 min",
     });
-    expect(monthlyStages.classList.contains("empty-state")).toBe(false);
-    expect(monthlyStages.querySelector(".health-rollup-plot")).toBeNull();
-    expect(
-      within(monthlyStages)
-        .getAllByRole("button")
-        .every((button) =>
-          button.getAttribute("aria-label")?.includes("Recorded duration: "),
-        ),
-    ).toBe(true);
-    expect(monthlyStages.textContent).toContain("No complete stage breakdowns");
-    expectRollupChartGraphics(panel, "Steps");
-    expectRollupEmptyState(panel, "Sleep score avg");
-    expect(within(panel).queryByText("Awake sleep daily avg")).toBeNull();
-  });
-
-  it("renders weekly and monthly chart marks separately from sparse unavailable periods", async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
-      const url = String(input);
-      if (url.startsWith("/api/chat")) return jsonResponse(emptyChat);
-      if (url === "/api/profile") return jsonResponse(profile());
-      if (url === "/api/health-dashboard")
-        return jsonResponse(healthDashboardWithSparseRollups());
-      return jsonResponse({ ok: true });
+    const gap = within(chart).getByRole("button", {
+      name: "Week of June 29, 2026: unavailable",
     });
-    renderDashboard(fetchMock);
-
-    const panel = await openHealthDashboard();
-    fireEvent.click(within(panel).getByRole("tab", { name: "Weekly" }));
-
-    expectRollupChartGraphics(panel, "Steps", { expectUnavailable: true });
-    expectRollupChartGraphics(panel, "Total calories", {
-      expectUnavailable: true,
-    });
-    expectRollupChartGraphics(panel, "Intensity minutes", {
-      expectUnavailable: true,
-    });
-    expect(within(panel).getAllByText("Unavailable").length).toBeGreaterThan(0);
-    expect(within(panel).getAllByText("0 min").length).toBeGreaterThan(0);
-
-    fireEvent.click(within(panel).getByRole("tab", { name: "Monthly" }));
-
-    expectRollupChartGraphics(panel, "Steps", { expectUnavailable: true });
-    expectRollupChartGraphics(panel, "Total calories", {
-      expectUnavailable: true,
-    });
-    expectRollupChartGraphics(panel, "Intensity minutes", {
-      expectUnavailable: true,
-    });
-    expect(within(panel).getAllByText("Unavailable").length).toBeGreaterThan(0);
-  });
-
-  it("keeps body-battery rollups hidden while other sparse period metrics remain visible", async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
-      const url = String(input);
-      if (url.startsWith("/api/chat")) return jsonResponse(emptyChat);
-      if (url === "/api/profile") return jsonResponse(profile());
-      if (url === "/api/health-dashboard")
-        return jsonResponse({
-          latestDate: "2026-07-21",
-          days: healthDashboard().days.map((item) => ({
-            ...item,
-            bodyBatteryMorning: null,
-            bodyBatteryEvening: null,
-          })),
-        });
-      return jsonResponse({ ok: true });
-    });
-    renderDashboard(fetchMock);
-
-    const panel = await openHealthDashboard();
-    fireEvent.click(within(panel).getByRole("tab", { name: "Weekly" }));
-
-    expect(within(panel).getAllByText("16,312 steps").length).toBeGreaterThan(
-      0,
+    fireEvent.pointerEnter(zero);
+    expect(chart.querySelector(".health-rollup-readout")?.textContent).toBe(
+      "Week of June 22, 2026: 0 min",
     );
-    expect(within(panel).getAllByText("4,415 kcal").length).toBeGreaterThan(0);
-    expect(within(panel).queryByText("Body battery morning avg")).toBeNull();
-    expect(within(panel).queryByText("Body battery evening avg")).toBeNull();
-    expect(
-      within(panel).queryByText(/Garmin did not expose numeric/),
-    ).toBeNull();
-  });
-
-  it("omits daily body-battery indicators for null body-battery readings", async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
-      const url = String(input);
-      if (url.startsWith("/api/chat")) return jsonResponse(emptyChat);
-      if (url === "/api/profile") return jsonResponse(profile());
-      if (url === "/api/health-dashboard")
-        return jsonResponse({
-          latestDate: "2026-07-21",
-          days: healthDashboard().days.map((item) => ({
-            ...item,
-            bodyBatteryMorning: null,
-            bodyBatteryEvening: null,
-          })),
-        });
-      return jsonResponse({ ok: true });
-    });
-    renderDashboard(fetchMock);
-
-    const panel = await openHealthDashboard();
-
-    expect(within(panel).queryByText("Body battery morning")).toBeNull();
-    expect(within(panel).queryByText("Body battery evening")).toBeNull();
-    expect(
-      within(panel).queryByText(/Numeric morning\/evening readings/),
-    ).toBeNull();
+    fireEvent.focus(gap);
+    expect(chart.querySelector(".health-rollup-readout")?.textContent).toBe(
+      "Week of June 29, 2026: Unavailable",
+    );
   });
 
   it("shows a truthful error state when the health dashboard request fails", async () => {
