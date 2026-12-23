@@ -157,14 +157,21 @@ pub fn resize_and_wait(
 
 pub fn publish(parent: &Path, id: &str, bytes: &[u8]) -> Result<PathBuf, String> {
     crate::isolated_run::private_directory(parent)?;
+    let bounded_dimension = |at: usize| {
+        bytes
+            .get(at..at + 4)
+            .and_then(|field| field.try_into().ok())
+            .map(u32::from_be_bytes)
+            .is_some_and(|value| (1..=4096).contains(&value))
+    };
     if uuid::Uuid::parse_str(id).is_err()
         || bytes.len() < 45
         || bytes.len() > 4 * 1024 * 1024
         || !bytes.starts_with(b"\x89PNG\r\n\x1a\n")
         || &bytes[12..16] != b"IHDR"
         || !bytes.ends_with(b"\0\0\0\0IEND\xaeB`\x82")
-        || !(1..=4096).contains(&u32::from_be_bytes(bytes[16..20].try_into().unwrap()))
-        || !(1..=4096).contains(&u32::from_be_bytes(bytes[20..24].try_into().unwrap()))
+        || !bounded_dimension(16)
+        || !bounded_dimension(20)
     {
         return Err("Invalid bounded PNG".into());
     }

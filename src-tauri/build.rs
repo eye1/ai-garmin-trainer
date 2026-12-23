@@ -19,9 +19,10 @@ fn main() {
         }
     }
     if std::env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_some() {
-        let directory = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap())
-            .join("debug-permissions");
-        std::fs::create_dir_all(&directory).unwrap();
+        let directory =
+            std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR"))
+                .join("debug-permissions");
+        std::fs::create_dir_all(&directory).expect("Debug permission directory");
         for (source, name) in [
             ("permissions/setup.toml", "setup.toml"),
             ("permissions/about.toml", "about.toml"),
@@ -30,7 +31,7 @@ fn main() {
             ("debug/smoke-permission.toml", "smoke.toml"),
         ] {
             println!("cargo:rerun-if-changed={source}");
-            std::fs::copy(source, directory.join(name)).unwrap();
+            std::fs::copy(source, directory.join(name)).expect("Debug permission copy");
         }
         let pattern = Box::leak(format!("{}/*.toml", directory.display()).into_boxed_str());
         attributes = attributes

@@ -11,6 +11,13 @@ fn name(part: &OsStr) -> Result<OsString, &'static str> {
         .then(|| part.to_owned())
         .ok_or(UNSAFE)
 }
+fn staging_name(part: &OsStr) -> bool {
+    part.to_str()
+        .and_then(|name| name.strip_prefix(".provider-")?.strip_suffix(".tmp"))
+        .is_some_and(|id| {
+            uuid::Uuid::parse_str(id).is_ok_and(|parsed| parsed.hyphenated().to_string() == id)
+        })
+}
 fn private(meta: &private_fs::Meta) -> bool {
     meta.private_file() && meta.exact && meta.len <= LIMIT as u64
 }
@@ -78,6 +85,19 @@ impl Parent {
         }
         self.verify()?;
         Ok(Some(bytes))
+    }
+    fn remove_abandoned_stages(&self) {
+        let Ok(entries) = std::fs::read_dir(&self.path) else {
+            return;
+        };
+        for part in entries.flatten().map(|entry| entry.file_name()) {
+            if !staging_name(&part) {
+                continue;
+            }
+            if let Ok(Some(file)) = self.open_file(&part) {
+                let _ = private_fs::remove_at(&self.file, &part, &file);
+            }
+        }
     }
 }
 impl Drop for Parent {
@@ -150,6 +170,7 @@ fn publish_with(
     if parent.read(&target)?.as_deref() != expected {
         return Err("Settings changed; reload and reconcile before saving.");
     }
+    parent.remove_abandoned_stages();
     let tmp = OsString::from(format!(".provider-{}.tmp", uuid::Uuid::new_v4()));
     let Ok(mut file) = private_fs::create_at(&parent.file, &tmp) else {
         return Err("Cannot stage private settings; prior state unchanged.");
@@ -321,6 +342,88 @@ mod tests {
         drop(parent);
         assert!(publish(&root.join("settings.json"), b"new", None).unwrap());
         drop(duplicate);
+        fs::remove_dir_all(root).unwrap();
+    }
+    fn stage_name() -> String {
+        format!(".provider-{}.tmp", uuid::Uuid::new_v4())
+    }
+    #[test]
+    fn next_save_removes_abandoned_stages() {
+        let root = root();
+        let path = root.join("settings.json");
+        publish(&path, b"original", None).unwrap();
+        let abandoned = [root.join(stage_name()), root.join(stage_name())];
+        for stage in &abandoned {
+            crate::private_fs::testing::write_private(stage, b"abandoned secret");
+        }
+        assert!(publish(&path, b"next", Some(b"original")).unwrap());
+        assert!(abandoned.iter().all(|stage| !stage.exists()));
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn abandoned_stage_cleanup_leaves_everything_it_cannot_prove_is_its_own() {
+        let root = root();
+        let path = root.join("settings.json");
+        publish(&path, b"original", None).unwrap();
+        let id = uuid::Uuid::new_v4();
+        let near_misses = [
+            format!(".provider-{}.tmp", id.to_string().to_uppercase()),
+            format!(".provider-{}.tmp", id.simple()),
+            format!(".provider-{}.tmp", id.braced()),
+            format!(".provider-{id}.tmp.bak"),
+            format!("provider-{id}.tmp"),
+            format!(".trainer-window-{id}.tmp"),
+            format!(".capture-{id}.tmp"),
+            ".provider-settings.tmp".into(),
+        ];
+        for name in &near_misses {
+            crate::private_fs::testing::write_private(&root.join(name), b"keep");
+        }
+        let target = root.join("link-target");
+        crate::private_fs::testing::write_private(&target, b"untouched");
+        let link = root.join(stage_name());
+        symlink(&target, &link).unwrap();
+        let other = root.join("hard-linked");
+        crate::private_fs::testing::write_private(&other, b"two names");
+        let hard = root.join(stage_name());
+        fs::hard_link(&other, &hard).unwrap();
+        let directory = root.join(stage_name());
+        private_dir(&directory);
+        let shared = root.join(stage_name());
+        crate::private_fs::testing::write_private(&shared, b"shared");
+        make_shared(&shared);
+        let oversized = root.join(stage_name());
+        crate::private_fs::testing::write_private(&oversized, &vec![b'x'; LIMIT + 1]);
+
+        assert!(publish(&path, b"next", Some(b"original")).unwrap());
+
+        for name in &near_misses {
+            assert_eq!(fs::read(root.join(name)).unwrap(), b"keep", "{name}");
+        }
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(fs::read(&target).unwrap(), b"untouched");
+        assert_eq!(fs::read(&hard).unwrap(), b"two names");
+        assert!(directory.is_dir());
+        assert_eq!(fs::read(&shared).unwrap(), b"shared");
+        assert!(oversized.exists());
+        crate::private_fs::testing::remove_link(&link);
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn refused_saves_remove_no_staged_file() {
+        let root = root();
+        let path = root.join("settings.json");
+        publish(&path, b"original", None).unwrap();
+        let stage = root.join(stage_name());
+        crate::private_fs::testing::write_private(&stage, b"possibly live");
+        let mut holder = Parent::open(&root, false).unwrap();
+        assert!(holder.lock());
+        assert!(publish(&path, b"next", Some(b"original")).is_err());
+        assert!(stage.exists());
+        drop(holder);
+        assert!(publish(&path, b"next", Some(b"stale")).is_err());
+        assert!(stage.exists());
         fs::remove_dir_all(root).unwrap();
     }
     #[test]

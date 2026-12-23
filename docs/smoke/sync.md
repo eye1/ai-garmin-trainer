@@ -49,8 +49,6 @@ Default images cover progression/completion/Discover/cancel/details plus backend
 
 `--synthetic-sync --trimmed-activity` replaces the new-activity preset with a fictional walk whose original FIT continues beyond the summary window. It retains the default Sync coverage and limits. Verify no per-activity summary request in the drain, a zero-based kept stream with a lower maximum speed, official summary zones, and an unchanged original archive. Only that fixture's chart, map and zone panels can be captured through the synthetic history bridge. Inspect the wide and narrow captures; basemap tiles are masked. Force-refresh replacement and rollback are proved separately by the composed SQLite test.
 
-`--synthetic-sync --snow-hr-no-sync-captures` omits unrelated Sync PNGs only for explicitly scoped Snow HR review. All operations/assertions/viewports remain, plus three setup/preservation and two backend-busy images. Receipt must disclaim omitted mask/image proof; default unchanged.
-
 After actual settlement, separate stopped 6-activity/14-health-date checkpoint seeding shows successful/failed latest beside failed/no-progress history, with no work on passive launch. It is presentation, **not recovery/progression proof**. Reject private/preconfigured keys, wrong/insecure/aliased DBs or unsettled owners.
 
 `--no-external-tools` launches app copies under macOS sandbox-exec denying python/uv/uvx/pip execution with backend PATH=/usr/bin:/bin. It proves the app does not need those tools, not their removal from the operator or Python developer runners. Before evidence use, pass affected Python/native/DOM/Sync contracts and current-source ordinary build/smoke; default recurring scope is unchanged.

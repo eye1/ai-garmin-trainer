@@ -1458,11 +1458,9 @@ class HistoryRun(OrdinaryRun):
         return waiting
 
     def synthetic_sync_capture(self, preset):
-        """Finite capture-only opt-out for unrelated Sync images in Snow HR review."""
+        """Capture an authored Sync viewport."""
         if preset not in ('wide', 'narrow'):
             raise ValueError('Only authored Sync viewports are supported')
-        if getattr(self, 'snow_hr_no_sync_captures', False):
-            return {'captureOmitted': True, 'reason': 'Snow HR review; no Sync image proof claimed'}
         return self.command({'type': 'captureView', 'view': 'sync', 'preset': preset})
 
     def capture_trimmed_activity(self):
@@ -2201,11 +2199,6 @@ def main():
         help='Synthetic Sync only: use a trimmed walk for the new-activity case and capture its rendered detail',
     )
     parser.add_argument(
-        '--snow-hr-no-sync-captures',
-        action='store_true',
-        help='Synthetic Sync only: retain operations/assertions but omit unrelated Sync PNGs for Snow HR review',
-    )
-    parser.add_argument(
         '--auto-sync',
         action='store_true',
         help='Synthetic Sync only: finite hourly Settings/reopen/admission/cancel/failure proof with stopped due metadata',
@@ -2239,8 +2232,6 @@ def main():
         parser.error('--input-file is required outside the self-prepared authored scopes')
     if args.dependency_guidance and args.synthetic_sync:
         parser.error('Dependency evidence is synthetic-only and cannot combine execution scopes')
-    if args.snow_hr_no_sync_captures and not args.synthetic_sync:
-        parser.error('--snow-hr-no-sync-captures requires --synthetic-sync')
     if args.trimmed_activity and not args.synthetic_sync:
         parser.error('--trimmed-activity requires --synthetic-sync')
     if args.auto_sync and not args.synthetic_sync:
@@ -2337,12 +2328,6 @@ def history_scenario(
             )
             run.before_start = verify_current
             run.no_external_tools = args.no_external_tools
-            run.snow_hr_no_sync_captures = getattr(args, 'snow_hr_no_sync_captures', False)
-            receipt['syncCaptureSelection'] = (
-                'omitted for Snow HR review; all operations/assertions retained, Settings originals retained'
-                if run.snow_hr_no_sync_captures
-                else 'default'
-            )
             runs.append(run)
             run.observer = observer
             if mode == 'refuse-v1':

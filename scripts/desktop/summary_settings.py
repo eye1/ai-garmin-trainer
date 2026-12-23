@@ -10,10 +10,19 @@ from pathlib import Path
 import signal
 import uuid
 import smoke_resources as resources
-from native_smoke import Observer, canonical, fingerprint, private_json, readonly, source_identity
+from native_smoke import (
+    REPO,
+    Observer,
+    canonical,
+    fingerprint,
+    private_json,
+    readonly,
+    source_identity,
+)
 from ordinary_smoke import audit, private_directory
 from history_smoke import HistoryRun
 from smoke_input import prepare, json_document
+from ordinary_identity import ordinary_preparation
 
 
 SUMMARY_ENTRY = {
@@ -200,204 +209,207 @@ def main():
     evidence = private_directory(resources.configure(canonical(args.scratch)))
     bundle = canonical(args.bundle)
     source = source_identity()
-    inventory = audit(bundle)
-    if (
-        json.loads((bundle / 'Contents/Resources/resources/provenance.json').read_text())[
-            'sourceFingerprint'
-        ]
-        != source
-    ):
-        raise ValueError('Current exact-source ordinary artifact required')
-    prepared = prepare(
-        evidence,
-        argparse.Namespace(
-            task_id=os.environ.get('PIVAN_TASK_ID', 'T0278'),
-            input_file=None,
-            grant_file=None,
-            provenance_file=None,
-            anchor=None,
-        ),
-        'ordinary',
-    )
-    run = HistoryRun(
-        evidence, prepared.database, source, bundle, inventory, history_setup='use-existing'
-    )
-    run.before_start = prepared.verify_current
-    observer = Observer(evidence)
-    run.observer = observer
-    receipt = {
-        'purpose': 'Keyless native concise Memory/history Settings and hidden-value preservation',
-        'source': source,
-        'syntheticOnly': True,
-        'providerDescriptor': False,
-        'privateSlotLookup': False,
-        'providerCalls': 0,
-        'scenarioPassed': False,
-        'captures': [],
-    }
-    try:
-        prepare_settings(run)
-        run.start(run.binary)
-        initial = metadata(run)
-        models = api(run, 'GET', '/api/model-settings')
-        receipt['initialSummary'] = initial
-        receipt['initialChat'] = {
-            'httpStatus': models[0],
-            'available': models[1].get('available'),
-            'options': len(models[1].get('options', [])),
+    with ordinary_preparation(REPO, bundle, source, evidence) as (verified, inventory):
+        if verified['provenance']['sourceFingerprint'] != source:
+            raise ValueError('Current exact-source ordinary artifact required')
+        prepared = prepare(
+            evidence,
+            argparse.Namespace(
+                task_id=os.environ.get('PIVAN_TASK_ID', 'T0278'),
+                input_file=None,
+                grant_file=None,
+                provenance_file=None,
+                anchor=None,
+            ),
+            'ordinary',
+        )
+        run = HistoryRun(
+            evidence,
+            prepared.database,
+            source,
+            bundle,
+            inventory,
+            history_setup='use-existing',
+            verified=verified,
+        )
+        run.before_start = prepared.verify_current
+        observer = Observer(evidence, preparation_locked=True)
+        run.observer = observer
+        receipt = {
+            'purpose': 'Keyless native concise Memory/history Settings and hidden-value preservation',
+            'source': source,
+            'syntheticOnly': True,
+            'providerDescriptor': False,
+            'privateSlotLookup': False,
+            'providerCalls': 0,
+            'scenarioPassed': False,
+            'captures': [],
         }
-        if not default_summary(initial) or models[0] != 200 or models[1]['available']:
-            raise ValueError('Fixed Off/scalar/no eligible chat choice required')
-        original_origin = run.origin
-        run.settings_action('open')
-        run.wait_settings(
-            lambda value: value['ready'] and value['summaryOff'] and not value['firstRun'],
-            'initial native summary fields',
-        )
-        initial_observation = run.settings_action('observe')
-        if (
-            not initial_observation['technicalControlsAbsent']
-            or not initial_observation['automaticHistory']
-            or initial_observation['historyDateVisible']
-        ):
-            raise ValueError('Technical UI present or Off date not hidden')
-        run.wait_settings(
-            lambda value: value['summaryScalar'],
-            'one exact scalar/catalog option with explicit Save binding',
-        )
-        scalar_before = json_document(run.root / 'config/settings-v3.json')[1]
-        receipt['captures'] += captures(run, 'scalar-exact-match')
-        run.settings_action('bindSummary')
-        run.wait_settings(
-            lambda value: value['summaryBound'], 'explicit draft-only catalog binding'
-        )
-        if json_document(run.root / 'config/settings-v3.json')[1] != scalar_before:
-            raise ValueError('Render/draft binding wrote settings')
-        receipt['captures'] += captures(run, 'catalog-binding-draft')
-        run.settings_action('cancelDraft')
-        run.reopen_settings('scalar Cancel')
-        run.wait_settings(
-            lambda value: value['ready'] and value['summaryScalar'],
-            'cancel restores scalar without write',
-        )
-        if json_document(run.root / 'config/settings-v3.json')[1] != scalar_before:
-            raise ValueError('Cancel changed saved scalar')
-        run.settings_action('bindSummary')
-        run.settings_action('save')
-        run.wait_settings(
-            lambda value: value['savedForNextLaunch'] and value['summaryBound'],
-            'explicit catalog identity Save',
-        )
-        run.settings_action('dismissRestart')
-        run.reopen_settings('binding dismissal')
-        bound = json_document(run.root / 'config/settings-v3.json')[1]
-        if (
-            bound['fields']['SUMMARY_MODEL'] != CLOUD_CHOICE
-            or bound['keys']
-            or metadata(run)['model'] != 'gpt-6-luna'
-        ):
-            raise ValueError('Binding failed identity/keyless/restart-only preservation')
-        run.stop()
-        run.start(run.binary)
-        if metadata(run)['model'] != CLOUD_CHOICE or metadata(run)['enabled']:
-            raise ValueError('Explicit binding did not persist across owned restart')
-        run.settings_action('open')
-        run.wait_settings(
-            lambda value: value['ready'] and value['summaryBound'],
-            'bound catalog reload after restart',
-        )
-        receipt['scalarBindingSaveCancelRestart'] = True
-        original_origin = run.origin
-        run.settings_action('historyRequired')
-        before_required = json_document(run.root / 'config/settings-v3.json')[1]
-        run.settings_action('save')
-        required = run.settings_action('observe')
-        if (
-            required['saveSubmitted']
-            or not required['historyValidationBlocked']
-            or not required['historyValueMissing']
-            or not required['historyDateVisible']
-            or not required['historyDateRequired']
-        ):
-            raise ValueError('Empty enabled history date was not required')
-        if json_document(run.root / 'config/settings-v3.json')[1] != before_required:
-            raise ValueError('Rejected empty-date Save changed settings')
-        receipt['captures'] += captures(run, 'On-empty-required', history=True)
-        receipt['emptyDateRequired'] = True
-        receipt['captures'] += save(run, True, False, models)
-        if run.http('/identity')['origin'] != original_origin:
-            raise ValueError('Native Save restarted backend')
-        run.stop()
-        run.start(run.binary)
-        active = metadata(run)
-        if (
-            not active['enabled']
-            or active['model'] != SUMMARY_CHOICE
-            or api(run, 'GET', '/api/model-settings') != models
-        ):
-            raise ValueError('Owned restart failed independent On without chat retarget')
-        run.settings_action('open')
-        run.wait_settings(
-            lambda value: (
-                value['ready']
-                and value['summaryOn']
-                and value['legacyLimit']
-                and value['technicalControlsAbsent']
-            ),
-            'reloaded native On/catalog/6000/history',
-        )
-        verify_saved(run, True)
-        receipt['captures'] += save(run, False, True, models)
-        run.stop()
-        run.start(run.binary)
-        if metadata(run)['enabled'] or api(run, 'GET', '/api/model-settings') != models:
-            raise ValueError('Owned restart failed Off or changed chat')
-        run.settings_action('open')
-        run.wait_settings(
-            lambda value: (
-                value['ready']
-                and value['summaryOff']
-                and value['automaticHistory']
-                and not value['historyDateVisible']
-                and value['technicalControlsAbsent']
-            ),
-            'reloaded native Off/catalog/6000/automatic',
-        )
-        verify_saved(run, False)
-        run.settings_action('close')
-        if source_identity() != source or audit(bundle) != inventory:
-            raise ValueError('Source/artifact changed')
-        receipt.update(
-            {
-                'savedOnOff': True,
-                'reloadedOnOff': True,
-                'pendingUntilOwnedRestart': True,
-                'chatUnchanged': True,
-                'hiddenValuesPreserved': True,
-                'technicalControlsAbsent': True,
-                'historyLimitSavedReloadedDisabled': True,
-                'scenarioPassed': True,
+        try:
+            prepare_settings(run)
+            run.start(run.binary)
+            initial = metadata(run)
+            models = api(run, 'GET', '/api/model-settings')
+            receipt['initialSummary'] = initial
+            receipt['initialChat'] = {
+                'httpStatus': models[0],
+                'available': models[1].get('available'),
+                'options': len(models[1].get('options', [])),
             }
-        )
-    finally:
-        with resources.preserve_failure():
+            if not default_summary(initial) or models[0] != 200 or models[1]['available']:
+                raise ValueError('Fixed Off/scalar/no eligible chat choice required')
+            original_origin = run.origin
+            run.settings_action('open')
+            run.wait_settings(
+                lambda value: value['ready'] and value['summaryOff'] and not value['firstRun'],
+                'initial native summary fields',
+            )
+            initial_observation = run.settings_action('observe')
+            if (
+                not initial_observation['technicalControlsAbsent']
+                or not initial_observation['automaticHistory']
+                or initial_observation['historyDateVisible']
+            ):
+                raise ValueError('Technical UI present or Off date not hidden')
+            run.wait_settings(
+                lambda value: value['summaryScalar'],
+                'one exact scalar/catalog option with explicit Save binding',
+            )
+            scalar_before = json_document(run.root / 'config/settings-v3.json')[1]
+            receipt['captures'] += captures(run, 'scalar-exact-match')
+            run.settings_action('bindSummary')
+            run.wait_settings(
+                lambda value: value['summaryBound'], 'explicit draft-only catalog binding'
+            )
+            if json_document(run.root / 'config/settings-v3.json')[1] != scalar_before:
+                raise ValueError('Render/draft binding wrote settings')
+            receipt['captures'] += captures(run, 'catalog-binding-draft')
+            run.settings_action('cancelDraft')
+            run.reopen_settings('scalar Cancel')
+            run.wait_settings(
+                lambda value: value['ready'] and value['summaryScalar'],
+                'cancel restores scalar without write',
+            )
+            if json_document(run.root / 'config/settings-v3.json')[1] != scalar_before:
+                raise ValueError('Cancel changed saved scalar')
+            run.settings_action('bindSummary')
+            run.settings_action('save')
+            run.wait_settings(
+                lambda value: value['savedForNextLaunch'] and value['summaryBound'],
+                'explicit catalog identity Save',
+            )
+            run.settings_action('dismissRestart')
+            run.reopen_settings('binding dismissal')
+            bound = json_document(run.root / 'config/settings-v3.json')[1]
+            if (
+                bound['fields']['SUMMARY_MODEL'] != CLOUD_CHOICE
+                or bound['keys']
+                or metadata(run)['model'] != 'gpt-6-luna'
+            ):
+                raise ValueError('Binding failed identity/keyless/restart-only preservation')
             run.stop()
-            run.verify_settled()
-            receipt['noninterference'] = observer.stop(run.pids)
-            prepared.verify_current()
-            with contextlib.closing(readonly(prepared.database)) as db:
-                receipt['inputUnchanged'] = fingerprint(db) == prepared.original
-            receipt['allOwnedProcessesSettled'] = True
-            private_json(evidence / ('summary-settings-' + str(uuid.uuid4()) + '.json'), receipt)
-    print(
-        json.dumps(
-            {
-                'scenarioPassed': receipt['scenarioPassed'],
-                'providerCalls': 0,
-                'privateSlotLookup': False,
-            }
+            run.start(run.binary)
+            if metadata(run)['model'] != CLOUD_CHOICE or metadata(run)['enabled']:
+                raise ValueError('Explicit binding did not persist across owned restart')
+            run.settings_action('open')
+            run.wait_settings(
+                lambda value: value['ready'] and value['summaryBound'],
+                'bound catalog reload after restart',
+            )
+            receipt['scalarBindingSaveCancelRestart'] = True
+            original_origin = run.origin
+            run.settings_action('historyRequired')
+            before_required = json_document(run.root / 'config/settings-v3.json')[1]
+            run.settings_action('save')
+            required = run.settings_action('observe')
+            if (
+                required['saveSubmitted']
+                or not required['historyValidationBlocked']
+                or not required['historyValueMissing']
+                or not required['historyDateVisible']
+                or not required['historyDateRequired']
+            ):
+                raise ValueError('Empty enabled history date was not required')
+            if json_document(run.root / 'config/settings-v3.json')[1] != before_required:
+                raise ValueError('Rejected empty-date Save changed settings')
+            receipt['captures'] += captures(run, 'On-empty-required', history=True)
+            receipt['emptyDateRequired'] = True
+            receipt['captures'] += save(run, True, False, models)
+            if run.http('/identity')['origin'] != original_origin:
+                raise ValueError('Native Save restarted backend')
+            run.stop()
+            run.start(run.binary)
+            active = metadata(run)
+            if (
+                not active['enabled']
+                or active['model'] != SUMMARY_CHOICE
+                or api(run, 'GET', '/api/model-settings') != models
+            ):
+                raise ValueError('Owned restart failed independent On without chat retarget')
+            run.settings_action('open')
+            run.wait_settings(
+                lambda value: (
+                    value['ready']
+                    and value['summaryOn']
+                    and value['legacyLimit']
+                    and value['technicalControlsAbsent']
+                ),
+                'reloaded native On/catalog/6000/history',
+            )
+            verify_saved(run, True)
+            receipt['captures'] += save(run, False, True, models)
+            run.stop()
+            run.start(run.binary)
+            if metadata(run)['enabled'] or api(run, 'GET', '/api/model-settings') != models:
+                raise ValueError('Owned restart failed Off or changed chat')
+            run.settings_action('open')
+            run.wait_settings(
+                lambda value: (
+                    value['ready']
+                    and value['summaryOff']
+                    and value['automaticHistory']
+                    and not value['historyDateVisible']
+                    and value['technicalControlsAbsent']
+                ),
+                'reloaded native Off/catalog/6000/automatic',
+            )
+            verify_saved(run, False)
+            run.settings_action('close')
+            if source_identity() != source or audit(bundle) != inventory:
+                raise ValueError('Source/artifact changed')
+            receipt.update(
+                {
+                    'savedOnOff': True,
+                    'reloadedOnOff': True,
+                    'pendingUntilOwnedRestart': True,
+                    'chatUnchanged': True,
+                    'hiddenValuesPreserved': True,
+                    'technicalControlsAbsent': True,
+                    'historyLimitSavedReloadedDisabled': True,
+                    'scenarioPassed': True,
+                }
+            )
+        finally:
+            with resources.preserve_failure():
+                run.stop()
+                run.verify_settled()
+                receipt['noninterference'] = observer.stop(run.pids)
+                prepared.verify_current()
+                with contextlib.closing(readonly(prepared.database)) as db:
+                    receipt['inputUnchanged'] = fingerprint(db) == prepared.original
+                receipt['allOwnedProcessesSettled'] = True
+                private_json(
+                    evidence / ('summary-settings-' + str(uuid.uuid4()) + '.json'), receipt
+                )
+        print(
+            json.dumps(
+                {
+                    'scenarioPassed': receipt['scenarioPassed'],
+                    'providerCalls': 0,
+                    'privateSlotLookup': False,
+                }
+            )
         )
-    )
 
 
 if __name__ == '__main__':

@@ -178,31 +178,26 @@ impl Store {
         if !fs::meta(&dir).map_err(|_| ())?.private_dir() {
             return Err(());
         }
-        let _lock = fs::try_lock(&dir).ok_or(())?;
+        Self::read(&self.path)?;
+        let name = self.path.file_name().ok_or(())?;
+        let stage = format!(".trainer-window-{}.tmp", uuid::Uuid::new_v4());
+        let mut file = fs::create_at(&dir, stage.as_ref()).map_err(|_| ())?;
         let result = (|| {
-            Self::read(&self.path)?;
-            let name = self.path.file_name().ok_or(())?;
-            let stage = format!(".trainer-window-{}.tmp", uuid::Uuid::new_v4());
-            let mut file = fs::create_at(&dir, stage.as_ref()).map_err(|_| ())?;
-            let result = (|| {
-                file.write_all(&serde_json::to_vec(record).map_err(|_| ())?)
-                    .map_err(|_| ())?;
-                file.sync_all().map_err(|_| ())?;
-                if !fs::same_object(parent, &dir) {
-                    return Err(());
-                }
-                fs::rename_at(&dir, stage.as_ref(), &file, name, true).map_err(|_| ())?;
-                if !fs::sync_dir(&dir) {
-                    return Err(());
-                }
-                Ok(())
-            })();
-            if result.is_err() {
-                let _ = fs::remove_at(&dir, stage.as_ref(), &file);
+            file.write_all(&serde_json::to_vec(record).map_err(|_| ())?)
+                .map_err(|_| ())?;
+            file.sync_all().map_err(|_| ())?;
+            if !fs::same_object(parent, &dir) {
+                return Err(());
             }
-            result
+            fs::rename_at(&dir, stage.as_ref(), &file, name, true).map_err(|_| ())?;
+            if !fs::sync_dir(&dir) {
+                return Err(());
+            }
+            Ok(())
         })();
-        fs::unlock(&dir);
+        if result.is_err() {
+            let _ = fs::remove_at(&dir, stage.as_ref(), &file);
+        }
         result
     }
 }
@@ -488,6 +483,30 @@ mod tests {
         assert_eq!(std::fs::read(&settings).unwrap(), b"credentials untouched");
         std::fs::remove_dir_all(first).unwrap();
         std::fs::remove_dir_all(second).unwrap();
+    }
+    #[test]
+    fn position_saves_while_a_settings_save_holds_the_directory_lock() {
+        let root = private_root("geometry-locked");
+        let (store, saved) = Store::new(&root.join("settings-v3.json"));
+        let path = store.path.clone();
+        let mut tracking = Tracking {
+            store,
+            saved,
+            candidate: None,
+            committed: None,
+            temporary: false,
+            write_failed: false,
+        };
+        let directory = fs::walk(&root, false).unwrap();
+        let _lock = fs::try_lock(&directory).unwrap();
+        let mut moved = record();
+        sample(&mut tracking, Some(moved.clone()), Instant::now(), true);
+        assert_eq!(Store::read(&path).unwrap(), Some(moved.clone()));
+        fs::unlock(&directory);
+        moved.frame.origin.x += 10.0;
+        sample(&mut tracking, Some(moved.clone()), Instant::now(), true);
+        assert_eq!(Store::read(&path).unwrap(), Some(moved));
+        std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn settled_normal_quit_and_temporary_capture_do_not_overwrite_preference() {

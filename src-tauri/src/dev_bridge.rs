@@ -945,7 +945,7 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
     if path == "/identity" {
         return (
             200,
-            json!({"schemaVersion":1,"runId":state.config.run_id,"source":state.config.source,"appIdentity":app.config().identifier,"pid":std::process::id(),"backendPid":app.state::<crate::Runtime>().service.try_lock().ok().and_then(|guard| guard.as_ref().map(|service| service.pid())),"origin":*state.origin.lock().unwrap(),"database":state.config.root.join("trainer.sqlite"),"buildMode":if cfg!(debug_assertions){"debug"}else{"release"},"artifactKind":if state.config.ordinary.is_some(){"ordinary"}else{"debug"},"launchMode":"isolated","controlContract":crate::isolated_run::CONTRACT,"boot":state.config.boot(),"artifactInventoryHash":state.config.ordinary.as_ref().map(|a| &a.descriptor.artifact_inventory_hash),"buildSourceFingerprint":state.config.ordinary.as_ref().map(|a| &a.descriptor.build_source_fingerprint),"buildContext":state.config.ordinary.as_ref().map(|a| &a.descriptor.build_context),"runtimeReady":runtime_ready(app),"rendererDiagnostic":renderer_diagnostic(app)}),
+            json!({"schemaVersion":1,"runId":state.config.run_id,"source":state.config.source,"appIdentity":app.config().identifier,"pid":std::process::id(),"backendPid":app.state::<crate::Runtime>().service.try_lock().ok().and_then(|guard| guard.as_ref().map(|service| service.pid())),"origin":*state.origin.lock().unwrap_or_else(|error| error.into_inner()),"database":state.config.root.join("trainer.sqlite"),"buildMode":if cfg!(debug_assertions){"debug"}else{"release"},"artifactKind":if state.config.ordinary.is_some(){"ordinary"}else{"debug"},"launchMode":"isolated","controlContract":crate::isolated_run::CONTRACT,"boot":state.config.boot(),"artifactInventoryHash":state.config.ordinary.as_ref().map(|a| &a.descriptor.artifact_inventory_hash),"buildSourceFingerprint":state.config.ordinary.as_ref().map(|a| &a.descriptor.build_source_fingerprint),"buildContext":state.config.ordinary.as_ref().map(|a| &a.descriptor.build_context),"runtimeReady":runtime_ready(app),"rendererDiagnostic":renderer_diagnostic(app)}),
         );
     }
     let request: Request = match serde_json::from_slice(body) {
@@ -963,7 +963,7 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
             json!({"ok":false,"error":"Invalid command/run/request"}),
         );
     }
-    let mut seen = state.seen.lock().unwrap();
+    let mut seen = state.seen.lock().unwrap_or_else(|error| error.into_inner());
     if seen.len() >= 4096 || !seen.insert(request.request_id.clone()) {
         return (
             409,
@@ -1204,18 +1204,25 @@ fn handle(app: &tauri::AppHandle, state: &Arc<Bridge>, path: &str, body: &[u8]) 
         );
     }
     let (tx, rx) = mpsc::sync_channel(1);
-    *state.pending.lock().unwrap() = Some((request.request_id.clone(), tx));
-    let script = format!(
-        "window.__trainerSmoke && window.__trainerSmoke({})",
-        serde_json::to_string(&request).unwrap()
-    );
-    let result = if window.eval(&script).is_err() {
+    *state
+        .pending
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some((request.request_id.clone(), tx));
+    let sent = serde_json::to_string(&request).is_ok_and(|request| {
+        let script = format!("window.__trainerSmoke && window.__trainerSmoke({request})");
+        window.eval(&script).is_ok()
+    });
+    let result = if !sent {
         Err("Renderer unavailable")
     } else {
         rx.recv_timeout(Duration::from_secs(5))
             .map_err(|_| "Renderer deadline: effect unknown; inspect before further mutation")
     };
-    state.pending.lock().unwrap().take();
+    state
+        .pending
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
     let result = result.and_then(|value| {
         if safe_result(&request.command, &value, state.config.ordinary.is_some()) {
             Ok(value)
