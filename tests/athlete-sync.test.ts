@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installSyntheticKey } from "./garmin-reader-fake";
+import { skipDiskSync } from "./skip-disk-sync";
 import {
   emptyDailyHealth,
   fakeOfficialReaderModule,
@@ -97,6 +98,7 @@ beforeEach(async () => {
   mcpState.weighIns = [];
   vi.resetModules();
   await installSyntheticKey();
+  await skipDiskSync();
 });
 
 afterEach(async () => {
