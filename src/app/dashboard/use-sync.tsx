@@ -1,6 +1,10 @@
 import type { Dispatch, SetStateAction } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
+  historicalIntentAdmitted,
+  type SyncIntent,
+} from "@/lib/garmin/sync-policy";
+import {
   emptyAthleteBaseline,
   emptyBodyMetrics,
   emptySyncRun,
@@ -92,19 +96,13 @@ export function useSyncFeature({
     abortRef.current?.abort();
   }
 
-  async function syncNow(
-    intent: import("@/lib/garmin/sync-policy").SyncIntent = "latest",
-  ) {
+  async function syncNow(intent: SyncIntent = "latest") {
     if (
       isSyncingRef.current ||
       importSummary?.syncActive ||
       importSummary?.sync?.operationInvalid ||
       !summaryKnownRef.current ||
-      (intent === "history" &&
-        (importSummary?.sync?.historical.state !== "available" ||
-          importSummary.sync.historical.action === "discover")) ||
-      (intent === "discover" &&
-        importSummary?.sync?.historical.action !== "discover")
+      !historicalIntentAdmitted(importSummary?.sync?.historical, intent)
     )
       return;
     setBackendObserved(false);
@@ -434,37 +432,10 @@ export function useSyncFeature({
   const displayedRun = backendObserved
     ? { ...emptySyncRun, lines: syncRun.lines }
     : syncRun;
-  const syncActive =
-    isSyncing || (summaryKnown && importSummary?.syncActive === true);
-  const backendOutcome =
-    backendObserved || syncRun.kind === "idle"
-      ? importSummary?.sync?.operation?.outcome
-      : undefined;
-  const syncPillKind: Status["kind"] = syncActive
-    ? "busy"
-    : backendOutcome === "settled" || displayedRun.kind === "completed"
-      ? "ok"
-      : backendOutcome === "failed" || displayedRun.kind === "failed"
-        ? "error"
-        : "idle";
-
-  const syncPillLabel = syncActive
-    ? "Syncing"
-    : backendOutcome === "settled" || displayedRun.kind === "completed"
-      ? "Complete"
-      : backendOutcome === "failed" || displayedRun.kind === "failed"
-        ? "Failed"
-        : backendOutcome === "cancelled" ||
-            backendOutcome === "budget-limited" ||
-            displayedRun.kind === "paused"
-          ? "Paused"
-          : "Ready";
   return {
     loadImportSummary,
     syncRun: displayedRun,
     isSyncing,
-    syncPillKind,
-    syncPillLabel,
     syncNow,
     summaryKnown,
     technicalOpen,

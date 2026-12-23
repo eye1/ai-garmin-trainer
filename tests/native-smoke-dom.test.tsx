@@ -895,8 +895,6 @@ describe("native-installed rendered smoke boundary", () => {
           <SyncView
             closeSyncView={vi.fn()}
             syncCloseRef={createRef()}
-            syncPillKind="error"
-            syncPillLabel="Failed"
             runInBackground={vi.fn()}
             syncNow={vi.fn(async () => {})}
             isSyncing={false}

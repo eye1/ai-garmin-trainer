@@ -17,12 +17,11 @@ export function formatAutoSyncStatus(status: ImportSummaryPayload["autoSync"]) {
       hour: "numeric",
       minute: "2-digit",
     }).format(new Date(status.nextDueAt));
-    return (
-      <>
-        <span>Auto-sync on · {status.retry ? "retry" : "next"} after</span>{" "}
-        <time dateTime={status.nextDueAt}>{time}</time>
-      </>
-    );
+    return {
+      text: `Auto-sync on · ${status.retry ? "retry" : "next"} after`,
+      dateTime: status.nextDueAt,
+      time,
+    };
   }
   const reasons = {
     "missing-key": "Garmin key not configured",

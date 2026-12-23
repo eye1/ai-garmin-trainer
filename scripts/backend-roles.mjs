@@ -368,6 +368,8 @@ export const presentationModules = new Set([
   "app/dashboard/chat-chart-spec.ts",
   "app/dashboard/activity-labels.ts",
   "app/dashboard/activity-presentation.ts",
+  "app/dashboard/sync-presentation.ts",
+  "app/dashboard/sync-state.ts",
   ...[
     "formatting",
     "garmin-source-label",
@@ -412,7 +414,6 @@ export const presentationModules = new Set([
     "profile-fields",
     "chat-presentation",
     "training-plan-view",
-    "sync-presentation",
     "use-activity",
     "use-terrain-tuning",
     "activity-view",
