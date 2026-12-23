@@ -1,4 +1,4 @@
-import type { SummaryInspection } from "./use-memory";
+import type { SummaryInspection } from "./memory-inspection";
 import { safeFailureDiagnostic } from "@/lib/diagnostics/provider-failure";
 
 export function memoryStatus(memory: SummaryInspection) {

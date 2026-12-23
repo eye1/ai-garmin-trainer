@@ -11,7 +11,7 @@ import {
 import { useMemoryFeature } from "@/app/dashboard/use-memory";
 import type { Status } from "@/app/dashboard/contracts";
 import { MemoryContent } from "@/app/dashboard/memory-content";
-import type { SummaryInspection } from "@/app/dashboard/use-memory";
+import type { SummaryInspection } from "@/app/dashboard/memory-inspection";
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
 const invoke = vi.fn(async (_name: string, _args: unknown) => {});
 const source = readFileSync("src-tauri/debug/smoke.js", "utf8");
