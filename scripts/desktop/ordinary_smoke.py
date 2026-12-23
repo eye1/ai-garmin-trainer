@@ -849,11 +849,6 @@ class OrdinaryRun(Run):
                         },
                     )
                     raise
-                if getattr(self, 'snow_hr_compact_captures', False) and (view, preset) != (
-                    'trainer',
-                    'wide',
-                ):
-                    continue
                 self.capture_state = view
                 result = self.command({'type': 'captureView', 'view': view, 'preset': preset})
                 images.append(
@@ -1591,7 +1586,6 @@ def run_scenarios(
     task_id=None,
     anchor=None,
     timeout=600,
-    snow_hr_compact_captures=False,
     captures=(),
     image_basis='Behavior-only; no successful-run images requested or visual pass claimed',
 ):
@@ -1600,23 +1594,7 @@ def run_scenarios(
         raise ValueError('Explicit boolean full/prepare_only intent required')
     scenarios = tuple(scenarios)
     args, plan = composition_plan(scenarios, impact, impact_basis, full)
-    if type(snow_hr_compact_captures) is not bool or (
-        snow_hr_compact_captures
-        and (not full or tuple(s.label for s in scenarios) != ('snow-runs',))
-    ):
-        raise ValueError('Compact Snow HR captures require full baseline plus only snow-runs')
-    if snow_hr_compact_captures and captures:
-        raise ValueError('Legacy compact gallery cannot combine with targeted captures')
-    args.snow_hr_compact_captures = snow_hr_compact_captures
     plan['images'] = image_plan(plan, captures, image_basis, scenarios)
-    if snow_hr_compact_captures:
-        plan['images'] = {'legacySnowCompact': True, 'basis': image_basis}
-    if snow_hr_compact_captures:
-        plan['captures'] = {
-            'selected': 'trainer wide per instance; first instance Snow populated wide closed/open Times, narrow-right open Times, preserved wide; populated and missing navigation wide/narrow',
-            'omitted': 'other baseline PNGs, other Snow states/edges and duplicate second-instance Snow PNGs; all scenario assertions/viewports still execute',
-            'authority': 'explicit task capture-only selection; no scenario/security/isolation waiver',
-        }
     args.prepare_only = prepare_only
     print(json.dumps({'executionPlan': plan}), flush=True)
     with composition_lifetime(timeout):
@@ -1926,11 +1904,9 @@ def execute_ordinary(
                     raise ValueError('Run copy changed final-DMG payload modes/metadata')
             receipt['groupOutcomes'][-1]['run'] = str(runs[-1].root)
             runs[-1].before_start = verify_current
-            if not getattr(args, 'snow_hr_compact_captures', False):
-                runs[-1].image_selection = plan['images']
-                runs[-1].capture_instance = index + 1
-                runs[-1].captured_keys = []
-            runs[-1].snow_hr_compact_captures = getattr(args, 'snow_hr_compact_captures', False)
+            runs[-1].image_selection = plan['images']
+            runs[-1].capture_instance = index + 1
+            runs[-1].captured_keys = []
             runs[-1].snow_hr_capture_instance = index == 0
             if args.summary_engine:
                 from summary_smoke import prepare_summary
@@ -2031,10 +2007,9 @@ def execute_ordinary(
         ):
             raise ValueError('Source/artifact changed during execution')
         verify_current()
-        if not getattr(args, 'snow_hr_compact_captures', False):
-            actual = [key for run in runs for key in run.captured_keys]
-            if set(actual) != set(plan['images']['requested']):
-                raise ValueError('Requested capture was not exercised; no visual pass claimed')
+        actual = [key for run in runs for key in run.captured_keys]
+        if set(actual) != set(plan['images']['requested']):
+            raise ValueError('Requested capture was not exercised; no visual pass claimed')
         receipt['assertionsPassed'] = True
     except BaseException as error:
         receipt['scenarioFailure'] = (

@@ -12,23 +12,8 @@ def snow_wait(run, label):
 
 
 def capture_selected(run, variant, preset, edge, times=False):
-    compact = getattr(run, 'snow_hr_compact_captures', False)
-    selected = not compact or (
-        getattr(run, 'snow_hr_capture_instance', False)
-        and (
-            (
-                variant == 'populated'
-                and (
-                    (times and (preset, edge) in [('wide', 'start'), ('narrow', 'end')])
-                    or (not times and (preset, edge) == ('wide', 'start'))
-                )
-            )
-            or (variant == 'preserved' and (preset, edge) == ('wide', 'start'))
-        )
-    )
-    if selected:
-        run.capture_state = variant + '-' + edge + ('-times' if times else '')
-        run.command({'type': 'captureView', 'view': 'snowRuns', 'preset': preset})
+    run.capture_state = variant + '-' + edge + ('-times' if times else '')
+    run.command({'type': 'captureView', 'view': 'snowRuns', 'preset': preset})
 
 
 def scenario(run):
@@ -115,8 +100,8 @@ def snow_scenario():
             'activity selection/collapse/expand and Back to chat preserved',
         ),
         '15 Snow detail captures per instance plus four first-instance navigation captures; '
-        'exact authored cells, totals and card metrics only, private neighbors hidden; compact '
-        'selection is recorded separately. Synthetic DOM, not trusted input, real Garmin or '
+        'exact authored cells, totals and card metrics only, private neighbors hidden; '
+        'Synthetic DOM, not trusted input, real Garmin or '
         'normal-installed-app proof',
         capture_points=tuple(
             (variant + '-' + edge, 'snowRuns', preset)
@@ -140,11 +125,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--scratch', required=True)
     parser.add_argument('--bundle', required=True)
-    parser.add_argument(
-        '--compact-captures',
-        action='store_true',
-        help='Finite Snow HR capture-only selection; all full/two-instance assertions retained',
-    )
     image_arguments(parser)
     args = parser.parse_args()
     run_scenarios(
@@ -156,7 +136,6 @@ if __name__ == '__main__':
         'ordinary two-instance baseline plus actual Snow runs composition',
         full=True,
         timeout=1200,
-        snow_hr_compact_captures=args.compact_captures,
         captures=args.capture,
         image_basis=args.image_basis,
     )
