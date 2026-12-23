@@ -229,13 +229,22 @@ function densifyOwner() {
         captured,
         fetch,
         current,
-        "summary",
+        "densify",
         Number(env.SUMMARY_CHAR_LIMIT),
       );
       lifetime.running = true;
       lifetime.active = abort;
       return {
         generation,
+        recordFailure: (failure) =>
+          recordProviderFailure({
+            purpose: "summary",
+            failure,
+            provider: selected.entry.provider,
+            modelId: selected.entry.modelId,
+            attempt: 1,
+            outcome: "parked",
+          }),
         model: captured.SUMMARY_MODEL,
         modelLabel: summaryEntryLabel(selected.entry, captured),
         current,

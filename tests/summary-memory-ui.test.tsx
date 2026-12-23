@@ -232,6 +232,24 @@ describe("paused summary recovery", () => {
     expect((editor as HTMLTextAreaElement).value).toBe("Unsaved draft");
     expect(fetcher.mock.calls.every(([, init]) => !init?.method)).toBe(true);
   });
+  it("explains the plan limit in the paused notice while retaining the HTTP status in details", async () => {
+    const value = paused();
+    value.providerFailure = {
+      ...value.providerFailure,
+      category: "subscription_sharing_usage_limit_exceeded",
+    };
+    await mountMemory(value);
+    const notice = screen.getByText(/Memory updates are paused/);
+    expect(notice.textContent).toMatch(
+      /ChatGPT plan's usage limit for connected apps/,
+    );
+    expect(notice.textContent).not.toContain("HTTP 200");
+    const details = screen
+      .getByText("Provider failure details")
+      .closest("details")!;
+    expect(details.open).toBe(false);
+    expect(within(details).getByText("200")).toBeTruthy();
+  });
   it("only the existing deliberate Retry posts once and clears current failure after reread", async () => {
     const value: SummaryInspection = paused();
     const fetcher = await mountMemory(value, () => {
@@ -736,46 +754,62 @@ describe("manual Densify review", () => {
       ),
     ).toBe(true);
   });
-  it("resets ephemeral intent when passive inspection discovers an expired review", async () => {
-    const value = populated();
-    const review = {
-      id: "expired",
-      state: "review" as const,
-      text: "Short.",
-      before: value.characters,
-      after: 6,
-      target: 6000,
-      shorter: true,
-    };
-    value.densify = {
-      available: true,
-      sourceAvailable: true,
-      models: {
-        default: { label: "openai / gpt-6-luna", available: true },
-        options: [
-          { value: manualChoice, label: "openrouter / Vendor/Exact:Manual" },
-        ],
-      },
-      review: null,
-    };
-    await mountMemory(value, () => response({ densify: review }));
-    const picker = screen.getByRole<HTMLSelectElement>("combobox", {
-      name: "Model for this run",
-    });
-    fireEvent.change(picker, { target: { value: manualChoice } });
-    fireEvent.click(screen.getByRole("button", { name: "Densify summary" }));
-    await screen.findByRole("heading", { name: "Review densified summary" });
-    value.densify.review = {
-      ...review,
-      state: "expired",
-      text: null,
-      shorter: false,
-    };
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await screen.findByText(/Densify unavailable or expired/);
-    expect(picker.value).toBe("");
-    expect(picker.disabled).toBe(false);
-  });
+  it.each([
+    ["expired", /Densify unavailable or expired/],
+    ["timed-out", /Densify timed out/],
+    ["cancelled", /Densify cancelled/],
+    ["failed", /ChatGPT plan's usage limit for connected apps/],
+  ] as const)(
+    "keeps the picker and saved summary when %s is returned or refreshed",
+    async (state, message) => {
+      const value = populated();
+      const review = {
+        id: "unsuccessful",
+        state,
+        text: null,
+        before: value.characters,
+        after: null,
+        target: 6000,
+        shorter: false,
+        ...(state === "failed"
+          ? {
+              failureDetail:
+                "You've reached your ChatGPT plan's usage limit for connected apps. Wait and try again, or choose another model for this run.",
+            }
+          : {}),
+      };
+      value.densify = {
+        available: true,
+        sourceAvailable: true,
+        models: {
+          default: { label: "openai / gpt-6-luna", available: true },
+          options: [
+            { value: manualChoice, label: "openrouter / Vendor/Exact:Manual" },
+          ],
+        },
+        review: null,
+      };
+      const fetcher = await mountMemory(value, () =>
+        response({ densify: review }),
+      );
+      const picker = screen.getByRole<HTMLSelectElement>("combobox", {
+        name: "Model for this run",
+      });
+      fireEvent.change(picker, { target: { value: manualChoice } });
+      fireEvent.click(screen.getByRole("button", { name: "Densify summary" }));
+      const status = await screen.findByText(message);
+      expect(status.getAttribute("role")).toBe("status");
+      expect(status.textContent).toMatch(/saved summary unchanged/i);
+      expect(status.textContent).not.toMatch(/HTTP 200|private/i);
+      expect(picker.value).toBe(manualChoice);
+      expect(picker.disabled).toBe(false);
+      value.densify.review = review;
+      fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
+      expect(screen.getByText(message)).toBeTruthy();
+      expect(picker.value).toBe(manualChoice);
+    },
+  );
   it("never replaces an unavailable default with the first alternative, but permits explicit eligible intent", async () => {
     const value = populated();
     value.densify = {
@@ -899,7 +933,17 @@ describe("manual Densify review", () => {
     "clears activity on %s without automatic replay",
     async (outcome) => {
       const value = populated();
-      value.densify = { available: true, review: null };
+      value.densify = {
+        available: true,
+        sourceAvailable: true,
+        models: {
+          default: { label: "openai / gpt-6-luna", available: true },
+          options: [
+            { value: manualChoice, label: "openrouter / Vendor/Exact:Manual" },
+          ],
+        },
+        review: null,
+      };
       let fail!: () => void;
       const fetcher = await mountMemory(
         value,
@@ -911,11 +955,19 @@ describe("manual Densify review", () => {
                 : resolve(response({ error: "Authored refusal" }, 500));
           }),
       );
+      const picker = screen.getByRole<HTMLSelectElement>("combobox", {
+        name: "Model for this run",
+      });
+      fireEvent.change(picker, { target: { value: manualChoice } });
       fireEvent.click(screen.getByRole("button", { name: "Densify summary" }));
       expect(screen.getByText("Densifying…")).toBeTruthy();
       await act(async () => fail());
       await screen.findByText(/Densify failed or its outcome is unknown/);
       expectNoActivity();
+      expect(picker.value).toBe(manualChoice);
+      fireEvent.click(screen.getByRole("button", { name: "Retry connection" }));
+      await waitFor(() => expect(picker.disabled).toBe(false));
+      expect(picker.value).toBe(manualChoice);
       expect(
         fetcher.mock.calls.filter((call) => call[1]?.method === "POST"),
       ).toHaveLength(1);

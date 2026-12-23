@@ -5,6 +5,7 @@ import type { SummaryInspection } from "./memory-inspection";
 import type { MemoryAction, useMemoryFeature } from "./use-memory";
 import {
   canRetrySummary,
+  densifyStatus,
   historyBlockers,
   HistoryProgress,
   HistoryReview,
@@ -576,16 +577,7 @@ export function MemoryContent({
                       !densifying &&
                       !reviewingDensify &&
                       densifyReview.state !== "accepted" && (
-                        <p role="status">
-                          {densifyReview.state === "discarded"
-                            ? "Candidate discarded. Saved summary unchanged."
-                            : densifyReview.state === "cancelled"
-                              ? "Densify cancelled. Sent requests may still incur cost; saved summary unchanged."
-                              : densifyReview.state === "failed" &&
-                                  densifyReview.failureDetail
-                                ? `${densifyReview.failureDetail} Saved summary unchanged.`
-                                : "Densify unavailable or expired. Saved summary unchanged; refresh before a new deliberate request."}
-                        </p>
+                        <p role="status">{densifyStatus(densifyReview)}</p>
                       )}
                     {memory.enabled && memory.state !== "unavailable" ? (
                       memory.stored.text ? (

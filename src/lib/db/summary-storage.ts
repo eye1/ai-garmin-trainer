@@ -542,13 +542,21 @@ export const summaryDensifyStorage: DensifyStorage = {
   reserve: (batch, now) => summaryStorage.reserve(batch, now),
   heartbeat: (batch, now) => summaryStorage.heartbeat(batch, now),
   usage: (batch, usage) => summaryStorage.usage(batch, usage),
-  settle(batch, outcome, now) {
+  settle(batch, outcome, now, failure) {
     getDatabase().transaction(() => {
+      const safe = safeFailureDiagnostic(failure);
+      const metadata = safe ? JSON.stringify(safe) : null;
       getDatabase()
         .prepare(
-          "update summary_attempt set outcome=?,finished_at=? where job_id=? and outcome in ('admitted','densify_previewed')",
+          `update summary_attempt set outcome=?,finished_at=?,usage_json=
+          case when ? is null then usage_json
+            when usage_json is null then json_object('providerFailure',json(?))
+            when json_valid(usage_json) then case when json_type(usage_json)='object'
+              then json_set(usage_json,'$.providerFailure',json(?)) else usage_json end
+            else usage_json end
+          where job_id=? and outcome in ('admitted','densify_previewed')`,
         )
-        .run(outcome, now, batch.jobId);
+        .run(outcome, now, metadata, metadata, metadata, batch.jobId);
       getDatabase()
         .prepare(
           "update summary_control set job_id=null,lease_until=0 where id=1 and job_id=?",

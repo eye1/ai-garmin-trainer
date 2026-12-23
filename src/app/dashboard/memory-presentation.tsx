@@ -1,4 +1,6 @@
 import type { SummaryInspection } from "./memory-inspection";
+import type { DensifyReview } from "@/lib/memory/summary-densify";
+import { CHATGPT_PLAN_USAGE_LIMIT } from "@/lib/ai/provider-errors";
 import { safeFailureDiagnostic } from "@/lib/diagnostics/provider-failure";
 
 export function memoryStatus(memory: SummaryInspection) {
@@ -17,8 +19,14 @@ export function memoryStatus(memory: SummaryInspection) {
     memory.processing?.state === "parked" &&
     memory.reason === "summary_provider_failure" &&
     canRetrySummary(memory)
-  )
+  ) {
+    if (
+      memory.providerFailure?.category ===
+      "subscription_sharing_usage_limit_exceeded"
+    )
+      return `Memory updates are paused. ${CHATGPT_PLAN_USAGE_LIMIT} Retry summary processing when ready.`;
     return "Memory updates are paused after a provider failure. Retry summary processing when ready.";
+  }
   if (
     memory.processing?.state === "delayed" &&
     !["interrupted", "invalidated"].includes(
@@ -57,6 +65,21 @@ export function memoryStatus(memory: SummaryInspection) {
         ? "Saved memory available"
         : "No saved memories"
       : "Saved memory unavailable · check again";
+}
+
+export function densifyStatus(review: DensifyReview): string {
+  switch (review.state) {
+    case "discarded":
+      return "Candidate discarded. Saved summary unchanged.";
+    case "cancelled":
+      return "Densify cancelled. Sent requests may still incur cost; saved summary unchanged.";
+    case "timed-out":
+      return "Densify timed out. Saved summary unchanged. Try again or choose another model; the request may still incur cost.";
+    case "failed":
+      return `${review.failureDetail ?? "Densify could not finish. Refresh before trying again."} Saved summary unchanged.`;
+    default:
+      return "Densify unavailable or expired. Saved summary unchanged; refresh before a new deliberate request.";
+  }
 }
 
 export function SummaryFailureDetails({

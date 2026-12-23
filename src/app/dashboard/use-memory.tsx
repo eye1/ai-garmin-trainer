@@ -76,6 +76,17 @@ export function useMemoryFeature({
   const [densifyModel, setDensifyModel] = useState<string | undefined>();
   const densifyPending = useRef(false);
   const densifySequence = useRef(0);
+  const settledDensifyId = useRef<string | null>(null);
+  const applyDensifyReview = useCallback((review: DensifyReview) => {
+    setDensifyReview(review);
+    if (
+      (review.state === "accepted" || review.state === "discarded") &&
+      settledDensifyId.current !== review.id
+    ) {
+      settledDensifyId.current = review.id;
+      setDensifyModel(undefined);
+    }
+  }, []);
   const currentInspection = useRef<SummaryInspection | null>(null);
   const editorOriginal = useRef("");
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
@@ -130,11 +141,7 @@ export function useMemoryFeature({
           currentInspection.current = result;
           setMemory(result);
         }
-        if (result.densify?.review) {
-          setDensifyReview(result.densify.review);
-          if (!["running", "review"].includes(result.densify.review.state))
-            setDensifyModel(undefined);
-        }
+        if (result.densify?.review) applyDensifyReview(result.densify.review);
         setIsMemoryReadUnavailable(false);
         setMemoryMessage("");
         if (showStatus)
@@ -155,7 +162,7 @@ export function useMemoryFeature({
         if (request === sequence.current) setIsMemoryLoading(changing.current);
       }
     },
-    [setStatus, setMemoryMessage],
+    [setStatus, setMemoryMessage, applyDensifyReview],
   );
   const observeOrdinary =
     !!memory?.enabled &&
@@ -387,9 +394,7 @@ export function useMemoryFeature({
         true,
       );
       if (!mounted.current || request !== densifySequence.current) return;
-      setDensifyReview(result.densify);
-      if (!["running", "review"].includes(result.densify.state))
-        setDensifyModel(undefined);
+      applyDensifyReview(result.densify);
       if (action === "densify-accept") {
         await loadMemories(false);
         setMemoryMessage(
@@ -400,9 +405,8 @@ export function useMemoryFeature({
     } catch (error) {
       if (request !== densifySequence.current) return;
       setDensifyReview(null);
-      setDensifyModel(undefined);
       setMemoryMessage(
-        `Densify failed or its outcome is unknown. ${memoryFailure(error)} Refresh to inspect; no request was repeated and previous costs remain.`,
+        `Densify failed or its outcome is unknown. ${memoryFailure(error)} Use Retry connection to check the outcome; no request was repeated and previous costs remain.`,
       );
       setIsMemoryReadUnavailable(true);
     } finally {
