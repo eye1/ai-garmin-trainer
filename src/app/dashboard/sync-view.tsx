@@ -64,7 +64,7 @@ export function SyncView({
   syncRun,
   syncLogRef,
   importSummary,
-  runAction,
+  verifyConnection,
   refreshSummary,
   detailGarminId,
   setDetailGarminId,
@@ -88,7 +88,7 @@ export function SyncView({
   syncRun: SyncRunState;
   syncLogRef: RefObject<HTMLPreElement | null>;
   importSummary: ImportSummaryPayload | null;
-  runAction: (label: string, request: () => Promise<Response>) => Promise<void>;
+  verifyConnection: () => Promise<void>;
   refreshSummary: () => Promise<void>;
   detailGarminId: string;
   setDetailGarminId: Dispatch<SetStateAction<string>>;
@@ -428,11 +428,7 @@ export function SyncView({
           <div className="button-row">
             <button
               type="button"
-              onClick={() =>
-                runInBackground(
-                  runAction("Verify connection", () => fetch("/api/sync")),
-                )
-              }
+              onClick={() => runInBackground(verifyConnection())}
             >
               Verify connection
             </button>

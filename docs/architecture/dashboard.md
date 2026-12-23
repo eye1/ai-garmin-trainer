@@ -8,7 +8,7 @@ Part of [architecture](../architecture.md). Product field meanings belong to [Ga
 
 Feature hooks run unconditionally in the persistent shell; hiding views does not reset request/state ownership or repeat startup fetches. Conditional views own presentation lifetime, including Health mode/charts. No shared dashboard store, sibling-hook imports or client provider/storage access.
 
-Hooks own request generations, loading/errors and mutations; views render. Superseded reads cannot replace newer intent or dirty drafts; Cancel restores saved state and saves invalidate older reads. Shared transport/contracts/formatting/Markdown own decoding/defaults/labels/safe links, not server capabilities.
+Hooks own request generations, loading/errors and mutations; views render. Rules that choose what is shown or allowed live in a `.ts` module beside the view, or in their existing `lib` owner. [Lint selection](../project-guardrails.md#lint-selection) enforces the request and renderer boundaries. Superseded reads cannot replace newer intent or dirty drafts; Cancel restores saved state and saves invalidate older reads. Shared transport/contracts/formatting/Markdown own decoding/defaults/labels/safe links, not server capabilities.
 
 Native mobile dialog owns modality/focus trap/dismissal/breakpoint cleanup; shell owns destination focus. Conversation selection remains panel-local, collapsed initially, beside the transcript or above at ≤960px. Shell retains only expansion, closes menus on toggle and preserves arrow focus; no main navigation/drawer/backdrop.
 

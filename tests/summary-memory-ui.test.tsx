@@ -1425,7 +1425,6 @@ describe("integrated Memory visible controls and stale-response safety", () => {
           () => new Promise<Response>((resolve) => (resolveChange = resolve)),
         );
       vi.stubGlobal("fetch", fetcher);
-      vi.spyOn(window, "confirm").mockReturnValue(true);
       const { result } = renderHook(() =>
         useMemoryFeature({ setStatus: vi.fn() }),
       );
@@ -1464,7 +1463,6 @@ describe("integrated Memory visible controls and stale-response safety", () => {
       )
       .mockResolvedValueOnce(response(snapshot("B")));
     vi.stubGlobal("fetch", fetcher);
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     const committed = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(() =>
       useMemoryFeature({ setStatus: vi.fn(), onChangeCommitted: committed }),
@@ -1674,7 +1672,7 @@ describe("integrated Memory visible controls and stale-response safety", () => {
       "rebuild-review",
     );
   });
-  it("confirms one identity-bound rebuild Start and refuses double-click/unknown-effect replay", async () => {
+  it("sends one identity-bound rebuild Start and refuses double-click/unknown-effect replay", async () => {
     let finish!: (value: Response) => void;
     const fetcher = vi
       .fn()
@@ -1686,7 +1684,6 @@ describe("integrated Memory visible controls and stale-response safety", () => {
           }),
       );
     vi.stubGlobal("fetch", fetcher);
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     const { result } = renderHook(() =>
       useMemoryFeature({ setStatus: vi.fn() }),
     );
@@ -1702,7 +1699,6 @@ describe("integrated Memory visible controls and stale-response safety", () => {
     });
     await act(() => result.current.changeMemory(action));
     expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(window.confirm).toHaveBeenCalledOnce();
     expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({
       version: 2,
       expected: snapshot().expected,

@@ -240,6 +240,7 @@ export function WeeklyKpiScorecard({
           Latest-plan goals need a complete read.{" "}
           {kpis.latestPlanSetId ? (
             <button
+              type="button"
               className="chrome-button"
               onClick={() => loadSet(kpis.latestPlanSetId!)}
             >

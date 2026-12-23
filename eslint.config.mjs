@@ -9,6 +9,12 @@ import noVoidPromise, {
 } from "./scripts/eslint-async.mjs";
 import { ambientCapabilities } from "./scripts/architecture-policy.mjs";
 
+const nativePrompts = ["confirm", "alert", "prompt"];
+const restrictGlobals = (...names) => [
+  "error",
+  { globals: names, checkGlobalObject: true },
+];
+
 const config = [
   {
     ignores: [
@@ -81,12 +87,70 @@ const config = [
   },
   {
     files: [
-      "src/app/**/*.{ts,tsx}",
+      "src/app/**/*.{js,mjs,cjs,ts,tsx}",
       "tests/**/*.{ts,tsx}",
       "src-tauri/ui/*.js",
       "src-tauri/debug/*.js",
     ],
     languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ["src/**/*.{js,mjs,cjs,ts,tsx}"],
+    rules: { eqeqeq: ["error", "always", { null: "ignore" }] },
+  },
+  {
+    files: ["src/lib/**/*.{ts,tsx}", "src/app/api/**/*.{ts,tsx}"],
+    rules: { "@typescript-eslint/no-for-in-array": "error" },
+  },
+  {
+    files: ["src/app/**/*.{js,mjs,cjs,ts,tsx}"],
+    rules: {
+      "no-restricted-globals": restrictGlobals(...nativePrompts),
+      "sonarjs/no-duplicated-branches": "error",
+      "react/button-has-type": "error",
+    },
+  },
+  {
+    files: ["src/app/**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/switch-exhaustiveness-check": [
+        "error",
+        { considerDefaultExhaustiveForUnions: true },
+      ],
+    },
+  },
+  {
+    files: ["src/app/**/*.tsx"],
+    ignores: [
+      "src/app/api/**",
+      "src/app/**/use-*.tsx",
+      "src/app/dashboard/mapbox-loader.tsx",
+    ],
+    rules: {
+      "no-restricted-globals": restrictGlobals(...nativePrompts, "fetch"),
+    },
+  },
+  {
+    files: ["src/app/**/*.ts"],
+    ignores: ["src/app/api/**", "src/app/**/use-*.ts"],
+    rules: {
+      "no-restricted-globals": restrictGlobals(
+        ...nativePrompts,
+        ...ambientCapabilities,
+      ),
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^(?:react|react-dom|recharts)(?:/|$)",
+              allowTypeImports: true,
+              message: "Rule modules stay renderer-free.",
+            },
+          ],
+        },
+      ],
+    },
   },
   {
     files: ["src/lib/ai/math-analysis.ts"],
