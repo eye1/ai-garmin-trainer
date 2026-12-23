@@ -6,8 +6,11 @@ import type {
   SupplementCoverage,
 } from "@/lib/local-data/supplement-contracts";
 import type { SplitHeartRate } from "@/lib/local-data/split-heart-rate";
-import { SNOW_ACTIVITY_SPORTS } from "@/lib/garmin/extra-types";
-import { durationDetailLabel } from "./activity-charts";
+import {
+  activityNumberLabel as n,
+  durationDetailLabel,
+} from "./activity-labels";
+import { isSnowSport } from "./activity-presentation";
 
 const GROUP_LABEL: Record<ActivitySupplementGroup, string> = {
   activity_body_battery: "Body Battery",
@@ -31,107 +34,6 @@ function statusWords(coverage: SupplementCoverage | undefined) {
 
 const finite = (value: number | null | undefined): value is number =>
   typeof value === "number" && Number.isFinite(value);
-const n = (value: number, digits = 0) =>
-  value.toLocaleString(undefined, { maximumFractionDigits: digits });
-
-const FOOT_SPORTS: ReadonlySet<string> = new Set([
-  "running",
-  "trail_running",
-  "treadmill_running",
-  "track_running",
-  "street_running",
-  "indoor_running",
-  "virtual_run",
-  "ultra_run",
-  "obstacle_run",
-  "walking",
-  "casual_walking",
-  "speed_walking",
-  "indoor_walking",
-  "hiking",
-]);
-const CYCLING_SPORTS: ReadonlySet<string> = new Set([
-  "cycling",
-  "road_biking",
-  "mountain_biking",
-  "gravel_cycling",
-  "indoor_cycling",
-  "virtual_ride",
-  "cyclocross",
-  "track_cycling",
-  "bmx",
-  "recumbent_cycling",
-  "e_bike_fitness",
-  "e_bike_mountain",
-  "hand_cycling",
-  "indoor_hand_cycling",
-]);
-
-export type SummaryField = {
-  label: string;
-  value: string;
-  available: boolean;
-  detail?: string;
-};
-
-function cadenceField(
-  { listCadence, fitCadence }: ActivitySupplement,
-  sport: string | null | undefined,
-): SummaryField {
-  const spm = finite(listCadence.avgSpm) ? listCadence.avgSpm : null;
-  const cpm = finite(fitCadence.avgCpm) ? fitCadence.avgCpm : null;
-  const foot = !!sport && FOOT_SPORTS.has(sport);
-  const cycling = !!sport && CYCLING_SPORTS.has(sport);
-  const cadence = (value: string, detail?: string): SummaryField => ({
-    label: "Cadence",
-    value,
-    available: true,
-    ...(detail ? { detail } : {}),
-  });
-  if (cycling && cpm !== null) return cadence(`${n(cpm, 1)} rpm`);
-  const fitRate =
-    cpm === null || cycling
-      ? undefined
-      : `${n(cpm, 1)} ${foot ? "strides/min" : "cycles/min"}`;
-  if (spm !== null) return cadence(`${n(spm, 1)} steps/min`, fitRate);
-  if (cpm === null)
-    return { label: "Cadence", value: "Unavailable", available: false };
-  return foot
-    ? cadence(`≈ ${n(Math.round(cpm * 2))} steps/min`, fitRate)
-    : cadence(`${n(cpm, 1)} cycles/min`);
-}
-
-export function supplementSummary(
-  supplement: ActivitySupplement | undefined,
-  sport: string | null | undefined,
-): SummaryField[] {
-  if (!supplement) return [];
-  const fields: SummaryField[] = [
-    {
-      label: "Body Battery change",
-      value: finite(supplement.bodyBatteryDelta)
-        ? `${supplement.bodyBatteryDelta > 0 ? "+" : supplement.bodyBatteryDelta < 0 ? "−" : ""}${n(Math.abs(supplement.bodyBatteryDelta))} points`
-        : "Unavailable",
-      available: finite(supplement.bodyBatteryDelta),
-    },
-    cadenceField(supplement, sport),
-    {
-      label: "Stride length",
-      value: finite(supplement.listCadence.strideLengthCm)
-        ? `${n(supplement.listCadence.strideLengthCm, 1)} cm`
-        : "Unavailable",
-      available: finite(supplement.listCadence.strideLengthCm),
-    },
-    {
-      label: "Step length",
-      value: finite(supplement.fitCadence.stepLengthM)
-        ? `${n(supplement.fitCadence.stepLengthM, 2)} m`
-        : "Unavailable",
-      available: finite(supplement.fitCadence.stepLengthM),
-    },
-  ];
-  return fields;
-}
 
 const ZONE_COLORS = [
   "#7d7080",
@@ -367,16 +269,6 @@ function preservedRunsWarning(coverage: SupplementCoverage) {
             ? "The latest individual-run read failed."
             : "Individual runs have not been imported (coverage unknown).";
   return `${cause} Showing preserved runs; a complete fresh set is not confirmed.`;
-}
-
-const isSnowSport = (sport: string | null | undefined) =>
-  SNOW_ACTIVITY_SPORTS.some((snowSport) => snowSport === sport);
-
-export function hidesRedundantSnowLaps(
-  supplement: ActivitySupplement | undefined,
-  sport: string | null | undefined,
-) {
-  return isSnowSport(sport) && (supplement?.snowRuns.entries.length ?? 0) > 0;
 }
 
 export function SnowSection({
