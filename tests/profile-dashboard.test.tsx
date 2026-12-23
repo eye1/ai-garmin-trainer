@@ -1120,6 +1120,21 @@ describe("TrainerDashboard Profile hydration", () => {
       const url = String(input);
       if (url === "/api/conversations/selection")
         return selectionResponse(init);
+      if (
+        url.startsWith("/api/conversations/default?") &&
+        init?.method === "GET"
+      )
+        return jsonResponse({
+          ...emptyChat,
+          messages: [
+            {
+              id: "earlier-turn",
+              role: "assistant",
+              content: "Earlier training advice.",
+              createdAt: "2026-07-24T12:00:00.000Z",
+            },
+          ],
+        });
       if (url === "/api/profile") return jsonResponse(profile([]));
       if (url === "/api/model-settings")
         return jsonResponse({
@@ -1161,6 +1176,7 @@ describe("TrainerDashboard Profile hydration", () => {
 
     render(React.createElement(TrainerDashboard));
 
+    await screen.findByText("Earlier training advice.");
     const message = screen.getByLabelText("Message") as HTMLTextAreaElement;
     fireEvent.change(message, {
       target: { value: "  What should I do tomorrow?  " },
@@ -4574,7 +4590,7 @@ describe("TrainerDashboard dedicated Sync view", () => {
   });
   it("labels only failed entries, retains recovery across navigation, and resets it on the next run", async () => {
     const detail =
-      "Garmin authentication failed: the Personal API key was rejected or has expired. (HTTP 401)";
+      "Refresh latest Garmin data: Garmin did not accept the Personal API key exchange. (HTTP 400) token: request did not succeed. Committed data and unresolved history are retained.";
     let stream = controlledSyncStream();
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -4619,6 +4635,7 @@ describe("TrainerDashboard dedicated Sync view", () => {
     stream.push({
       type: "result",
       status: "failed",
+      stopReason: "auth",
       detail,
       activitiesProcessed: 0,
       storedActivities: 247,
@@ -4635,18 +4652,17 @@ describe("TrainerDashboard dedicated Sync view", () => {
     expect(log.textContent).toContain("processed activity records 0");
     expect(log.textContent).toContain("stored totals 247 activities");
     const help = screen.getByRole("region", { name: "Garmin connection help" });
-    expect(help.textContent).toContain("Personal API key");
-    expect(help.textContent).toContain("Create a new Personal API key");
-    expect(help.textContent).toContain("Garmin connection to enter or");
-    expect(help.textContent).toContain("never switches in place");
-    expect(help.textContent).not.toMatch(/password|MFA|uvx|Python/);
-    expect(
-      screen.queryByRole("button", { name: "Copy login command" }),
-    ).toBeNull();
-    expect(screen.queryByText("npm run garmin:auth")).toBeNull();
-    expect(
-      screen.getByRole("heading", { name: "Sync needs attention" }),
-    ).toBeTruthy();
+    expect(within(help).getByRole("alert").textContent).toContain(
+      "Garmin did not accept this key",
+    );
+    expect(help.textContent).toContain("Check the key and its end date");
+    expect(help.textContent).toContain(
+      "Settings → Replace Garmin key → Save, then quit and reopen",
+    );
+    expect(help.textContent).not.toMatch(/HTTP 400|request did not succeed/);
+    expect(screen.getAllByText(/Garmin did not accept this key/)).toHaveLength(
+      1,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Back to chat" }));
     fireEvent.click(screen.getByRole("button", { name: "Sync" }));
     expect(
@@ -4689,67 +4705,161 @@ describe("TrainerDashboard dedicated Sync view", () => {
     ).toHaveLength(2);
   });
 
-  it.each(["unavailable", "rejected"] as const)(
-    "keeps native connection recovery usable when clipboard is %s",
-    async (clipboard) => {
-      const writeText = vi.fn().mockRejectedValue(new Error("denied"));
-      vi.stubGlobal("navigator", {
-        clipboard: clipboard === "unavailable" ? undefined : { writeText },
+  it("gives missing keys their own recovery rather than saying Garmin refused them", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/conversations/selection")
+          return selectionResponse(init);
+        if (url === "/api/sync")
+          return jsonResponse(
+            {
+              status: "blocked",
+              stopReason: "missing-key",
+              detail: "Garmin authentication is not configured.",
+            },
+            { status: 409 },
+          );
+        if (
+          url.startsWith("/api/chat") ||
+          (url.startsWith("/api/conversations/") && init?.method === "GET")
+        )
+          return jsonResponse(emptyChat);
+        if (url === "/api/profile") return jsonResponse(profile([]));
+        if (url === "/api/summary") return jsonResponse(importSummary());
+        return jsonResponse({ ok: true });
+      }),
+    );
+    render(React.createElement(TrainerDashboard));
+    fireEvent.click(await screen.findByRole("button", { name: "Sync" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Sync now — import latest Garmin data",
+      }),
+    );
+    const help = await screen.findByRole("region", {
+      name: "Garmin connection help",
+    });
+    expect(help.textContent).toContain(
+      "No Garmin Personal API key is configured.",
+    );
+    expect(help.textContent).toContain("Settings → Connect Garmin");
+    expect(
+      screen.getByLabelText("Current sync progress log").textContent,
+    ).toContain("ERROR: Sync now: failed (409)");
+  });
+
+  it("shows a plain verification result without rendering the endpoint response", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/sync")
+          return jsonResponse(
+            {
+              ok: false,
+              state: "key-refused",
+              detail:
+                "Verify Garmin profile access: Garmin did not accept the Personal API key exchange. (HTTP 400) token: request did not succeed.",
+            },
+            { status: 409 },
+          );
+        if (url === "/api/conversations/selection")
+          return selectionResponse(init);
+        if (url === "/api/summary") return jsonResponse(importSummary());
+        if (
+          url.startsWith("/api/chat") ||
+          url.startsWith("/api/conversations/")
+        )
+          return jsonResponse(emptyChat);
+        return jsonResponse({ ok: true });
+      }),
+    );
+    render(<TrainerDashboard />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sync" }));
+    const maintenance = within(
+      screen.getByRole("region", { name: "Garmin maintenance" }),
+    );
+    fireEvent.click(
+      maintenance.getByRole("button", { name: "Verify connection" }),
+    );
+    const feedback = await maintenance.findByRole("alert", {
+      name: "Garmin maintenance feedback",
+    });
+    expect(feedback.textContent).toContain("Garmin did not accept this key");
+    expect(feedback.textContent).toContain(
+      "Settings → Replace Garmin key → Save",
+    );
+    expect(feedback.textContent).not.toMatch(
+      /HTTP|stopReason|key-refused|profile access/,
+    );
+  });
+
+  it("dismisses the stopped auto-sync notice until recovery and opens Sync from chat", async () => {
+    vi.useFakeTimers();
+    try {
+      const lastSuccessfulSyncAt = "2026-12-20T00:40:00.000Z";
+      const value = importSummary({
+        autoSync: { state: "waiting", reason: "last-sync-unfinished" },
+        lastSuccessfulSyncAt,
       });
-      vi.stubGlobal(
-        "fetch",
-        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-          const url = String(input);
-          if (url === "/api/conversations/selection")
-            return selectionResponse(init);
-          if (url === "/api/sync")
-            return jsonResponse(
-              {
-                status: "blocked",
-                detail:
-                  "Garmin authentication is not configured: add your Personal API key in native Settings, Save, then quit and reopen Trainer.",
-              },
-              { status: 409 },
-            );
-          if (
-            url.startsWith("/api/chat") ||
-            (url.startsWith("/api/conversations/") && init?.method === "GET")
-          )
-            return jsonResponse(emptyChat);
-          if (url === "/api/profile") return jsonResponse(profile([]));
-          if (url === "/api/summary") return jsonResponse(importSummary());
-          return jsonResponse({ ok: true });
-        }),
+      const operation = {
+        outcome: "failed",
+        stopReason: "auth",
+        updatedAt: "2026-12-20T01:40:00.000Z",
+      };
+      const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/summary")
+          return jsonResponse({
+            ...value,
+            sync: { operation, historical: { state: "complete" } },
+          });
+        if (url === "/api/conversations/selection")
+          return selectionResponse(init);
+        if (
+          url.startsWith("/api/chat") ||
+          url.startsWith("/api/conversations/")
+        )
+          return jsonResponse(emptyChat);
+        return jsonResponse({ ok: true });
+      });
+      vi.stubGlobal("fetch", fetch);
+      await act(async () => {
+        render(<TrainerDashboard />);
+      });
+      const notice = () =>
+        screen.queryByRole("status", { name: "Automatic Garmin sync stopped" });
+      expect(notice()?.textContent).toContain(
+        "Garmin did not accept this key. No successful sync since",
       );
-      render(React.createElement(TrainerDashboard));
-      fireEvent.click(await screen.findByRole("button", { name: "Sync" }));
+      expect(notice()?.querySelector("time")?.dateTime).toBe(
+        lastSuccessfulSyncAt,
+      );
       fireEvent.click(
-        screen.getByRole("button", {
-          name: "Sync now — import latest Garmin data",
+        within(notice()!).getByRole("button", {
+          name: "Dismiss auto-sync notice",
         }),
       );
-      const help = await screen.findByRole("region", {
-        name: "Garmin connection help",
-      });
-      expect(help.textContent).toContain(
-        "Open Settings from the native app menu",
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(notice()).toBeNull();
+      operation.outcome = "settled";
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(notice()).toBeNull();
+      operation.outcome = "failed";
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      fireEvent.click(
+        within(notice()!).getByRole("button", { name: "Open Sync" }),
       );
-      expect(help.textContent).toContain(
-        "saved/offline history remain available",
+      expect(screen.getByRole("heading", { name: "Sync" })).toBeTruthy();
+      expect(fetch.mock.calls.filter(([url]) => url === "/api/sync")).toEqual(
+        [],
       );
-      expect(
-        screen.queryByRole("button", { name: "Copy login command" }),
-      ).toBeNull();
-      expect(screen.queryByText("npm run garmin:auth")).toBeNull();
-      expect(writeText).not.toHaveBeenCalled();
-      expect(
-        screen.getByRole("heading", { name: "Sync needs attention" }),
-      ).toBeTruthy();
-      expect(
-        screen.getByLabelText("Current sync progress log").textContent,
-      ).toContain("ERROR: Sync now: failed (409)");
-    },
-  );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("does not label empty Sync coverage or ungrounded chat as Garmin data", async () => {
     vi.stubGlobal(

@@ -19,6 +19,7 @@ import { MemoryContent } from "./dashboard/memory-content";
 import { SettingsView } from "./dashboard/settings-view";
 import { useModelSettings } from "./dashboard/use-model-settings";
 import { SyncView } from "./dashboard/sync-view";
+import { autoSyncStoppedNotice } from "./dashboard/sync-state";
 import { WeeklyPlanView } from "./dashboard/weekly-plan-view";
 import { useWeeklyFeature } from "./dashboard/use-weekly";
 import { TrainingPlanView } from "./dashboard/training-plan-view";
@@ -413,6 +414,10 @@ export function TrainerDashboard() {
   const memoryAttention = memoryPaused
     ? { "aria-describedby": "memory-attention-description" }
     : {};
+  const stoppedAutoSync = autoSyncStoppedNotice(importSummary, isSyncing);
+  const [autoSyncNoticeDismissed, setAutoSyncNoticeDismissed] = useState(false);
+  if (!stoppedAutoSync && autoSyncNoticeDismissed)
+    setAutoSyncNoticeDismissed(false);
 
   function openView(view: DashboardView) {
     const target = views[view];
@@ -921,6 +926,15 @@ export function TrainerDashboard() {
           cancelChat={cancelChat}
           generateConversationTitle={generateConversationTitle}
           titleGeneration={titleGeneration}
+          autoSyncNotice={
+            stoppedAutoSync && !autoSyncNoticeDismissed
+              ? {
+                  ...stoppedAutoSync,
+                  openSync: () => openView("sync"),
+                  dismiss: () => setAutoSyncNoticeDismissed(true),
+                }
+              : null
+          }
           memoryNotice={
             memoryPaused && !memoryNoticeDismissed
               ? {

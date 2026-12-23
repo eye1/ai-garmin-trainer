@@ -197,9 +197,9 @@ describe("concise Sync presentation", () => {
         screen.getByRole("region", { name: "Run Garmin sync" }),
       );
       const retryNote = /Auto-sync will retry, or run Sync latest now\./;
-      const explicitNote =
-        /Resolve the failure, refresh summary, then explicitly retry\./;
-      expect(card.getByText(explicitNote)).toBeTruthy();
+      expect(
+        card.getByText(/Could not reach Garmin or get a reply/),
+      ).toBeTruthy();
       expect(card.queryByText(retryNote)).toBeNull();
 
       value.autoSync = {
@@ -219,7 +219,9 @@ describe("concise Sync presentation", () => {
         }).format(new Date(nextDueAt)),
       );
       expect(card.getByText(retryNote)).toBeTruthy();
-      expect(card.queryByText(explicitNote)).toBeNull();
+      expect(
+        card.getAllByText(/Could not reach Garmin or get a reply/),
+      ).toHaveLength(1);
 
       value.autoSync = { ...value.autoSync, due: true };
       await act(() => vi.advanceTimersByTimeAsync(5000));

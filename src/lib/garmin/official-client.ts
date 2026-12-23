@@ -164,6 +164,8 @@ export function createOfficialClient(deps: OfficialClientDeps) {
     endpoint: OfficialEndpoint,
   ): OfficialApiError {
     const detail = `${endpoint}: request did not succeed.`;
+    if (status === 400 && endpoint === "token")
+      return new OfficialApiError("key-refused", status, detail);
     if (status === 401 || status === 403)
       return new OfficialApiError(
         endpoint === "token" ? "key-rejected" : "token-rejected",

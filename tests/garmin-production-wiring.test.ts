@@ -107,6 +107,7 @@ describe("HTTP through real production composition, official reader and SQLite",
     expect(post.status).toBe(409);
     expect(await post.json()).toEqual({
       status: "blocked",
+      stopReason: "missing-key",
       detail: expect.stringContaining("Personal API key in native Settings"),
     });
     const check = await route.GET();
@@ -207,6 +208,7 @@ describe("HTTP through real production composition, official reader and SQLite",
   });
 
   it.each([
+    [400, "key-refused"],
     [401, "key-rejected"],
     [429, "rate-limited"],
     [503, "network"],
@@ -401,22 +403,44 @@ describe("HTTP through real production composition, official reader and SQLite",
     ).toBe(500);
   });
 
-  it("reports a rejected key as a closed auth failure result without partial finality", async () => {
+  it("reports a token HTTP 400 as an auth stop and preserves the last completed time", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-09-21T12:00:00Z"));
-    vi.stubGlobal(
-      "fetch",
-      (async () => new Response("x", { status: 401 })) as typeof fetch,
+    const { recordSyncRun } =
+      await import("../src/lib/db/sync-state-repository");
+    recordSyncRun("completed");
+    vi.setSystemTime(new Date("2026-09-21T13:00:00Z"));
+    const fixtureFetch = vi.fn(
+      async () => new Response("private Garmin response", { status: 400 }),
     );
+    vi.stubGlobal("fetch", fixtureFetch);
     const route = await import("../src/app/api/sync/route");
-    const pending = events(await route.POST());
+    const pending = events(
+      await route.POST(
+        new Request("http://localhost/api/sync", {
+          method: "POST",
+          body: JSON.stringify({ intent: "latest" }),
+        }),
+      ),
+    );
     await vi.advanceTimersByTimeAsync(60_000);
     const final = (await pending).at(-1);
-    expect(final).toMatchObject({ type: "result", status: "failed" });
-    expect(String(final?.detail)).toContain(
-      "Personal API key was rejected or has expired",
+    expect(final).toMatchObject({
+      type: "result",
+      status: "failed",
+      stopReason: "auth",
+    });
+    expect(String(final?.detail)).toMatch(
+      /Refresh latest Garmin data: Garmin did not accept the Personal API key exchange\. \(HTTP 400\) token: request did not succeed\./,
     );
     expect(JSON.stringify(final)).not.toContain(KEY);
+    expect(JSON.stringify(final)).not.toContain("private Garmin response");
+    expect(fixtureFetch).toHaveBeenCalledOnce();
+    const summary = await import("../src/app/api/summary/route");
+    expect(await (await summary.GET()).json()).toMatchObject({
+      lastSuccessfulSyncAt: "2026-09-21T12:00:00.000Z",
+      sync: { operation: { outcome: "failed", stopReason: "auth" } },
+    });
   });
 });
 

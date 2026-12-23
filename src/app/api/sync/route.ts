@@ -85,6 +85,7 @@ export async function POST(request?: Request) {
     return NextResponse.json(
       {
         status: "blocked",
+        stopReason: "missing-key",
         detail: verification.detail,
       },
       { status: 409 },
@@ -114,6 +115,7 @@ export async function POST(request?: Request) {
         send({
           type: "result",
           status: "failed",
+          stopReason: "connector",
           detail: `${reportGarminFailure("Settle Garmin Sync", error)} Refresh the durable summary before retrying.`,
         });
         if (!disconnected) controller.close();

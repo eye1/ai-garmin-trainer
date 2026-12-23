@@ -1,3 +1,4 @@
+import type { GarminConnectionCheck } from "@/lib/garmin/connection-check";
 import {
   type DetailCoveragePayload,
   type HealthCoveragePayload,
@@ -33,43 +34,82 @@ export function formatAutoSyncStatus(status: ImportSummaryPayload["autoSync"]) {
   return `Auto-sync waiting: ${reasons[status.reason]}`;
 }
 
-export function syncFailureRecovery(
-  detail: string | undefined,
-): SyncRunState["recovery"] {
-  const safeDetail = detail?.replace(/ \(HTTP \d{3}\)$/, "");
-  switch (safeDetail) {
-    case "Garmin rate limit reached (HTTP 429); retry later.":
-    case "Garmin rate limit reached; retry later.":
-      return "rate-limit";
-    case "Garmin connection failed; authentication validity is inconclusive.":
-    case "Garmin service is unavailable; authentication validity is inconclusive.":
-    case "Garmin request timed out; no successful coverage recorded.":
+export function syncFailureRecovery(reason: unknown): SyncRunState["recovery"] {
+  switch (reason) {
+    case "missing-key":
+    case "auth":
+    case "rate-limit":
+    case "network":
+    case "protocol":
+    case "connector":
+      return reason;
+    case "request-timeout":
       return "network";
-    case "Garmin protocol failure: the response was unrecognized.":
-    case "Garmin protocol failure: the response exceeded its size bound.":
-    case "Garmin sync stopped after a connection or storage failure; committed data and unresolved history are retained.":
-      return "connector";
-    case "Garmin authentication failed: the Personal API key was rejected or has expired.":
-    case "Garmin authentication failed: the access token was rejected.":
-    case "Garmin authentication is not configured: add your Personal API key in native Settings, Save, then quit and reopen Trainer.":
-      return "auth";
     default:
       return null;
   }
 }
 
-export function syncFailureSummary(recovery: SyncRunState["recovery"]): string {
-  switch (recovery) {
-    case "rate-limit":
-      return "Garmin rate-limited the request. Retry later; the key is not shown to be invalid.";
+const syncRecoveryCopy = {
+  "missing-key": [
+    "No Garmin Personal API key is configured.",
+    "Open Settings → Connect Garmin. Enter your key, select Save, then quit and reopen Outbeat.",
+  ],
+  auth: [
+    "Garmin did not accept this key. It may have expired or been revoked.",
+    "Check the key and its end date in Garmin Connect. If needed, create a new key and use Settings → Replace Garmin key → Save, then quit and reopen Outbeat. If a new key gets the same response, the problem may be on Garmin’s side.",
+  ],
+  "rate-limit": ["Garmin rate-limited the request. Retry later."],
+  network: [
+    "Could not reach Garmin or get a reply. Check your connection and retry later.",
+  ],
+  protocol: [
+    "Garmin sent an unexpected reply. Try again later; if it persists, see Technical details.",
+  ],
+  connector: [
+    "The Garmin request failed. Refresh the summary before retrying.",
+  ],
+} satisfies Record<NonNullable<SyncRunState["recovery"]>, string[]>;
+
+export function syncFailureGuidance(
+  recovery: NonNullable<SyncRunState["recovery"]>,
+) {
+  return syncRecoveryCopy[recovery];
+}
+
+export function connectionCheckFeedback(
+  state: GarminConnectionCheck["state"] | undefined,
+): { kind: "ok" | "error"; message: string } {
+  switch (state) {
+    case "verified":
+      return {
+        kind: "ok",
+        message: "Garmin connection verified. You can run Sync latest.",
+      };
+    case "not-configured":
+      return {
+        kind: "error",
+        message: syncFailureGuidance("missing-key").join(" "),
+      };
+    case "key-refused":
+    case "key-rejected":
+      return { kind: "error", message: syncFailureGuidance("auth").join(" ") };
     case "network":
-      return "Garmin connection or service is unavailable. Check connectivity and retry later.";
-    case "auth":
-      return "Garmin did not accept the connection: the Personal API key is missing, rejected, expired or revoked.";
-    case "connector":
-      return "The Garmin request failed. The cause is not established.";
+      return {
+        kind: "error",
+        message: syncFailureGuidance("network").join(" "),
+      };
+    case "rate-limited":
+      return {
+        kind: "error",
+        message: syncFailureGuidance("rate-limit").join(" "),
+      };
     default:
-      return "The sync request failed. See the current-run error log for details.";
+      return {
+        kind: "error",
+        message:
+          "Could not verify the Garmin connection. Try Verify connection again later.",
+      };
   }
 }
 
@@ -81,10 +121,10 @@ export function syncHttpFailureRecovery(
   try {
     const payload = JSON.parse(body) as {
       status?: unknown;
-      detail?: unknown;
+      stopReason?: unknown;
     } | null;
-    return payload?.status === "blocked" && typeof payload.detail === "string"
-      ? syncFailureRecovery(payload.detail)
+    return payload?.status === "blocked"
+      ? syncFailureRecovery(payload.stopReason)
       : null;
   } catch {
     return null;

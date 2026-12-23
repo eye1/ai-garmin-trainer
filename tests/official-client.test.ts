@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createOfficialClient } from "../src/lib/garmin/official-client";
+import { historyFailureClass } from "../src/lib/garmin/history-policy";
 import { OfficialApiError } from "../src/lib/garmin/official-error";
 import {
   binary,
@@ -33,6 +34,28 @@ const failure = async (promise: Promise<unknown>) =>
     () => null,
     (error: unknown) => error as OfficialApiError,
   );
+
+it.each([
+  ["key-refused", "auth"],
+  ["key-rejected", "auth"],
+  ["token-rejected", "auth"],
+  ["rate-limited", "rate-limit"],
+  ["network", "network"],
+  ["service", "network"],
+  ["timeout", "timeout"],
+  ["protocol", "protocol"],
+  ["too-large", "protocol"],
+  ["not-found", "connector"],
+] as const)(
+  "classifies %s by kind even with token and HTTP details",
+  (kind, expected) => {
+    expect(
+      historyFailureClass(
+        new OfficialApiError(kind, 400, "token: request did not succeed."),
+      ),
+    ).toBe(expected);
+  },
+);
 
 describe("official transport", () => {
   it("exchanges the key once for raw-text bearer and reuses it", async () => {
@@ -116,17 +139,37 @@ describe("official transport", () => {
     expect(error?.message).not.toContain("should-not-be-trusted");
   });
 
-  it("stops at a rejected key and never loops or retries it", async () => {
-    const { api, client } = harness({
-      [`POST ${TOKEN}`]: () => json({ error: "no" }, 401),
+  it.each([401, 403])(
+    "stops at a %s rejected key and never loops or retries it",
+    async (status) => {
+      const { api, client } = harness({
+        [`POST ${TOKEN}`]: () => json({ error: "no" }, status),
+      });
+      expect(
+        (await failure(client.json(PROBE, undefined, "profile-settings")))
+          ?.kind,
+      ).toBe("key-rejected");
+      expect(
+        (await failure(client.json(PROBE, undefined, "profile-settings")))
+          ?.kind,
+      ).toBe("key-rejected");
+      expect(api.count(TOKEN)).toBe(1);
+    },
+  );
+
+  it("does not report a data endpoint's HTTP 400 as a refused key", async () => {
+    const { client } = harness({
+      [`POST ${TOKEN}`]: () => text(syntheticBearer(Date.now() + 86_400_000)),
+      [`GET ${PROBE}`]: () => json({ error: "private response sentinel" }, 400),
     });
-    expect(
-      (await failure(client.json(PROBE, undefined, "profile-settings")))?.kind,
-    ).toBe("key-rejected");
-    expect(
-      (await failure(client.json(PROBE, undefined, "profile-settings")))?.kind,
-    ).toBe("key-rejected");
-    expect(api.count(TOKEN)).toBe(1);
+    const error = await failure(
+      client.json(PROBE, undefined, "profile-settings"),
+    );
+    expect(error).toMatchObject({ kind: "protocol", status: 400 });
+    expect(error?.message).toContain(
+      "profile-settings: request did not succeed.",
+    );
+    expect(error?.message).not.toContain("private response sentinel");
   });
 
   it("keeps the original HTTP failure if cancelling its body rejects", async () => {

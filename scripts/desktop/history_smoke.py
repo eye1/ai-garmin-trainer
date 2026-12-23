@@ -1354,6 +1354,15 @@ class HistoryRun(OrdinaryRun):
         self.sync_captures.append(
             {'scenario': 'automatic-auth-waiting', **self.synthetic_sync_capture('wide')}
         )
+        self.command({'type': 'click', 'target': 'Back to chat'})
+        for preset in ('wide', 'narrow'):
+            self.command({'type': 'setViewport', 'preset': preset})
+            self.sync_captures.append(
+                {
+                    'scenario': f'automatic-auth-notice-{preset}',
+                    **self.command({'type': 'captureView', 'view': 'trainer', 'preset': preset}),
+                }
+            )
         final = self.latest_snapshot()
         if self.history_digest() != digest or after != before or final != before:
             raise ValueError('Automatic repeat changed history/discovery or normalized facts')

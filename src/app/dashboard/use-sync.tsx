@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import type { GarminConnectionCheck } from "@/lib/garmin/connection-check";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   historicalIntentAdmitted,
@@ -16,6 +17,7 @@ import {
   type SyncRunState,
 } from "./contracts";
 import {
+  connectionCheckFeedback,
   formatDetailCoverageSummary,
   formatHealthCoverageSummary,
   formatSyncCounts,
@@ -25,7 +27,6 @@ import {
   formatSyncProgressLine,
   formatSyncResultLine,
   syncFailureRecovery,
-  syncFailureSummary,
   syncHttpFailureRecovery,
 } from "./sync-presentation";
 import { readJsonResponse, readResponse } from "./transport";
@@ -150,7 +151,9 @@ export function useSyncFeature({
         const body = await readResponse(response);
         const message = `Sync now: failed (${response.status})\n${body}`;
         recovery = syncHttpFailureRecovery(response.status, body);
-        failureSummary = syncFailureSummary(recovery);
+        failureSummary = recovery
+          ? null
+          : "The sync request failed. See the current-run error log for details.";
         logLines = [
           ...logLines,
           { text: message, severity: "error" as const },
@@ -220,12 +223,12 @@ export function useSyncFeature({
               : event.stage === "failed";
           if (failed) {
             finalKind = "error";
-            const detail =
-              event.type === "result" ? event.detail : event.message;
-            if (detail) recovery = syncFailureRecovery(detail);
+            recovery = syncFailureRecovery(event.stopReason);
             failureSummary = unknownResult
               ? "Sync outcome unknown. Refresh import summary before continuing."
-              : syncFailureSummary(recovery);
+              : recovery
+                ? null
+                : "The sync request failed. See the current-run error log for details.";
           }
           if (event.type === "result") {
             workSummary = formatSyncWork(event);
@@ -401,8 +404,18 @@ export function useSyncFeature({
     await loadImportSummary("manual");
   }
 
-  function verifyConnection() {
-    return runAction("Verify connection", () => fetch("/api/sync"));
+  async function verifyConnection() {
+    setStatus({ kind: "busy", message: "Checking the Garmin connection…" });
+    try {
+      const response = await fetch("/api/sync");
+      const state =
+        response.ok || response.status === 409
+          ? ((await response.json()) as GarminConnectionCheck | null)?.state
+          : undefined;
+      setStatus(connectionCheckFeedback(state));
+    } catch {
+      setStatus(connectionCheckFeedback(undefined));
+    }
   }
 
   async function refreshDetailCoverage() {

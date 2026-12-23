@@ -5,7 +5,33 @@ import {
   formatSyncOutcome,
   formatSyncRunStatus,
   formatSyncWork,
+  syncFailureRecovery,
 } from "./sync-presentation";
+
+export function autoSyncStoppedNotice(
+  summary: Pick<
+    ImportSummaryPayload,
+    "autoSync" | "sync" | "syncActive" | "lastSuccessfulSyncAt"
+  > | null,
+  isSyncing: boolean,
+) {
+  const operation = summary?.sync?.operation;
+  const autoSync = summary?.autoSync;
+  if (
+    isSyncing ||
+    summary?.syncActive ||
+    autoSync?.state !== "waiting" ||
+    (autoSync.reason !== "last-sync-unfinished" &&
+      autoSync.reason !== "history-recovery") ||
+    operation?.outcome !== "failed" ||
+    operation.stopReason === "cancelled"
+  )
+    return null;
+  return {
+    keyNeedsAttention: operation.stopReason === "auth",
+    lastSuccessfulSyncAt: summary?.lastSuccessfulSyncAt ?? null,
+  };
+}
 
 function savedKind(
   outcome: SyncOperation["outcome"],
@@ -71,16 +97,13 @@ export function syncViewState({
     operation?.intent === "history" &&
     operation.outcome === "failed" &&
     operation.stopReason === "protocol";
-  const backendRecovery =
-    savedDiscoveryFailure || operation?.outcome !== "failed"
-      ? null
-      : operation.stopReason === "auth" || operation.stopReason === "rate-limit"
-        ? operation.stopReason
-        : operation.stopReason === "network" ||
-            operation.stopReason === "request-timeout"
-          ? "network"
-          : "connector";
-  const recovery = syncRun.recovery ?? backendRecovery;
+  const recovery =
+    known &&
+    syncRun.kind === "idle" &&
+    !savedDiscoveryFailure &&
+    operation?.outcome === "failed"
+      ? syncFailureRecovery(operation.stopReason ?? "connector")
+      : syncRun.recovery;
   const autoSync = known ? importSummary?.autoSync : undefined;
   const retry =
     !active && autoSync?.state === "scheduled" && autoSync.retry === true;
@@ -90,9 +113,13 @@ export function syncViewState({
       : undefined;
   const workSummary = operationInvalid
     ? "Saved sync state needs recovery. Preserve it; do not reset or replay."
-    : retry
-      ? savedWorkSummary
-      : (syncRun.workSummary ?? savedWorkSummary);
+    : recovery
+      ? retry
+        ? "Saved progress is retained. Auto-sync will retry, or run Sync latest now."
+        : undefined
+      : retry
+        ? savedWorkSummary
+        : (syncRun.workSummary ?? savedWorkSummary);
   const currentMessage = active
     ? isSyncing
       ? (syncRun.phase ?? "Syncing…")

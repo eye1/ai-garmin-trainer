@@ -39,6 +39,7 @@ export async function checkGarminKey(frame: unknown) {
   );
   const { state } = await verify();
   if (state === "verified") return { ok: true, state };
-  if (state === "key-rejected") return { ok: false, state };
+  if (state === "key-rejected" || state === "key-refused")
+    return { ok: false, state };
   return { ok: false, state: "inconclusive" } as const;
 }

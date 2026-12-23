@@ -10,7 +10,7 @@ import {
   formatAutoSyncStatus,
   formatDetailCoverageSummary,
   formatHealthCoverageSummary,
-  syncFailureSummary,
+  syncFailureGuidance,
   historyRecoveryHint,
 } from "./sync-presentation";
 import { syncViewState } from "./sync-state";
@@ -20,28 +20,15 @@ function SyncLoginHelp({
 }: {
   recovery: NonNullable<SyncRunState["recovery"]>;
 }) {
+  const [summary, nextStep] = syncFailureGuidance(recovery);
   return (
     <section
       className="sync-login-help"
       aria-labelledby="sync-login-help-heading"
     >
       <h3 id="sync-login-help-heading">Garmin connection help</h3>
-      <p>
-        {syncFailureSummary(recovery)}
-        {recovery === "auth"
-          ? " Create a new Personal API key in Garmin Connect if needed."
-          : " A new key is not an established remedy for this failure."}
-      </p>
-      <p>
-        Open Settings from the native app menu → Garmin connection to enter or
-        replace your key privately. Save, then explicitly quit and reopen to use
-        it; the running connection never switches in place.
-      </p>
-      <p>
-        Keep your key in native Settings only, never chat. This trainer page
-        cannot read or change it. Configured-provider chat and saved/offline
-        history remain available without Garmin.
-      </p>
+      <p role="alert">{summary}</p>
+      {nextStep ? <p>{nextStep}</p> : null}
     </section>
   );
 }
@@ -218,7 +205,8 @@ export function SyncView({
               <p>{syncRun.failureSummary}</p>
             </div>
           ) : null}
-          {active || (!syncRun.failureSummary && !savedDiscoveryFailure) ? (
+          {active ||
+          (!recovery && !syncRun.failureSummary && !savedDiscoveryFailure) ? (
             <p
               className="sync-current-status"
               role="status"

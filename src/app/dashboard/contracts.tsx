@@ -17,7 +17,14 @@ export type SyncRunState = {
   phase?: string;
   workSummary?: string;
   failureSummary: string | null;
-  recovery: "connector" | "auth" | "network" | "rate-limit" | null;
+  recovery:
+    | "missing-key"
+    | "auth"
+    | "rate-limit"
+    | "network"
+    | "protocol"
+    | "connector"
+    | null;
 };
 
 export type TranscriptScrollSnapshot = {
@@ -225,6 +232,7 @@ export type DetailCoveragePayload = {
 };
 
 export type ImportSummaryPayload = {
+  lastSuccessfulSyncAt?: string | null;
   autoSync: import("@/lib/garmin/auto-sync-policy").AutoSyncStatus;
   sync?: import("@/lib/garmin/sync-policy").SyncState;
   discovery?:

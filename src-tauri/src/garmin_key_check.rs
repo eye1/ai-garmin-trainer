@@ -5,6 +5,7 @@ use tauri::Manager;
 
 pub const WARNING: &str =
     " Garmin couldn't check the key. It was saved; use Sync → Verify connection later.";
+const REFUSED_WARNING: &str = " Garmin did not accept this key. Check it and its end date in Garmin Connect. If a new key gets the same response, the problem may be on Garmin’s side.";
 const REJECTED: &str = "Garmin rejected the Personal API key or it has expired. Check it privately in Settings or create a new key in Garmin Connect.";
 
 #[derive(Deserialize)]
@@ -12,6 +13,7 @@ const REJECTED: &str = "Garmin rejected the Personal API key or it has expired. 
 enum Outcome {
     Verified,
     KeyRejected,
+    KeyRefused,
     Inconclusive,
 }
 
@@ -38,6 +40,10 @@ fn interpret(bytes: &[u8]) -> Result<Option<&'static str>, &'static str> {
             ok: false,
             state: Outcome::KeyRejected,
         } => Err(REJECTED),
+        ResultFrame {
+            ok: false,
+            state: Outcome::KeyRefused,
+        } => Ok(Some(REFUSED_WARNING)),
         _ => Err(invalid),
     }
 }
@@ -127,6 +133,10 @@ mod tests {
         assert_eq!(
             interpret(br#"{"ok":false,"state":"key-rejected"}"#),
             Err(REJECTED)
+        );
+        assert_eq!(
+            interpret(br#"{"ok":false,"state":"key-refused"}"#),
+            Ok(Some(REFUSED_WARNING))
         );
         for malformed in [
             br#"{"ok":false,"state":"verified"}"#.as_slice(),

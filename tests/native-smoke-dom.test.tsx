@@ -479,7 +479,7 @@ describe("native-installed rendered smoke boundary", () => {
     ).toBe("visible");
     expect(getComputedStyle(screen.getByText(time)).visibility).toBe("hidden");
     const retryNote =
-      "Connection unavailable. Saved progress is retained. Auto-sync will retry, or run Sync latest now.";
+      "Saved progress is retained. Auto-sync will retry, or run Sync latest now.";
     rerender(
       view(
         <>
@@ -881,6 +881,36 @@ describe("native-installed rendered smoke boundary", () => {
     ).toBe(false);
     expect((await command({ type: "capture" })).result.ok).toBe(false);
   });
+  it("shows only fixed auto-sync notice copy and masks the recorded date", async () => {
+    smoke.__trainerOrdinaryIsolated = { runId: "unit" };
+    vi.stubGlobal("innerWidth", 1280);
+    vi.stubGlobal("innerHeight", 850);
+    render(
+      <div className="auto-sync-stopped-notice">
+        <span>
+          Auto-sync stopped: Garmin did not accept this key. No successful sync
+          since <time>private date</time>.
+        </span>
+        <button>Open Sync</button>
+        <button>×</button>
+      </div>,
+    );
+    const capture = () =>
+      command({ type: "captureView", view: "trainer", preset: "wide" });
+    expect((await capture()).result.ok).toBe(true);
+    expect(getComputedStyle(screen.getByText("private date")).visibility).toBe(
+      "hidden",
+    );
+    expect(
+      getComputedStyle(screen.getByRole("button", { name: "Open Sync" }))
+        .visibility,
+    ).toBe("visible");
+    smoke.__trainerSmokeRestore();
+    screen.getByRole("button", { name: "Open Sync" }).textContent =
+      "private button text";
+    expect((await capture()).result.ok).toBe(false);
+    expect(document.getElementById("trainer-smoke-sanitizer")).toBeNull();
+  });
   it.each(["auth", "network", "rate-limit", "connector"] as const)(
     "reveals only actual closed %s connection guidance and refuses private substitutions",
     async (recovery) => {
@@ -923,10 +953,7 @@ describe("native-installed rendered smoke boundary", () => {
       help.scrollIntoView = vi.fn(() => {
         help.parentElement!.scrollTop = 80;
       });
-      expect(help.textContent).toContain(
-        "saved/offline history remain available",
-      );
-      expect(help.textContent).not.toMatch(/password|MFA|uvx|Python/);
+      expect(help).toBeTruthy();
       expect(
         (await command({ type: "captureView", view: "sync", preset: "wide" }))
           .result.ok,

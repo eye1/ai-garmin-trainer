@@ -430,53 +430,19 @@ describe("independent dashboard feature ownership", () => {
   });
 
   it.each([
-    [
-      "Garmin sync stopped after a connection or storage failure; committed data and unresolved history are retained.",
-      "connector",
-    ],
-    ["Garmin protocol failure: the response was unrecognized.", "connector"],
-    [
-      "Garmin protocol failure: the response exceeded its size bound.",
-      "connector",
-    ],
-    ["Garmin rate limit reached (HTTP 429); retry later.", "rate-limit"],
-    [
-      "Garmin rate limit reached (HTTP 429); retry later. (HTTP 429)",
-      "rate-limit",
-    ],
-    [
-      "Garmin connection failed; authentication validity is inconclusive.",
-      "network",
-    ],
-    [
-      "Garmin service is unavailable; authentication validity is inconclusive. (HTTP 503)",
-      "network",
-    ],
-    ["Garmin request timed out; no successful coverage recorded.", "network"],
-    [
-      "Garmin authentication failed: the Personal API key was rejected or has expired. (HTTP 401)",
-      "auth",
-    ],
-    [
-      "Garmin authentication failed: the access token was rejected. (HTTP 403)",
-      "auth",
-    ],
-    [
-      "Garmin authentication is not configured: add your Personal API key in native Settings, Save, then quit and reopen Trainer.",
-      "auth",
-    ],
-    [
-      "Garmin connector request failed; upstream details are withheld to protect credentials and local paths.",
-      null,
-    ],
-    ["Configured token location must be a directory, not a symlink.", null],
+    ["connector", "connector"],
+    ["protocol", "protocol"],
+    ["rate-limit", "rate-limit"],
+    ["network", "network"],
+    ["request-timeout", "network"],
+    ["auth", "auth"],
+    ["missing-key", "missing-key"],
     ["Application token counter failed", null],
-    ["Garmin rate limit reached (HTTP 429); retry later. extra", null],
     [undefined, null],
   ] as const)(
-    "classifies only recognized sanitized failure vocabulary: %s",
-    (detail, expected) => {
-      expect(syncFailureRecovery(detail)).toBe(expected);
+    "maps only typed Sync failure reasons: %s",
+    (reason, expected) => {
+      expect(syncFailureRecovery(reason)).toBe(expected);
     },
   );
 
@@ -488,12 +454,12 @@ describe("independent dashboard feature ownership", () => {
     },
     {
       name: "failed result without progress",
-      body: '{"type":"result","status":"failed","detail":"Garmin protocol failure: the response was unrecognized."}\n',
-      recovery: "connector",
+      body: '{"type":"result","status":"failed","stopReason":"protocol","detail":"Refresh latest Garmin data: Garmin protocol failure: the response was unrecognized. (HTTP 400) activity-list: request did not succeed. Committed data and unresolved history are retained."}\n',
+      recovery: "protocol",
     },
     {
       name: "failed progress with detail-less result",
-      body: '{"stage":"failed","message":"Garmin protocol failure: the response was unrecognized."}\n{"type":"result","status":"failed"}\n',
+      body: '{"stage":"failed","message":"Read Garmin source: stream error."}\n{"type":"result","status":"failed","stopReason":"connector"}\n',
       recovery: "connector",
     },
     {
@@ -557,7 +523,8 @@ describe("independent dashboard feature ownership", () => {
       ).toBe(true);
       expect(result.current.syncRun.lines[0].severity).toBe("info");
       expect(result.current.syncRun.recovery).toBe(recovery);
-      expect(result.current.syncRun.failureSummary).toBeTruthy();
+      if (recovery) expect(result.current.syncRun.failureSummary).toBeNull();
+      else expect(result.current.syncRun.failureSummary).toBeTruthy();
       expect(refreshHealthAfterSync).not.toHaveBeenCalled();
       expect(JSON.stringify(result.current.syncRun)).not.toContain(
         "Private diagnostic",
