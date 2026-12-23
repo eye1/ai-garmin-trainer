@@ -24,7 +24,8 @@ import type {
   KpiSet,
   KpiWeekMeasurements,
 } from "./kpi-contracts";
-import { kpiScoredUnits, latestKpiScore, projectKpis } from "./kpis";
+import { kpiScoredUnits, projectKpis } from "./kpis";
+import { latestKpiScore } from "./kpi-scoring";
 import { recipesFor } from "./measurements";
 import { WeeklyValidationError } from "./validation-error";
 

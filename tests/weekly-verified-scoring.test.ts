@@ -7,7 +7,7 @@ import type { TrainerToolPorts } from "../src/lib/ai/tool-ports";
 import { createWeeklyStore } from "../src/lib/db/weekly-repository";
 import { createWeekly } from "../src/lib/weekly/application";
 import type { WeeklyTurn } from "../src/lib/weekly/contracts";
-import { kpiActual, kpiWeekTotal } from "../src/lib/weekly/kpis";
+import { kpiActual, kpiWeekTotal } from "../src/lib/weekly/kpi-scoring";
 import { createKpiMeasurements } from "../src/lib/weekly/measurements";
 import type {
   KpiRead,
