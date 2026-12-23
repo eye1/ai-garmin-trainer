@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import {
   addDays,
   COMPARISON_MAX_WEEKS,
@@ -10,7 +10,7 @@ import type {
   KpiComparison,
 } from "@/lib/weekly/comparison-contracts";
 import { kpiCutoff, kpiNumber } from "./weekly-kpi-scorecard";
-import { readJsonResponse } from "./transport";
+import { useWeeklyComparison } from "./use-weekly-comparison";
 
 export const SAVED_SCORE = "Saved score";
 export const COMPARISON_SCORE = "Today’s plan (comparison)";
@@ -107,16 +107,12 @@ export function WeeklyKpiComparison({
 }) {
   const panelId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
-  const active = useRef<AbortController | null>(null);
   const [open, setOpen] = useState(false);
   const [range, setRange] = useState(() =>
     weeks.length <= COMPARISON_MAX_WEEKS
       ? { from: weeks[0] ?? "", through: weeks.at(-1) ?? "" }
       : { from: "", through: "" },
   );
-  const [result, setResult] = useState<
-    KpiComparison | { status: "error" | "running" } | null
-  >(null);
   const endChoices = range.from
     ? weeks.slice(
         weeks.indexOf(range.from),
@@ -124,45 +120,13 @@ export function WeeklyKpiComparison({
       )
     : [];
   const ready = endChoices.includes(range.through);
+  const { result, compare, cancel } = useWeeklyComparison({
+    range,
+    period,
+    timeZone,
+    canCompare: ready && !measuring,
+  });
   const compared = result?.status === "compared" ? result : null;
-
-  function cancel() {
-    active.current?.abort();
-    active.current = null;
-    setResult(null);
-  }
-  useEffect(
-    () => () => {
-      active.current?.abort();
-      active.current = null;
-    },
-    [],
-  );
-
-  async function compare() {
-    if (!ready || measuring || active.current) return;
-    const owner = new AbortController();
-    active.current = owner;
-    setResult({ status: "running" });
-    try {
-      const data = await readJsonResponse<KpiComparison>(
-        await fetch("/api/weekly/comparison", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "x-outbeat-compare": "1",
-          },
-          body: JSON.stringify({ ...range, period, timeZone }),
-          signal: owner.signal,
-        }),
-      );
-      if (active.current === owner) setResult(data);
-    } catch {
-      if (active.current === owner) setResult({ status: "error" });
-    } finally {
-      if (active.current === owner) active.current = null;
-    }
-  }
 
   return (
     <>

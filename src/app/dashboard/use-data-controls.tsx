@@ -26,5 +26,15 @@ export function useDataControlsFeature({
       });
     }
   }
-  return { runAction, diagnosticsOpen, setDiagnosticsOpen };
+  function deleteData(label: string, scope: "chat-profile" | "garmin-all") {
+    return runAction(label, () =>
+      fetch("/api/delete", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ scope }),
+      }),
+    );
+  }
+
+  return { runAction, deleteData, diagnosticsOpen, setDiagnosticsOpen };
 }

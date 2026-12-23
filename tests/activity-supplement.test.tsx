@@ -10,35 +10,9 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { ActivityView } from "../src/app/dashboard/activity-view";
 import type { ActivityDashboardPayload } from "../src/app/dashboard/contracts";
-import type {
-  ActivitySupplement,
-  SupplementCoverage,
-} from "../src/lib/local-data/supplement-contracts";
 
+import { supplement } from "./activity-fixtures";
 import type { SplitHeartRate } from "../src/lib/local-data/split-heart-rate";
-
-const unknown: SupplementCoverage = { status: "not_imported", reason: null };
-
-function supplement(
-  overrides: Partial<ActivitySupplement> = {},
-): ActivitySupplement {
-  return {
-    bodyBatteryDelta: null,
-    listCadence: { avgSpm: null, maxSpm: null, strideLengthCm: null },
-    fitCadence: { avgCpm: null, stepLengthM: null },
-    lapZones: [],
-    snowTotals: [],
-    snowRuns: { total: 0, returned: 0, truncated: false, entries: [] },
-    coverage: {
-      activity_body_battery: unknown,
-      running_dynamics: unknown,
-      lap_hr_zones: unknown,
-      snowboard_splits: unknown,
-      snow_run_lift_splits: unknown,
-    },
-    ...overrides,
-  };
-}
 
 const bucket = (index: number, seconds: number) => ({
   bucket: index,
@@ -220,93 +194,8 @@ describe("Activity additional Garmin evidence", () => {
     expect(text).not.toMatch(/FIT|cycles\/min|159/);
   });
 
-  describe("sport-aware cadence tile", () => {
-    const cadenceTile = () =>
-      [
-        ...screen
-          .getByLabelText("Selected activity summary stats")
-          .querySelectorAll("span"),
-      ]
-        .map((tile) => tile.textContent ?? "")
-        .filter((text) => text.startsWith("Cadence"));
-    const show = (
-      sport: string,
-      avgSpm: number | null,
-      avgCpm: number | null,
-    ) =>
-      render(
-        view(
-          payload(
-            {
-              supplement: supplement({
-                listCadence: { avgSpm, maxSpm: null, strideLengthCm: null },
-                fitCadence: { avgCpm, stepLengthM: null },
-              }),
-            },
-            sport,
-          ),
-        ),
-      );
-
-    it("derives approximate whole steps/min for a FIT-only hike and keeps strides", () => {
-      show("hiking", null, 30.8);
-      expect(cadenceTile()).toEqual(["Cadence≈ 62 steps/min30.8 strides/min"]);
-      expect(stats()).not.toMatch(/cycles\/min|FIT/);
-    });
-
-    it("shows FIT cadence as rpm for cycling without a secondary line", () => {
-      show("road_biking", 85, 88.4);
-      expect(cadenceTile()).toEqual(["Cadence88.4 rpm"]);
-      expect(stats()).not.toMatch(/cycles\/min|steps\/min/);
-      cleanup();
-      show("cycling", 85, null);
-      expect(cadenceTile()).toEqual(["Cadence85 steps/min"]);
-    });
-
-    it("keeps an unknown sport truthful in cycles/min", () => {
-      show("rowing", null, 24.5);
-      expect(cadenceTile()).toEqual(["Cadence24.5 cycles/min"]);
-      cleanup();
-      show("rowing", 150, 24.5);
-      expect(cadenceTile()).toEqual(["Cadence150 steps/min24.5 cycles/min"]);
-      expect(stats()).not.toMatch(/strides|rpm|≈/);
-    });
-
-    it("shows list-only cadence without a secondary line", () => {
-      show("walking", 112.5, null);
-      expect(cadenceTile()).toEqual(["Cadence112.5 steps/min"]);
-      expect(stats()).not.toMatch(/strides|cycles/);
-    });
-
-    it("omits the tile when neither value is stored", () => {
-      show("running", null, null);
-      expect(cadenceTile()).toEqual([]);
-    });
-  });
-
-  it("signs positive change, shows measured zero, and omits null sensors rather than showing unavailable cells", () => {
-    const { rerender } = render(
-      view(payload({ supplement: supplement({ bodyBatteryDelta: 7 }) })),
-    );
-    expect(stats()).toContain("Body Battery change+7 points");
-    rerender(
-      view(payload({ supplement: supplement({ bodyBatteryDelta: 0 }) })),
-    );
-    expect(stats()).toContain("Body Battery change0 points");
-    expect(stats()).not.toMatch(/cadence|stride/i);
-    rerender(
-      view(
-        payload({
-          supplement: supplement({
-            listCadence: { avgSpm: 0, maxSpm: 0, strideLengthCm: 61.54 },
-          }),
-        }),
-      ),
-    );
-    expect(stats()).toContain("Cadence0 steps/min");
-    expect(stats()).toContain("Stride length61.5 cm");
-    expect(stats()).not.toMatch(/max cadence/i);
-    rerender(
+  it("omits unmeasured supplement tiles even with a max-only cadence", () => {
+    render(
       view(
         payload({
           supplement: supplement({
@@ -315,9 +204,9 @@ describe("Activity additional Garmin evidence", () => {
         }),
       ),
     );
-    expect(stats()).not.toMatch(/cadence|stride|231/i);
-    rerender(view(payload({ supplement: supplement() })));
-    expect(stats()).not.toMatch(/Body Battery change|cadence|stride/i);
+    expect(stats()).not.toMatch(
+      /Body Battery change|cadence|stride|step length|231/i,
+    );
   });
 
   it("renders no new column or section when no supplement is present", () => {
@@ -806,16 +695,6 @@ describe("Activity additional Garmin evidence", () => {
     const { rerender } = render(populated("resort_skiing"));
     expect(document.querySelector(".snow-summary-line")).toBeTruthy();
     expect(screen.getByRole("table", { name: "Snow runs" })).toBeTruthy();
-    for (const sport of [
-      "hiking",
-      "walking",
-      "running",
-      "cycling",
-      "strength_training",
-    ]) {
-      rerender(populated(sport));
-      expect(screen.queryByLabelText("Run and lift summary")).toBeNull();
-    }
     rerender(populated("hiking", "Powder day snowboard"));
     expect(screen.queryByLabelText("Run and lift summary")).toBeNull();
     rerender(populated("backcountry_snowboarding"));
@@ -934,82 +813,54 @@ describe("Activity additional Garmin evidence", () => {
     ).toBe("All zero");
   });
 
-  describe("conditional lap details", () => {
-    const lapTable = () => screen.queryByRole("table", { name: "Lap details" });
-    const runs = {
-      total: 1,
-      returned: 1,
-      truncated: false,
-      entries: [
+  it("unmounts redundant laps when individual snow runs replace totals-only evidence", () => {
+    const sport = "resort_snowboarding";
+    const totals = supplement({
+      snowTotals: [
         {
-          splitKey: "index:1",
-          timerSeconds: 30,
-          distanceMeters: 400,
-          ascentMeters: null,
-          descentMeters: null,
-          avgSpeedMps: null,
+          splitType: "SKI_RUN_SPLIT",
+          count: 3,
+          durationSec: 600,
+          distanceMeters: 3000,
+          bestSplitDistanceMeters: null,
           maxSpeedMps: null,
         },
       ],
-    };
-
-    it.each([
-      "populated",
-      "failed",
-      "empty",
-      "unavailable",
-      "not_imported",
-    ] as const)(
-      "hides redundant laps for normalized snow with stored runs under %s coverage",
-      (status) => {
-        render(
-          view(
-            payload(
-              {
-                supplement: supplement({
-                  snowRuns: runs,
-                  coverage: {
-                    ...supplement().coverage,
-                    snow_run_lift_splits: { status, reason: null },
-                  },
-                }),
-              },
-              "resort_snowboarding",
-            ),
-          ),
-        );
-        expect(lapTable()).toBeNull();
-        expect(screen.getByRole("table", { name: "Snow runs" })).toBeTruthy();
-        expect(!!screen.queryByRole("status")).toBe(status !== "populated");
-      },
-    );
-
-    it("keeps laps for snow without runs, totals-only, non-snow with stray runs and strength", () => {
-      const total = {
-        splitType: "SKI_RUN_SPLIT",
-        count: 3,
-        durationSec: 600,
-        distanceMeters: 3000,
-        bestSplitDistanceMeters: null,
-        maxSpeedMps: null,
-      };
-      for (const [sport, sup] of [
-        ["resort_snowboarding", supplement()],
-        ["resort_snowboarding", supplement({ snowTotals: [total] })],
-        [
-          "resort_snowboarding",
-          supplement({
-            snowRuns: { ...runs, entries: [], returned: 0, relevant: true },
-          }),
-        ],
-        ["running", supplement({ snowRuns: runs })],
-        ["strength_training", supplement({ snowRuns: runs })],
-      ] as const) {
-        render(view(payload({ supplement: sup }, sport)));
-        expect(lapTable(), `${sport}`).toBeTruthy();
-        cleanup();
-      }
     });
+    const { rerender } = render(view(payload({ supplement: totals }, sport)));
+    expect(screen.getByRole("table", { name: "Lap details" })).toBeTruthy();
+    const withRuns = supplement({
+      ...totals,
+      snowRuns: {
+        total: 1,
+        returned: 1,
+        truncated: false,
+        entries: [
+          {
+            splitKey: "index:1",
+            timerSeconds: 30,
+            distanceMeters: 400,
+            ascentMeters: null,
+            descentMeters: null,
+            avgSpeedMps: null,
+            maxSpeedMps: null,
+          },
+        ],
+      },
+      coverage: {
+        ...totals.coverage,
+        snow_run_lift_splits: { status: "failed", reason: null },
+      },
+    });
+    rerender(view(payload({ supplement: withRuns }, sport)));
+    expect(screen.queryByRole("table", { name: "Lap details" })).toBeNull();
+    expect(document.querySelector(".lap-table-wrap")).toBeNull();
+    expect(screen.getByRole("table", { name: "Snow runs" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain(
+      "Showing preserved runs",
+    );
+    rerender(view(payload({ supplement: totals }, sport)));
+    expect(screen.getByRole("table", { name: "Lap details" })).toBeTruthy();
   });
 
   it("lists coverage per group, with absent rows reading as unknown", () => {

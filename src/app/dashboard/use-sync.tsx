@@ -403,6 +403,10 @@ export function useSyncFeature({
     await loadImportSummary("manual");
   }
 
+  function verifyConnection() {
+    return runAction("Verify connection", () => fetch("/api/sync"));
+  }
+
   async function refreshDetailCoverage() {
     await runAction("Activity detail coverage", () =>
       fetch("/api/activity-detail"),
@@ -476,5 +480,6 @@ export function useSyncFeature({
     setDetailGarminId,
     backfillDetail,
     refreshDetailCoverage,
+    verifyConnection,
   };
 }

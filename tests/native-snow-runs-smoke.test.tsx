@@ -4,14 +4,14 @@ import { flushSync } from "react-dom";
 import { readFileSync } from "node:fs";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import {
-  hidesRedundantSnowLaps,
-  SnowSection,
-} from "../src/app/dashboard/activity-supplement";
+import { activityPresentation } from "../src/app/dashboard/activity-presentation";
+import { SnowSection } from "../src/app/dashboard/activity-supplement";
 import type {
   ActivitySupplement,
   SupplementCoverage,
 } from "../src/lib/local-data/supplement-contracts";
+
+import { emptyLap, sparseStrength } from "./activity-fixtures";
 
 const source = readFileSync("src-tauri/debug/smoke.js", "utf8");
 const invoke = vi.fn();
@@ -225,6 +225,15 @@ function Fixture({ paged = false }: { paged?: boolean }) {
   const [variant, setVariant] = useState<Variant>("populated");
   const [collapsed, collapse] = useState(false);
   const [query, setQuery] = useState("");
+  const data = sparseStrength();
+  data.activity.sport = sports[variant];
+  data.supplement = supplement(variant);
+  data.laps = [1, 2, 3].map((lapNumber) => ({
+    ...emptyLap,
+    lapNumber,
+    durationSec: 30,
+  }));
+  const { showLapDetails } = activityPresentation(data);
   return (
     <section aria-label="AI trainer dashboard" data-renderer-ready="true">
       <label className="activity-search-field">
@@ -292,8 +301,8 @@ function Fixture({ paged = false }: { paged?: boolean }) {
         <h2>{names[variant]}</h2>
       </div>
       <p>Private neighboring facts</p>
-      <SnowSection supplement={supplement(variant)} sport={sports[variant]} />
-      {hidesRedundantSnowLaps(supplement(variant), sports[variant]) ? null : (
+      <SnowSection supplement={data.supplement} sport={data.activity.sport} />
+      {showLapDetails ? (
         <div className="lap-table-wrap">
           <table>
             <caption>Lap details</caption>
@@ -306,7 +315,7 @@ function Fixture({ paged = false }: { paged?: boolean }) {
             </tbody>
           </table>
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

@@ -54,6 +54,66 @@ beforeAll(async () => {
   expect(await rules("export {};", clientFile)).toEqual([]);
 }, integrationTimeoutMs);
 
+describe("dashboard lint boundaries", () => {
+  const hook = "src/app/dashboard/use-sync.tsx";
+  const loader = "src/app/dashboard/mapbox-loader.tsx";
+  const ruleModule = "src/app/dashboard/chat-chart-spec.ts";
+  const route = "src/app/api/summary/route.ts";
+
+  it("keeps global requests out of views, not their owners", async () => {
+    for (const code of ["void fetch;", "void window.fetch;"]) {
+      expect(await rules(code, clientFile)).toEqual(["no-restricted-globals"]);
+      for (const owner of [hook, loader, route]) {
+        expect(await rules(code, owner)).toEqual([]);
+      }
+    }
+  });
+
+  it("keeps rule modules renderer- and capability-free without banning types", async () => {
+    for (const renderer of ["react", "react-dom/client", "recharts"]) {
+      expect(await rules(`import "${renderer}";`, ruleModule)).toEqual([
+        "no-restricted-imports",
+      ]);
+    }
+    expect(await rules("void process; void document;", ruleModule)).toEqual([
+      "no-restricted-globals",
+      "no-restricted-globals",
+    ]);
+    expect(
+      await rules(
+        'import type { ReactNode } from "react"; export type Result = ReactNode;',
+        ruleModule,
+      ),
+    ).toEqual([]);
+    expect(await rules('import "react";', hook)).toEqual([]);
+    expect(
+      await rules(
+        'import "react"; void document;',
+        "src/app/use-active-conversation.ts",
+      ),
+    ).toEqual([]);
+  });
+
+  it("bans bare and window prompts across app scopes, but allows a local confirm", async () => {
+    for (const file of [clientFile, hook, loader, ruleModule, route]) {
+      const diagnostics = await messages(
+        "void confirm; void window.alert; void window['prompt'];",
+        file,
+      );
+      expect(diagnostics.map(({ message }) => message)).toEqual(
+        expect.arrayContaining(
+          ["confirm", "alert", "prompt"].map(
+            (name) => `Unexpected use of '${name}'.`,
+          ),
+        ),
+      );
+    }
+    expect(
+      await rules("const confirm = () => true; confirm();", clientFile),
+    ).toEqual([]);
+  });
+});
+
 describe("direct architecture boundaries", () => {
   it.each([
     'import { value } from "@/lib/db/activity-repository"; void value;',
@@ -229,13 +289,13 @@ describe("typed async enforcement", () => {
   it("checks JSX callbacks and allows synchronous handled adapters", async () => {
     expect(
       await rules(
-        "export const view = <button onClick={async () => { await Promise.resolve(); }} />;",
+        'export const view = <button type="button" onClick={async () => { await Promise.resolve(); }} />;',
         clientFile,
       ),
     ).toContain("@typescript-eslint/no-misused-promises");
     expect(
       await rules(
-        "export const view = <button onClick={() => { Promise.resolve().catch((error: unknown) => console.error(error)); }} />;",
+        'export const view = <button type="button" onClick={() => { Promise.resolve().catch((error: unknown) => console.error(error)); }} />;',
         clientFile,
       ),
     ).toEqual([]);

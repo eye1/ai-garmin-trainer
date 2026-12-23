@@ -359,30 +359,6 @@ export function useMemoryFeature({
         action.segmentRevision !== memory.selectedChat?.segmentRevision)
     )
       return;
-    if (
-      !reviewed &&
-      action.action === "clear" &&
-      !window.confirm(
-        "Clear summary, manual items and chat pins? Transcripts, Profile, Garmin, plans and preserved legacy records remain. Future new turns may create memory; backups/provider logs are not erased.",
-      )
-    )
-      return;
-    if (
-      !reviewed &&
-      action.action === "forget" &&
-      !window.confirm(
-        "Remove this separately authored preference? Conversations and generated summary remain. This does not surgically erase meaning from history.",
-      )
-    )
-      return;
-    if (
-      !reviewed &&
-      action.action === "rebuild-start" &&
-      !window.confirm(
-        "Rebuild generated memory from the reviewed original-message inventory with the configured cloud model? Minimized originals and screened assistant context may leave this device and incur the displayed cost. Old generated text stays active until one complete validated replacement, including direct summary edits. Separate preferences, suppressed sources and originals remain; next chat turns use available valid memory. Unknown prior costs remain reserved. Keep the app open; cancellation or interruption does not replay unknown effects.",
-      )
-    )
-      return;
     sequence.current++;
     densifySequence.current++;
     setDensifyReview(null);

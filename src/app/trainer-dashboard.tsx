@@ -136,7 +136,7 @@ export function TrainerDashboard() {
     activityDashboard,
     terrain,
   } = useActivityFeature({ runInBackground, setStatus });
-  const { runAction, diagnosticsOpen, setDiagnosticsOpen } =
+  const { runAction, deleteData, diagnosticsOpen, setDiagnosticsOpen } =
     useDataControlsFeature({ setStatus });
   const {
     loadImportSummary,
@@ -159,6 +159,7 @@ export function TrainerDashboard() {
     setDetailGarminId,
     backfillDetail,
     refreshDetailCoverage,
+    verifyConnection,
   } = useSyncFeature({ setStatus, refreshHealthAfterSync, runAction });
   const {
     loadConversations,
@@ -731,7 +732,7 @@ export function TrainerDashboard() {
           syncRun={syncRun}
           syncLogRef={syncLogRef}
           importSummary={importSummary}
-          runAction={runAction}
+          verifyConnection={verifyConnection}
           refreshSummary={refreshSummary}
           detailGarminId={detailGarminId}
           setDetailGarminId={setDetailGarminId}
@@ -958,7 +959,7 @@ export function TrainerDashboard() {
           runInBackground={runInBackground}
           saveProfile={saveProfile}
           loadProfile={loadProfile}
-          runAction={runAction}
+          deleteData={deleteData}
           athleteBaselineMessage={athleteBaselineMessage}
           athleteBaseline={athleteBaseline}
           bodyMetricsMessage={bodyMetricsMessage}

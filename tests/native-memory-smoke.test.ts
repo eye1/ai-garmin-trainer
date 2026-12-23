@@ -196,7 +196,7 @@ it("only toggles and captures exact authored closed failure details; unknown con
   expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
 });
 
-it("returns closed booleans, uses only fixed run draft and preserves exact confirmation ownership", async () => {
+it("returns closed booleans, uses only the fixed run draft and clicks the canonical Clear control", async () => {
   expect(await command({ type: "memory", action: "observe" })).toEqual({
     ok: true,
     action: "observe",
@@ -223,12 +223,10 @@ it("returns closed booleans, uses only fixed run draft and preserves exact confi
     "T0272-unit: Short weekdays chosen for time; long weekdays rejected. Fake discussion https://example.invalid/training.",
   );
   expect(inputEvent).toHaveBeenCalledOnce();
-  const confirm = window.confirm;
   const clicked = vi.fn();
   document.querySelectorAll("button")[2].addEventListener("click", clicked);
   expect((await command({ type: "memory", action: "clear" })).ok).toBe(true);
   expect(clicked).toHaveBeenCalledOnce();
-  expect(window.confirm).toBe(confirm);
 });
 it("uses only the finite6578-scalar summary draft above target and refuses altered editor values", async () => {
   const panel = document.querySelector(".memory-root-card")!;

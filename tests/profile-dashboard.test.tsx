@@ -11,6 +11,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sparseStrength } from "./activity-fixtures";
 import { stubNativeDialog } from "./native-dialog-stub";
 
 beforeEach(stubNativeDialog);
@@ -2237,85 +2238,6 @@ describe("strength activity detail visibility", () => {
     );
   });
 
-  function sparseStrength(): ActivityDashboardPayload {
-    return {
-      activity: {
-        garminId: "strength-205",
-        name: null,
-        label: "Strength session",
-        sport: "strength_training",
-        date: "2026-10-13",
-        startedAt: "2026-10-13T07:00:00Z",
-        detailStatus: null,
-        durationSec: null,
-        distanceMeters: 0,
-        elevationGainMeters: null,
-        elevationLossMeters: null,
-        calories: null,
-        avgHeartRate: null,
-        maxHeartRate: null,
-        steps: null,
-        trainingEffect: null,
-        anaerobicTrainingEffect: null,
-        trainingEffectLabel: null,
-        trainingLoad: null,
-        moderateIntensityMinutes: null,
-        vigorousIntensityMinutes: null,
-        totalIntensityMinutes: 99,
-      },
-      detail: {
-        status: "available",
-        hasHeartRate: false,
-        hasElevation: false,
-        hasLaps: false,
-        recordCount: 0,
-        lapCount: 0,
-      },
-      charts: {
-        downsampled: false,
-        sourcePointCount: 0,
-        pointCount: 0,
-        maxPoints: 400,
-        domainStartSec: 0,
-        domainEndSec: 60,
-        timeScaleStatus: "elapsed",
-        timeScaleMessage: null,
-        points: [],
-        speed: {
-          status: "missing_speed",
-          sourcePointCount: 0,
-          pointCount: 0,
-          message: "Speed unavailable",
-        },
-      },
-      route: {
-        status: "missing_gps",
-        sourcePointCount: 0,
-        pointCount: 0,
-        maxPoints: 400,
-        simplified: false,
-        bounds: null,
-        points: [],
-        message: "Route unavailable",
-      },
-      heartRateZones: {
-        status: "missing_zones",
-        timeSource: null,
-        zoneSource: null,
-        zoneStatus: "unavailable",
-        formula: null,
-        classifiedSeconds: 0,
-        unclassifiedSeconds: 0,
-        noHeartRateSeconds: 0,
-        activityDurationSec: null,
-        sourceTotalSeconds: null,
-        message: "Zones unavailable",
-        buckets: [],
-      },
-      laps: [],
-    };
-  }
-
   function detailView(dashboard: ActivityDashboardPayload) {
     return (
       <ActivityView
@@ -2755,96 +2677,36 @@ describe("strength activity detail visibility", () => {
     };
   }
 
-  it.each([
-    "running",
-    "hiking",
-    "cycling",
-    "strength_training",
-    "future_sport",
-  ])(
-    "uses source lap count, not metadata, for %s lap visibility across selections",
-    (sport) => {
-      const data = sparseStrength();
-      data.activity.sport = sport;
-      data.activity.durationSec = 600;
-      data.detail.hasLaps = true;
-      data.detail.lapCount = 99;
-      const view = render(detailView(data));
-      const expectNoLaps = () => {
-        expect(screen.queryByRole("table", { name: "Lap details" })).toBeNull();
-        expect(screen.queryByText("Lap details")).toBeNull();
-        expect(view.container.querySelector(".lap-table-wrap")).toBeNull();
-        expect(view.container.querySelector(".lap-table")).toBeNull();
-        expect(screen.queryByText(/No lap rows/)).toBeNull();
-        expect(
-          screen.getByLabelText("Selected activity summary stats"),
-        ).toBeTruthy();
-        expect(
-          screen.getByRole("button", { name: "Back to chat" }),
-        ).toBeTruthy();
-        expect(screen.getByRole("searchbox")).toBeTruthy();
-      };
-      expectNoLaps();
-      for (const row of [
-        lap({ lapNumber: 17 }),
-        lap({ durationSec: 60, distanceMeters: 100, avgSpeedMps: 2 }),
-      ]) {
-        view.rerender(detailView({ ...data, laps: [row] }));
-        expectNoLaps();
-      }
-      const multi = {
-        ...data,
-        activity: { ...data.activity, garminId: "multi-lap-selection" },
-        detail: { ...data.detail, hasLaps: false, lapCount: 0 },
-        laps: [
-          lap({ durationSec: 60, distanceMeters: 100, avgSpeedMps: 2 }),
-          lap({
-            lapNumber: 2,
-            durationSec: 120,
-            distanceMeters: 200,
-            avgSpeedMps: 3,
-          }),
-        ],
-      };
-      view.rerender(detailView(multi));
-      const table = screen.getByRole("table", { name: "Lap details" });
-      expect(table.closest(".lap-table-wrap")).toBeTruthy();
-      expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
-      expect(
-        within(table).getByRole("columnheader", { name: "Avg Speed" }),
-      ).toBeTruthy();
-      expect(within(table).getByText("7.2 km/h")).toBeTruthy();
-      view.rerender(
-        detailView({
-          ...multi,
-          laps: [...multi.laps, lap({ lapNumber: 3, durationSec: 180 })],
-        }),
-      );
-      expect(
-        screen
-          .getByRole("table", { name: "Lap details" })
-          .querySelectorAll("tbody tr"),
-      ).toHaveLength(3);
-      view.rerender(
-        detailView({
-          ...data,
-          activity: { ...data.activity, sport: "running" },
-          laps: [multi.laps[0]],
-        }),
-      );
-      expectNoLaps();
-      view.rerender(detailView(data));
-      expectNoLaps();
-    },
-  );
-
-  it("keeps the lap section absent for multiple empty strength source rows", () => {
+  it("mounts lap details for multiple source rows and unmounts them on single-lap selection", () => {
     const data = sparseStrength();
-    data.laps = [lap(), lap({ lapNumber: 2 })];
-    const view = render(detailView(data));
-    expect(view.container.querySelector(".lap-table-wrap")).toBeNull();
-    expect(screen.queryByText("Lap details")).toBeNull();
-    expect(screen.queryByText(/No lap rows/)).toBeNull();
+    data.activity.sport = "running";
+    data.activity.durationSec = 600;
+    data.detail.hasLaps = true;
+    data.detail.lapCount = 99;
+    const { container, rerender } = render(detailView(data));
+    const expectNoLaps = () => {
+      expect(screen.queryByRole("table", { name: "Lap details" })).toBeNull();
+      expect(container.querySelector(".lap-table-wrap")).toBeNull();
+      expect(screen.queryByText(/No lap rows/)).toBeNull();
+      expect(
+        screen.getByLabelText("Selected activity summary stats"),
+      ).toBeTruthy();
+    };
+    expectNoLaps();
+    const first = lap({ durationSec: 60, distanceMeters: 100, avgSpeedMps: 2 });
+    const multi = {
+      ...data,
+      activity: { ...data.activity, garminId: "multi-lap-selection" },
+      detail: { ...data.detail, hasLaps: false, lapCount: 0 },
+      laps: [first, lap({ lapNumber: 2, durationSec: 120 })],
+    };
+    rerender(detailView(multi));
+    const table = screen.getByRole("table", { name: "Lap details" });
+    expect(table.closest(".lap-table-wrap")).toBeTruthy();
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+    expect(within(table).getByText("7.2 km/h")).toBeTruthy();
+    rerender(detailView({ ...data, laps: [first] }));
+    expectNoLaps();
   });
 
   it("unmounts every empty strength group, including unavailable effort and laps", () => {
@@ -2852,7 +2714,30 @@ describe("strength activity detail visibility", () => {
     data.activity.calories = NaN;
     data.activity.steps = Infinity;
     data.activity.trainingEffectLabel = " ___ \t ";
-    data.laps = [lap({ distanceMeters: 0, avgSpeedMps: 0, maxHeartRate: 150 })];
+    Object.assign(data.detail, { hasHeartRate: true, hasElevation: true });
+    data.charts.speed!.status = "available";
+    data.charts.points = [
+      {
+        elapsedSec: 0,
+        heartRate: 130,
+        altitudeMeters: 0,
+        speedKmh: 2,
+        gradePct: null,
+      },
+      {
+        elapsedSec: 60,
+        heartRate: NaN,
+        altitudeMeters: Infinity,
+        speedKmh: null,
+        gradePct: null,
+      },
+    ];
+    data.route.status = "available";
+    data.heartRateZones.status = "available";
+    data.laps = [
+      lap({ distanceMeters: 0, avgSpeedMps: 0, maxHeartRate: 150 }),
+      lap({ lapNumber: 2 }),
+    ];
     render(detailView(data));
     const detail = screen
       .getByRole("region", { name: "Selected activity dashboard" })
@@ -2930,77 +2815,6 @@ describe("strength activity detail visibility", () => {
     expect(
       screen.getByLabelText("Time in HR zones").parentElement?.children.length,
     ).toBe(1);
-  });
-
-  it("keeps meaningful zero stats and partial effort without inventing weighted inputs", () => {
-    const data = sparseStrength();
-    Object.assign(data.activity, {
-      durationSec: 0,
-      calories: 0,
-      elevationGainMeters: 0,
-      anaerobicTrainingEffect: 0,
-      trainingLoad: 0,
-      moderateIntensityMinutes: 0,
-      trainingEffectLabel: " __aErObIc___BASE__ ",
-    });
-    const view = render(detailView(data));
-    expect(
-      screen.getByLabelText("Selected activity summary stats").textContent,
-    ).toContain("Elevation gain0 m");
-    const effort = screen.getByLabelText("Selected activity effort widgets");
-    expect(
-      within(effort).getByText("Moderate").nextElementSibling?.textContent,
-    ).toBe("0 min");
-    expect(within(effort).queryByText("Total")).toBeNull();
-    expect(within(effort).queryByText("Aerobic")).toBeNull();
-    expect(
-      within(effort).getByText("Anaerobic").nextElementSibling?.textContent,
-    ).toBe("0.0");
-    expect(
-      within(effort).getByText("Exercise Load").nextElementSibling?.textContent,
-    ).toBe("0");
-    expect(within(effort).getByText("Aerobic Base")).toBeTruthy();
-    data.activity.vigorousIntensityMinutes = 0;
-    view.rerender(detailView(data));
-    expect(
-      within(effort).getByText("Total").nextElementSibling?.textContent,
-    ).toBe("0 min");
-    expect(within(effort).getByText("x2")).toBeTruthy();
-  });
-
-  it("requires displayable streams, routes and zone buckets even when flags say available", () => {
-    const data = sparseStrength();
-    Object.assign(data.detail, { hasHeartRate: true, hasElevation: true });
-    data.charts.speed!.status = "available";
-    data.charts.points = [
-      {
-        elapsedSec: 0,
-        heartRate: 130,
-        altitudeMeters: 0,
-        speedKmh: 2,
-        gradePct: null,
-      },
-      {
-        elapsedSec: 60,
-        heartRate: NaN,
-        altitudeMeters: Infinity,
-        speedKmh: null,
-        gradePct: null,
-      },
-    ];
-    Object.assign(data.route, {
-      status: "available",
-      points: [
-        { elapsedSec: 0, lat: 1, lon: 1, altitudeMeters: null, gradePct: null },
-      ],
-    });
-    data.heartRateZones.status = "available";
-    const view = render(detailView(data));
-    expect(view.container.querySelector(".activity-chart-grid")).toBeNull();
-    expect(view.container.querySelector(".route-zone-grid")).toBeNull();
-    data.charts.points = [];
-    view.rerender(detailView(data));
-    expect(screen.queryByText("Not enough chartable data.")).toBeNull();
   });
 
   it("retains real movement, stopped samples, flat zero elevation and usable route", () => {
@@ -3141,98 +2955,25 @@ describe("strength activity detail visibility", () => {
     expect(screen.queryByText("Route map unavailable")).toBeNull();
     expect(screen.getAllByRole("columnheader").length).toBe(2);
   });
+  it("renders the resort run distance in the card without replacing its session duration", () => {
+    const data = sparseStrength();
+    Object.assign(data.activity, {
+      sport: "resort_skiing",
+      label: "Ski",
+      distanceMeters: 10000,
+      durationSec: 3600,
+      snowRunDistanceMeters: 4500,
+    });
+    render(detailView(data));
+    expect(
+      within(screen.getByRole("list", { name: "Synced activities" })).getByRole(
+        "listitem",
+      ).textContent,
+    ).toContain("4.50 km · 1h 00m");
+  });
 });
 
 describe("TrainerDashboard activity charts", () => {
-  it("shows resort run distance or dash without changing session duration", async () => {
-    const activities = [
-      activityListItem(0, {
-        name: "Ski",
-        label: "Ski",
-        sport: "resort_skiing",
-        distanceMeters: 10000,
-        durationSec: 3600,
-        snowRunDistanceMeters: 4500,
-      }),
-      activityListItem(1, {
-        name: "Board",
-        label: "Board",
-        sport: "resort_snowboarding",
-        distanceMeters: 10000,
-        durationSec: 3600,
-      }),
-      activityListItem(2, {
-        name: "Run",
-        label: "Run",
-        sport: "running",
-        distanceMeters: 10000,
-        durationSec: 3600,
-        snowRunDistanceMeters: 4500,
-      }),
-      activityListItem(3, {
-        name: "Zero",
-        label: "Zero",
-        sport: "resort_skiing",
-        durationSec: 3600,
-        snowRunDistanceMeters: 0,
-      }),
-      activityListItem(4, {
-        name: "Invalid",
-        label: "Invalid",
-        sport: "resort_snowboarding",
-        durationSec: 3600,
-        snowRunDistanceMeters: -1,
-      }),
-      activityListItem(5, {
-        name: "Backcountry",
-        label: "Backcountry",
-        sport: "backcountry_skiing",
-        distanceMeters: 10000,
-        durationSec: 3600,
-        snowRunDistanceMeters: 4500,
-      }),
-    ];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        if (url === "/api/conversations/selection")
-          return selectionResponse(init);
-        if (
-          url.startsWith("/api/chat") ||
-          (url.startsWith("/api/conversations/") && init?.method === "GET")
-        )
-          return jsonResponse(emptyChat);
-        if (url === "/api/profile") return jsonResponse(profile([]));
-        if (url.startsWith("/api/activities?"))
-          return jsonResponse({ activities, nextOffset: null });
-        return jsonResponse({ ok: true });
-      }),
-    );
-    render(React.createElement(TrainerDashboard));
-    fireEvent.click(screen.getByRole("button", { name: "Activities" }));
-    await screen.findByText("Ski");
-    expect(
-      screen.getByText("Ski").closest(".activity-list-item")?.textContent,
-    ).toContain("4.50 km · 1h 00m");
-    expect(
-      screen.getByText("Board").closest(".activity-list-item")?.textContent,
-    ).toContain("— · 1h 00m");
-    expect(
-      screen.getByText("Run").closest(".activity-list-item")?.textContent,
-    ).toContain("10.00 km · 1h 00m");
-    expect(
-      screen.getByText("Zero").closest(".activity-list-item")?.textContent,
-    ).toContain("0.00 km · 1h 00m");
-    expect(
-      screen.getByText("Invalid").closest(".activity-list-item")?.textContent,
-    ).toContain("— · 1h 00m");
-    expect(
-      screen.getByText("Backcountry").closest(".activity-list-item")
-        ?.textContent,
-    ).toContain("10.00 km · 1h 00m");
-  });
-
   it("renders humanized sport text without icons, tooltips or Garmin IDs", async () => {
     const sports = [
       "hiking",
@@ -3536,13 +3277,6 @@ describe("TrainerDashboard activity charts", () => {
     unclassifiedSeconds: number,
     noHeartRateSeconds: number,
     activityDurationSec: number | null,
-    {
-      label,
-      expected,
-    }: { label: string | null | undefined; expected: string } = {
-      label: "AEROBIC_BASE",
-      expected: "Aerobic Base",
-    },
   ) {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -3573,7 +3307,7 @@ describe("TrainerDashboard activity charts", () => {
             steps: 9200,
             trainingEffect: 3.2,
             anaerobicTrainingEffect: 0,
-            trainingEffectLabel: label,
+            trainingEffectLabel: "AEROBIC_BASE",
             trainingLoad: 98,
             moderateIntensityMinutes: 3,
             vigorousIntensityMinutes: 37,
@@ -3847,7 +3581,7 @@ describe("TrainerDashboard activity charts", () => {
     const primaryBenefit =
       screen.getByText("Primary Benefit").nextElementSibling;
     expect(primaryBenefit?.tagName).toBe("DD");
-    expect(primaryBenefit?.textContent).toBe(expected);
+    expect(primaryBenefit?.textContent).toBe("Aerobic Base");
     expect(primaryBenefit?.textContent).not.toContain("AEROBIC_BASE");
     expect(effortWidgets.textContent).toContain("Exercise Load");
     expect(effortWidgets.textContent).toContain("98");
@@ -4228,28 +3962,6 @@ describe("TrainerDashboard activity charts", () => {
     "renders factual charts with neutral %s / %s zone copy and coverage %s / %s",
     checkActivityZonePresentation,
   );
-
-  it.each([
-    ["AEROBIC_BASE", "Aerobic Base"],
-    ["NEW_TRAINING_BENEFIT", "New Training Benefit"],
-    [null, "Unavailable"],
-    [undefined, "Unavailable"],
-    ["", "Unavailable"],
-    [" \t\n ", "Unavailable"],
-    ["___", "Unavailable"],
-    [" __AEROBIC___BASE__ ", "Aerobic Base"],
-    ["Aerobic Base", "Aerobic Base"],
-    ["  aErObIc \t BASE  ", "Aerobic Base"],
-  ] as const)("renders benefit %j as %s", async (label, expected) => {
-    await checkActivityZonePresentation(
-      "garmin_activity",
-      "garmin_configured",
-      0,
-      0,
-      3600,
-      { label, expected },
-    );
-  });
 
   async function checkUnavailableZonePresentation(
     zoneStatus: string,

@@ -112,7 +112,7 @@ function SyncHarness({ visible = true }: { visible?: boolean }) {
           syncCloseRef={{ current: null }}
           syncLogRef={{ current: null }}
           runInBackground={background}
-          runAction={vi.fn()}
+          verifyConnection={vi.fn()}
           status={{ kind: "idle", message: "Ready" }}
         />
       ) : null}
@@ -553,7 +553,7 @@ function syncElement(
       syncLogRef={{ current: null }}
       importSummary={mixedSummary()}
       summaryKnown
-      runAction={vi.fn()}
+      verifyConnection={vi.fn()}
       refreshSummary={vi.fn()}
       detailGarminId=""
       setDetailGarminId={vi.fn()}
@@ -950,7 +950,7 @@ describe("truthful Sync UI admission", () => {
         syncLogRef={{ current: null }}
         importSummary={summary()}
         summaryKnown
-        runAction={vi.fn()}
+        verifyConnection={vi.fn()}
         refreshSummary={vi.fn()}
         detailGarminId=""
         setDetailGarminId={vi.fn()}

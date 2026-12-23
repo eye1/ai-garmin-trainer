@@ -45,7 +45,7 @@ export function SettingsView({
   runInBackground,
   saveProfile,
   loadProfile,
-  runAction,
+  deleteData,
   athleteBaselineMessage,
   athleteBaseline,
   bodyMetricsMessage,
@@ -68,7 +68,7 @@ export function SettingsView({
   runInBackground: (work: Promise<unknown>) => void;
   saveProfile: () => Promise<void>;
   loadProfile: (trigger: "startup" | "manual") => Promise<void>;
-  runAction: (label: string, request: () => Promise<Response>) => Promise<void>;
+  deleteData: (label: string, scope: keyof typeof deletions) => Promise<void>;
   athleteBaselineMessage: string;
   athleteBaseline: AthleteBaselinePayload | null;
   bodyMetricsMessage: string;
@@ -351,15 +351,7 @@ export function SettingsView({
                 onCancel={dismissDeletion}
                 onConfirm={() => {
                   dismissDeletion();
-                  runInBackground(
-                    runAction(copy.label, () =>
-                      fetch("/api/delete", {
-                        method: "POST",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ scope: deletion.scope }),
-                      }),
-                    ),
-                  );
+                  runInBackground(deleteData(copy.label, deletion.scope));
                 }}
               >
                 <p>
