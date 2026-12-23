@@ -4,6 +4,18 @@ Use `npm run smoke:help -- list`, `search <literal terms...>` or `show <id>`. Di
 
 Read the [playbook](dev-bridge.md) once for setup, impact selection, image inspection and settlement. Below, `$scratch` is the canonical allocator-returned task root, `$bundle` the current physical ordinary ARM64 bundle, and `$selection` an authored database-only selection. Run plain npm from the physical task checkout, in the same build/run environment. Ordinary scenarios require `npm run desktop:build`; debug runners build/verify their own resources. Private input needs separate exact authority. All synthetic/debug results exclude real-service, primary-app and trusted-input proof unless explicitly stated. Linked scenario owners define assertions and captures; catalog summaries do not replace them.
 
+## help — Read-only smoke command discovery
+
+`npm run smoke:help -- list`
+
+Find catalog entries and read their effects and limits without preparing data, building or launching.
+
+## test — Build-free Python smoke tooling tests
+
+`npm run smoke:test`
+
+Run the desktop, CI and demo Python unittest suites. They check tooling contracts, not live app behavior. [Validation](validation.md#deterministic-checks-and-diagnostics).
+
 ## prepare — Authored input preparation; no launch
 
 `npm run smoke:prepare -- --scratch "$scratch"`
@@ -15,6 +27,12 @@ After `npm ci`, exclusively prepares synthetic SQLite/provenance. Use the stdout
 `npm run demo:build -- --dataset outbeat-demo --scratch "$scratch"`; `npm run demo:open -- --dataset outbeat-demo --bundle "$bundle" --scratch "$scratch"`; `npm run demo:scene -- --scene <file> --bundle "$bundle" --scratch "$scratch"`; `npm run demo:record -- --upstream <https base URL> --model <id> --out <file>`
 
 Fictional or sanitized JSON builds a verified database and keyless settings. `demo:open` presents an owned copy of the ordinary build on that data with keyless scripted chat and stays open until stopped. `demo:scene` uses the same admission to render local app-view PNGs and stepped JPEG frames for video (`ffmpeg`), or opt in to an owned macOS window still/recording with Screen Recording permission. `demo:record` records scripted replies through a loopback proxy and needs exact provider, model and spend approval. Not a regression run; no private or service authority. [Fixture owner](demo-fixtures.md) · [Scene owner](demo-scenes.md).
+
+## demo-import — Reviewed real-data import into demo fixtures
+
+`npm run demo:import`
+
+Turn an explicitly approved local Outbeat selection into demo fixture files. Follow the [real-data import procedure](demo-fixtures.md#real-data-import) for private review and sanitization; never target the running app.
 
 ## snow-runs — Ordinary authored individual snow run table and coverage
 
@@ -74,7 +92,13 @@ Implies composer. Both mixed and all-ineligible catalogs remain required in feat
 
 `npm run smoke:ordinary -- --scratch "$scratch" --bundle "$bundle" --conversation-selection`
 
-Default preparation verifies an empty-chat variant, never clears borrowed input. Only two fixed run-attributed chats are created/deleted. Synthetic confirmation is not native-dialog proof. Full default; reviewed local feature scope available. [Conversation contract](smoke/ordinary.md#opt-in-conversation-selection-evidence).
+Default preparation verifies an empty-chat variant, never clears borrowed input. Only two fixed run-attributed chats are created/deleted. Synthetic clicks exercise Cancel and Delete in the app’s confirmation panel, not hardware input. Full default; reviewed local feature scope available. [Conversation contract](smoke/ordinary.md#opt-in-conversation-selection-evidence).
+
+## summary-seed — Authored Memory input for a stopped smoke copy
+
+`npm run smoke:summary:seed -- <owned-ordinary-run-root>`
+
+Seed authored conversation and Memory state in a fresh, current-schema ordinary run copy. No provider calls; not a scenario or a migration. [Memory lifecycle](smoke/ordinary.md#keyless-summary-producer-lifecycle).
 
 ## summary-lifecycle — Ordinary keyless Memory storage/recovery/controls
 

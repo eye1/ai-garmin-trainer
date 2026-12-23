@@ -46,6 +46,7 @@ const allowed = new Set([
   "ai/tool-weekly.ts",
   "weekly/contracts.ts",
   "weekly/kpi-contracts.ts",
+  "weekly/kpi-scoring.ts",
   "weekly/kpis.ts",
   "weekly/calendar.ts",
   "weekly/validation-error.ts",

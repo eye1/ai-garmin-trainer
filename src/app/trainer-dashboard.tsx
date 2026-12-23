@@ -40,8 +40,6 @@ type ViewNavigation = {
   shellClass?: string;
   onOpen?: () => void;
   onEntered?: () => void;
-  canClose?: () => boolean;
-  onClose?: () => void;
   immediateReturnFocus?: boolean;
 };
 
@@ -261,8 +259,6 @@ export function TrainerDashboard() {
     },
     memory: {
       buttonRef: useRef<HTMLButtonElement>(null),
-      canClose: () => memoryFeature.canDiscardMemoryEdit(),
-      onClose: () => memoryFeature.cancelMemoryEdit(),
     },
     settings: {
       buttonRef: useRef<HTMLButtonElement>(null),
@@ -305,6 +301,10 @@ export function TrainerDashboard() {
       return;
     }
     if (isMainMenuOpen) return;
+    if (activeView === "memory" && memoryFeature.pendingMemoryDiscard) {
+      memoryFeature.resolveMemoryDiscard(false);
+      return;
+    }
     closeView();
   });
   const reloadActivitySearch = useEffectEvent((query: string) => {
@@ -425,13 +425,18 @@ export function TrainerDashboard() {
 
   function closeView() {
     if (activeView === "chat") return;
+    if (activeView === "memory") {
+      memoryFeature.requestMemoryDiscard(() => {
+        memoryFeature.cancelMemoryEdit();
+        setActiveView("chat");
+      });
+      return;
+    }
     const target = views[activeView];
-    if (target.canClose?.() === false) return;
     setActiveView("chat");
     if (target.immediateReturnFocus) {
       focusMainNavigationControl(target.buttonRef);
     }
-    target.onClose?.();
   }
 
   function toggleConversationMenu(itemId: string, trigger: HTMLButtonElement) {
@@ -826,6 +831,7 @@ export function TrainerDashboard() {
               ].filter(
                 (node) =>
                   !node.matches(":disabled") &&
+                  !node.closest("[inert]") &&
                   (!node.closest("details:not([open])") ||
                     node.tagName === "SUMMARY"),
               );

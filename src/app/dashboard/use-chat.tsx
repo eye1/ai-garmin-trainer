@@ -537,7 +537,7 @@ export function useChatFeature({
     }
   }
 
-  async function deleteConversationById(targetId: string, title: string) {
+  async function deleteConversationById(targetId: string) {
     if (isChatLoading) {
       setStatus({
         kind: "error",
@@ -546,13 +546,6 @@ export function useChatFeature({
       });
       return;
     }
-    const label = title.trim() || "this chat";
-    if (
-      !window.confirm(
-        `Delete local conversation "${label}" and its messages? Garmin data, Profile, and saved memories stay unchanged; memory may keep what it learned from this chat. Use Clear saved memory to remove that.`,
-      )
-    )
-      return;
     if (deletedIdsRef.current.has(targetId)) return;
     deletedIdsRef.current.add(targetId);
     listRequestRef.current++;

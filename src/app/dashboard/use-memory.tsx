@@ -129,6 +129,9 @@ export function useMemoryFeature({
   const currentInspection = useRef<SummaryInspection | null>(null);
   const editorOriginal = useRef("");
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
+  const [pendingMemoryDiscard, setPendingMemoryDiscard] = useState<
+    (() => void) | null
+  >(null);
   const [editingMemoryText, setEditingMemoryText] = useState("");
   const selected = useRef<string | null>(null);
   const sequence = useRef(0);
@@ -543,12 +546,15 @@ export function useMemoryFeature({
     setEditingMemoryId(id);
     setEditingMemoryText(text);
   }
-  function canDiscardMemoryEdit() {
-    return (
-      !editingMemoryId ||
-      editingMemoryText === editorOriginal.current ||
-      window.confirm("Discard unsaved memory changes? Cancel keeps editing.")
-    );
+  function requestMemoryDiscard(action = cancelMemoryEdit) {
+    if (pendingMemoryDiscard) return;
+    if (editingMemoryId && editingMemoryText !== editorOriginal.current)
+      setPendingMemoryDiscard(() => action);
+    else action();
+  }
+  function resolveMemoryDiscard(discard: boolean) {
+    setPendingMemoryDiscard(null);
+    if (discard) pendingMemoryDiscard?.();
   }
   function cancelMemoryEdit() {
     setEditingMemoryId(null);
@@ -567,7 +573,9 @@ export function useMemoryFeature({
     isMemoryReadUnavailable,
     pendingMemoryAction,
     beginMemoryEdit,
-    canDiscardMemoryEdit,
+    pendingMemoryDiscard: pendingMemoryDiscard !== null,
+    requestMemoryDiscard,
+    resolveMemoryDiscard,
     loadMemories,
     changeMemory,
     reviewHistory,

@@ -63,11 +63,13 @@ No arbitrary selector/path/key/login, general scrolling/eval/invoke, state injec
 
 ## Task-needed bridge and runner extensions
 
-Safe finite extensions are expected within authorized implementation/validation; a missing command alone does not require another ticket or establish a permanent feature ban. Existing task exclusions, private authority and human/safety gates still bind.
+Put new proof at the cheapest test level that shows the behavior. A new native smoke command, mode or bridge action must name a risk that unit and rendered tests cannot show. Remove any extension built only to verify one change in that same change. For each permanent extension, record its standing reason in the [command catalog](../smoke-commands.md); name each new permanent mode alongside its reason in the relevant entry.
+
+Deliver and review an extension that meets this rule with its owning task. A missing command alone neither warrants a separate ticket nor constitutes a permanent feature ban. Existing task exclusions, private authority and human/safety gates still bind.
 
 ### Before-use contract and validation recipe
 
-1. Identify missing proof and current delivered/overlapping ownership; unpublished work is not delivered.
+1. Apply the rule above to the missing proof and check delivered or overlapping ownership before adding anything; unpublished work is not delivered.
 2. Define finite actions/inputs/closed results, exact run/boot/window/origin/request admission, deadlines/cancellation and unknown-effect handling. No broad discovery or private readback.
 3. Change every place together: the `src-tauri/debug/smoke.js` observation (or action result); the owning native `safe_result` check and its exact-key list and Rust test; the predicate in the `scripts/desktop/*_smoke.py` runner that reads it; the DOM Vitest test (for example `tests/native-memory-smoke.test.ts`); and the build-free parity check `tests/dev-bridge-observation-parity.test.ts`, which names the command and key when renderer and native family keys differ in either direction. Test positive and unknown/extra/private/wrong/stale/late/duplicate cases, isolation, mask restoration and shutdown. Refused actions remain unsupported until validated; never weaken guards or retry until green.
 4. Before using evidence, pass affected native/controller/DOM/runner tests, then sufficient current macOS build/artifact/changed-path smoke. Isolate mutable builds; add no recurring heavy fixture environment by default.

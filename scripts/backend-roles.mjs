@@ -292,7 +292,7 @@ const groups = [
     "weekly",
     "application",
     "lib/weekly",
-    ["application", "kpis", "measurements", "comparison"],
+    ["application", "kpis", "kpi-scoring", "measurements", "comparison"],
   ],
   ["weekly", "composition", "lib/weekly", ["composition"]],
   [
@@ -372,6 +372,7 @@ export const presentationModules = new Set([
     "markdown",
     "chat-chart",
     "chat-view",
+    "confirmation-panel",
     "sync-view",
     "settings-view",
     "model-settings-card",

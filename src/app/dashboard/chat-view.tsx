@@ -1,6 +1,7 @@
 import { type TrainerProgress } from "@/lib/ai/trainer-progress";
 import type { Dispatch, SetStateAction } from "react";
-import { type RefObject } from "react";
+import { type RefObject, useRef, useState } from "react";
+import { ConfirmationPanel } from "./confirmation-panel";
 import { hasVisibleGrounding } from "./chat-presentation";
 import { GarminSourceLabel } from "./garmin-source-label";
 import {
@@ -92,7 +93,7 @@ export function ChatView({
     target: Pick<ConversationSummary, "id" | "title">,
     trigger?: HTMLElement,
   ) => void;
-  deleteConversationById: (targetId: string, title: string) => Promise<void>;
+  deleteConversationById: (targetId: string) => Promise<void>;
   renameTarget: Pick<ConversationSummary, "title" | "id"> | null;
   cancelConversationRename: () => void;
   saveConversationRename: () => Promise<void>;
@@ -133,6 +134,20 @@ export function ChatView({
     disabled: boolean;
   } | null;
 }) {
+  const [deleteTarget, setDeleteTarget] = useState<Pick<
+    ConversationSummary,
+    "id" | "title"
+  > | null>(null);
+  const conversationList = useRef<HTMLDivElement>(null);
+  const cancelDeletion = () => {
+    const trigger = Array.from(
+      conversationList.current?.querySelectorAll<HTMLButtonElement>(
+        ".conversation-menu-trigger",
+      ) ?? [],
+    ).find((button) => button.dataset.conversationMenuId === deleteTarget?.id);
+    (trigger ?? conversationSelectorToggleRef.current)?.focus();
+    setDeleteTarget(null);
+  };
   const titleEligible = (
     item: ConversationSummary | { id: string; title: string; updatedAt: null },
   ) =>
@@ -200,6 +215,7 @@ export function ChatView({
           </button>
           <div
             className="conversation-list"
+            ref={conversationList}
             role="list"
             aria-label="Saved conversations"
           >
@@ -295,12 +311,7 @@ export function ChatView({
             className="danger-menu-item"
             onClick={() => {
               closeConversationMenu();
-              runInBackground(
-                deleteConversationById(
-                  openConversationMenuItem.id,
-                  openConversationMenuItem.title,
-                ),
-              );
+              setDeleteTarget(openConversationMenuItem);
             }}
             disabled={isChatLoading}
           >
@@ -308,8 +319,46 @@ export function ChatView({
           </button>
         </div>
       ) : null}
+      {deleteTarget && (
+        <div
+          className="modal-layer conversation-dialog-layer"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            cancelDeletion();
+          }}
+        >
+          <div
+            className="settings-backdrop"
+            aria-hidden="true"
+            onClick={cancelDeletion}
+          />
+          <ConfirmationPanel
+            modal
+            title="Delete conversation?"
+            confirmLabel="Delete conversation"
+            onCancel={cancelDeletion}
+            onConfirm={() => {
+              setDeleteTarget(null);
+              conversationSelectorToggleRef.current?.focus();
+              runInBackground(deleteConversationById(deleteTarget.id));
+            }}
+          >
+            <p>
+              Delete “{deleteTarget.title.trim() || "this chat"}” and its
+              messages?
+            </p>
+            <p>
+              Garmin data, Profile, and saved memory stay unchanged. Memory may
+              keep what it learned from this chat. Use Clear saved memory to
+              remove that.
+            </p>
+          </ConfirmationPanel>
+        </div>
+      )}
       {renameTarget ? (
-        <div className="modal-layer rename-dialog-layer">
+        <div className="modal-layer conversation-dialog-layer">
           <button
             type="button"
             className="settings-backdrop"

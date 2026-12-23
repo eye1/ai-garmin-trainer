@@ -77,6 +77,35 @@ it("admits only the fixed whole-summary editor action and refuses private genera
   );
   expect(click).toHaveBeenCalledOnce();
 });
+it("discards the synthetic Memory edit through its in-app panel", async () => {
+  const nativeConfirm = vi.fn(async () => false);
+  vi.stubGlobal("confirm", nativeConfirm);
+  const panel = document.querySelector(".memory-root-card")!;
+  const editor = document.createElement("section");
+  editor.className = "memory-editor";
+  const cancelEdit = document.createElement("button");
+  cancelEdit.textContent = "Cancel edit";
+  cancelEdit.onclick = () => {
+    const prompt = document.createElement("section");
+    prompt.className = "memory-confirm";
+    prompt.setAttribute("aria-label", "Discard unsaved memory changes?");
+    const discard = document.createElement("button");
+    discard.textContent = "Discard changes";
+    discard.onclick = () => {
+      editor.remove();
+      prompt.remove();
+    };
+    prompt.append(discard);
+    panel.append(prompt);
+  };
+  editor.append(cancelEdit);
+  panel.append(editor);
+  expect((await command({ type: "memory", action: "cancel-edit" })).ok).toBe(
+    true,
+  );
+  expect(editor.isConnected).toBe(false);
+  expect(nativeConfirm).not.toHaveBeenCalled();
+});
 it("admits only canonical disclosure states and refuses extra fields or private text", async () => {
   const panel = document.querySelector(".memory-root-card")!;
   const section = document.createElement("section");
@@ -700,7 +729,9 @@ it.each([
         setEditingMemoryText: vi.fn(),
         cancelMemoryEdit: vi.fn(),
         beginMemoryEdit: vi.fn(),
-        canDiscardMemoryEdit: () => true,
+        pendingMemoryDiscard: false,
+        requestMemoryDiscard: (action) => action?.(),
+        resolveMemoryDiscard: vi.fn(),
         runInBackground: vi.fn(),
       }),
       { container: aside.appendChild(document.createElement("div")) },

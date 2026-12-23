@@ -5,7 +5,7 @@ import { createWeekly } from "../src/lib/weekly/application";
 import { createKpiMeasurements } from "../src/lib/weekly/measurements";
 import { createWeeklyStore } from "../src/lib/db/weekly-repository";
 import { migrateDatabase } from "../src/lib/db/migrations";
-import { kpiActual, latestKpiScore } from "../src/lib/weekly/kpis";
+import { kpiActual, latestKpiScore } from "../src/lib/weekly/kpi-scoring";
 import type { WeeklyTurn } from "../src/lib/weekly/contracts";
 import type {
   KpiMeasurementExecution,

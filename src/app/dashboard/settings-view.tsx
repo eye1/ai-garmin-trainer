@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
-import { type RefObject } from "react";
+import { type RefObject, useState } from "react";
+import { ConfirmationPanel } from "./confirmation-panel";
 import { debugMessageSummary } from "./chat-presentation";
 import {
   type AthleteBaselinePayload,
@@ -12,6 +13,25 @@ import {
 import { dateLabel, dayListLabel, valueLabel } from "./formatting";
 import { ProfileCard } from "./profile-card";
 import { GarminSourceLabel } from "./garmin-source-label";
+const deletions = {
+  "chat-profile": {
+    label: "Clear chat/profile",
+    title: "Clear chats and Profile?",
+    confirmLabel: "Clear chats and Profile",
+    deleted:
+      "All chats and messages, your Profile, pending weekly plan proposals, and the generated memory summary.",
+    kept: "Garmin data, your Training Plan and weekly plans, and preferences you added in Memory.",
+  },
+  "garmin-all": {
+    label: "Disconnect Garmin/delete data",
+    title: "Delete imported Garmin data?",
+    confirmLabel: "Delete imported Garmin data",
+    deleted:
+      "Imported activities and most activity details, daily health data, athlete baseline, body metrics and weight history, archived Garmin payloads, sync history and progress, and the generated memory summary.",
+    kept: "Your saved Garmin key, chats (which may quote Garmin figures), Profile, plans, and preferences you added in Memory. Syncing again reimports Garmin data. To remove the key, use Settings.",
+  },
+} as const;
+
 export function SettingsView({
   closeSettingsSheet,
   settingsCloseRef,
@@ -59,6 +79,15 @@ export function SettingsView({
   setDiagnosticsOpen: Dispatch<SetStateAction<boolean>>;
   status: Status;
 }) {
+  const [deletion, setDeletion] = useState<{
+    scope: keyof typeof deletions;
+    trigger: HTMLButtonElement;
+  } | null>(null);
+  const copy = deletion && deletions[deletion.scope];
+  const dismissDeletion = () => {
+    deletion?.trigger.focus();
+    setDeletion(null);
+  };
   return (
     <div className="modal-layer" role="presentation">
       <button
@@ -72,6 +101,12 @@ export function SettingsView({
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-heading"
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || !deletion) return;
+          event.preventDefault();
+          event.stopPropagation();
+          dismissDeletion();
+        }}
       >
         <header className="sheet-header">
           <div>
@@ -274,7 +309,12 @@ export function SettingsView({
             ) : null}
           </details>
 
-          <details className="settings-card danger-card">
+          <details
+            className="settings-card danger-card"
+            onToggle={(event) => {
+              if (!event.currentTarget.open) setDeletion(null);
+            }}
+          >
             <summary>Safety, privacy, and deletion</summary>
             <p>
               <strong>Private AI trainer.</strong> Responses may use the
@@ -290,41 +330,47 @@ export function SettingsView({
               keys, or raw payloads into trainer chat.
             </p>
             <div className="button-row">
-              <button
-                type="button"
-                className="danger-button"
-                onClick={() =>
-                  runInBackground(
-                    runAction("Clear chat/profile", () =>
-                      fetch("/api/delete", {
-                        method: "POST",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ scope: "chat-profile" }),
-                      }),
-                    ),
-                  )
-                }
-              >
-                Clear chat/profile
-              </button>
-              <button
-                type="button"
-                className="danger-button"
-                onClick={() =>
-                  runInBackground(
-                    runAction("Disconnect Garmin/delete data", () =>
-                      fetch("/api/delete", {
-                        method: "POST",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ scope: "garmin-all" }),
-                      }),
-                    ),
-                  )
-                }
-              >
-                Disconnect Garmin/delete data
-              </button>
+              {(["chat-profile", "garmin-all"] as const).map((scope) => (
+                <button
+                  key={scope}
+                  type="button"
+                  className="danger-button"
+                  onClick={(event) =>
+                    setDeletion({ scope, trigger: event.currentTarget })
+                  }
+                >
+                  {deletions[scope].label}
+                </button>
+              ))}
             </div>
+            {deletion && copy && (
+              <ConfirmationPanel
+                key={deletion.scope}
+                title={copy.title}
+                confirmLabel={copy.confirmLabel}
+                onCancel={dismissDeletion}
+                onConfirm={() => {
+                  dismissDeletion();
+                  runInBackground(
+                    runAction(copy.label, () =>
+                      fetch("/api/delete", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ scope: deletion.scope }),
+                      }),
+                    ),
+                  );
+                }}
+              >
+                <p>
+                  <strong>Deleted:</strong> {copy.deleted}
+                </p>
+                <p>
+                  <strong>Kept:</strong> {copy.kept}
+                </p>
+                <p>This cannot be undone.</p>
+              </ConfirmationPanel>
+            )}
           </details>
         </div>
       </aside>

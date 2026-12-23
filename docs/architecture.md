@@ -32,6 +32,7 @@ context ← Profile + Garmin facts + local replay + sealed summary pin
 
 Read the changed area's owner, not every guide:
 
+- [Which test level to use for each layer](testing.md)
 - [Backend roles, composition and resource lifetimes](architecture/backend-roles.md)
 - [Dashboard, selected-activity charts/routes and terrain](architecture/dashboard.md)
 - [Server, persistence and raw payloads](architecture/server-and-persistence.md)

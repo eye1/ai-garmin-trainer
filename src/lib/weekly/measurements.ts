@@ -1,6 +1,7 @@
 import { acceptFailure } from "../diagnostics/accepted-failure";
 import { addDays, validWeek, weekInterval, weeklyCalendar } from "./calendar";
-import { projectKpis, requireOpenWeek, trackScoringInput } from "./kpis";
+import { projectKpis, requireOpenWeek } from "./kpis";
+import { trackScoringInput } from "./kpi-scoring";
 import { WeeklyValidationError } from "./validation-error";
 import type { WeeklyStore, WeeklyTurn } from "./contracts";
 import type { createWeekly } from "./application";
