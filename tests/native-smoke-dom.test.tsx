@@ -2789,6 +2789,7 @@ function setupWeeklyMeasurementView() {
     Intl.DateTimeFormat().resolvedOptions().timeZone,
   ).weekStart;
   const previous = addDays(week, -7);
+  const earlierWeek = addDays(week, -21);
   const current = projectKpis(week, authoredAssessedLatestKpis());
   const earlierState = authoredAssessedLatestKpis();
   earlierState.latestId = earlierState.originalId;
@@ -2796,9 +2797,9 @@ function setupWeeklyMeasurementView() {
   earlierState.sets[0].items[0].tracks[0].meaning =
     "Selected session count, gated by authored qualification";
   let earlier = {
-    ...projectKpis(addDays(week, -21), earlierState),
+    ...projectKpis(earlierWeek, earlierState),
     measured: {
-      weekStart: addDays(week, -21),
+      weekStart: earlierWeek,
       timeZone: earlierState.timeZone,
       revision: "m",
       concepts: {
@@ -2856,9 +2857,11 @@ function setupWeeklyMeasurementView() {
                     return {
                       weekStart,
                       kpis:
-                        weekStart === addDays(week, -21)
+                        weekStart === earlierWeek
                           ? earlier
-                          : { ...current, weekStart },
+                          : weekStart === week
+                            ? current
+                            : null,
                     };
                   },
                 ),
@@ -2974,7 +2977,12 @@ it("exercises weekly progress ranges and continuity on the real view", async () 
     (await commandWithoutSleeping({ type: "weeklyKpis", action: "progress" }))
       .result.ok,
   ).toBe(true);
-  await screen.findByRole("heading", { name: "Weekly achievement" });
+  const progress = await screen.findByRole("region", {
+    name: "Saved goal progress",
+  });
+  const periodSelect = within(progress).getByRole("combobox", {
+    name: "Period",
+  });
   expect(
     (
       await commandWithoutSleeping({
@@ -2983,18 +2991,15 @@ it("exercises weekly progress ranges and continuity on the real view", async () 
       })
     ).result.ok,
   ).toBe(false);
-  expect(screen.getByRole("combobox", { name: "Period" })).toHaveProperty(
-    "value",
-    "2m",
-  );
+  expect(periodSelect).toHaveProperty("value", "2m");
   expect(
     (await commandWithoutSleeping({ type: "weeklyKpis", action: "sixWeeks" }))
       .result.ok,
   ).toBe(false);
   for (const [action, period] of [
     ["oneMonth", "1m"],
-    ["threeMonths", "3m"],
     ["twelveMonths", "12m"],
+    ["threeMonths", "3m"],
   ] as const) {
     const count =
       (Date.parse(week) - Date.parse(progressPeriodRange(period, week).from)) /
@@ -3004,38 +3009,20 @@ it("exercises weekly progress ranges and continuity on the real view", async () 
       await commandWithoutSleeping({ type: "weeklyKpis", action })
     ).result;
     expect(observation.ok).toBe(true);
+    const { result } = await commandWithoutSleeping({
+      type: "weeklyKpis",
+      action: "observe",
+    });
+    expect(result.rangeCorrect).toBe(true);
+    expect(result.continuity).toBe(period !== "3m");
+    expect(periodSelect).toHaveProperty("value", period);
     expect(
-      (await commandWithoutSleeping({ type: "weeklyKpis", action: "observe" }))
-        .result.rangeCorrect,
-    ).toBe(true);
-    expect(screen.getByRole("combobox", { name: "Period" })).toHaveProperty(
-      "value",
-      period,
-    );
-    expect(
-      [...document.querySelectorAll(".weekly-chart-block ul")].map(
+      [...progress.querySelectorAll(".weekly-chart-block ul")].map(
         (list) => list.children.length,
       ),
     ).toEqual([count, count, count, count, count]);
+    if (period === "12m") changeEarlierUnit();
   }
-  expect(document.querySelectorAll(".weekly-chart-block")).toHaveLength(5);
-  expect(
-    (await commandWithoutSleeping({ type: "weeklyKpis", action: "observe" }))
-      .result.continuity,
-  ).toBe(true);
-  changeEarlierUnit();
-  expect(
-    (
-      await commandWithoutSleeping({
-        type: "weeklyKpis",
-        action: "threeMonths",
-      })
-    ).result.ok,
-  ).toBe(true);
-  expect(
-    (await commandWithoutSleeping({ type: "weeklyKpis", action: "observe" }))
-      .result.continuity,
-  ).toBe(false);
 });
 
 it("captures weekly progress charts without exposing arbitrary data", async () => {
@@ -3044,16 +3031,9 @@ it("captures weekly progress charts without exposing arbitrary data", async () =
     (await commandWithoutSleeping({ type: "weeklyKpis", action: "progress" }))
       .result.ok,
   ).toBe(true);
-  expect(
-    (
-      await commandWithoutSleeping({
-        type: "weeklyKpis",
-        action: "threeMonths",
-      })
-    ).result.ok,
-  ).toBe(true);
   act(sizeCharts);
-  const charts = [...document.querySelectorAll(".weekly-progress-chart")];
+  const progress = screen.getByRole("region", { name: "Saved goal progress" });
+  const charts = [...progress.querySelectorAll(".weekly-progress-chart")];
   expect(charts).toHaveLength(5);
   const chartTicks = charts.map((chart) => [
     ...chart.querySelectorAll("svg text.recharts-cartesian-axis-tick-value"),
@@ -3062,22 +3042,15 @@ it("captures weekly progress charts without exposing arbitrary data", async () =
     expect(ticks).not.toHaveLength(0);
     expect(ticks.map((tick) => tick.textContent)).not.toContain("");
   }
+  const capture = { type: "captureView", view: "weeklyKpis", preset: "wide" };
+  expect((await commandWithoutSleeping(capture)).result.ok).toBe(true);
   expect(
-    (
-      await commandWithoutSleeping({
-        type: "captureView",
-        view: "weeklyKpis",
-        preset: "wide",
-      })
-    ).result.ok,
-  ).toBe(true);
-  expect(
-    screen
+    within(progress)
       .getByRole("combobox", { name: "Period" })
       .hasAttribute("data-smoke-reveal"),
   ).toBe(true);
   expect(
-    [...document.querySelectorAll("figcaption")].every((caption) =>
+    [...progress.querySelectorAll("figcaption")].every((caption) =>
       caption.hasAttribute("data-smoke-reveal"),
     ),
   ).toBe(true);
@@ -3099,41 +3072,17 @@ it("captures weekly progress charts without exposing arbitrary data", async () =
   const svgNext = svg.nextSibling;
   svg.remove();
   expect(selectedChart.querySelector("svg")).toBeNull();
-  expect(
-    (
-      await commandWithoutSleeping({
-        type: "captureView",
-        view: "weeklyKpis",
-        preset: "wide",
-      })
-    ).result.ok,
-  ).toBe(false);
+  expect((await commandWithoutSleeping(capture)).result.ok).toBe(false);
   svgParent.insertBefore(svg, svgNext);
   const chartParent = selectedChart.parentNode!;
   const chartNext = selectedChart.nextSibling;
   selectedChart.remove();
-  expect(
-    (
-      await commandWithoutSleeping({
-        type: "captureView",
-        view: "weeklyKpis",
-        preset: "wide",
-      })
-    ).result.ok,
-  ).toBe(false);
+  expect((await commandWithoutSleeping(capture)).result.ok).toBe(false);
   chartParent.insertBefore(selectedChart, chartNext);
   const unknownTick = chartTicks.at(-1)![0];
   const authoredTick = unknownTick.firstChild!;
   unknownTick.replaceChildren("7.75");
-  expect(
-    (
-      await commandWithoutSleeping({
-        type: "captureView",
-        view: "weeklyKpis",
-        preset: "wide",
-      })
-    ).result.ok,
-  ).toBe(false);
+  expect((await commandWithoutSleeping(capture)).result.ok).toBe(false);
   expect(unknownTick.hasAttribute("data-smoke-reveal")).toBe(false);
   expect(svg.hasAttribute("data-smoke-reveal")).toBe(false);
   smoke.__trainerSmokeRestore();
@@ -3143,16 +3092,8 @@ it("captures weekly progress charts without exposing arbitrary data", async () =
   privateOption.textContent = "Private measurement";
   privateOption.value = "private";
   select.append(privateOption);
-  document.querySelector(".weekly-kpi-progress")!.append(select);
-  expect(
-    (
-      await commandWithoutSleeping({
-        type: "captureView",
-        view: "weeklyKpis",
-        preset: "wide",
-      })
-    ).result.ok,
-  ).toBe(false);
+  progress.append(select);
+  expect((await commandWithoutSleeping(capture)).result.ok).toBe(false);
   expect(privateOption.hasAttribute("data-smoke-reveal")).toBe(false);
   expect(select.hasAttribute("data-smoke-reveal")).toBe(false);
   smoke.__trainerSmokeRestore();
