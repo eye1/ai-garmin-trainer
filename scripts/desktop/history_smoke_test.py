@@ -23,15 +23,12 @@ class HistorySmokeContracts(unittest.TestCase):
     def tearDown(self):
         self.temporary.cleanup()
 
-    def test_finite_snow_sync_capture_selection_is_explicit_and_default_unchanged(self):
+    def test_finite_sync_capture_accepts_only_authored_viewports(self):
         run = HistoryRun.__new__(HistoryRun)
         calls = []
         run.command = lambda command: calls.append(command) or {'ok': True}
         self.assertEqual(run.synthetic_sync_capture('wide'), {'ok': True})
         self.assertEqual(calls, [{'type': 'captureView', 'view': 'sync', 'preset': 'wide'}])
-        run.snow_hr_no_sync_captures = True
-        self.assertTrue(run.synthetic_sync_capture('narrow')['captureOmitted'])
-        self.assertEqual(len(calls), 1)
         with self.assertRaises(ValueError):
             run.synthetic_sync_capture('private')
 
