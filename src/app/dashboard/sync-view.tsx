@@ -10,13 +10,10 @@ import {
   formatAutoSyncStatus,
   formatDetailCoverageSummary,
   formatHealthCoverageSummary,
-  formatSyncCounts,
-  formatSyncOutcome,
-  formatSyncRunStatus,
-  formatSyncWork,
   syncFailureSummary,
   historyRecoveryHint,
 } from "./sync-presentation";
+import { syncViewState } from "./sync-state";
 
 function SyncLoginHelp({
   recovery,
@@ -52,8 +49,6 @@ function SyncLoginHelp({
 export function SyncView({
   closeSyncView,
   syncCloseRef,
-  syncPillKind,
-  syncPillLabel,
   runInBackground,
   syncNow,
   summaryKnown,
@@ -74,8 +69,6 @@ export function SyncView({
 }: {
   closeSyncView: () => void;
   syncCloseRef: RefObject<HTMLButtonElement | null>;
-  syncPillKind: "error" | "idle" | "ok" | "busy";
-  syncPillLabel: string;
   runInBackground: (work: Promise<unknown>) => void;
   syncNow: (
     intent?: import("@/lib/garmin/sync-policy").SyncIntent,
@@ -96,74 +89,20 @@ export function SyncView({
   refreshDetailCoverage: () => Promise<void>;
   status: Status;
 }) {
-  const latest = importSummary?.sync?.latest;
   const history = importSummary?.sync?.historical;
-  const active =
-    isSyncing || (summaryKnown !== false && importSummary?.syncActive === true);
-  const operation = importSummary?.sync?.operation;
-  const operationInvalid =
-    summaryKnown !== false && importSummary?.sync?.operationInvalid;
-  const recheckDiscovery =
-    !active &&
-    !operationInvalid &&
-    summaryKnown !== false &&
-    history?.retry === "truncated-discovery";
-  const savedDiscoveryFailure =
-    recheckDiscovery &&
-    syncRun.kind === "idle" &&
-    operation?.intent === "history" &&
-    operation.outcome === "failed" &&
-    operation.stopReason === "protocol";
-  const backendRecovery: SyncRunState["recovery"] =
-    savedDiscoveryFailure || operation?.outcome !== "failed"
-      ? null
-      : operation.stopReason === "auth" || operation.stopReason === "rate-limit"
-        ? operation.stopReason
-        : operation.stopReason === "network" ||
-            operation.stopReason === "request-timeout"
-          ? "network"
-          : "connector";
-  const recovery = syncRun.recovery ?? backendRecovery;
-  const autoSync = summaryKnown === false ? undefined : importSummary?.autoSync;
-  const retry =
-    !active && autoSync?.state === "scheduled" && autoSync.retry === true;
-  const savedWorkSummary =
-    summaryKnown !== false && operation && !savedDiscoveryFailure
-      ? formatSyncWork(operation, retry && operation.intent === "latest")
-      : undefined;
-  const workSummary = operationInvalid
-    ? "Saved sync state needs recovery. Preserve it; do not reset or replay."
-    : retry
-      ? savedWorkSummary
-      : (syncRun.workSummary ?? savedWorkSummary);
-  const currentMessage = active
-    ? isSyncing
-      ? (syncRun.phase ?? "Syncing…")
-      : "Syncing…"
-    : operationInvalid
-      ? "Sync outcome unknown. Refresh import summary."
-      : syncRun.kind !== "idle"
-        ? formatSyncRunStatus(syncRun)
-        : summaryKnown === false
-          ? "Status unavailable. Refresh import summary before syncing."
-          : operation
-            ? formatSyncOutcome(
-                operation.intent === "latest"
-                  ? "Latest refresh"
-                  : operation.intent === "history"
-                    ? "Historical import"
-                    : "Sync",
-                operation.outcome,
-              )
-            : latest
-              ? formatSyncOutcome("Latest refresh", latest.outcome)
-              : "Ready to refresh recent data.";
-  const countSummary =
-    syncRun.kind === "idle"
-      ? summaryKnown !== false && (operation || latest)
-        ? formatSyncCounts(operation ?? latest!)
-        : undefined
-      : syncRun.countSummary;
+  const {
+    active,
+    kind,
+    pill,
+    recheckDiscovery,
+    savedDiscoveryFailure,
+    recovery,
+    autoSync,
+    workSummary,
+    currentMessage,
+    countSummary,
+  } = syncViewState({ importSummary, summaryKnown, isSyncing, syncRun });
+  const autoStatus = autoSync ? formatAutoSyncStatus(autoSync) : undefined;
   return (
     <section className="sync-view-panel" aria-labelledby="sync-view-heading">
       <div className="sync-view-header">
@@ -192,17 +131,7 @@ export function SyncView({
       <div className="sync-view-content">
         <section
           className="sync-action-card"
-          data-sync-kind={
-            syncRun.kind !== "idle" || !operation
-              ? syncRun.kind
-              : operation.outcome === "settled"
-                ? "completed"
-                : operation.outcome === "failed"
-                  ? "failed"
-                  : operation.outcome === "running"
-                    ? "running"
-                    : "paused"
-          }
+          data-sync-kind={kind}
           data-sync-running={active}
           aria-labelledby="sync-action-heading"
         >
@@ -211,9 +140,7 @@ export function SyncView({
               <p className="section-kicker">Current run</p>
               <h2 id="sync-action-heading">Run Garmin sync</h2>
             </div>
-            <span className={`pill ${active ? "busy" : syncPillKind}`}>
-              {active ? "Syncing" : syncPillLabel}
-            </span>
+            <span className={`pill ${pill.kind}`}>{pill.label}</span>
           </div>
           <div className="button-row">
             <button
@@ -304,9 +231,16 @@ export function SyncView({
               {currentMessage}
             </p>
           ) : null}
-          {autoSync ? (
+          {autoStatus ? (
             <p className="helper-text sync-auto-status">
-              {formatAutoSyncStatus(autoSync)}
+              {typeof autoStatus === "string" ? (
+                autoStatus
+              ) : (
+                <>
+                  <span>{autoStatus.text}</span>{" "}
+                  <time dateTime={autoStatus.dateTime}>{autoStatus.time}</time>
+                </>
+              )}
             </p>
           ) : null}
           {countSummary && (!active || isSyncing) ? (

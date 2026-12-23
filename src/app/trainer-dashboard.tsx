@@ -142,8 +142,6 @@ export function TrainerDashboard() {
     loadImportSummary,
     syncRun,
     isSyncing,
-    syncPillKind,
-    syncPillLabel,
     syncNow,
     summaryKnown,
     technicalOpen,
@@ -720,8 +718,6 @@ export function TrainerDashboard() {
         <SyncView
           closeSyncView={closeView}
           syncCloseRef={viewCloseRef}
-          syncPillKind={syncPillKind}
-          syncPillLabel={syncPillLabel}
           runInBackground={runInBackground}
           syncNow={syncNow}
           summaryKnown={summaryKnown}

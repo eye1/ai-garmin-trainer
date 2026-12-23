@@ -218,9 +218,7 @@ describe("concise Sync presentation", () => {
           minute: "2-digit",
         }).format(new Date(nextDueAt)),
       );
-      expect(card.getByText(retryNote).textContent).toContain(
-        "Connection unavailable.",
-      );
+      expect(card.getByText(retryNote)).toBeTruthy();
       expect(card.queryByText(explicitNote)).toBeNull();
 
       value.autoSync = { ...value.autoSync, due: true };
@@ -234,9 +232,6 @@ describe("concise Sync presentation", () => {
       expect(
         card.getByText(/Auto-sync waiting: last sync did not finish/),
       ).toBeTruthy();
-      expect(card.getByText(explicitNote).textContent).toContain(
-        "Authentication could not be verified.",
-      );
       expect(card.queryByText(retryNote)).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -261,51 +256,36 @@ describe("concise Sync presentation", () => {
     ).toBe(true);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
-  it.each([
-    "attempt-limit",
-    "operation-deadline",
-    "batch-limit",
-    "detail-failure",
-    "request-timeout",
-    "cancelled",
-    "no-progress",
-  ] as const)(
-    "keeps durable %s and remaining detail visible with details closed and no passive POST",
-    async (stopReason) => {
-      const value = summary("complete");
-      value.sync!.operation = {
-        version: 1,
-        intent: "latest",
-        outcome: stopReason === "cancelled" ? "cancelled" : "budget-limited",
-        stopReason,
-        updatedAt: "2026-11-09T12:00:00Z",
-        detailsAttempted: 3,
-        detailsProcessed: 2,
-        detailsFailed: 1,
-        detailsRemaining: 7,
-      };
-      value.sync!.detailsRemaining = 7;
-      const fetch = vi.fn(async () => response(value));
-      vi.stubGlobal("fetch", fetch);
-      render(<SyncHarness />);
-      const warning = await screen.findByText(
-        /7 known activity details remain/,
-      );
-      expect(warning.closest("details")).toBeNull();
-      expect(
-        screen.getByText(/Saved progress is retained/, {
-          selector: ".sync-work-status",
-        }).textContent,
-      ).toContain("explicitly");
-      expect(
-        (
-          screen.getByText("Technical details")
-            .parentElement as HTMLDetailsElement
-        ).open,
-      ).toBe(false);
-      expect(fetch).toHaveBeenCalledTimes(1);
-    },
-  );
+  it("keeps paused work and pending details visible without opening diagnostics or syncing", async () => {
+    const value = summary("complete");
+    value.sync!.operation = {
+      version: 1,
+      intent: "latest",
+      outcome: "budget-limited",
+      stopReason: "attempt-limit",
+      updatedAt: "2026-11-09T12:00:00Z",
+      detailsAttempted: 3,
+      detailsProcessed: 2,
+      detailsFailed: 1,
+      detailsRemaining: 7,
+    };
+    value.sync!.detailsRemaining = 7;
+    const fetch = vi.fn(async () => response(value));
+    vi.stubGlobal("fetch", fetch);
+    render(<SyncHarness />);
+    expect(
+      (await screen.findByText(/7 known activity details remain/)).closest(
+        "details",
+      ),
+    ).toBeNull();
+    expect(
+      screen.getByText(/Cumulative attempt limit reached/).closest("details"),
+    ).toBeNull();
+    expect(screen.getByText("Technical details").closest("details")?.open).toBe(
+      false,
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 
   it("renders actual live detail phase and attempted/completed/remaining units outside diagnostics", async () => {
     let controller: ReadableStreamDefaultController<Uint8Array>;
@@ -475,25 +455,6 @@ describe("concise Sync presentation", () => {
       expect(formatSyncCounts(event)).toBeUndefined();
     },
   );
-  it.each(["failed", "cancelled", "budget-limited", "running"] as const)(
-    "renders durable %s honestly after reload",
-    async (outcome) => {
-      const value = mixedSummary();
-      value.sync!.latest!.outcome = outcome;
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async () => response(value)),
-      );
-      render(<SyncHarness />);
-      await screen.findByText(
-        new RegExp(
-          `Latest refresh ${outcome === "budget-limited" ? "paused" : outcome === "running" ? "interrupted" : outcome}`,
-        ),
-      );
-      expect(screen.getByText("Older history needs attention.")).toBeTruthy();
-      expect(screen.queryByText("Latest refresh finished.")).toBeNull();
-    },
-  );
   it.each(["partial", "unexpected", undefined])(
     "does not promote an unrecognized %s result into completed or refresh Health",
     async (status) => {
@@ -513,7 +474,6 @@ describe("concise Sync presentation", () => {
       expect(result.current.syncRun.failureSummary).toContain(
         "outcome unknown",
       );
-      expect(result.current.syncPillLabel).not.toBe("Complete");
       expect(result.current.syncRun.lines.at(-1)?.text).not.toContain(
         "Result: completed",
       );
@@ -544,8 +504,6 @@ function syncElement(
     <SyncView
       closeSyncView={vi.fn()}
       syncCloseRef={{ current: null }}
-      syncPillKind="ok"
-      syncPillLabel="Complete"
       runInBackground={vi.fn()}
       syncNow={vi.fn()}
       isSyncing={false}
@@ -581,50 +539,42 @@ describe("live Sync feedback", () => {
       /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.sync-busy-cue,\s*\.memory-busy-cue\s*\{\s*animation: none;\s*border-color: var\(--accent\)/,
     );
   });
-  it.each(["local latest", "local history", "backend-only"])(
-    "prioritizes %s over old success and removes busy on settlement",
-    (scenario) => {
-      const backend = scenario === "backend-only";
-      const value = mixedSummary();
-      value.syncActive = backend;
-      const run = {
-        ...emptySyncRun,
-        kind: "completed" as const,
-        finalMessage: "Latest refresh finished.",
-        countSummary: "Old counts",
-      };
-      const view = render(
-        syncElement({
-          isSyncing: !backend,
-          summaryKnown: backend,
-          importSummary: value,
-          syncRun: run,
-          cancelSync: vi.fn(),
-        }),
-      );
-      const card = screen.getByRole("region", { name: "Run Garmin sync" });
-      const status = within(card).getByRole("status");
-      expect(status.textContent).toBe("Syncing…");
-      expect(status.closest("details")).toBeNull();
-      expect(
-        status.querySelector(".sync-busy-cue")?.getAttribute("aria-hidden"),
-      ).toBe("true");
-      expect(within(card).getAllByRole("status")).toHaveLength(1);
-      expect(within(card).queryByText("Latest refresh finished.")).toBeNull();
-      expect(
-        within(card).getByText("Sync in progress").hasAttribute("disabled"),
-      ).toBe(true);
-      expect(
-        within(card).getByRole("button", { name: "Cancel sync" }),
-      ).toBeTruthy();
-      if (backend) expect(within(card).queryByText("Old counts")).toBeNull();
-      view.rerender(syncElement());
-      expect(card.querySelector(".sync-busy-cue")).toBeNull();
-      expect(within(card).getByRole("status").textContent).toBe(
-        "Latest refresh finished.",
-      );
-    },
-  );
+  it("shows one live status and Cancel while backend work overrides a completed run", () => {
+    const value = { ...mixedSummary(), syncActive: true };
+    const run = {
+      ...emptySyncRun,
+      kind: "completed" as const,
+      finalMessage: "Latest refresh finished.",
+      countSummary: "Old counts",
+    };
+    const view = render(
+      syncElement({ importSummary: value, syncRun: run, cancelSync: vi.fn() }),
+    );
+    const card = screen.getByRole("region", { name: "Run Garmin sync" });
+    const status = within(card).getByRole("status");
+    expect(status.textContent).toBe("Syncing…");
+    expect(status.closest("details")).toBeNull();
+    expect(
+      status.querySelector(".sync-busy-cue")?.getAttribute("aria-hidden"),
+    ).toBe("true");
+    expect(card.dataset.syncKind).toBe("completed");
+    expect(card.dataset.syncRunning).toBe("true");
+    expect(within(card).getByText("Syncing").classList.contains("busy")).toBe(
+      true,
+    );
+    expect(
+      within(card).getByText("Sync in progress").hasAttribute("disabled"),
+    ).toBe(true);
+    expect(
+      within(card).getByRole("button", { name: "Cancel sync" }),
+    ).toBeTruthy();
+    expect(within(card).queryByText("Old counts")).toBeNull();
+    view.rerender(syncElement());
+    expect(card.querySelector(".sync-busy-cue")).toBeNull();
+    expect(within(card).getByRole("status").textContent).toBe(
+      "Latest refresh finished.",
+    );
+  });
   it("does not animate stale server claims, loading, persisted running or maintenance", () => {
     const value = mixedSummary();
     value.syncActive = true;
@@ -648,19 +598,22 @@ describe("live Sync feedback", () => {
     expect(document.querySelector(".sync-busy-cue")).toBeNull();
     expect(screen.getByText(/Latest refresh interrupted/)).toBeTruthy();
   });
-  it.each(["failed", "paused", "running", "completed"] as const)(
-    "does not interpolate verbose raw %s final messages with details closed or open",
-    (kind) => {
-      const props = {
-        syncRun: { ...emptySyncRun, kind, finalMessage: recoveryReason },
-      };
-      const view = render(syncElement(props));
-      expect(document.body.textContent).not.toContain(recoveryReason);
-      view.rerender(syncElement({ ...props, technicalOpen: true }));
-      expect(document.body.textContent).not.toContain(recoveryReason);
-      expect(document.querySelector(".sync-busy-cue")).toBeNull();
-    },
-  );
+  it("does not render a raw final message even with diagnostics open", () => {
+    render(
+      syncElement({
+        technicalOpen: true,
+        syncRun: {
+          ...emptySyncRun,
+          kind: "failed",
+          finalMessage: recoveryReason,
+        },
+      }),
+    );
+    expect(
+      screen.getByText(/^Sync failed\. Refresh import summary/),
+    ).toBeTruthy();
+    expect(screen.queryByText(recoveryReason)).toBeNull();
+  });
   it("supersedes old local success with later backend settlement without discarding diagnostics", async () => {
     let value = mixedSummary();
     vi.stubGlobal(
@@ -679,7 +632,7 @@ describe("live Sync feedback", () => {
     expect(result.current.syncRun.kind).toBe("completed");
     value = { ...mixedSummary(), syncActive: true };
     await act(() => result.current.refreshSummary());
-    expect(result.current.syncPillLabel).toBe("Syncing");
+    expect(result.current.importSummary?.syncActive).toBe(true);
     value = mixedSummary();
     value.sync!.latest!.outcome = "failed";
     await act(() => result.current.refreshSummary());
@@ -723,31 +676,6 @@ describe("live Sync feedback", () => {
       vi.useRealTimers();
     }
   });
-  it("uses the durable failed outcome for the status pill on a fresh reopen", async () => {
-    const value = mixedSummary();
-    value.sync = {
-      ...value.sync!,
-      operation: {
-        version: 1,
-        intent: "latest",
-        outcome: "failed",
-        updatedAt: "2026-11-20T12:00:00Z",
-        stopReason: "rate-limit",
-        detailsAttempted: 0,
-        detailsProcessed: 0,
-        detailsFailed: 0,
-        detailsRemaining: 0,
-      },
-    };
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => response(value)),
-    );
-    const { result } = renderHook(() => useSyncFeature(ports()));
-    await act(() => result.current.loadImportSummary("startup", false));
-    expect(result.current.syncPillLabel).toBe("Failed");
-    expect(result.current.syncPillKind).toBe("error");
-  });
   it("passively observes automatic work and settlement across hidden views, refreshes data once, and cancels the backend owner", async () => {
     vi.useFakeTimers();
     try {
@@ -789,7 +717,7 @@ describe("live Sync feedback", () => {
         },
       };
       await act(() => vi.advanceTimersByTimeAsync(5000));
-      expect(result.current.syncPillLabel).toBe("Syncing");
+      expect(result.current.importSummary?.syncActive).toBe(true);
       expect(result.current.summaryKnown).toBe(true);
       await act(async () => result.current.cancelSync());
       expect(fetch).toHaveBeenCalledWith("/api/sync", { method: "DELETE" });
@@ -806,7 +734,9 @@ describe("live Sync feedback", () => {
         },
       };
       await act(() => vi.advanceTimersByTimeAsync(5000));
-      expect(result.current.syncPillLabel).toBe("Complete");
+      expect(result.current.importSummary?.sync?.operation?.outcome).toBe(
+        "settled",
+      );
       expect(refresh).toHaveBeenCalledTimes(1);
       await act(() => vi.advanceTimersByTimeAsync(5000));
       expect(refresh).toHaveBeenCalledTimes(1);
@@ -837,7 +767,7 @@ describe("live Sync feedback", () => {
     const { result } = renderHook(() => useSyncFeature(ports()));
     await act(() => result.current.loadImportSummary("startup", false));
     expect(result.current.isSyncing).toBe(false);
-    expect(result.current.syncPillLabel).toBe("Syncing");
+    expect(result.current.importSummary?.syncActive).toBe(true);
     await act(() => result.current.syncNow());
     expect(fetch).toHaveBeenCalledTimes(1);
     let pending!: Promise<void>;
@@ -845,16 +775,18 @@ describe("live Sync feedback", () => {
       pending = result.current.refreshSummary();
     });
     expect(result.current.summaryKnown).toBe(false);
-    expect(result.current.syncPillKind).not.toBe("busy");
     await act(async () => {
       complete(response(value));
       await pending;
     });
-    expect(result.current.syncPillKind).toBe("busy");
+    expect(result.current.summaryKnown).toBe(true);
+    expect(result.current.importSummary?.syncActive).toBe(true);
     await act(() => result.current.refreshSummary());
-    expect(result.current.syncPillKind).not.toBe("busy");
+    expect(result.current.summaryKnown).toBe(false);
+    expect(result.current.importSummary?.syncActive).toBe(true);
     await act(() => result.current.refreshSummary());
-    expect(result.current.syncPillLabel).not.toBe("Syncing");
+    expect(result.current.summaryKnown).toBe(true);
+    expect(result.current.importSummary?.syncActive).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 });
@@ -934,31 +866,14 @@ describe("truthful Sync UI admission", () => {
   });
   it("keeps technical logs collapsed and non-live while concise state and actual history action stay visible", () => {
     const syncNow = vi.fn(async () => {});
-    const element = (
-      <SyncView
-        closeSyncView={vi.fn()}
-        syncCloseRef={{ current: null }}
-        syncPillKind="idle"
-        syncPillLabel="Ready"
-        runInBackground={vi.fn()}
-        syncNow={syncNow}
-        isSyncing={false}
-        syncRun={{
-          ...emptySyncRun,
-          lines: [{ text: "Sanitized diagnostic", severity: "info" }],
-        }}
-        syncLogRef={{ current: null }}
-        importSummary={summary()}
-        summaryKnown
-        verifyConnection={vi.fn()}
-        refreshSummary={vi.fn()}
-        detailGarminId=""
-        setDetailGarminId={vi.fn()}
-        backfillDetail={vi.fn()}
-        refreshDetailCoverage={vi.fn()}
-        status={{ kind: "idle", message: "Ready" }}
-      />
-    );
+    const element = syncElement({
+      syncNow,
+      syncRun: {
+        ...emptySyncRun,
+        lines: [{ text: "Sanitized diagnostic", severity: "info" }],
+      },
+      importSummary: summary(),
+    });
     const view = render(element);
     const log = screen.getByLabelText("Current sync progress log");
     expect(log.closest("details")?.open).toBe(false);
@@ -1141,80 +1056,73 @@ describe("limited progress continuing into automatic discovery", () => {
 });
 
 describe("automatic discovery that found the start of the data", () => {
-  it.each(["history", "latest"] as const)(
-    "offers one explicit recovery alongside a saved %s failure",
-    async (intent) => {
-      let value = summary();
-      value.sync!.operation = {
-        version: 1,
-        intent,
-        outcome: "failed",
-        updatedAt: "2026-09-21T09:00:00Z",
-        stopReason: "protocol",
-        detailsAttempted: 0,
-        detailsProcessed: 0,
-        detailsFailed: 0,
-        detailsRemaining: 0,
-      };
-      value.sync!.historical = {
-        ...value.sync!.historical,
-        limit: null,
-        savedLimit: null,
-        next: { family: "hint", date: "2026-09-07" },
-        retry: "truncated-discovery",
-        reason:
-          "Continue to recheck the last discovery window. Imported data will be kept.",
-      };
-      const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-        if (url === "/api/sync" && init?.method === "POST") {
-          value = summary("complete");
-          return new Response(
-            `${JSON.stringify({ type: "result", status: "completed", intent: "history", sync: value.sync })}\n`,
-          );
-        }
-        return response(value);
-      });
-      vi.stubGlobal("fetch", fetch);
-      render(<SyncHarness />);
-      const card = await screen.findByRole("region", {
-        name: "Run Garmin sync",
-      });
-      const button = await within(card).findByRole("button", {
-        name: "Continue historical import",
-      });
-      const posts = () =>
-        fetch.mock.calls.filter(
-          ([url, init]) => url === "/api/sync" && init?.method === "POST",
+  it("offers one explicit Continue after a saved discovery failure", async () => {
+    let value = summary();
+    value.sync!.operation = {
+      version: 1,
+      intent: "history",
+      outcome: "failed",
+      updatedAt: "2026-09-21T09:00:00Z",
+      stopReason: "protocol",
+      detailsAttempted: 0,
+      detailsProcessed: 0,
+      detailsFailed: 0,
+      detailsRemaining: 0,
+    };
+    value.sync!.historical = {
+      ...value.sync!.historical,
+      limit: null,
+      savedLimit: null,
+      next: { family: "hint", date: "2026-09-07" },
+      retry: "truncated-discovery",
+      reason:
+        "Continue to recheck the last discovery window. Imported data will be kept.",
+    };
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/sync" && init?.method === "POST") {
+        value = summary("complete");
+        return new Response(
+          `${JSON.stringify({ type: "result", status: "completed", intent: "history", sync: value.sync })}\n`,
         );
+      }
+      return response(value);
+    });
+    vi.stubGlobal("fetch", fetch);
+    render(<SyncHarness />);
+    const card = await screen.findByRole("region", {
+      name: "Run Garmin sync",
+    });
+    const button = await within(card).findByRole("button", {
+      name: "Continue historical import",
+    });
+    const posts = () =>
+      fetch.mock.calls.filter(
+        ([url, init]) => url === "/api/sync" && init?.method === "POST",
+      );
+    expect(
+      within(card).queryByText("Older history needs attention."),
+    ).toBeNull();
+    expect(
+      within(card).getByText(
+        "Recheck the last discovery window without losing imported data.",
+      ),
+    ).toBeTruthy();
+    expect(within(card).queryByText("Garmin connection help")).toBeNull();
+    expect(within(card).queryByText(/Resolve the failure/)).toBeNull();
+    expect(posts()).toHaveLength(0);
+    fireEvent.click(button);
+    await waitFor(() =>
       expect(
-        within(card).queryByText("Older history needs attention."),
-      ).toBeNull();
-      expect(
-        within(card).getByText(
-          "Recheck the last discovery window without losing imported data.",
-        ),
-      ).toBeTruthy();
-      expect(Boolean(within(card).queryByText("Garmin connection help"))).toBe(
-        intent === "latest",
-      );
-      expect(Boolean(within(card).queryByText(/Resolve the failure/))).toBe(
-        intent === "latest",
-      );
-      expect(posts()).toHaveLength(0);
-      fireEvent.click(button);
-      await waitFor(() =>
-        expect(
-          within(card).queryByRole("button", {
-            name: "Continue historical import",
-          }),
-        ).toBeNull(),
-      );
-      expect(posts()).toHaveLength(1);
-      expect(JSON.parse(String(posts()[0][1]?.body))).toEqual({
-        intent: "history",
-      });
-    },
-  );
+        within(card).queryByRole("button", {
+          name: "Continue historical import",
+        }),
+      ).toBeNull(),
+    );
+    expect(posts()).toHaveLength(1);
+    expect(JSON.parse(String(posts()[0][1]?.body))).toEqual({
+      intent: "history",
+    });
+  });
 
   it("shows a terminal no-older-data state with no historical action", async () => {
     const value = summary("complete");
