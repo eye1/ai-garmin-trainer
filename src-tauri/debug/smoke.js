@@ -1278,7 +1278,7 @@
         ) || !buttons.some((button) => name(button) === "Cancel"),
     };
   }
-  function memoryAction(command) {
+  async function memoryAction(command) {
     memoryStage = "action";
     if (
       !globalThis.__trainerOrdinaryIsolated ||
@@ -1652,6 +1652,24 @@
         if (!button) throw Error("Missing canonical memory action");
         if (!panel.contains(button))
           throw Error("Memory-only control required");
+        if (command.action === "cancel-edit") {
+          const selector =
+            '.memory-confirm[aria-label="Discard unsaved memory changes?"]';
+          button.click();
+          await waitFor(
+            () => [...panel.querySelectorAll(selector)].some(visible),
+            "Discard edit panel",
+          );
+          const discard = target("Discard changes", `${selector} button`);
+          if (!panel.contains(discard))
+            throw Error("Memory-only control required");
+          discard.click();
+          await waitFor(
+            () => !panel.querySelector(".memory-editor"),
+            "Draft discard",
+          );
+          return memoryObservation(command.action);
+        }
         const confirm = window.confirm;
         try {
           window.confirm = (message) => {
@@ -1660,9 +1678,7 @@
                 ? "Remove this separately authored preference? Conversations and generated summary remain. This does not surgically erase meaning from history."
                 : command.action === "clear"
                   ? "Clear summary, manual items and chat pins? Transcripts, Profile, Garmin, plans and preserved legacy records remain. Future new turns may create memory; backups/provider logs are not erased."
-                  : command.action === "cancel-edit"
-                    ? "Discard unsaved memory changes? Cancel keeps editing."
-                    : null;
+                  : null;
             if (message !== exact)
               throw Error("Unexpected Memory confirmation refused");
             return true;
@@ -2432,7 +2448,7 @@
   let conversationStage = "admission";
   let conversationMenu = null;
   let conversationNaming = null;
-  function conversationAction(command) {
+  async function conversationAction(command) {
     conversationStage = "admission";
     const actions = [
       "observe",
@@ -2539,20 +2555,50 @@
         const row = conversationRow(slot);
         if (conversationMenu?.slot !== slot || conversationMenu.row !== row)
           throw Error("Matching synthetic delete menu required");
-        const expected = `Delete local conversation "${conversationTitle(slot)}" and its messages? Garmin data, Profile, and saved memories stay unchanged; memory may keep what it learned from this chat. Use Clear saved memory to remove that.`;
-        const view = row.ownerDocument.defaultView;
-        const original = view.confirm;
-        try {
-          view.confirm = (text) => {
-            if (text !== expected)
-              throw Error("Unexpected confirmation refused");
-            return true;
-          };
+        conversationMenu = null;
+        const selector =
+          '.conversation-delete-panel[role="dialog"][aria-label="Delete conversation?"]';
+        if (document.querySelector(selector))
+          throw Error("Unsettled delete panel refused");
+        const openDelete = async () => {
           target("Delete", '[role="menuitem"]').click();
-        } finally {
-          view.confirm = original;
-          conversationMenu = null;
-        }
+          const panel = await waitFor(
+            () => document.querySelector(selector),
+            "Delete panel",
+          );
+          const expected = `Delete “${conversationTitle(slot)}” and its messages?`;
+          if (
+            !visible(panel) ||
+            panel.querySelector(".confirmation-copy p")?.textContent !==
+              expected
+          )
+            throw Error("Unexpected conversation confirmation refused");
+          if (document.activeElement !== target("Cancel", `${selector} button`))
+            throw Error("Delete panel did not focus Cancel");
+        };
+        const selected = row
+          .querySelector(".conversation-select")
+          ?.getAttribute("aria-current");
+        await openDelete();
+        target("Cancel", `${selector} button`).click();
+        await waitFor(() => !document.querySelector(selector), "Cancel delete");
+        if (
+          conversationRow(slot) !== row ||
+          row
+            .querySelector(".conversation-select")
+            ?.getAttribute("aria-current") !== selected
+        )
+          throw Error(
+            "Cancel did not preserve the synthetic conversation and selection",
+          );
+        conversationControl(row, ".conversation-menu-trigger").click();
+        await waitFor(
+          () =>
+            document.querySelector('.conversation-menu-floating[role="menu"]'),
+          "Reopened delete menu",
+        );
+        await openDelete();
+        target("Delete conversation", `${selector} button`).click();
       }
     }
     return conversationObservation(command.action);

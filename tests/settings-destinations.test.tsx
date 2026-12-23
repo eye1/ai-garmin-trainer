@@ -324,42 +324,62 @@ it.each([
   },
 );
 
-it("preserves both existing deletion scopes only under Profile & data", async () => {
-  const fetcher = setup();
-  expect(
-    screen.queryByRole("button", { name: "Clear chat/profile" }),
-  ).toBeNull();
-  const dialog = openProfile();
-  fireEvent.click(within(dialog).getByText("Safety, privacy, and deletion"));
-  fireEvent.click(
-    within(dialog).getByRole("button", { name: "Clear chat/profile" }),
-  );
-  await waitFor(() =>
-    expect(fetcher.mock.calls.some(([url]) => url === "/api/delete")).toBe(
-      true,
-    ),
-  );
-  fireEvent.click(
-    within(dialog).getByRole("button", {
-      name: "Disconnect Garmin/delete data",
-    }),
-  );
-  await waitFor(() =>
-    expect(
-      fetcher.mock.calls.filter(([url]) => url === "/api/delete"),
-    ).toHaveLength(2),
-  );
-  expect(
-    fetcher.mock.calls
-      .filter(([url]) => url === "/api/delete")
-      .map(([, init]) => [init?.method, init?.headers, init?.body]),
-  ).toEqual([
-    [
-      "POST",
-      { "content-type": "application/json" },
-      '{"scope":"chat-profile"}',
-    ],
-    ["POST", { "content-type": "application/json" }, '{"scope":"garmin-all"}'],
-  ]);
-  closeProfile();
-});
+it.each([
+  [
+    "Clear chat/profile",
+    "Clear chats and Profile?",
+    "Clear chats and Profile",
+    "chat-profile",
+  ],
+  [
+    "Disconnect Garmin/delete data",
+    "Delete imported Garmin data?",
+    "Delete imported Garmin data",
+    "garmin-all",
+  ],
+])(
+  "requires explicit confirmation for %s in Profile & data",
+  async (label, title, action, scope) => {
+    const fetcher = setup();
+    const deletions = () =>
+      fetcher.mock.calls.filter(([url]) => url === "/api/delete");
+    expect(screen.queryByRole("button", { name: label })).toBeNull();
+    const dialog = openProfile();
+    fireEvent.click(within(dialog).getByText("Safety, privacy, and deletion"));
+    const trigger = within(dialog).getByRole("button", { name: label });
+    const open = () => {
+      fireEvent.click(trigger);
+      expect(deletions()).toHaveLength(0);
+      return within(dialog).getByRole("region", { name: title });
+    };
+    const cancel = within(open()).getByRole("button", { name: "Cancel" });
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.click(cancel);
+    expect(within(dialog).queryByRole("region", { name: title })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(deletions()).toHaveLength(0);
+    fireEvent.keyDown(within(open()).getByRole("button", { name: "Cancel" }), {
+      key: "Escape",
+    });
+    expect(within(dialog).queryByRole("region", { name: title })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Profile & data" })).toBe(dialog);
+    expect(deletions()).toHaveLength(0);
+    const confirm = within(open()).getByRole("button", { name: action });
+    await act(async () => {
+      fireEvent.click(confirm);
+      fireEvent.click(confirm);
+    });
+    expect(deletions()).toEqual([
+      [
+        "/api/delete",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ scope }),
+        },
+      ],
+    ]);
+    expect(within(dialog).queryByRole("region", { name: title })).toBeNull();
+    closeProfile();
+  },
+);

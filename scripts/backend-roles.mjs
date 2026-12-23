@@ -372,6 +372,7 @@ export const presentationModules = new Set([
     "markdown",
     "chat-chart",
     "chat-view",
+    "confirmation-panel",
     "sync-view",
     "settings-view",
     "model-settings-card",
