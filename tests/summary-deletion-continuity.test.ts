@@ -8,7 +8,10 @@ import {
   noteSummaryActivity,
 } from "@/lib/db/summary-storage";
 import { deleteConversation } from "@/lib/db/conversation-lifecycle";
-import { clearChatAndProfile } from "@/lib/db/local-data-lifecycle";
+import {
+  clearChatAndProfile,
+  clearGarminData,
+} from "@/lib/db/local-data-lifecycle";
 import { readSummaryPin } from "@/lib/db/conversation-summary-pin";
 import { summaryPinInput } from "@/lib/chat/summary-pin";
 import {
@@ -280,6 +283,21 @@ describe("ordinary deletion preserves published memory (approved deletion-only e
 });
 
 describe("truthful coverage after genuine revocation", () => {
+  it("clears the generated summary on bulk Garmin deletion but keeps chats and added preferences", () => {
+    expect(seeded()).not.toBe("");
+    const chats = db.prepare("select id from conversation order by id");
+    const before = chats.all();
+    expect(before).toHaveLength(2);
+    const prefs = storage.preferences();
+    expect(prefs).toHaveLength(1);
+
+    clearGarminData();
+
+    expect(storage.inspect().text).toBe("");
+    expect(chats.all()).toEqual(before);
+    expect(storage.preferences()).toEqual(prefs);
+  });
+
   it("survives new-only publication, Retry and reopen; Clear and completed reviewed rebuild settle it", () => {
     seeded();
     db.prepare(

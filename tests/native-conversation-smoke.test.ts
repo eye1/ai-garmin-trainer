@@ -8,6 +8,7 @@ const first = "T0250-first-unit";
 const second = "T0250-second-unit";
 const smoke = window;
 const nativeConfirm = document.defaultView!.confirm;
+const cancelled = vi.fn();
 async function command(command: unknown) {
   await smoke.__trainerSmoke({
     requestId: "unit",
@@ -66,11 +67,26 @@ function row(title: string, selected = false) {
     remove.setAttribute("role", "menuitem");
     remove.textContent = "Delete";
     remove.onclick = () => {
-      if (
-        item.ownerDocument.defaultView!.confirm(
-          `Delete local conversation "${label.textContent}" and its messages? Garmin data, Profile, and saved memories stay unchanged; memory may keep what it learned from this chat. Use Clear saved memory to remove that.`,
-        )
-      ) {
+      choices.remove();
+      const dialog = document.createElement("section");
+      dialog.className = "conversation-delete-panel";
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-label", "Delete conversation?");
+      const copy = document.createElement("div");
+      copy.className = "confirmation-copy";
+      const message = document.createElement("p");
+      message.textContent = `Delete “${label.textContent}” and its messages?`;
+      copy.append(message);
+      const cancel = document.createElement("button");
+      cancel.textContent = "Cancel";
+      cancel.onclick = () => {
+        cancelled(label.textContent, item.isConnected);
+        dialog.remove();
+      };
+      const confirm = document.createElement("button");
+      confirm.textContent = "Delete conversation";
+      confirm.onclick = () => {
+        dialog.remove();
         const active = choose.getAttribute("aria-current") === "true";
         item.remove();
         if (active) {
@@ -83,8 +99,10 @@ function row(title: string, selected = false) {
               .querySelector(".conversation-list")!
               .append(row("New chat", true));
         }
-      }
-      choices.remove();
+      };
+      dialog.append(copy, cancel, confirm);
+      document.body.append(dialog);
+      cancel.focus();
     };
     choices.append(rename, remove);
     document.body.append(choices);
@@ -94,6 +112,7 @@ function row(title: string, selected = false) {
 }
 beforeEach(() => {
   invoke.mockReset();
+  cancelled.mockReset();
   smoke.__trainerOrdinaryIsolated = { runId: "unit" };
   Object.defineProperty(window, "__TAURI_INTERNALS__", {
     value: { invoke },
@@ -156,9 +175,9 @@ async function named(slot: "first" | "second") {
     ],
   ).toBe(true);
 }
-it("drives only fixed run-created New/rename/selection/delete semantics with scoped synthetic confirmation", async () => {
-  const original = vi.fn(() => false);
-  document.defaultView!.confirm = original;
+it("cancels then confirms deletion through the in-app panel for fixed run-created conversations", async () => {
+  const original = vi.fn(async () => false);
+  vi.stubGlobal("confirm", original);
   expect(
     (await command({ type: "conversation", action: "observe" })).empty,
   ).toBe(true);
@@ -179,13 +198,22 @@ it("drives only fixed run-created New/rename/selection/delete semantics with sco
     type: "conversation",
     action: "delete-second",
   });
-  expect(deleted).toMatchObject({ ok: true, firstSelected: true });
+  expect(deleted).toMatchObject({
+    ok: true,
+    firstSelected: true,
+    secondPresent: false,
+  });
+  expect(cancelled.mock.calls).toEqual([[second, true]]);
   await command({ type: "conversation", action: "menu-first" });
   const result = await command({
     type: "conversation",
     action: "delete-first",
   });
   expect(result.newSelected).toBe(true);
+  expect(cancelled.mock.calls).toEqual([
+    [second, true],
+    [first, true],
+  ]);
   expect(original).not.toHaveBeenCalled();
   expect(document.defaultView!.confirm).toBe(original);
   expect(JSON.stringify(result)).not.toMatch(/private|T0250|conversationId/);

@@ -89,13 +89,19 @@ async function choose(id: string) {
     await screen.findByRole("button", { name: new RegExp(`^Chat ${id}`) }),
   );
 }
-async function remove(id: string) {
+async function openDelete(id: string) {
   fireEvent.click(
     await screen.findByRole("button", {
       name: `Conversation options for "Chat ${id}"`,
     }),
   );
   fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+  return within(screen.getByRole("dialog", { name: "Delete conversation?" }));
+}
+async function remove(id: string) {
+  fireEvent.click(
+    (await openDelete(id)).getByRole("button", { name: "Delete conversation" }),
+  );
 }
 afterEach(() => {
   cleanup();
@@ -196,13 +202,51 @@ it("loads older pages in order and preserves the transcript viewport", async () 
   ).toBeTruthy();
 });
 
+it("waits for in-app confirmation before deleting the chosen conversation even with an async native prompt", async () => {
+  const nativeConfirm = vi.fn(async () => false);
+  vi.stubGlobal("confirm", nativeConfirm);
+  const { fetcher } = setup((_url, init) =>
+    init?.method === "DELETE"
+      ? Promise.resolve(
+          json({
+            deleted: true,
+            conversations: rows.filter((row) => row.id !== "b"),
+          }),
+        )
+      : undefined,
+  );
+  await screen.findByText("Transcript a");
+  const deletes = () =>
+    fetcher.mock.calls.filter(([, init]) => init?.method === "DELETE");
+  const cancel = (await openDelete("b")).getByRole("button", {
+    name: "Cancel",
+  });
+  expect(document.activeElement).toBe(cancel);
+  expect(deletes()).toHaveLength(0);
+  fireEvent.click(cancel);
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: 'Conversation options for "Chat b"' }),
+  );
+  expect(deletes()).toHaveLength(0);
+  fireEvent.keyDown(
+    (await openDelete("b")).getByRole("button", { name: "Cancel" }),
+    { key: "Escape" },
+  );
+  expect(
+    screen.queryByRole("dialog", { name: "Delete conversation?" }),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: /^Chat b/ })).toBeTruthy();
+  expect(deletes()).toHaveLength(0);
+  await remove("b");
+  await waitFor(() =>
+    expect(deletes()).toEqual([["/api/conversations/b", { method: "DELETE" }]]),
+  );
+  expect(nativeConfirm).not.toHaveBeenCalled();
+});
+
 it("delete-active response cannot clear or change a newer selection; deleted IDs are not restored by old history", async () => {
   const deletion = deferred();
   const oldPage = deferred();
-  vi.stubGlobal(
-    "confirm",
-    vi.fn(() => true),
-  );
   const state = setup((url, init) => {
     if (init?.method === "DELETE") return deletion.promise;
     if (url.includes("cursor=")) return oldPage.promise;
@@ -233,10 +277,6 @@ it("delete-active response cannot clear or change a newer selection; deleted IDs
 it("non-active deletion preserves selection/history after list hydration", async () => {
   const oldList = deferred();
   let listCount = 0;
-  vi.stubGlobal(
-    "confirm",
-    vi.fn(() => true),
-  );
   const state = setup((url, init) => {
     if (url === "/api/conversations") {
       listCount++;

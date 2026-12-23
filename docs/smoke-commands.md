@@ -92,7 +92,7 @@ Implies composer. Both mixed and all-ineligible catalogs remain required in feat
 
 `npm run smoke:ordinary -- --scratch "$scratch" --bundle "$bundle" --conversation-selection`
 
-Default preparation verifies an empty-chat variant, never clears borrowed input. Only two fixed run-attributed chats are created/deleted. Synthetic confirmation is not native-dialog proof. Full default; reviewed local feature scope available. [Conversation contract](smoke/ordinary.md#opt-in-conversation-selection-evidence).
+Default preparation verifies an empty-chat variant, never clears borrowed input. Only two fixed run-attributed chats are created/deleted. Synthetic clicks exercise Cancel and Delete in the app’s confirmation panel, not hardware input. Full default; reviewed local feature scope available. [Conversation contract](smoke/ordinary.md#opt-in-conversation-selection-evidence).
 
 ## summary-seed — Authored Memory input for a stopped smoke copy
 

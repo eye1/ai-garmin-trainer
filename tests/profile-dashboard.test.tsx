@@ -5602,9 +5602,14 @@ describe("TrainerDashboard memory and new chat", () => {
     fireEvent.keyDown(closeButton, { key: "Tab", shiftKey: true });
     expect(document.activeElement).toBe(cancelEdit);
     fireEvent.change(editBox, { target: { value: "Prefers sunrise hikes" } });
-    const discard = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const nativeConfirm = vi.fn(async () => false);
+    vi.stubGlobal("confirm", nativeConfirm);
     fireEvent.click(closeButton);
-    expect(discard).toHaveBeenCalledOnce();
+    const discard = within(memoryDialog).getByRole("region", {
+      name: "Discard unsaved memory changes?",
+    });
+    fireEvent.click(within(discard).getByRole("button", { name: "Cancel" }));
+    expect(nativeConfirm).not.toHaveBeenCalled();
     expect(editBox.isConnected).toBe(true);
     expect(editBox.value).toBe("Prefers sunrise hikes");
     const historyRequestsBeforeSave = fetchMock.mock.calls.filter(
@@ -5631,10 +5636,25 @@ describe("TrainerDashboard memory and new chat", () => {
       ).toBeGreaterThan(historyRequestsBeforeSave),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Close memory" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Memory" })).toBeNull(),
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit summary" }),
     );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Complete generated summary" }),
+      {
+        target: { value: "Throwaway draft" },
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close memory" }));
+    const backdropDiscard = screen.getByRole("region", {
+      name: "Discard unsaved memory changes?",
+    });
+    fireEvent.click(
+      within(backdropDiscard).getByRole("button", { name: "Discard changes" }),
+    );
+    await waitFor(() => expect(memoryDialog.isConnected).toBe(false));
+    expect(patchedBody).toMatchObject({ text: "Prefers sunrise hikes" });
+    expect(nativeConfirm).not.toHaveBeenCalled();
     await waitFor(() => expect(document.activeElement).toBe(memoryButton));
   });
 
@@ -5978,9 +5998,7 @@ describe("TrainerDashboard memory and new chat", () => {
         return jsonResponse(emptyChat);
       return jsonResponse({ ok: true });
     });
-    const confirmMock = vi.fn(() => true);
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("confirm", confirmMock);
 
     render(React.createElement(TrainerDashboard));
 
@@ -5991,6 +6009,15 @@ describe("TrainerDashboard memory and new chat", () => {
     );
     expect(screen.getByRole("menu").getAttribute("style")).toContain("top:");
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const prompt = within(
+      screen.getByRole("dialog", { name: "Delete conversation?" }),
+    );
+    expect(
+      prompt.getByText(/memory may keep what it learned from this chat/i),
+    ).toBeTruthy();
+    fireEvent.click(
+      prompt.getByRole("button", { name: "Delete conversation" }),
+    );
 
     await waitFor(() => {
       expect(screen.queryByText("Previous climb chat")).toBeNull();
@@ -6002,11 +6029,6 @@ describe("TrainerDashboard memory and new chat", () => {
     expect(fetchMock).not.toHaveBeenCalledWith(
       expect.stringContaining("/api/conversations/previous-chat?"),
       expect.objectContaining({ method: "GET" }),
-    );
-    expect(confirmMock).toHaveBeenCalledWith(
-      expect.stringContaining(
-        "Garmin data, Profile, and saved memories stay unchanged; memory may keep what it learned from this chat. Use Clear saved memory to remove that.",
-      ),
     );
   });
 
@@ -6129,17 +6151,15 @@ describe("TrainerDashboard memory and new chat", () => {
         return jsonResponse(emptyChat);
       return jsonResponse({ ok: true });
     });
-    const confirmMock = vi.fn(() => false);
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("confirm", confirmMock);
 
     render(React.createElement(TrainerDashboard));
 
     await clickConversationMenuItem("Previous climb chat", "Delete");
-
-    expect(confirmMock).toHaveBeenCalledWith(
-      expect.stringContaining("saved memories stay unchanged"),
+    const prompt = within(
+      screen.getByRole("dialog", { name: "Delete conversation?" }),
     );
+    fireEvent.click(prompt.getByRole("button", { name: "Cancel" }));
     expect(screen.getByText("Previous climb chat")).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalledWith(
       "/api/conversations/previous-chat",
@@ -6216,15 +6236,16 @@ describe("TrainerDashboard memory and new chat", () => {
       return jsonResponse({ ok: true });
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal(
-      "confirm",
-      vi.fn(() => true),
-    );
 
     render(React.createElement(TrainerDashboard));
 
     expect(await screen.findByText("Active answer before delete")).toBeTruthy();
     await clickConversationMenuItem("Active plan", "Delete");
+    fireEvent.click(
+      within(
+        screen.getByRole("dialog", { name: "Delete conversation?" }),
+      ).getByRole("button", { name: "Delete conversation" }),
+    );
 
     expect(await screen.findByText("Remaining chat transcript")).toBeTruthy();
     expect(screen.queryByText("Active answer before delete")).toBeNull();

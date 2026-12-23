@@ -674,6 +674,14 @@ th {
   gap: 16px;
   white-space: pre-wrap;
 }
+.confirmation-copy {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.confirmation-copy p {
+  margin: 0;
+}
 .memory-root-card .memory-routes {
   display: grid;
   gap: 10px;
@@ -3495,14 +3503,15 @@ input::placeholder {
   z-index: 30;
 }
 
-.rename-dialog-layer {
+.conversation-dialog-layer {
   z-index: 45;
   display: grid;
   place-items: center;
   padding: 18px;
 }
 
-.rename-dialog {
+.rename-dialog,
+.conversation-delete-panel {
   position: relative;
   z-index: 46;
   display: grid;

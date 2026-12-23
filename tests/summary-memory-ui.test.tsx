@@ -8,6 +8,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -1232,7 +1233,8 @@ describe("integrated Memory visible controls and stale-response safety", () => {
   it("keeps summary draft, selection and scroll when dirty Escape is rejected, then returns focus safely", async () => {
     const value = populated();
     const fetcher = await mountMemory(value);
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const nativeConfirm = vi.fn(async () => false);
+    vi.stubGlobal("confirm", nativeConfirm);
     const editButton = screen.getByRole("button", { name: "Edit summary" });
     editButton.focus();
     fireEvent.click(editButton);
@@ -1248,15 +1250,30 @@ describe("integrated Memory visible controls and stale-response safety", () => {
     expect(
       fetcher.mock.calls.filter((call) => call[1]?.method === "POST"),
     ).toHaveLength(0);
-    fireEvent.keyDown(editor, { key: "Escape" });
-    expect(confirm).toHaveBeenCalledOnce();
+    const openDiscard = () => {
+      fireEvent.keyDown(editor, { key: "Escape" });
+      return within(
+        screen.getByRole("region", { name: "Discard unsaved memory changes?" }),
+      );
+    };
+    const cancel = openDiscard().getByRole("button", { name: "Cancel" });
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.keyDown(cancel, { key: "Escape" });
+    expect(
+      screen.getByRole("textbox", { name: "Complete generated summary" }),
+    ).toBe(editor);
     expect(editor.value).toBe(draft);
     expect(document.activeElement).toBe(editor);
     expect(editor.selectionStart).toBe(4);
     expect(editor.selectionEnd).toBe(25);
     expect(editor.scrollTop).toBe(180);
-    confirm.mockReturnValue(true);
-    fireEvent.keyDown(editor, { key: "Escape" });
+    fireEvent.click(
+      openDiscard().getByRole("button", { name: "Discard changes" }),
+    );
+    expect(nativeConfirm).not.toHaveBeenCalled();
+    expect(
+      fetcher.mock.calls.filter((call) => call[1]?.method === "POST"),
+    ).toHaveLength(0);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(document.activeElement).toBe(
       screen.getByRole("heading", { name: "What your trainer remembers" }),
@@ -1516,7 +1533,9 @@ describe("integrated Memory visible controls and stale-response safety", () => {
         isMemoryReadUnavailable={false}
         pendingMemoryAction={null}
         beginMemoryEdit={vi.fn()}
-        canDiscardMemoryEdit={() => true}
+        pendingMemoryDiscard={false}
+        requestMemoryDiscard={(action) => action?.()}
+        resolveMemoryDiscard={vi.fn()}
         loadMemories={vi.fn()}
         reviewHistory={vi.fn()}
         changeMemory={change}
@@ -1787,9 +1806,18 @@ describe("integrated Memory visible controls and stale-response safety", () => {
     fireEvent.change(editor, {
       target: { value: "Weekends are optional, not mandatory." },
     });
-    vi.spyOn(window, "confirm").mockReturnValue(false);
+    const nativeConfirm = vi.fn(async () => false);
+    vi.stubGlobal("confirm", nativeConfirm);
     fireEvent.click(screen.getByRole("button", { name: "Cancel edit" }));
-    expect(screen.getByRole("textbox", { name: "Preference" })).toBeTruthy();
+    const discard = within(
+      screen.getByRole("region", { name: "Discard unsaved memory changes?" }),
+    );
+    fireEvent.click(discard.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("textbox", { name: "Preference" })).toBe(editor);
+    expect((editor as HTMLTextAreaElement).value).toBe(
+      "Weekends are optional, not mandatory.",
+    );
+    expect(nativeConfirm).not.toHaveBeenCalled();
     expect(
       fetcher.mock.calls.filter((c) => c[1]?.method === "POST"),
     ).toHaveLength(0);

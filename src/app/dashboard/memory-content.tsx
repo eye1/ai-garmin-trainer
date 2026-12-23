@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { ConfirmationPanel } from "./confirmation-panel";
 import type {
   MemoryAction,
   SummaryInspection,
@@ -43,7 +44,9 @@ export function MemoryContent({
   editingMemoryText,
   setEditingMemoryText,
   beginMemoryEdit,
-  canDiscardMemoryEdit,
+  pendingMemoryDiscard,
+  requestMemoryDiscard,
+  resolveMemoryDiscard,
   cancelMemoryEdit,
   runInBackground,
 }: ReturnType<typeof useMemoryFeature> & {
@@ -116,11 +119,12 @@ export function MemoryContent({
   }, [confirmation]);
   useLayoutEffect(() => {
     if (editingMemoryId) {
+      if (pendingMemoryDiscard) return;
       if (
         editingMemoryId !== previousEditing.current ||
         !root.current?.contains(document.activeElement)
       )
-        root.current?.querySelector("textarea")?.focus();
+        root.current?.querySelector("textarea")?.focus({ preventScroll: true });
     } else if (previousEditing.current && memory) {
       const rows = [
         ...(root.current?.querySelectorAll<HTMLElement>("[data-memory-id]") ??
@@ -140,28 +144,34 @@ export function MemoryContent({
       beforeAdd.current = null;
     }
     if (editingMemoryId || memory) previousEditing.current = editingMemoryId;
-  }, [editingMemoryId, memory]);
+  }, [pendingMemoryDiscard, editingMemoryId, memory]);
   const go = (next: View) => {
-    if (isMemoryLoading || !canDiscardMemoryEdit()) return;
-    if (editingMemoryId) cancelMemoryEdit();
-    invoker.current = document.activeElement as HTMLElement;
-    setConfirmation(null);
-    setView(next);
+    if (isMemoryLoading) return;
+    const trigger = document.activeElement as HTMLElement;
+    requestMemoryDiscard(() => {
+      if (editingMemoryId) cancelMemoryEdit();
+      invoker.current = trigger;
+      setConfirmation(null);
+      setView(next);
+    });
   };
   const back = () => {
-    if (!canDiscardMemoryEdit()) return;
-    cancelMemoryEdit();
-    setConfirmation(null);
-    setView("overview");
-    queueMicrotask(() => {
-      if (invoker.current?.isConnected) invoker.current.focus();
-      else heading.current?.focus();
+    requestMemoryDiscard(() => {
+      cancelMemoryEdit();
+      setConfirmation(null);
+      setView("overview");
+      queueMicrotask(() => {
+        if (invoker.current?.isConnected) invoker.current.focus();
+        else heading.current?.focus();
+      });
     });
   };
   const edit = (id: string, text: string) => {
-    if (!canDiscardMemoryEdit()) return;
-    invoker.current = document.activeElement as HTMLElement;
-    beginMemoryEdit(id, text);
+    const trigger = document.activeElement as HTMLElement;
+    requestMemoryDiscard(() => {
+      invoker.current = trigger;
+      beginMemoryEdit(id, text);
+    });
   };
   const confirm = (
     action: MemoryAction,
@@ -197,13 +207,18 @@ export function MemoryContent({
       ref={root}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
-        if (confirmation || editingMemoryId || view !== "overview") {
+        if (
+          pendingMemoryDiscard ||
+          confirmation ||
+          editingMemoryId ||
+          view !== "overview"
+        ) {
           event.preventDefault();
           event.stopPropagation();
-          if (confirmation) cancelConfirmation();
-          else if (editingMemoryId) {
-            if (canDiscardMemoryEdit()) cancelMemoryEdit();
-          } else back();
+          if (pendingMemoryDiscard) resolveMemoryDiscard(false);
+          else if (confirmation) cancelConfirmation();
+          else if (editingMemoryId) requestMemoryDiscard();
+          else back();
         }
       }}
     >
@@ -286,6 +301,16 @@ export function MemoryContent({
             </button>
           </div>
         </section>
+      )}
+      {pendingMemoryDiscard && (
+        <ConfirmationPanel
+          title="Discard unsaved memory changes?"
+          confirmLabel="Discard changes"
+          onCancel={() => resolveMemoryDiscard(false)}
+          onConfirm={() => resolveMemoryDiscard(true)}
+        >
+          <p>These edits have not been saved. Cancel keeps editing.</p>
+        </ConfirmationPanel>
       )}
       {memory && !confirmation && (
         <>
@@ -671,6 +696,7 @@ export function MemoryContent({
               {editingMemoryId && (
                 <section
                   className="memory-editor"
+                  inert={pendingMemoryDiscard}
                   aria-label={
                     editingMemoryId === "summary"
                       ? "Edit generated summary"
@@ -745,9 +771,7 @@ export function MemoryContent({
                     <button
                       type="button"
                       disabled={isMemoryLoading}
-                      onClick={() => {
-                        if (canDiscardMemoryEdit()) cancelMemoryEdit();
-                      }}
+                      onClick={() => requestMemoryDiscard()}
                     >
                       Cancel edit
                     </button>
