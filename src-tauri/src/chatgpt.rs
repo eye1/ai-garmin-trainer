@@ -726,6 +726,9 @@ impl Owner {
             .map(|r| r.id.clone())
             .unwrap_or_else(|| format!("registration_{}", uuid::Uuid::new_v4()));
         let mut value = result;
+        if !value.is_object() {
+            return Err(ERROR);
+        }
         value["id"] = json!(id);
         value["epoch"] = json!(registration.as_ref().map(|r| r.epoch + 1).unwrap_or(1));
         value["state"] = json!("connected");
@@ -826,38 +829,49 @@ impl Owner {
                 self.publish(store)?;
                 return Err("ChatGPT session expired without renewable permission; reconnect the saved registration.");
             }
+            if scope.is_some() {
+                self.models_context(scope)?;
+            }
             let result = self.helper(
                 json!({"operation":"refresh","registration":registration}),
                 None,
-                scope,
+                None,
             );
             let _commit = scope
                 .map(|_| self.attempt_gate.lock().map_err(|_| ERROR))
                 .transpose()?;
-            if scope.is_some() {
+            let refreshed = result.and_then(|mut value| {
+                if !value.is_object() {
+                    return Err(ERROR);
+                }
+                value["id"] = json!(registration.id);
+                value["epoch"] = json!(registration.epoch);
+                value["state"] = json!("connected");
+                value["disclosed"] = json!(registration.disclosed);
+                value["models"] = json!(registration.models);
+                let mut next: Registration = serde_json::from_value(value).map_err(|_| ERROR)?;
+                if next.client_id != registration.client_id
+                    || next.issuer != registration.issuer
+                    || next.subject != registration.subject
+                {
+                    return Err(ERROR);
+                }
+                if !plan(&next) {
+                    next.state = "identity-only".into();
+                    next.epoch += 1;
+                }
+                Ok(next)
+            });
+            if refreshed.is_err() && scope.is_some() {
                 self.models_context(scope)?;
             }
-            match result {
-                Ok(mut value) => {
-                    value["id"] = json!(registration.id);
-                    value["epoch"] = json!(registration.epoch);
-                    value["state"] = json!("connected");
-                    value["disclosed"] = json!(registration.disclosed);
-                    value["models"] = json!(registration.models);
-                    let mut next: Registration =
-                        serde_json::from_value(value).map_err(|_| ERROR)?;
-                    if next.client_id != registration.client_id
-                        || next.issuer != registration.issuer
-                        || next.subject != registration.subject
-                    {
-                        return Err(ERROR);
-                    }
-                    if !plan(&next) {
-                        next.state = "identity-only".into();
-                        next.epoch += 1;
-                    }
+            match refreshed {
+                Ok(next) => {
                     store.document.registrations[position] = next.clone();
                     self.publish(store)?;
+                    if scope.is_some() {
+                        self.models_context(scope)?;
+                    }
                     registration = next;
                 }
                 Err("reconnect-required") => {
@@ -2036,10 +2050,152 @@ mod tests {
                 let work = thread.spawn(|| owner.discover_models(&r.id, Some((&context, 1))));
                 wait_until(|| launched.exists());
                 context.store(3, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(250));
                 std::fs::write(&release, "release").unwrap();
                 assert_eq!(work.join().unwrap(), Err(MODELS_CONTEXT_CHANGED));
             });
-            assert_eq!(before, crate::private_store::read(&owner.path).unwrap());
+            let after = crate::private_store::read(&owner.path).unwrap();
+            if renew {
+                let saved: Document = serde_json::from_slice(&after).unwrap();
+                let saved = &saved.registrations[0];
+                assert_eq!(saved.access_token, next.access_token);
+                assert!(saved.models == r.models);
+                assert_eq!(saved.epoch, r.epoch);
+            } else {
+                assert_eq!(after, before);
+            }
+        }
+    }
+    fn expire(owner: &Owner) {
+        let mut store = owner.store.lock().unwrap();
+        store.document.registrations[0].expires_at = now() - 1;
+        store.document.registrations[0].earliest_refresh_at = 0;
+        owner.publish(&mut store).unwrap();
+    }
+    fn rotated(prior: &Registration) -> Registration {
+        let mut next = prior.clone();
+        next.access_token = Some("authored-rotated-access".into());
+        next.refresh_token = Some("authored-rotated-refresh".into());
+        next
+    }
+    fn close_settings_during_refresh<T>(
+        fixture: &Fixture,
+        owner: &Owner,
+        id: &str,
+        reply: Value,
+        meanwhile: impl FnOnce() -> T,
+    ) -> (Result<ModelDiscovery, &'static str>, T) {
+        let launched = fixture.0.join("launched");
+        let release = fixture.0.join("release");
+        fake_helper(fixture, reply, &format!(
+            "if (request.operation === 'refresh') {{ fs.writeFileSync({}, 'launched'); while (!fs.existsSync({})) await new Promise(resolve => setTimeout(resolve, 5)); }} else {{ assert.equal(request.operation, 'revoke'); fs.writeFileSync({}, request.registration.refreshToken); }}",
+            shell_quote(launched.to_str().unwrap()),
+            shell_quote(release.to_str().unwrap()),
+            shell_quote(fixture.0.join("revoked").to_str().unwrap()),
+        ));
+        let context = AtomicU64::new(1);
+        std::thread::scope(|thread| {
+            let work = thread.spawn(|| owner.discover_models(id, Some((&context, 1))));
+            wait_until(|| launched.exists());
+            context.store(3, Ordering::SeqCst);
+            let pending = meanwhile();
+            std::thread::sleep(Duration::from_millis(250));
+            std::fs::write(&release, "release").unwrap();
+            (work.join().unwrap(), pending)
+        })
+    }
+    #[test]
+    fn disconnect_queued_behind_a_closed_settings_refresh_ends_disconnected() {
+        let fixture = Fixture::new();
+        let owner = Owner::start(&fixture.0, &fixture.0).unwrap();
+        let r = connected(&owner);
+        expire(&owner);
+        let reply = json!({"ok":true,"result":rotated(&r)});
+        let (result, disconnect) =
+            close_settings_during_refresh(&fixture, &owner, &r.id, reply, || {
+                let (owner, id) = (owner.clone(), r.id.clone());
+                std::thread::spawn(move || owner.disconnect(&id, || {}, None))
+            });
+        assert_eq!(result, Err(MODELS_CONTEXT_CHANGED));
+        disconnect.join().unwrap().unwrap();
+        let saved: Document =
+            serde_json::from_slice(&crate::private_store::read(&owner.path).unwrap()).unwrap();
+        let saved = &saved.registrations[0];
+        assert_eq!(saved.state, "disconnected");
+        assert!(
+            saved.access_token.is_none()
+                && saved.refresh_token.is_none()
+                && saved.id_token.is_none()
+        );
+        assert_eq!(
+            std::fs::read_to_string(fixture.0.join("revoked")).unwrap(),
+            "authored-rotated-refresh",
+            "the queued disconnect must act on the refreshed record"
+        );
+    }
+    #[test]
+    fn closed_settings_refresh_never_overwrites_a_file_changed_meanwhile() {
+        let fixture = Fixture::new();
+        let owner = Owner::start(&fixture.0, &fixture.0).unwrap();
+        let r = connected(&owner);
+        expire(&owner);
+        let original = crate::private_store::read(&owner.path).unwrap();
+        let mut changed: Value = serde_json::from_slice(&original).unwrap();
+        changed["registrations"][0]["disclosed"] = json!(true);
+        let external = serde_json::to_vec(&changed).unwrap();
+        let reply = json!({"ok":true,"result":rotated(&r)});
+        let (result, ()) = close_settings_during_refresh(&fixture, &owner, &r.id, reply, || {
+            crate::private_store::publish(&owner.path, &external, Some(&original)).unwrap();
+        });
+        assert_eq!(result, Err(ERROR));
+        assert_eq!(crate::private_store::read(&owner.path).unwrap(), external);
+    }
+    #[test]
+    fn closed_settings_refresh_failure_leaves_saved_tokens_unchanged() {
+        for code in ["reconnect-required", "network"] {
+            let fixture = Fixture::new();
+            let owner = Owner::start(&fixture.0, &fixture.0).unwrap();
+            let r = connected(&owner);
+            expire(&owner);
+            let before = crate::private_store::read(&owner.path).unwrap();
+            let reply = json!({"ok":false,"code":code});
+            let (result, ()) = close_settings_during_refresh(&fixture, &owner, &r.id, reply, || {});
+            assert_eq!(result, Err(MODELS_CONTEXT_CHANGED), "{code}");
+            assert_eq!(crate::private_store::read(&owner.path).unwrap(), before);
+        }
+    }
+    fn non_null_non_object_results() -> [Value; 4] {
+        [json!([]), json!("authored"), json!(7), json!(true)]
+    }
+    fn assert_refused_reply_left_owner_usable(owner: &Owner, id: &str, before: &[u8]) {
+        assert_eq!(crate::private_store::read(&owner.path).unwrap(), before);
+        owner.disclose(id, None).unwrap();
+    }
+    #[test]
+    fn non_object_sign_in_result_is_an_ordinary_error() {
+        for result in non_null_non_object_results() {
+            let fixture = Fixture::new();
+            let owner = Owner::start(&fixture.0, &fixture.0).unwrap();
+            let r = connected(&owner);
+            fake_helper(&fixture, json!({"ok":true,"result":result}), "");
+            let before = crate::private_store::read(&owner.path).unwrap();
+            let epoch = owner.reserve_sign_in().unwrap();
+            let outcome = owner.sign_in(Some(r.id.clone()), false, epoch, None);
+            assert_eq!(outcome.err(), Some(ERROR));
+            assert_refused_reply_left_owner_usable(&owner, &r.id, &before);
+        }
+    }
+    #[test]
+    fn non_object_refresh_result_is_an_ordinary_error() {
+        for result in non_null_non_object_results() {
+            let fixture = Fixture::new();
+            let owner = Owner::start(&fixture.0, &fixture.0).unwrap();
+            let r = connected(&owner);
+            expire(&owner);
+            fake_helper(&fixture, json!({"ok":true,"result":result}), "");
+            let before = crate::private_store::read(&owner.path).unwrap();
+            assert_eq!(owner.discover_models(&r.id, None), Err(ERROR));
+            assert_refused_reply_left_owner_usable(&owner, &r.id, &before);
         }
     }
     #[test]
