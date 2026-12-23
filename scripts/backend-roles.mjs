@@ -360,6 +360,7 @@ export const presentationModules = new Set([
   "app/daily-calories-chart.tsx",
   "app/health-rollup-chart.tsx",
   "app/sleep-stages-chart.tsx",
+  "app/dashboard/health-rollups.ts",
   "app/mobile-navigation-sheet.tsx",
   "app/trainer-dashboard.tsx",
   "app/layout.tsx",

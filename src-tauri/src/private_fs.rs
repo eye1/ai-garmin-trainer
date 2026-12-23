@@ -889,10 +889,7 @@ mod os {
         if info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
             || (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0) != directory
         {
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                "link or wrong object type",
-            ));
+            return Err(io::Error::other("link or wrong object type"));
         }
         Ok(file)
     }

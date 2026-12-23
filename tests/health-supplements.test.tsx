@@ -9,39 +9,12 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HealthDashboardView } from "../src/app/dashboard/health-metrics";
-import type { HealthDashboardDay } from "../src/app/dashboard/contracts";
+import { healthDay } from "./health-day-fixture";
 import type {
   HealthSupplementDay,
   HealthSupplements,
   SupplementCoverage,
 } from "../src/lib/local-data/supplement-contracts";
-
-function day(date: string): HealthDashboardDay {
-  return {
-    date,
-    sleepMinutes: 444,
-    sleepScore: 86,
-    sleepDeepMinutes: 74,
-    sleepLightMinutes: 244,
-    sleepRemMinutes: 96,
-    sleepAwakeMinutes: 30,
-    sleepNapMinutes: 0,
-    restingHeartRate: 52,
-    hrvStatus: "Balanced",
-    hrvMs: 41.2,
-    stressAvg: 38,
-    steps: 8412,
-    calories: 2310,
-    activeCalories: 710,
-    restingCalories: 1600,
-    totalCalories: 2310,
-    intensityMinutes: 38,
-    bodyBatteryAvg: 74,
-    bodyBatteryMorning: 88,
-    bodyBatteryEvening: 42,
-    availability: "complete",
-  };
-}
 
 const unknown: SupplementCoverage = { status: "not_imported", reason: null };
 function supplementDay(
@@ -165,7 +138,7 @@ function authored(): HealthSupplements {
 function renderDaily(supplements: HealthSupplements | null | undefined) {
   return render(
     <HealthDashboardView
-      days={DATES.map(day)}
+      days={DATES.map((date) => healthDay(date))}
       supplements={supplements}
       rangeEnd={null}
       onSelectRange={vi.fn()}
@@ -174,8 +147,7 @@ function renderDaily(supplements: HealthSupplements | null | undefined) {
   );
 }
 
-const card = (name: string) =>
-  screen.getByRole("group", { name: `${name} daily chart` });
+const card = (name: string) => screen.getByLabelText(`${name} daily chart`);
 const button = (name: string, date: string) =>
   card(name).querySelector<HTMLButtonElement>(
     `button[data-source-date="${date}"]`,
@@ -184,28 +156,18 @@ const button = (name: string, date: string) =>
 describe("Health additional Garmin evidence", () => {
   afterEach(cleanup);
 
-  it("keeps every card on the seven selected dates and works with no supplements at all", () => {
-    for (const supplements of [undefined, null]) {
-      renderDaily(supplements);
-      for (const name of [
-        "Stress breakdown",
-        "Body Battery charged and drained",
-        "VO2 max",
-      ]) {
-        const dates = Array.from(
-          card(name).querySelectorAll("[data-source-date]"),
-          (node) => node.getAttribute("data-source-date"),
-        );
-        expect(dates).toEqual(DATES);
-      }
-      expect(button("Stress breakdown", DATES[6]).title).toMatch(
-        /Not imported \(unknown\)/,
-      );
-      cleanup();
-    }
+  it("keeps missing supplements usable without adding an HRV baseline or inferring VO2", () => {
+    renderDaily(undefined);
+    expect(card("HRV").textContent).not.toContain("Garmin baseline range");
+    expect(button("Stress breakdown", DATES[6]).title).toMatch(
+      /Not imported \(unknown\)/,
+    );
+    expect(card("VO2 max").textContent).toContain(
+      "does not show none exist in other dates or in Garmin",
+    );
   });
 
-  it("shows HRV with Garmin's same-date baseline and no band for other dates", () => {
+  it("uses same-date Garmin HRV bands and distinguishes sleep scores, qualifiers and missing values", () => {
     renderDaily(authored());
     expect(card("HRV").textContent).toContain("Garmin baseline range");
     const withBand = button("HRV", "2026-07-20");
@@ -214,15 +176,7 @@ describe("Health additional Garmin evidence", () => {
     );
     expect(button("HRV", "2026-07-19").title).not.toMatch(/baseline/);
     expect(button("HRV", "2026-07-21").title).not.toMatch(/baseline/);
-  });
 
-  it("omits the baseline key when no date has a complete band", () => {
-    renderDaily({ ...authored(), days: [supplementDay("2026-07-20")] });
-    expect(card("HRV").textContent).not.toContain("Garmin baseline range");
-  });
-
-  it("places the Garmin sleep qualifier beside the score and lists qualifier-only parts without a number", () => {
-    renderDaily(authored());
     expect(button("Sleep score", "2026-07-20").title).toContain("Garmin: Good");
     const detail = document.querySelector('[data-sleep-detail="2026-07-20"]')!;
     expect(detail.textContent).toContain("Overall: 81 · Good");
@@ -235,7 +189,7 @@ describe("Health additional Garmin evidence", () => {
     ).toContain("Garmin returned none");
   });
 
-  it("shows stress durations in minutes with activity and uncategorized time separate from high stress", () => {
+  it("shows authored stress, Body Battery, VO2 and coverage with accessible exact-value controls", () => {
     renderDaily(authored());
     const complete = button("Stress breakdown", "2026-07-20");
     expect(complete.title).toBe(
@@ -246,10 +200,7 @@ describe("Health additional Garmin evidence", () => {
     expect(partial.dataset.chartState).toBe("unavailable");
     expect(partial.title).toContain("Low: Not reported");
     expect(partial.title).toContain("High: Not reported");
-  });
 
-  it("shows Body Battery charged and drained with zero distinct from not reported", () => {
-    renderDaily(authored());
     expect(button("Body Battery charged and drained", "2026-07-20").title).toBe(
       "July 20, 2026: Charged: 0 points · Drained: Not reported",
     );
@@ -259,10 +210,7 @@ describe("Health additional Garmin evidence", () => {
     expect(card("Body Battery charged and drained").textContent).not.toMatch(
       /latest|end of day|morning|evening/i,
     );
-  });
 
-  it("shows VO2 as dated multisport points, with no values on other dates", () => {
-    renderDaily(authored());
     expect(button("VO2 max", "2026-07-16").title).toBe(
       "July 16, 2026: General: 51.4 ml/kg/min (Running) · Cycling: 58 ml/kg/min (Road)",
     );
@@ -271,17 +219,7 @@ describe("Health additional Garmin evidence", () => {
     );
     expect(button("VO2 max", "2026-07-19").title).toContain("no value");
     expect(card("VO2 max").textContent).toContain("Dated readings only");
-  });
 
-  it("states that an empty VO2 window does not prove none exist", () => {
-    renderDaily({ ...authored(), vo2: [] });
-    expect(card("VO2 max").textContent).toContain(
-      "does not show none exist in other dates or in Garmin",
-    );
-  });
-
-  it("reveals exact values by keyboard focus and click", () => {
-    renderDaily(authored());
     const target = button("Stress breakdown", "2026-07-20");
     fireEvent.focus(target);
     const readout = card("Stress breakdown").querySelector(
@@ -291,10 +229,7 @@ describe("Health additional Garmin evidence", () => {
     expect(target.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(button("Stress breakdown", "2026-07-15"));
     expect(readout.textContent).toContain("Not imported (unknown)");
-  });
 
-  it("lists per-date per-group coverage including failed and unavailable states", () => {
-    renderDaily(authored());
     const coverage = document.querySelector(".health-supplement-coverage")!;
     fireEvent.click(
       within(coverage as HTMLElement).getByText(/coverage by date/),

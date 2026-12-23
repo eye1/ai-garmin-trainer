@@ -6,6 +6,9 @@ on:
       source_sha:
         type: string
         required: true
+      lint_rust:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -110,6 +113,9 @@ jobs:
           rustup toolchain install 1.98.0 --profile minimal
           if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain install failed' }
           rustc -vV; cargo --version
+      - name: Install pinned Clippy component
+        if: ${{ inputs.lint_rust }}
+        run: rustup component add clippy --toolchain 1.98.0
       - name: Restore third-party Rust dependencies only
         id: rust-cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
@@ -162,6 +168,10 @@ jobs:
               }
             }
           }
+      - name: Locked all-target Windows Clippy (with assembled resources)
+        id: clippy
+        if: ${{ inputs.lint_rust }}
+        run: npm run lint:rust
       - name: Locked native Windows tests (with assembled resources)
         id: native
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
@@ -172,10 +182,11 @@ jobs:
         id: finish
         env:
           RESOURCES_RESULT: ${{ steps.resources.outcome }}
+          CLIPPY_RESULT: ${{ steps.clippy.outcome }}
           NATIVE_RESULT: ${{ steps.native.outcome }}
         run: |
           "utc=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))" >> $env:GITHUB_OUTPUT
-          "Resources: $env:RESOURCES_RESULT; native tests: $env:NATIVE_RESULT." >> $env:GITHUB_STEP_SUMMARY
+          "Resources: $env:RESOURCES_RESULT; Clippy: $env:CLIPPY_RESULT; native tests: $env:NATIVE_RESULT." >> $env:GITHUB_STEP_SUMMARY
 
   verdict:
     name: Tests verdict
