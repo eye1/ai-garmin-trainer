@@ -802,7 +802,7 @@ mod tests {
         let code = windows::core::HRESULT(0x80070057u32 as i32);
         let error = windows::core::Error::from_hresult(code);
         assert_eq!(crate::window_hresult(&error), Some(code.0));
-        let private = std::io::Error::new(std::io::ErrorKind::Other, "private path/key text");
+        let private = std::io::Error::other("private path/key text");
         assert_eq!(crate::window_hresult(&private), None);
     }
     #[cfg(windows)]

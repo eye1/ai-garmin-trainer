@@ -1,12 +1,9 @@
 use crate::smoke_config::Config;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc, Arc,
-    },
-    time::Duration,
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
 };
 use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
@@ -148,6 +145,7 @@ fn local(window: &WebviewWindow) -> bool {
 #[cfg(target_os = "macos")]
 fn evaluate(window: &WebviewWindow, action: &Action) -> Result<Observation, String> {
     use objc2::{class, msg_send, runtime::AnyObject};
+    use std::{sync::mpsc, time::Duration};
     if !local(window) {
         return Err("Wrong isolated Settings document".into());
     }
