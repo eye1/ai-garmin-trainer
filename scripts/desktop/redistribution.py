@@ -263,7 +263,7 @@ def assemble(root):
     verify_excluded(root, reviewed['excludedRuntime'])
     verify_rasterizer(root, cache / reviewed['rasterizerArchive'])
     texts = []
-    for entry, path in zip(reviewed['sources'], inputs):
+    for entry, path in zip(reviewed['sources'], inputs, strict=True):
         shutil.copyfile(path, sources / entry['file'])
         texts.extend((entry['name'] + '/' + name, text) for name, text in archive_notices(path))
     import platform_target
