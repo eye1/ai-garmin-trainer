@@ -2093,7 +2093,7 @@ def execute_ordinary(
             for run in runs:
                 if getattr(run, 'prepared', False):
                     finalize('copied artifact preservation', lambda run=run: verify_copy(run))
-            for run, outcome in zip(runs, receipt['groupOutcomes']):
+            for run, outcome in zip(runs, receipt['groupOutcomes'], strict=False):
                 outcome['run'] = str(run.root) if run.root else None
             receipt.update(
                 {
