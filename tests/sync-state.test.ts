@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
-import { emptySyncRun } from "../src/app/dashboard/contracts";
-import { syncViewState } from "../src/app/dashboard/sync-state";
+import {
+  emptySyncRun,
+  type ImportSummaryPayload,
+} from "../src/app/dashboard/contracts";
+import {
+  autoSyncStoppedNotice,
+  syncViewState,
+} from "../src/app/dashboard/sync-state";
 import type { SyncOperation, SyncState } from "../src/lib/garmin/sync-policy";
 
 type ViewInput = Parameters<typeof syncViewState>[0];
@@ -69,6 +75,39 @@ const retry = {
   due: false,
   retry: true,
 } as const;
+
+it("uses only settled, user-action auto-sync failures for the notice", () => {
+  const failure = operation({ stopReason: "auth" });
+  const summary = {
+    autoSync: { state: "waiting", reason: "history-recovery" },
+    sync: { operation: failure, historical, latest },
+  } satisfies Pick<ImportSummaryPayload, "autoSync" | "sync">;
+  expect(autoSyncStoppedNotice(summary, false)).toEqual({
+    keyNeedsAttention: true,
+    lastSuccessfulSyncAt: null,
+  });
+  expect(autoSyncStoppedNotice(summary, true)).toBeNull();
+  expect(
+    autoSyncStoppedNotice({ ...summary, syncActive: true }, false),
+  ).toBeNull();
+  for (const autoSync of [
+    { state: "off" },
+    retry,
+    { state: "waiting", reason: "history-unfinished" },
+  ] as const)
+    expect(autoSyncStoppedNotice({ ...summary, autoSync }, false)).toBeNull();
+  for (const operation of [
+    { ...failure, outcome: "cancelled" },
+    { ...failure, stopReason: "cancelled" },
+    { ...failure, outcome: "settled" },
+  ] as const)
+    expect(
+      autoSyncStoppedNotice(
+        { ...summary, sync: { ...summary.sync, operation } },
+        false,
+      ),
+    ).toBeNull();
+});
 
 it.each([
   ["settled", "completed", "ok", "Complete"],
@@ -198,12 +237,14 @@ it.each([
   ["rate-limit", "rate-limit"],
   ["network", "network"],
   ["request-timeout", "network"],
-  ["protocol", "connector"],
+  ["protocol", "protocol"],
   [null, "connector"],
 ] as const)("maps saved failure %s to %s recovery", (stopReason, recovery) => {
   const saved = { operation: operation({ stopReason }) };
   expect(state({ saved }).recovery).toBe(recovery);
-  expect(state({ saved, run: { recovery: "auth" } }).recovery).toBe("auth");
+  expect(
+    state({ saved, run: { kind: "failed", recovery: "auth" } }).recovery,
+  ).toBe("auth");
 });
 
 const discovery = { ...historical, retry: "truncated-discovery" } as const;
@@ -219,11 +260,13 @@ it.each([
       historical: discovery,
       operation: operation({ intent, stopReason }),
     };
-    const result = state({ saved, run: { kind } });
+    const result = state({
+      saved,
+      run: kind === "failed" ? { kind, recovery: "protocol" } : { kind },
+    });
     expect(result.recheckDiscovery).toBe(true);
     expect(result.savedDiscoveryFailure).toBe(suppressed);
-    expect(result.recovery === null).toBe(suppressed);
-    expect(result.workSummary === undefined).toBe(suppressed);
+    expect(result.recovery).toBe(suppressed ? null : stopReason);
   },
 );
 

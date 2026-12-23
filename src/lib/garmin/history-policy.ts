@@ -1,3 +1,4 @@
+import { GarminSafeFailure, type GarminFailureClass } from "./failure";
 import type { NormalizedDailyHealth } from "./types";
 
 export const HISTORY_CHECKPOINT = "garmin_history_v1";
@@ -33,8 +34,7 @@ export type GarminHistoryState = {
   outcome: "running" | "settled" | "budget-limited" | "cancelled" | "failed";
   operations: number;
   recoveryReason?: "no-progress";
-  failureClass?:
-    "auth" | "rate-limit" | "network" | "timeout" | "protocol" | "connector";
+  failureClass?: GarminFailureClass;
   updatedAt: string;
 };
 export type GarminReadControl = {
@@ -43,9 +43,9 @@ export type GarminReadControl = {
   remainingMs(): number;
   cancelled(): boolean;
 };
-export function historyFailureClass(
-  error: unknown,
-): NonNullable<GarminHistoryState["failureClass"]> {
+export function historyFailureClass(error: unknown): GarminFailureClass {
+  if (error instanceof GarminSafeFailure && error.failureClass)
+    return error.failureClass;
   const message = error instanceof Error ? error.message : "";
   if (
     message.includes(

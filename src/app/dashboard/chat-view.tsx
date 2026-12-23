@@ -65,6 +65,7 @@ export function ChatView({
   generateConversationTitle,
   titleGeneration,
   memoryNotice,
+  autoSyncNotice,
 }: {
   modelSettings: ReturnType<typeof useModelSettings>;
   conversationSelectorExpanded: boolean;
@@ -132,6 +133,12 @@ export function ChatView({
     openMemory: () => void;
     dismiss: () => void;
     disabled: boolean;
+  } | null;
+  autoSyncNotice?: {
+    keyNeedsAttention: boolean;
+    lastSuccessfulSyncAt: string | null;
+    openSync: () => void;
+    dismiss: () => void;
   } | null;
 }) {
   const [deleteTarget, setDeleteTarget] = useState<Pick<
@@ -441,6 +448,49 @@ export function ChatView({
                   {titleGeneration.message}
                 </span>
               ) : null}
+            </div>
+          ) : null}
+          {autoSyncNotice ? (
+            <div
+              className="auto-sync-stopped-notice"
+              role="status"
+              aria-label="Automatic Garmin sync stopped"
+            >
+              <span>
+                Auto-sync stopped
+                {autoSyncNotice.keyNeedsAttention
+                  ? ": Garmin did not accept this key"
+                  : ""}
+                .
+                {autoSyncNotice.lastSuccessfulSyncAt ? (
+                  <>
+                    {" "}
+                    No successful sync since{" "}
+                    <time dateTime={autoSyncNotice.lastSuccessfulSyncAt}>
+                      {new Intl.DateTimeFormat(undefined, {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }).format(new Date(autoSyncNotice.lastSuccessfulSyncAt))}
+                    </time>
+                    .
+                  </>
+                ) : null}
+              </span>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={autoSyncNotice.openSync}
+              >
+                Open Sync
+              </button>
+              <button
+                type="button"
+                className="auto-sync-notice-dismiss"
+                onClick={autoSyncNotice.dismiss}
+                aria-label="Dismiss auto-sync notice"
+              >
+                ×
+              </button>
             </div>
           ) : null}
           {memoryNotice ? (

@@ -45,6 +45,7 @@ afterEach(() => {
 describe("bundled Garmin key check", () => {
   it.each([
     [200, true, "verified"],
+    [400, false, "key-refused"],
     [401, false, "key-rejected"],
     [429, false, "inconclusive"],
     [503, false, "inconclusive"],

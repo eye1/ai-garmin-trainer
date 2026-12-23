@@ -8,6 +8,7 @@ export type GarminConnectionCheck = {
   state:
     | "not-configured"
     | "verified"
+    | "key-refused"
     | "key-rejected"
     | "network"
     | "rate-limited"
@@ -33,11 +34,15 @@ export function createConnectionCheck(
     } catch (error) {
       const kind = error instanceof OfficialApiError ? error.kind : undefined;
       const cause = report("Verify Garmin profile access", error);
-      if (kind === "key-rejected" || kind === "token-rejected")
+      if (
+        kind === "key-refused" ||
+        kind === "key-rejected" ||
+        kind === "token-rejected"
+      )
         return {
           ok: false,
-          state: "key-rejected",
-          detail: `${cause} Check the key privately in native Settings. If replaced, save, quit and reopen. Saved data remains available.`,
+          state: kind === "token-rejected" ? "key-rejected" : kind,
+          detail: cause,
         };
       if (kind === "rate-limited")
         return {

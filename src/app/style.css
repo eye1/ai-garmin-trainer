@@ -2878,7 +2878,8 @@ h2 {
 }
 
 .chat-title-bar,
-.memory-paused-notice {
+.memory-paused-notice,
+.auto-sync-stopped-notice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2899,7 +2900,8 @@ h2 {
 }
 
 .chat-title-bar > .chat-title-action,
-.memory-paused-notice > .secondary-button {
+.memory-paused-notice > .secondary-button,
+.auto-sync-stopped-notice > .secondary-button {
   padding: 4px 12px;
   font-size: 13px;
 }
@@ -2909,7 +2911,8 @@ h2 {
   font-size: 13px;
 }
 
-.memory-paused-notice {
+.memory-paused-notice,
+.auto-sync-stopped-notice {
   padding: 8px 10px 8px 14px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
@@ -2917,12 +2920,14 @@ h2 {
   font-size: 14px;
 }
 
-.memory-paused-notice > span {
+.memory-paused-notice > span,
+.auto-sync-stopped-notice > span {
   flex: 1 1 260px;
   min-width: 0;
 }
 
-.memory-paused-notice > .memory-paused-dismiss {
+.memory-paused-notice > .memory-paused-dismiss,
+.auto-sync-stopped-notice > .auto-sync-notice-dismiss {
   margin-left: auto;
   padding: 2px 9px;
   border-color: transparent;

@@ -5113,6 +5113,46 @@
     return label.textContent === "Auto-sync on · retry after";
   }
 
+  function revealAutoSyncNotice() {
+    const notice = document.querySelector(".auto-sync-stopped-notice");
+    if (!notice || !visible(notice)) return;
+    const [message, open, dismiss] = notice.children;
+    const fixedText = (node) =>
+      [...node.childNodes]
+        .filter((child) => child.nodeType === Node.TEXT_NODE)
+        .map((child) => child.textContent)
+        .join("")
+        .trim();
+    const prefix = [
+      "Auto-sync stopped.",
+      "Auto-sync stopped: Garmin did not accept this key.",
+    ];
+    const time = message?.firstElementChild;
+    if (
+      notice.children.length !== 3 ||
+      fixedText(notice) ||
+      message.tagName !== "SPAN" ||
+      !(time
+        ? message.children.length === 1 &&
+          time.tagName === "TIME" &&
+          prefix.some(
+            (text) =>
+              fixedText(message) === `${text} No successful sync since .`,
+          )
+        : prefix.includes(fixedText(message))) ||
+      open.tagName !== "BUTTON" ||
+      open.childElementCount ||
+      open.textContent !== "Open Sync" ||
+      dismiss.tagName !== "BUTTON" ||
+      dismiss.childElementCount ||
+      dismiss.textContent !== "×"
+    ) {
+      restore();
+      throw Error("Unrecognized auto-sync notice");
+    }
+    for (const node of [notice, message, open, dismiss])
+      node.setAttribute("data-smoke-reveal", "");
+  }
   async function maskedView(command) {
     if (
       !globalThis.__trainerOrdinaryIsolated ||
@@ -5262,6 +5302,7 @@
         "Sync paused. Refresh import summary to confirm settlement.",
         "Selected older range checked; remote earliest history unknown.",
         "Older history complete.",
+        "Saved progress is retained. Auto-sync will retry, or run Sync latest now.",
         "Recheck the last discovery window without losing imported data.",
         "Latest refresh in progress…",
         "Historical import in progress…",
@@ -5346,25 +5387,37 @@
       );
       if (help && visible(help)) {
         const children = [...help.children];
-        const summaries = [
-          "Garmin did not accept the connection: the Personal API key is missing, rejected, expired or revoked. Create a new Personal API key in Garmin Connect if needed.",
-          "Garmin rate-limited the request. Retry later; the key is not shown to be invalid. A new key is not an established remedy for this failure.",
-          "Garmin connection or service is unavailable. Check connectivity and retry later. A new key is not an established remedy for this failure.",
-          "The Garmin request failed. The cause is not established. A new key is not an established remedy for this failure.",
+        const guidance = [
+          [
+            "No Garmin Personal API key is configured.",
+            "Open Settings → Connect Garmin. Enter your key, select Save, then quit and reopen Outbeat.",
+          ],
+          [
+            "Garmin did not accept this key. It may have expired or been revoked.",
+            "Check the key and its end date in Garmin Connect. If needed, create a new key and use Settings → Replace Garmin key → Save, then quit and reopen Outbeat. If a new key gets the same response, the problem may be on Garmin’s side.",
+          ],
+          ["Garmin rate-limited the request. Retry later."],
+          [
+            "Could not reach Garmin or get a reply. Check your connection and retry later.",
+          ],
+          [
+            "Garmin sent an unexpected reply. Try again later; if it persists, see Technical details.",
+          ],
+          ["The Garmin request failed. Refresh the summary before retrying."],
         ];
         if (
-          children.length !== 4 ||
           children.some((el) => el.childElementCount) ||
-          children[0].tagName !== "H3" ||
+          children[0]?.tagName !== "H3" ||
           children[0].textContent !== "Garmin connection help" ||
-          children[1].tagName !== "P" ||
-          !summaries.includes(children[1].textContent) ||
-          children[2].tagName !== "P" ||
-          children[2].textContent !==
-            "Open Settings from the native app menu → Garmin connection to enter or replace your key privately. Save, then explicitly quit and reopen to use it; the running connection never switches in place." ||
-          children[3].tagName !== "P" ||
-          children[3].textContent !==
-            "Keep your key in native Settings only, never chat. This trainer page cannot read or change it. Configured-provider chat and saved/offline history remain available without Garmin."
+          !guidance.some(
+            (lines) =>
+              children.length === lines.length + 1 &&
+              lines.every(
+                (line, index) =>
+                  children[index + 1].tagName === "P" &&
+                  children[index + 1].textContent === line,
+              ),
+          )
         ) {
           restore();
           throw Error("Unrecognized connection guidance");
@@ -5408,6 +5461,7 @@
         throw Error("Sync capture refuses private direct ancestor text");
       }
     }
+    if (command.view === "trainer") revealAutoSyncNotice();
     if (command.view === "memory") revealMemory();
     if (command.view === "composer") revealComposer();
     if (command.view === "conversation") revealConversations();

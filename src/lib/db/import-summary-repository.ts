@@ -51,8 +51,17 @@ export function importSummary(): LocalImportSummary {
   const healthRange = getDatabase()
     .prepare("select min(date) as start, max(date) as end from daily_health")
     .get() as { start: string | null; end: string | null };
+  const lastSuccessfulSync = getDatabase()
+    .prepare(
+      "select max(finished_at) as value from sync_run where status = 'completed'",
+    )
+    .get() as { value: number | null };
   return {
     ...counts,
+    lastSuccessfulSyncAt:
+      lastSuccessfulSync.value === null
+        ? null
+        : new Date(lastSuccessfulSync.value).toISOString(),
     athleteBaseline: getGarminAthleteBaseline(),
     bodyMetrics: getGarminBodyMetrics(),
     latestActivityDate: latestActivity.value
