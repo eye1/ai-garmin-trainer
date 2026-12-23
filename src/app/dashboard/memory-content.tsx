@@ -1,10 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ConfirmationPanel } from "./confirmation-panel";
-import type {
-  MemoryAction,
-  SummaryInspection,
-  useMemoryFeature,
-} from "./use-memory";
+import { canDensifyWithModel } from "./memory-rules";
+import type { SummaryInspection } from "./memory-inspection";
+import type { MemoryAction, useMemoryFeature } from "./use-memory";
 import {
   canRetrySummary,
   historyBlockers,
@@ -84,11 +82,10 @@ export function MemoryContent({
     previousDensify.current = densifyReview?.state;
   }, [densifyReview?.state]);
   const models = memory?.densify?.models;
-  const selectedModelAvailable =
-    densifyModel === undefined
-      ? memory?.densify?.available
-      : memory?.densify?.sourceAvailable &&
-        models?.options.some((option) => option.value === densifyModel);
+  const selectedModelAvailable = canDensifyWithModel(
+    memory?.densify,
+    densifyModel,
+  );
   const operation = memory?.rebuild?.operation;
   const retainedResult =
     !!operation &&

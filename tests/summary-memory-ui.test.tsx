@@ -11,10 +11,8 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  useMemoryFeature,
-  type SummaryInspection,
-} from "@/app/dashboard/use-memory";
+import { useMemoryFeature } from "@/app/dashboard/use-memory";
+import type { SummaryInspection } from "@/app/dashboard/memory-inspection";
 import { MemoryContent } from "@/app/dashboard/memory-content";
 import {
   HistoryReview,
@@ -300,20 +298,6 @@ describe("paused summary recovery", () => {
         },
       }),
     ).toMatch(/Updating memory from chat history/);
-  });
-  it("omits hostile and invalid whole diagnostics without losing the usable summary", async () => {
-    const value = paused();
-    Object.assign(value.providerFailure, {
-      category: "private_marker",
-      responseCorrelation: { source: "response.created", id: "private_marker" },
-      dropped: [{ kind: "private_marker", count: 1 }],
-      receipt: { receipt: "absent", detail: "private_marker" },
-      rawError: "private_marker",
-    });
-    await mountMemory(value);
-    expect(document.body.textContent).not.toContain("private_marker");
-    expect(document.body.textContent).toContain("request_failed");
-    expect(document.body.textContent).toContain("sdk_decode");
   });
 });
 

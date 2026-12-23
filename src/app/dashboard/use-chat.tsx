@@ -3,7 +3,11 @@ import {
   validProgressCounters,
   type TrainerProgress,
 } from "@/lib/ai/trainer-progress";
-import { hasToolEffect } from "@/lib/ai/tool-effects";
+import {
+  mergeConversationRename,
+  savedTrainingPlan,
+  shouldRefreshWeekly,
+} from "./chat-rules";
 import type { Dispatch, SetStateAction } from "react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
@@ -248,14 +252,7 @@ export function useChatFeature({
         .map((item) => {
           const renamed = acknowledgedRenamesRef.current.get(item.id);
           return renamed && renamed.revision > renameRevision
-            ? {
-                ...item,
-                title: renamed.title,
-                updatedAt:
-                  item.updatedAt > renamed.updatedAt
-                    ? item.updatedAt
-                    : renamed.updatedAt,
-              }
+            ? mergeConversationRename(item, renamed)
             : item;
         });
       setConversations(reconciled);
@@ -474,14 +471,7 @@ export function useChatFeature({
       setConversations((items) =>
         items.map((item) =>
           item.id === renamed.id
-            ? {
-                ...item,
-                title: renamed.title,
-                updatedAt:
-                  item.updatedAt > renamed.updatedAt
-                    ? item.updatedAt
-                    : renamed.updatedAt,
-              }
+            ? mergeConversationRename(item, renamed)
             : item,
         ),
       );
@@ -746,23 +736,12 @@ export function useChatFeature({
           event.assistantMessage,
         ]);
         setLlmDebugTracesEnabled(event.llmDebugTracesEnabled === true);
-        const savedTrainingPlan =
-          event.assistantMessage.grounding?.toolSteps?.some(
-            (step) =>
-              step.tool === "saveTrainingPlan" && step.status === "succeeded",
-          ) ?? event.assistantMessage.grounding?.tool === "saveTrainingPlan";
+        const grounding = event.assistantMessage.grounding;
+        const planSaved = savedTrainingPlan(grounding);
         runInBackground(loadMemories(false));
         runInBackground(loadConversations(false));
-        if (savedTrainingPlan)
-          runInBackground(loadTrainingPlan("chat-save", false));
-        if (
-          loadWeekly &&
-          event.assistantMessage.grounding?.toolSteps?.some(
-            (step) =>
-              step.status === "succeeded" &&
-              hasToolEffect(step.tool, "refreshesWeeklyView"),
-          )
-        )
+        if (planSaved) runInBackground(loadTrainingPlan("chat-save", false));
+        if (loadWeekly && shouldRefreshWeekly(grounding))
           runInBackground(loadWeekly());
         setStatus({
           kind: "ok",
@@ -809,22 +788,9 @@ export function useChatFeature({
         setLlmDebugTracesEnabled(payload.llmDebugTracesEnabled === true);
         runInBackground(loadMemories(false));
         runInBackground(loadConversations(false));
-        if (
-          payload.toolEvidence?.toolSteps?.some(
-            (step) =>
-              step.tool === "saveTrainingPlan" && step.status === "succeeded",
-          ) ??
-          payload.toolEvidence?.tool === "saveTrainingPlan"
-        )
+        if (savedTrainingPlan(payload.toolEvidence))
           runInBackground(loadTrainingPlan("chat-save", false));
-        if (
-          loadWeekly &&
-          payload.toolEvidence?.toolSteps?.some(
-            (step) =>
-              step.status === "succeeded" &&
-              hasToolEffect(step.tool, "refreshesWeeklyView"),
-          )
-        )
+        if (loadWeekly && shouldRefreshWeekly(payload.toolEvidence))
           runInBackground(loadWeekly());
         setStatus({
           kind: "ok",
