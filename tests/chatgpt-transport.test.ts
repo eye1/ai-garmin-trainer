@@ -288,6 +288,25 @@ it.each([
     expect(network).toHaveBeenCalledTimes(1);
   },
 );
+it("presents the connected-app plan limit from an HTTP 200 error stream without echoing private text", async () => {
+  const { model, network } = setup(events(answer, false, "response.failed"));
+  const error = await chatgptText({
+    model,
+    system: "Policy",
+    prompt: "Sources",
+    abortSignal: new AbortController().signal,
+    output: Output.object({ schema: z.strictObject({ summary: z.string() }) }),
+  }).catch((failure: unknown) => failure);
+  expect(providerFailureDiagnostic("chatgpt", error)).toMatchObject({
+    category: "subscription_sharing_usage_limit_exceeded",
+    stage: "stream_validation",
+    status: 200,
+  });
+  const message = providerFailureMessage("chatgpt", error);
+  expect(message).toMatch(/ChatGPT plan's usage limit for connected apps/);
+  expect(message).not.toMatch(/HTTP 200|PRIVATE ECHO/);
+  expect(network).toHaveBeenCalledTimes(1);
+});
 it.each([
   ["wrong-namespace", true],
   ["wrong-namespace", false],

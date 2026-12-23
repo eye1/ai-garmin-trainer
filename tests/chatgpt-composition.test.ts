@@ -1,8 +1,11 @@
 import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { testTempDirectory } from "./temp-directory";
 import type { AddressInfo } from "node:net";
-import { beforeEach, afterEach, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { migrateDatabase } from "../src/lib/db/migrations";
 import { createWeeklyStore } from "../src/lib/db/weekly-repository";
 import { authoredWeeklyKpis } from "./kpi-fixture";
@@ -321,6 +324,122 @@ it("production summary maintenance and optional Densify use the independent plan
     ),
   ).toBe(true);
 });
+it.each(["plan limit", "transport error"] as const)(
+  "production Densify records the closed %s without changing routine status or leaking provider text",
+  async (kind) => {
+    const dir = testTempDirectory("trainer-densify-diagnostic-");
+    vi.stubEnv("TRAINER_DIAGNOSTICS_DIR", dir);
+    vi.stubEnv("SUMMARY_ENABLED", "true");
+    initializeLiveConfiguration(boot);
+    await tickCrossChatSummary(boot);
+    summaryStorage.editSummary(
+      summaryStorage.version(),
+      "Prior summary preserved",
+      Date.now(),
+    );
+    const before = readCrossChatSummary(true);
+    const stored = summaryStorage.inspect();
+    const control = () =>
+      db
+        .prepare(
+          "select reason,retry_at,failures,job_id,lease_until from summary_control",
+        )
+        .get();
+    const priorControl = control();
+    const originalFetch = fetch;
+    const privateText = "private synthetic provider payload";
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => {
+      errorLog.mockRestore();
+      warn.mockRestore();
+    });
+    const provider = vi.fn(async () => {
+      if (kind === "transport error")
+        throw new Error(privateText, { cause: new Error(privateText) });
+      const event = {
+        type: "error",
+        code: "subscription_sharing_usage_limit_exceeded",
+        message: privateText,
+      };
+      return new Response(`data: ${JSON.stringify(event)}\n\n`, {
+        headers: {
+          "content-type": "text/event-stream",
+          "x-request-id": "req-authored",
+        },
+      });
+    });
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith("http://127.0.0.1:17777/"))
+        return originalFetch(url, init);
+      expect(String(url)).toBe("https://api.openai.com/v1/responses");
+      return provider();
+    });
+    const command = {
+      action: "densify-request" as const,
+      version: 2 as const,
+      id: randomUUID(),
+      expected: before.expected,
+    };
+    const result = await executeSummaryCommand(command);
+    expect(result).toMatchObject({
+      densify: {
+        state: "failed",
+        text: null,
+        failureDetail: expect.stringMatching(
+          kind === "plan limit"
+            ? /ChatGPT plan's usage limit for connected apps.*choose another model/
+            : /connection to the provider was interrupted/i,
+        ),
+      },
+    });
+    expect(JSON.stringify(result)).not.toMatch(
+      /HTTP 200|private synthetic provider payload/,
+    );
+    const fresh = readCrossChatSummary(true);
+    expect(fresh).toMatchObject({
+      stored,
+      expected: before.expected,
+      densify: { review: { state: "failed" } },
+    });
+    expect(fresh.providerFailure).toBeUndefined();
+    expect(control()).toEqual(priorControl);
+    const attempt = db
+      .prepare("select outcome,usage_json from summary_attempt")
+      .get() as { outcome: string; usage_json: string };
+    const diagnostic =
+      kind === "plan limit"
+        ? {
+            category: "subscription_sharing_usage_limit_exceeded",
+            stage: "stream_validation",
+            status: 200,
+            requestId: "req-authored",
+          }
+        : { category: "request_interrupted", stage: "upstream_request" };
+    expect(attempt.outcome).toBe("densify_failed");
+    expect(JSON.parse(attempt.usage_json)).toMatchObject({
+      providerFailure: diagnostic,
+    });
+    expect(attempt.usage_json).not.toContain(privateText);
+    const log = readFileSync(join(dir, "provider-failures.jsonl"), "utf8");
+    expect(JSON.parse(log)).toMatchObject({
+      ...diagnostic,
+      purpose: "summary",
+      provider: "chatgpt",
+      modelId: entry.modelId,
+      attempt: 1,
+    });
+    expect(log).not.toContain(privateText);
+    expect(
+      JSON.stringify([...errorLog.mock.calls, ...warn.mock.calls]),
+    ).not.toContain(privateText);
+    expect(await executeSummaryCommand(command)).toEqual(result);
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect(readFileSync(join(dir, "provider-failures.jsonl"), "utf8")).toBe(
+      log,
+    );
+  },
+);
 it("production failed summary persists the same closed SDK diagnostic and explicit Retry alone re-admits work", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-17T12:00:00Z"));

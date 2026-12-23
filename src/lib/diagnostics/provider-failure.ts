@@ -33,6 +33,7 @@ const categories = new Set([
   "subscription_sharing_usage_limit_exceeded",
   "rate_limit_exceeded",
   "insufficient_quota",
+  "model_not_found",
 ]);
 const fullMatch = (pattern: RegExp, value: string) =>
   pattern.exec(value)?.[0] === value;

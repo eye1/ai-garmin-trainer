@@ -4,6 +4,9 @@ export {
   safeFailureCategory,
 } from "../diagnostics/provider-failure";
 
+export const CHATGPT_PLAN_USAGE_LIMIT =
+  "You've reached your ChatGPT plan's usage limit for connected apps.";
+
 const providerTypes = new Set([
   "invalid_request_error",
   "authentication_error",
@@ -26,6 +29,7 @@ const providerTypes = new Set([
 function boundedStatus(error: unknown): {
   status?: number;
   errorType?: string;
+  explicitSummaryCategory?: "model_not_found" | "insufficient_quota";
 } {
   let current = error;
   for (let depth = 0; depth < 3; depth += 1) {
@@ -42,24 +46,23 @@ function boundedStatus(error: unknown): {
       status >= 100 &&
       status <= 599
     ) {
-      const errorType = [
-        candidate.data?.error?.type,
-        candidate.data?.error?.code,
-      ].find(
+      const fields = [candidate.data?.error?.type, candidate.data?.error?.code];
+      const errorType = fields.find(
         (value): value is string =>
           typeof value === "string" && providerTypes.has(value),
       );
-      return { status, ...(errorType ? { errorType } : {}) };
+      const explicitSummaryCategory = fields.find(
+        (value) =>
+          value === "model_not_found" || value === "insufficient_quota",
+      );
+      return { status, errorType, explicitSummaryCategory };
     }
     current = candidate.lastError;
   }
   return {};
 }
 
-export function providerFailureDiagnostic(
-  provider: string | undefined,
-  error: unknown,
-) {
+function closedProviderFailure(provider: string | undefined, error: unknown) {
   if (error instanceof ProviderRequestFailure) return error.failure;
   if (provider === "chatgpt" && error && typeof error === "object") {
     const failure = safeFailureDiagnostic(
@@ -75,6 +78,27 @@ export function providerFailureDiagnostic(
         stage: "upstream_request",
         status,
       });
+}
+
+export function providerFailureDiagnostic(
+  provider: string | undefined,
+  error: unknown,
+) {
+  const failure = closedProviderFailure(provider, error);
+  return failure?.category === "model_not_found"
+    ? { ...failure, category: "request_failed" }
+    : failure;
+}
+
+export function densifyProviderFailureDiagnostic(
+  provider: string,
+  error: unknown,
+) {
+  const failure = closedProviderFailure(provider, error);
+  const { explicitSummaryCategory } = boundedStatus(error);
+  return failure && explicitSummaryCategory
+    ? { ...failure, category: explicitSummaryCategory }
+    : failure;
 }
 
 function providerLabel(provider: string | undefined) {
@@ -111,6 +135,8 @@ export function providerFailureMessage(
   const label = providerLabel(provider);
   const { status, errorType } = boundedStatus(error);
   const diagnostic = providerFailureDiagnostic(provider, error);
+  if (diagnostic?.category === "subscription_sharing_usage_limit_exceeded")
+    return `${CHATGPT_PLAN_USAGE_LIMIT} Wait and try again, or choose another model. No alternate model was selected.`;
   const errorClass =
     error instanceof TypeError
       ? "TypeError"
