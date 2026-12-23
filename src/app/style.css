@@ -2926,6 +2926,10 @@ h2 {
   min-width: 0;
 }
 
+.auto-sync-stopped-notice > button {
+  --line-strong: var(--muted);
+}
+
 .memory-paused-notice > .memory-paused-dismiss,
 .auto-sync-stopped-notice > .auto-sync-notice-dismiss {
   margin-left: auto;
