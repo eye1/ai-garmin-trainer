@@ -83,7 +83,7 @@ Investigate framework/dynamic/CLI use, then remove real dead code or fix ownersh
 
 ## Rust
 
-Rust **1.98.0** rustfmt checks the whole crate, including Windows source, without compilation. Locked all-target Clippy denies warnings, `dbg_macro`, `todo`, `unimplemented`, `unwrap_used`, `panic`, `get_unwrap`, `unused_result_ok`, `mem_forget` and `await_holding_lock`; `src-tauri/clippy.toml` lets test code unwrap and panic. Assemble current resources first. Nightly macOS runs it after assembly and before native tests; it replaces separate cargo check there. Hosted Clippy is post-merge/macOS-only: Windows formatting is not Windows compilation/lint proof.
+Rust **1.98.0** rustfmt checks the whole crate, including Windows source, without compilation. Locked all-target Clippy denies warnings, `dbg_macro`, `todo`, `unimplemented`, `unwrap_used`, `panic`, `get_unwrap`, `unused_result_ok`, `mem_forget` and `await_holding_lock`; `src-tauri/clippy.toml` lets test code unwrap and panic. Assemble current resources first. Hosted Clippy runs after merge, natively in the [macOS](validation.md#macos-nightly) and [Windows tests](validation.md#windows-tests-nightly) nightlies, after assembly and before native tests. It replaces a separate cargo check on macOS. Rustfmt is not compilation or lint proof.
 
 Fix findings in code. Retain existing narrow allows; new allows require a genuinely incorrect finding, smallest item and reason. Deny flags stay in quality commands, not Cargo-wide `warnings=deny`.
 

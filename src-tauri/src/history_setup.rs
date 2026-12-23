@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{sync::mpsc, time::Duration};
+use std::time::Duration;
 use tauri::{Manager, WebviewWindow};
 
 #[derive(Deserialize, Serialize)]
@@ -105,6 +105,7 @@ pub fn document(url: &tauri::Url) -> bool {
 #[cfg(target_os = "macos")]
 fn evaluate(window: &WebviewWindow, action: &Action) -> Result<Observation, String> {
     use objc2::{class, msg_send, runtime::AnyObject};
+    use std::sync::mpsc;
     let (tx, rx) = mpsc::sync_channel(1);
     let pending = serde_json::to_string(&Observation {
         ok: true,
