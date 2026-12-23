@@ -1670,24 +1670,8 @@
           );
           return memoryObservation(command.action);
         }
-        const confirm = window.confirm;
-        try {
-          window.confirm = (message) => {
-            const exact =
-              command.action === "forget"
-                ? "Remove this separately authored preference? Conversations and generated summary remain. This does not surgically erase meaning from history."
-                : command.action === "clear"
-                  ? "Clear summary, manual items and chat pins? Transcripts, Profile, Garmin, plans and preserved legacy records remain. Future new turns may create memory; backups/provider logs are not erased."
-                  : null;
-            if (message !== exact)
-              throw Error("Unexpected Memory confirmation refused");
-            return true;
-          };
-          memoryStage = "canonical-control-click";
-          button.click();
-        } finally {
-          window.confirm = confirm;
-        }
+        memoryStage = "canonical-control-click";
+        button.click();
       }
     }
     memoryStage = "post-action-observation";

@@ -393,6 +393,7 @@ export const presentationModules = new Set([
     "weekly-kpi-scorecard",
     "weekly-kpi-progress",
     "weekly-kpi-comparison",
+    "use-weekly-comparison",
     "use-health",
     "use-sync",
     "transport",

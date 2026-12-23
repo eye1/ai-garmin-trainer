@@ -133,7 +133,7 @@ function ProfileMaskFixture() {
       runInBackground={() => {}}
       saveProfile={async () => {}}
       loadProfile={async () => {}}
-      runAction={async () => {}}
+      deleteData={async () => {}}
       athleteBaselineMessage="private imported facts"
       athleteBaseline={null}
       bodyMetricsMessage="private body metrics"
@@ -908,7 +908,7 @@ describe("native-installed rendered smoke boundary", () => {
             }}
             syncLogRef={createRef()}
             importSummary={null}
-            runAction={vi.fn(async () => {})}
+            verifyConnection={vi.fn(async () => {})}
             refreshSummary={vi.fn(async () => {})}
             detailGarminId=""
             setDetailGarminId={vi.fn()}
