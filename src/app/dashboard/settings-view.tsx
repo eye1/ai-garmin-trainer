@@ -23,7 +23,7 @@ const deletions = {
     kept: "Garmin data, your Training Plan and weekly plans, and preferences you added in Memory.",
   },
   "garmin-all": {
-    label: "Disconnect Garmin/delete data",
+    label: "Delete imported Garmin data",
     title: "Delete imported Garmin data?",
     confirmLabel: "Delete imported Garmin data",
     deleted:

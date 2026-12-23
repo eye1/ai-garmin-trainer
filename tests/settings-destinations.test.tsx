@@ -279,7 +279,7 @@ it.each([
     const actions = within(disclosure).getAllByRole("button");
     expect(actions.map((button) => button.textContent?.trim())).toEqual([
       "Clear chat/profile",
-      "Disconnect Garmin/delete data",
+      "Delete imported Garmin data",
     ]);
     for (const element of [...paragraphs, ...actions]) {
       expect(element.closest("details:not([open])")).toBe(disclosure);
@@ -332,7 +332,7 @@ it.each([
     "chat-profile",
   ],
   [
-    "Disconnect Garmin/delete data",
+    "Delete imported Garmin data",
     "Delete imported Garmin data?",
     "Delete imported Garmin data",
     "garmin-all",
