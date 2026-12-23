@@ -85,7 +85,7 @@ Fix findings in code. Retain existing narrow allows; new allows require a genuin
 
 ## Python
 
-`scripts/python-quality-requirements.txt` pins Ruff **0.17.8** and Vulture **2.16** for local/CI/nightly. Wrong/missing tools fail. Tracked-file format/lint covers all Python, including tests/runners; product bundles none. Ruff uses Python 3.12, single quotes, 100 columns and explicit F/E4/E7/E9 rules; no extra families/typechecking are claimed.
+`scripts/python-quality-requirements.txt` pins Ruff **0.17.8** and Vulture **2.16** for local/CI/nightly. Wrong/missing tools fail. Tracked-file format/lint covers all Python, including tests/runners; product bundles none. Ruff uses Python 3.12, single quotes, 100 columns, F/E4/E7/E9, the explicit dangerous-call S rules in `ruff.toml`, RUF100, PGH and B; it does not typecheck. B023 is ignored because the audited loop closures are consumed inside their iteration; B018 is ignored only in `scripts/python_quality_protocols.py`, where expressions deliberately model dynamic protocol usage for Vulture.
 
 Vulture scans non-test tracked Python at confidence 60; tests supply neither definitions nor usage. Its analysis-only dynamic model names standard HTTP/thread callbacks and attributes and never executes. Name matching proves no reachability/absence of dead code.
 

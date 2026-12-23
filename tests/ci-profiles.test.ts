@@ -84,7 +84,9 @@ describe("economical CI profiles", () => {
     expect(read("ruff.toml")).toContain(
       `required-version = "${pins[0].split("==")[1]}"`,
     );
-    expect(read("ruff.toml")).toContain('select = ["F", "E4", "E7", "E9"]');
+    expect(read("ruff.toml")).toContain(
+      'select = ["F", "E4", "E7", "E9", "S602", "S604", "S605", "S307", "S102", "S301", "S506", "S501", "S108", "S113", "S701", "S103", "S202", "S306", "S323", "RUF100", "PGH", "B"]',
+    );
     for (const workflow of ["ci.yml", "nightly-macos.yml"]) {
       const yaml = read(`.github/workflows/${workflow}`);
       expect(yaml).toContain('python-version: "3.12"');
