@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { type RefObject, useState } from "react";
-import { ConfirmationPanel } from "./confirmation-panel";
+import { ConfirmationPanel, UPGRADE_BACKUPS_NOTE } from "./confirmation-panel";
 import { debugMessageSummary } from "./chat-presentation";
 import {
   type AthleteBaselinePayload,
@@ -360,6 +360,7 @@ export function SettingsView({
                 <p>
                   <strong>Kept:</strong> {copy.kept}
                 </p>
+                <p>{UPGRADE_BACKUPS_NOTE}</p>
                 <p>This cannot be undone.</p>
               </ConfirmationPanel>
             )}

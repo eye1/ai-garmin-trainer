@@ -1465,6 +1465,17 @@ async function initialize() {
   await window.__TAURI__.event.listen("desktop-status", (event) => {
     if (!byId("settings").hidden) status.textContent = event.payload;
   });
+  let beforeUpgrade = [];
+  await window.__TAURI__.event.listen("desktop-upgrading", (event) => {
+    const shown = [status, byId("review-garmin")].filter(
+      (line) => !line.hidden,
+    );
+    if (event.payload) {
+      beforeUpgrade = shown.map((line) => [line, line.textContent]);
+      for (const line of shown)
+        line.textContent = "Upgrading your data. This can take a few minutes.";
+    } else for (const [line, text] of beforeUpgrade) line.textContent = text;
+  });
   await window.__TAURI__.event.listen("desktop-settings-closed", () => {
     settingsEpoch++;
     const chatgptWasPending = chatgptPending;
@@ -1653,7 +1664,7 @@ byId("database-selection").addEventListener("change", () => {
   status.textContent =
     byId("database-selection").value === "create-new"
       ? "Create new never overwrites an existing file, sidecar or writer lease. A custom destination needs an existing owner-private parent."
-      : "Select an existing current-schema database; missing, old or owned targets are refused, never initialized.";
+      : "Select an existing Outbeat database. An older one is backed up and upgraded; missing or unsupported files are refused, never initialized.";
 });
 byId("cancel").addEventListener("click", async () => {
   if (chatgptPending) {

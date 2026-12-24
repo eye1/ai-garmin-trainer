@@ -65,7 +65,7 @@ jobs:
           npx vitest run tests/desktop-platform.test.ts tests/desktop-runtime.test.ts
           tests/desktop-settings.test.ts tests/desktop-onboarding.test.ts
           tests/tool-runtime-ownership.test.ts tests/persistence-ownership.test.ts
-          tests/activity-images.test.ts tests/chatgpt-oauth.test.mjs
+          tests/activity-images.test.ts tests/chatgpt-oauth.test.mjs tests/schema-upgrade.test.ts
           tests/ci-profiles.test.ts tests/windows-app-smoke.test.ts tests/native-smoke-dom.test.tsx
           --test-timeout=60000
       - name: Record actual test coverage

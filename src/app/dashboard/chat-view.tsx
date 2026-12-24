@@ -1,7 +1,8 @@
+import type { DataUpgradeNotice } from "./use-data-upgrade";
 import { type TrainerProgress } from "@/lib/ai/trainer-progress";
 import type { Dispatch, SetStateAction } from "react";
 import { type RefObject, useRef, useState } from "react";
-import { ConfirmationPanel } from "./confirmation-panel";
+import { ConfirmationPanel, UPGRADE_BACKUPS_NOTE } from "./confirmation-panel";
 import { hasVisibleGrounding } from "./chat-presentation";
 import { GarminSourceLabel } from "./garmin-source-label";
 import {
@@ -69,6 +70,7 @@ export function ChatView({
   titleGeneration,
   memoryNotice,
   autoSyncNotice,
+  dataUpgradeNotice,
 }: {
   modelSettings: ReturnType<typeof useModelSettings>;
   conversationSelectorExpanded: boolean;
@@ -140,6 +142,7 @@ export function ChatView({
     dismiss: () => void;
     disabled: boolean;
   } | null;
+  dataUpgradeNotice: DataUpgradeNotice | null;
   autoSyncNotice?: {
     keyNeedsAttention: boolean;
     lastSuccessfulSyncAt: string | null;
@@ -394,6 +397,7 @@ export function ChatView({
               keep what it learned from this chat. Use Clear saved memory to
               remove that.
             </p>
+            <p>{UPGRADE_BACKUPS_NOTE}</p>
           </ConfirmationPanel>
         </div>
       )}
@@ -481,6 +485,26 @@ export function ChatView({
                   {titleGeneration.message}
                 </span>
               ) : null}
+            </div>
+          ) : null}
+          {dataUpgradeNotice ? (
+            <div
+              className="data-upgrade-notice"
+              role="status"
+              aria-label="Data upgraded"
+            >
+              <span>
+                Your data was upgraded. A backup of the earlier version is at{" "}
+                <code>{dataUpgradeNotice.backupPath}</code>
+              </span>
+              <button
+                type="button"
+                className="data-upgrade-notice-dismiss"
+                onClick={dataUpgradeNotice.dismiss}
+                aria-label="Dismiss data upgrade notice"
+              >
+                ×
+              </button>
             </div>
           ) : null}
           {autoSyncNotice ? (

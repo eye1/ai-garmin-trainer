@@ -1,6 +1,6 @@
 # Additional Garmin evidence and explicit history backfill
 
-Owns official-Sync extra fields, coverage, UI/trainer projections and maintenance. Schema 30 adds individual snow splits to schema 29 groups; older builds refuse and startup never migrates. Views read stored data, never import.
+Owns official-Sync extra fields, coverage, UI/trainer projections and maintenance. Schema 30 adds individual snow splits to schema 29 groups; older builds refuse, and [startup upgrades](desktop.md#schema-upgrades) older data without backfilling it. Views read stored data, never import.
 
 ## Field and coverage contract
 

@@ -29,6 +29,11 @@ it("renders the closed progress stages and offers only Settings and Quit on fail
   await waitFor(() =>
     expect(get("stage").textContent).toBe("Starting Outbeat"),
   );
+  notify({ payload: { stage: "upgrading-data" } });
+  expect(get("stage").textContent).toBe(
+    "Upgrading your data. This can take a few minutes.",
+  );
+  expect(get("progress").hidden).toBe(false);
   notify({ payload: { stage: "opening" } });
   expect(get("stage").textContent).toBe("Opening");
   notify({ payload: { stage: "arbitrary text" } });

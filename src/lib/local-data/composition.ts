@@ -44,6 +44,10 @@ import {
 import { readTerrainTuning } from "./terrain-tuning-store";
 
 export { readTerrainTuning, writeTerrainTuning } from "./terrain-tuning-store";
+export {
+  dataUpgradeNotice,
+  dismissDataUpgradeNotice,
+} from "../db/schema-upgrade-notice-repository";
 
 export const analyzeActivityTerrain = createTerrainAnalysis(
   getActivityTerrainInput,

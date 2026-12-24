@@ -42,6 +42,6 @@ Failure/timeout/conflict/unsafe output/oversize retains the last privacy-valid s
 
 ## Migration and evidence
 
-[Desktop schema upgrades](desktop.md#schema-upgrades) owns stopped-target backup/rehearsal/activation; startup/Use existing never migrate. [Summary compatibility](cross-chat-summary.md#compatibility-and-validation) owns trigger removal with rows/compacts preserved. Historical schema18–21 bytes are not activation authority; replay does not backfill originals, vectors, Profile, plans or keys. New writes require a forward fix or separately reconciled restore, not an older writer/blind copy-back.
+[Desktop schema upgrades](desktop.md#schema-upgrades) owns backup and migration at startup. [Summary compatibility](cross-chat-summary.md#compatibility-and-validation) owns trigger removal with rows/compacts preserved. Historical schema18–21 bytes are not activation authority; replay does not backfill originals, vectors, Profile, plans or keys. New writes require a forward fix or separately reconciled restore, not an older writer/blind copy-back.
 
 `conversation-replay`, `summary-pin` and `conversation-history` tests cover serialization, SQLite order/CAS/privacy/reopen and compaction. They prove structure/persistence, not live provider quality, billing or Garmin behavior. Report native and separately authorized real-service evidence with its own limits.

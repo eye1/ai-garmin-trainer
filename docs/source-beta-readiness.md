@@ -12,13 +12,13 @@ Source merge grants no install/restart/migration/signing/release/deployment. Sep
 
 Follow the [README source build](../README.md#build-from-source) and [native adoption](desktop.md#explicit-private-state-adoption); this route is not a completed certification. Run `npm ci` before dependency-backed tools. Desktop never imports env files or old pointers; preserve originals and follow [settings compatibility guidance](desktop.md#older-settings-files). Never enter credentials in chat/issues/diagnostics.
 
-Maintenance CLIs are non-serving, use explicit checkout/process configuration rather than native Settings/Keychain, and give process env precedence. Relative CLI paths use cwd; prefer approved absolute paths. Existing-data preparation needs the [stopped-target upgrade procedure](release.md#existing-database-upgrades-and-recovery), not primary mutation to test source delivery.
+Maintenance CLIs are non-serving, use explicit checkout/process configuration rather than native Settings/Keychain, and give process env precedence. Relative CLI paths use cwd; prefer approved absolute paths. The app [upgrades older data itself](desktop.md#schema-upgrades); test source delivery on a copy, not the primary database ([recovery](release.md#existing-database-upgrades-and-recovery)).
 
 Fresh Create and Finish, commit-aware retry, live catalog/key application versus restart-only settings and startup refusal follow [Settings](settings.md)/desktop. Native owns an ephemeral backend, not port 3000 or unrelated listeners. Doctor reports readiness, not real integration.
 
 ## Local data lifecycle
 
-[Desktop recovery](desktop.md#validation-and-recovery) owns writers/leases and compatible activation; [release recovery](release.md#existing-database-upgrades-and-recovery) owns verified WAL-consistent backups, stopped-target migration and preservation of newer work. [Rehearsal placement](smoke-inputs.md#task-owned-rehearsal-restore-and-run-backup-placement) never makes genuine/borrowed backups disposable.
+[Desktop recovery](desktop.md#validation-and-recovery) owns writers/leases and compatible activation; [release recovery](release.md#existing-database-upgrades-and-recovery) owns rehearsal and recovery; [upgrade backups](desktop.md#schema-upgrades) keep data deleted later until you delete them. [Rehearsal placement](smoke-inputs.md#task-owned-rehearsal-restore-and-run-backup-placement) never makes genuine/borrowed backups disposable.
 
 No one-click export exists. Manual stopped-app SQLite copies may contain private/redacted raw records; exclude credentials, prompts, GPS and diagnostics from support artifacts. [Bulk deletion](architecture/analytics-and-local-data.md#local-data-application-and-adapters) owns exact chat/Profile/Garmin exclusions; [memory](memory.md) owns separate memory controls. Clear/replace Garmin keys in Settings, never scan old token stores. App removal preserves DBs/backups/versioned settings/Keychain/tools; no automatic state/worktree cleanup.
 

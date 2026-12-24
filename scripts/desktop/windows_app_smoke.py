@@ -79,7 +79,7 @@ def startup_diagnostic(root, launch, exit_code):
         b'Private settings invalid; preserve originals and use a compatible build.': 'private-settings',
         b'Settings revision unavailable; reload before saving.': 'settings-revision',
         b'Settings validator resources unavailable. Rebuild the desktop app.': 'settings-validator-spawn',
-        b'Settings invalid. Check existing current-schema database, absolute private paths, date, endpoints and advanced values.': 'settings-validator-rejected',
+        b'Settings invalid. Check the existing database, absolute private paths, date, endpoints and advanced values.': 'settings-validator-rejected',
         b'Settings validation timed out; settings unchanged.': 'settings-validator-timeout',
         b'Settings validation failed.': 'settings-validator-protocol',
         b'Settings invalid.': 'settings-validator-invalid',
@@ -88,8 +88,15 @@ def startup_diagnostic(root, launch, exit_code):
         b'Backend activation interrupted.': 'backend-activation',
         b'Backend exited before readiness. Check config, schema, ownership and resources.': 'backend-exited',
         b'Backend startup exceeded 90 seconds. Check config, DB schema/ownership and resources.': 'backend-timeout',
-        b'Settings or Keychain activation refused. Check required provider keys, existing database and private absolute paths; no env file is loaded.': 'backend-configuration',
-        b'Database preflight refused. Check existing target, integrity and supported schema with source db:status; never auto-upgrade the primary.': 'backend-database',
+        b'Settings activation refused. Check required provider keys, existing database and private absolute paths; no env file is loaded.': 'backend-configuration',
+        b"Outbeat couldn't open your database. Check that the file and its folder can be read and written, then reopen.": 'backend-database',
+        b'Another Outbeat window or tool is using your data. Quit it, then reopen Outbeat.': 'upgrade-in-use',
+        b"Outbeat couldn't make a verified backup, so your data wasn't changed. Free disk space or check the backups folder beside your database, then reopen.": 'upgrade-backup',
+        b"The upgrade didn't finish, so your data wasn't changed. A backup is in the backups folder beside your database. If the disk is full, free space, then reopen.": 'upgrade-failed',
+        b'A newer Outbeat has opened this data. Install that version to use it. Nothing was changed.': 'database-newer',
+        b"Your database didn't pass its check. Nothing was changed.": 'database-damaged',
+        b"This database is older than Outbeat can upgrade, or isn't Outbeat data. Nothing was changed.": 'database-unsupported',
+        b'The data upgrade was interrupted. Your data is safe; reopen Outbeat to finish it.': 'upgrade-interrupted',
         b'Database writer admission refused. Quit the other backend and inspect the exact lease/open-file owner; never steal a live lease.': 'backend-writer',
         b'Packaged resources failed. Rebuild the desktop resources and verify bundled Node/SQLite; do not install/sign to bypass this error.': 'backend-resources',
         b'Local backend startup refused. Check source doctor/status and owned listener readiness; no unrelated service was loaded.': 'backend-refused',
@@ -120,6 +127,8 @@ def startup_diagnostic(root, launch, exit_code):
         b'canonical-path',
         b'database-file',
         b'database-schema',
+        b'database-newer',
+        b'database-unsupported',
         b'database-integrity',
         b'database-compatibility',
         b'database-control',
@@ -399,7 +408,7 @@ def build_identity(record):
 
 
 class InstalledRun(Run):
-    def __init__(self, scratch, program, identity, installed, verify_current):
+    def __init__(self, scratch, program, identity, installed, verify_current, seed_source=REPO):
         self.id = str(uuid.uuid4())
         self.root = state.mkdir(scratch / ('ordinary-' + self.id))
         self.pin = state.PinnedRoot(self.root)
@@ -411,10 +420,11 @@ class InstalledRun(Run):
         result = subprocess.run(
             [
                 str(node),
-                str(REPO / 'scripts/desktop/windows_smoke_seed.ts'),
+                str(seed_source / 'scripts/desktop/windows_smoke_seed.ts'),
                 datetime.now(timezone.utc).date().isoformat(),
             ],
-            cwd=REPO,
+            cwd=seed_source,
+            env={**os.environ, 'NODE_PATH': str(REPO / 'node_modules')},
             capture_output=True,
             timeout=60,
         )

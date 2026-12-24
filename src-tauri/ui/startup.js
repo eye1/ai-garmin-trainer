@@ -3,6 +3,7 @@ const invoke = (command) => window.__TAURI__.core.invoke(command);
 const stages = {
   "checking-settings": "Checking settings",
   "starting-outbeat": "Starting Outbeat",
+  "upgrading-data": "Upgrading your data. This can take a few minutes.",
   opening: "Opening",
 };
 

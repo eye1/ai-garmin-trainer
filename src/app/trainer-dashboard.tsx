@@ -20,6 +20,7 @@ import { SettingsView } from "./dashboard/settings-view";
 import { useModelSettings } from "./dashboard/use-model-settings";
 import { SyncView } from "./dashboard/sync-view";
 import { autoSyncStoppedNotice } from "./dashboard/sync-state";
+import { useDataUpgradeNotice } from "./dashboard/use-data-upgrade";
 import { WeeklyPlanView } from "./dashboard/weekly-plan-view";
 import { useWeeklyFeature } from "./dashboard/use-weekly";
 import { TrainingPlanView } from "./dashboard/training-plan-view";
@@ -417,6 +418,7 @@ export function TrainerDashboard() {
   const memoryAttention = memoryPaused
     ? { "aria-describedby": "memory-attention-description" }
     : {};
+  const dataUpgradeNotice = useDataUpgradeNotice();
   const stoppedAutoSync = autoSyncStoppedNotice(importSummary, isSyncing);
   const [autoSyncNoticeDismissed, setAutoSyncNoticeDismissed] = useState(false);
   if (!stoppedAutoSync && autoSyncNoticeDismissed)
@@ -932,6 +934,7 @@ export function TrainerDashboard() {
           cancelChat={cancelChat}
           generateConversationTitle={generateConversationTitle}
           titleGeneration={titleGeneration}
+          dataUpgradeNotice={dataUpgradeNotice}
           autoSyncNotice={
             stoppedAutoSync && !autoSyncNoticeDismissed
               ? {

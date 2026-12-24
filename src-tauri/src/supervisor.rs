@@ -54,6 +54,61 @@ fn verify_identity(port: u16, nonce: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
+const STARTUP_LIMIT: Duration = Duration::from_secs(90);
+
+fn await_backend(
+    messages: &mpsc::Receiver<Ready>,
+    stopped: impl Fn() -> bool,
+    limit: Duration,
+    upgrading: &dyn Fn(bool),
+) -> Result<Ready, &'static str> {
+    let mut deadline = Some(Instant::now() + limit);
+    let mut upgrade_seen = false;
+    loop {
+        if stopped() {
+            return Err("Startup cancelled by quit.");
+        }
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            return Err("Backend startup exceeded 90 seconds. Check config, DB schema/ownership and resources.");
+        }
+        let message = match messages.recv_timeout(Duration::from_millis(100)) {
+            Ok(message) => message,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(_) if deadline.is_none() => return Err(
+                "The data upgrade was interrupted. Your data is safe; reopen Outbeat to finish it.",
+            ),
+            Err(_) => return Err(
+                "Backend exited before readiness. Check config, schema, ownership and resources.",
+            ),
+        };
+        match (message.kind.as_str(), message.version) {
+            ("upgrading", 1) if !upgrade_seen => {
+                upgrade_seen = true;
+                deadline = None;
+                upgrading(true);
+            }
+            ("upgraded", 1) if deadline.is_none() => {
+                deadline = Some(Instant::now() + limit);
+                upgrading(false);
+            }
+            _ => return Ok(message),
+        }
+    }
+}
+
+fn prepare_backup_directory(database: &str) -> Result<(), &'static str> {
+    let refused = crate::settings::database_refusal("upgrade-backup")
+        .unwrap_or("The database backup folder is unavailable.");
+    let path = Path::new(database).parent().ok_or(refused)?.join("backups");
+    let directory = crate::private_fs::walk(&path, true).map_err(|_| refused)?;
+    if !crate::private_fs::meta(&directory).is_ok_and(|meta| meta.private_dir())
+        || !crate::private_fs::same_object(&path, &directory)
+    {
+        return Err(refused);
+    }
+    Ok(())
+}
+
 impl Service {
     pub fn start(
         resources: &Path,
@@ -61,6 +116,7 @@ impl Service {
         quitting: &AtomicBool,
         cancelled: &AtomicBool,
         diagnostics: Option<&Path>,
+        upgrading: &dyn Fn(bool),
     ) -> Result<Self, &'static str> {
         let frame: serde_json::Value =
             serde_json::from_slice(snapshot).map_err(|_| "Startup frame invalid.")?;
@@ -70,7 +126,14 @@ impl Service {
             frame["fields"].clone()
         })
         .map_err(|_| "Startup fields invalid.")?;
-        let startup_fields = crate::settings::validate(resources, &fields)?;
+        let (startup_fields, upgrade) = crate::settings::validate(resources, &fields)?;
+        if upgrade {
+            prepare_backup_directory(
+                startup_fields
+                    .get("DATABASE_PATH")
+                    .ok_or("Select a database.")?,
+            )?;
+        }
         let activation = if frame["version"] == 4 {
             &frame["activation"]
         } else {
@@ -124,8 +187,10 @@ impl Service {
                 .flatten()
             {
                 if let Ok(message) = serde_json::from_str::<Ready>(&line) {
-                    let _ = tx.send(message);
-                    break;
+                    let last = matches!(message.kind.as_str(), "ready" | "failed");
+                    if tx.send(message).is_err() || last {
+                        break;
+                    }
                 }
             }
             let _ = std::io::copy(&mut reader, &mut std::io::sink());
@@ -138,24 +203,23 @@ impl Service {
             live: crate::live_settings::LiveSettings::new(startup_fields, startup_garmin),
         };
         let result = (|| {
-            let deadline = Instant::now() + Duration::from_secs(90);
-            let message = loop {
-                if quitting.load(Ordering::SeqCst) || cancelled.load(Ordering::SeqCst) {
-                    return Err("Startup cancelled by quit.");
-                }
-                if Instant::now() >= deadline {
-                    return Err("Backend startup exceeded 90 seconds. Check config, DB schema/ownership and resources.");
-                }
-                match rx.recv_timeout(Duration::from_millis(100)) {
-                    Ok(message) => break message,
-                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
-                    Err(_) => return Err("Backend exited before readiness. Check config, schema, ownership and resources."),
-                }
-            };
+            let message = await_backend(
+                &rx,
+                || quitting.load(Ordering::SeqCst) || cancelled.load(Ordering::SeqCst),
+                STARTUP_LIMIT,
+                upgrading,
+            )?;
             if message.kind != "ready" || message.version != 1 {
+                if let Some(refusal) = message
+                    .code
+                    .as_deref()
+                    .and_then(crate::settings::database_refusal)
+                {
+                    return Err(refusal);
+                }
                 return Err(match message.code.as_deref() {
-                    Some("configuration") => "Settings or Keychain activation refused. Check required provider keys, existing database and private absolute paths; no env file is loaded.",
-                    Some("database") => "Database preflight refused. Check existing target, integrity and supported schema with source db:status; never auto-upgrade the primary.",
+                    Some("configuration") => "Settings activation refused. Check required provider keys, existing database and private absolute paths; no env file is loaded.",
+                    Some("database") => "Outbeat couldn't open your database. Check that the file and its folder can be read and written, then reopen.",
                     Some("database-ownership") => "Database writer admission refused. Quit the other backend and inspect the exact lease/open-file owner; never steal a live lease.",
                     Some("resources") => "Packaged resources failed. Rebuild the desktop resources and verify bundled Node/SQLite; do not install/sign to bypass this error.",
                     _ => "Local backend startup refused. Check source doctor/status and owned listener readiness; no unrelated service was loaded.",
@@ -294,6 +358,101 @@ mod tests {
         unrelated.kill().unwrap();
         unrelated.wait().unwrap();
     }
+    fn said(kind: &str) -> Ready {
+        Ready {
+            kind: kind.into(),
+            version: 1,
+            port: None,
+            code: None,
+        }
+    }
+    fn backend(script: &[(u64, &'static str)]) -> mpsc::Receiver<Ready> {
+        let (tx, rx) = mpsc::channel();
+        let script = script.to_vec();
+        std::thread::spawn(move || {
+            for (delay, kind) in script {
+                std::thread::sleep(Duration::from_millis(delay));
+                if tx.send(said(kind)).is_err() {
+                    return;
+                }
+            }
+            std::thread::sleep(Duration::from_secs(3));
+        });
+        rx
+    }
+    fn waited(
+        script: &[(u64, &'static str)],
+        stop_after: Duration,
+    ) -> (Result<String, &'static str>, Vec<bool>) {
+        let shown = std::cell::RefCell::new(Vec::new());
+        let started = Instant::now();
+        let result = await_backend(
+            &backend(script),
+            || started.elapsed() >= stop_after,
+            Duration::from_millis(400),
+            &|active| shown.borrow_mut().push(active),
+        )
+        .map(|message| message.kind);
+        (result, shown.into_inner())
+    }
+    const NEVER: Duration = Duration::from_secs(60);
+
+    #[test]
+    fn an_upgrade_is_not_cut_off_and_the_limit_restarts_after_it() {
+        let (result, shown) = waited(&[(0, "upgrading"), (900, "upgraded"), (0, "ready")], NEVER);
+        assert_eq!(result.as_deref(), Ok("ready"));
+        assert_eq!(shown, [true, false]);
+        let (result, _) = waited(&[(0, "upgrading"), (0, "upgraded"), (900, "ready")], NEVER);
+        assert!(result.unwrap_err().contains("exceeded"));
+        let (result, shown) = waited(&[(900, "ready")], NEVER);
+        assert!(result.unwrap_err().contains("exceeded"));
+        assert!(shown.is_empty());
+    }
+    #[test]
+    fn quit_ends_an_upgrade_wait() {
+        let (result, _) = waited(&[(0, "upgrading")], Duration::from_millis(600));
+        assert_eq!(result, Err("Startup cancelled by quit."));
+    }
+    #[test]
+    fn upgrade_messages_are_accepted_once_and_in_order() {
+        let (result, _) = waited(&[(0, "upgraded")], NEVER);
+        assert_eq!(result.as_deref(), Ok("upgraded"));
+        let (result, _) = waited(
+            &[(0, "upgrading"), (0, "upgraded"), (0, "upgrading")],
+            NEVER,
+        );
+        assert_eq!(result.as_deref(), Ok("upgrading"));
+        let (result, _) = waited(&[(0, "upgrading"), (0, "failed")], NEVER);
+        assert_eq!(result.as_deref(), Ok("failed"));
+    }
+    #[test]
+    fn a_backend_that_exits_mid_upgrade_says_the_data_is_safe() {
+        let (tx, rx) = mpsc::channel();
+        tx.send(said("upgrading")).unwrap();
+        drop(tx);
+        let result = await_backend(&rx, || false, NEVER, &|_| {});
+        assert!(result.err().unwrap().contains("Your data is safe"));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn the_backup_folder_is_private_and_an_open_one_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&root).unwrap();
+        let database = root.join("trainer.sqlite");
+        let database = database.to_str().unwrap();
+        prepare_backup_directory(database).unwrap();
+        let folder = root.join("backups");
+        let mode = std::fs::metadata(&folder).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(prepare_backup_directory(database).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn refuses_foreign_readiness() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

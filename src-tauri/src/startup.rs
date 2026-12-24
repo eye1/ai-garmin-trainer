@@ -12,6 +12,7 @@ pub enum Stage {
     #[default]
     CheckingSettings,
     StartingOutbeat,
+    UpgradingData,
     Opening,
     Error(&'static str),
 }

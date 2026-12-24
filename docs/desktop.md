@@ -88,7 +88,16 @@ Live `/__desktop/live-settings` POST/GET requires owned port/auth and rejects br
 
 ### Schema upgrades
 
-Separately approve exact target, make/integrity-check WAL-consistent online backup, rehearse process-env migration on independent populated copy, stop every owner, migrate stopped target, verify integrity/FKs/version/preservation, then controlled reopen. [Readiness](source-beta-readiness.md) owns operations. Startup/Use-existing never migrate. Recovery is compatible forward fix or separately reconciled restore, never downgrade/older writer/blind copy-back.
+Startup upgrades a database from Outbeat 0.1.1 (schema 26) or newer automatically, on macOS and Windows; a current one opens as before. Before anything changes, the backend takes the writer lock, lets SQLite finish any interrupted write, then writes a backup to `backups/<database>.schema-<from>-to-<latest>.backup.sqlite` beside the database, checks its integrity, foreign keys and version, and syncs it. The migration then runs in place in one transaction whose integrity, foreign-key and structure checks run before commit. `src/lib/db/schema-upgrade.ts` owns this, shared with `db:migrate`.
+
+- **Nothing is lost on failure.** Without a verified backup there is no upgrade. A failed or killed upgrade leaves the previous data, and the next start recovers. A database that is in use, newer, damaged, unsupported or not Outbeat data is left unchanged, each with its own message.
+- **What you see.** The startup window, and first-run setup, say that data is being upgraded. The 90-second startup limit does not run meanwhile, and quitting still works. Trainer then shows the backup path until you dismiss it.
+- **Settings and setup** accept a supported older database under **Use existing data**; the next start upgrades it. Their checks are read-only.
+- **The `backups` folder** must be private: owner-only on macOS, and created and checked by the app with a current-user/SYSTEM access list on Windows.
+
+Backups are kept until you delete them, one per version step; a repeated attempt replaces its own earlier one only after the new one is verified. A backup holds everything the database held then, including chats and Garmin data you delete later in the app. To remove that data too, delete the files in `backups`.
+
+Older app versions refuse an upgraded database. To go back, quit, install the compatible older app, move the upgraded database aside and put a copy of the backup in its place; changes made since the upgrade are lost.
 
 Saved conversation selection resolves beyond sidebar paging, otherwise stable most-recent; empty startup creates nothing and never imports browser selection. New chat starts a conversation explicitly. If there are no saved conversations, sending the first message with Send or Enter starts one and selects it. [History](conversation-history.md) owns replay/privacy and migration; domain deletion scopes remain separate.
 

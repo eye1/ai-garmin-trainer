@@ -6,7 +6,7 @@ Native Settings is available from the app menu even without a backend. [Desktop]
 
 Blank installation: **Data → Provider → Connect Garmin → Review**.
 
-1. Create new DB at unused private destination, or select compatible existing SQLite. Use canonical absolute paths/private parents. Existing data becomes writable: rehearse a WAL-consistent populated copy and follow [adoption](desktop.md#explicit-private-state-adoption) before primary cutover. Startup never creates/migrates existing selection.
+1. Create new DB at unused private destination, or select compatible existing SQLite. Use canonical absolute paths/private parents. Existing data becomes writable: follow [adoption](desktop.md#explicit-private-state-adoption). Startup never creates it, and [upgrades a supported older one](desktop.md#schema-upgrades) after a backup.
 2. Add models/keys. Storage is owner-private **plaintext**, not encryption. Fixed key mask means presence, not saved value/length. Untouched keeps, typing replaces, Backspace/Delete on saved mask marks removal. See [older settings files](desktop.md#older-settings-files) for compatibility and recovery.
 3. Enter your required [Garmin Personal API key](garmin-auth.md#desktop-connect-garmin).
 4. Finish checks the key and local setup, then separately commits the database and settings before opening Trainer. It doesn't call your model provider or start a manual sync. Failure does not erase committed resources; Retry opens committed config, or after DB-only interruption select the retained file as existing.

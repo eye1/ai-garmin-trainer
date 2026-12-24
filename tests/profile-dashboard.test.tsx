@@ -4840,6 +4840,36 @@ describe("TrainerDashboard dedicated Sync view", () => {
     }
   });
 
+  it("shows the data upgrade and its backup once, until dismissed", async () => {
+    const backupPath = "/synthetic/backups/trainer.sqlite.backup.sqlite";
+    const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/data-upgrade")
+        return jsonResponse({ notice: { backupPath } });
+      if (url === "/api/summary") return jsonResponse(importSummary());
+      if (url === "/api/conversations/selection")
+        return selectionResponse(init);
+      if (url.startsWith("/api/chat") || url.startsWith("/api/conversations/"))
+        return jsonResponse(emptyChat);
+      return jsonResponse({ ok: true });
+    });
+    vi.stubGlobal("fetch", fetch);
+    await act(async () => {
+      render(<TrainerDashboard />);
+    });
+    const notice = await screen.findByRole("status", { name: "Data upgraded" });
+    expect(notice.textContent).toContain(backupPath);
+    fireEvent.click(
+      within(notice).getByRole("button", {
+        name: "Dismiss data upgrade notice",
+      }),
+    );
+    expect(screen.queryByRole("status", { name: "Data upgraded" })).toBeNull();
+    expect(fetch).toHaveBeenCalledWith("/api/data-upgrade", {
+      method: "DELETE",
+    });
+  });
+
   it("does not label empty Sync coverage or ungrounded chat as Garmin data", async () => {
     vi.stubGlobal(
       "fetch",

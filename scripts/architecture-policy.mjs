@@ -60,6 +60,8 @@ export const capabilityOwners = {
       "lib/db/connection.ts": "Opens the shared application database.",
       "lib/db/desktop-preflight.ts":
         "Checks a prospective desktop database before adoption.",
+      "lib/db/schema-upgrade.ts":
+        "Upgrades an older database in place and verifies its backup.",
       "lib/db/writer-ownership.ts":
         "Holds the OS-released database writer lock.",
       "lib/diagnostics/doctor.ts": "Probes database health during maintenance.",
@@ -124,6 +126,8 @@ export const capabilityOwners = {
       "lib/db/desktop-preflight.ts":
         "Checks the candidate database file before desktop adoption.",
       "lib/db/local-path.ts": "Resolves canonical local database paths.",
+      "lib/db/schema-upgrade.ts":
+        "Writes, verifies and publishes the backup before a schema upgrade.",
       "lib/db/writer-ownership.ts":
         "Opens and checks files for exclusive database writer ownership.",
       "lib/diagnostics/doctor.ts":

@@ -221,8 +221,8 @@ export function createLocalDataDeletion(lifecycle: LocalDataLifecycle) {
       counts: lifecycle.dataCounts(),
       detail:
         scope === "chat-profile"
-          ? "Cleared local conversations, messages, and trainer profile. semantic memory and normalized Garmin data were preserved; use Clear all memory for semantic memory."
-          : "Deleted normalized Garmin data, athlete baselines, sync runs, and checkpoints managed by the app. External garmin-mcp-auth tokens were not deleted because the app did not create or own them.",
+          ? "Cleared chats and messages, your Profile, pending weekly plan proposals and the generated memory summary. Garmin data, your Training Plan and weekly plans, and preferences you added in Memory were kept."
+          : "Deleted imported Garmin data, athlete baseline, body metrics, sync history and progress, and the generated memory summary. Your saved Garmin key, chats, Profile, plans and preferences you added in Memory were kept.",
     };
   };
 }

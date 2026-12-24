@@ -12,6 +12,7 @@ import {
   containsControlCharacters,
   validateChatCatalog,
 } from "../../src/lib/model-settings/catalog";
+import { DATABASE_MESSAGES } from "../../src/lib/db/desktop-preflight";
 
 export const SECRET_SLOTS = [
   "OPENAI_API_KEY",
@@ -45,15 +46,13 @@ export function desktopValidationFailureCode(error: unknown): string {
   const known: Record<string, string> = {
     "Select a canonical absolute local path, without aliases or expansion.":
       "canonical-path",
-    "Select an existing regular database, not an empty file or alias.":
-      "database-file",
-    "Database schema is not supported. Back up and explicitly upgrade a disposable copy using the source tools first.":
-      "database-schema",
-    "Database integrity check failed.": "database-integrity",
-    "Database compatibility structure is incomplete; repair a backed-up copy before adoption.":
-      "database-compatibility",
-    "Database conversation control is inconsistent; preserve data and use compatible recovery.":
-      "database-control",
+    [DATABASE_MESSAGES.file]: "database-file",
+    [DATABASE_MESSAGES.notCurrent]: "database-schema",
+    [DATABASE_MESSAGES.newer]: "database-newer",
+    [DATABASE_MESSAGES.unsupported]: "database-unsupported",
+    [DATABASE_MESSAGES.integrity]: "database-integrity",
+    [DATABASE_MESSAGES.structure]: "database-compatibility",
+    [DATABASE_MESSAGES.control]: "database-control",
   };
   return error instanceof Error && Object.hasOwn(known, error.message)
     ? known[error.message]!
