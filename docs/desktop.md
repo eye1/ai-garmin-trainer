@@ -130,4 +130,4 @@ npm run desktop:test:native
 
 Native tests need assembled resources. Actual ordinary smoke uses outside-checkout bundles/populated copies and affected setup/Save/restart/commit-uncertainty/saved-feature scenarios. Real keys need separate authority/operator entry; unavailable proof stays explicit. Keep inspected captures local.
 
-On failure inspect version/privacy/explicit paths, readonly integrity/schema and exact owners; rebuild bad resources/ABI on ARM64. Source diagnostics never read native settings/Keychain. Do not share credentials/private paths/raw logs. Recovery needs compatible state/backups, not browser fallback/reset/env import/automatic downgrade.
+On failure inspect version/privacy/paths, readonly integrity/schema and owners; rebuild bad resources/ABI for the affected platform. Source diagnostics do not read native settings. Do not share credentials/private paths/raw logs. Recovery needs compatible state/backups, not browser fallback/reset/env import/automatic downgrade.

@@ -139,10 +139,10 @@ Compare seven days side by side, or switch to weekly and monthly averages: sleep
 - **Sent to OpenTopoMap:** opening an activity with a route loads map tiles, so the map server sees which area you are viewing.
 - **Sent to Mapbox, only if you save your own Mapbox token:** opening an enlarged route map loads Mapbox's map library, tiles and terrain under your token, so Mapbox sees the area you are viewing and your IP address, and collects usage data under its terms. Without a token nothing is sent to Mapbox.
 - **Your API keys stay on your computer** in a settings file that only your user account can open. Like many developer tools' config files, it is not encrypted, so it is as safe as your user account and your backups. [Key storage](docs/garmin-auth.md#storage-and-privacy)
-- **Memory across chats is off by default.** When it is on, deleting a chat does not clear what the trainer already remembered; clear it in Memory. [Memory](docs/memory.md)
+- **Memory across chats is off by default.** Deleting one chat keeps saved memory. See [Memory](docs/memory.md) for what clears it.
 - **Local debug traces** can contain your chats and Garmin data. Do not share them.
 
-Run the app only for yourself on your own computer. It has no sign-in of its own, and other programs running as your user can reach it, so do not expose it to a network or through a tunnel. Chats and profile, Garmin data, plans and memory are deleted separately; read [data lifecycle](docs/source-beta-readiness.md#local-data-lifecycle) before deleting anything.
+Run the app only for yourself on your own computer. It has no sign-in, and other programs running as your user can reach it; never expose it over a network or tunnel. Check [what each action erases](docs/source-beta-readiness.md#local-data-lifecycle).
 
 ## Status and limits
 
@@ -184,7 +184,8 @@ Read the guide that owns the area you are changing:
 - [Memory](docs/memory.md), [summary protocol](docs/cross-chat-summary.md), [conversation history](docs/conversation-history.md).
 - [Training Plan](docs/training-plan.md), [KPIs](docs/weekly-kpis.md), [coaching and sources](docs/coaching-instructions-and-sources.md).
 - [UI design and copy](docs/ui-design-and-copy.md).
-- [Validation](docs/validation.md), [developer duties](docs/developer-process.md), [smoke playbook](docs/dev-bridge.md), [smoke inputs](docs/smoke-inputs.md). Find smoke commands with `npm run smoke:help -- search <terms>`.
+- [Testing](docs/testing.md), [guardrails](docs/project-guardrails.md), [validation](docs/validation.md), [developer duties](docs/developer-process.md).
+- [Smoke playbook](docs/dev-bridge.md), [smoke inputs](docs/smoke-inputs.md). Discover commands: `npm run smoke:help -- search <terms>`.
 - [Release](docs/release.md), [release notes](release-notes/releases/), [note format](release-notes/README.md), [redistribution](docs/redistribution.md), [readiness and data lifecycle](docs/source-beta-readiness.md).
 
 ## License
