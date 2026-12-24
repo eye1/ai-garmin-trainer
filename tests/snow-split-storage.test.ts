@@ -38,7 +38,7 @@ describe("snow split additive storage", () => {
     const coverage = db.prepare("select * from garmin_data_coverage").all();
     const checkpoints = db.prepare("select * from sync_checkpoint").all();
     migrateDatabase(db);
-    expect(currentSchemaVersion(db)).toBe(30);
+    expect(currentSchemaVersion(db)).toBe(31);
     expect(db.prepare("select * from activity").all()).toEqual(before);
     expect(db.prepare("select * from garmin_data_coverage").all()).toEqual(
       coverage,

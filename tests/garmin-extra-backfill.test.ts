@@ -220,8 +220,12 @@ describe("explicit extra-data backfill rehearsal", () => {
     const before = preservedState();
     expect(migrateDatabase(db)).toMatchObject({
       fromVersion: 28,
-      toVersion: 30,
-      applied: ["29:garmin_extra_data", "30:snow_run_lift_splits"],
+      toVersion: 31,
+      applied: [
+        "29:garmin_extra_data",
+        "30:snow_run_lift_splits",
+        "31:isolate_conversation_deletion",
+      ],
     });
     expect(preservedState()).toBe(before);
     const source = account();

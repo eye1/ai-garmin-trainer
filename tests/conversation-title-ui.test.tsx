@@ -11,6 +11,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { TrainerDashboard } from "../src/app/trainer-dashboard";
 import { stubNativeDialog } from "./native-dialog-stub";
 
+import { withChatChannel } from "./chat-channel-fixture";
+
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
@@ -18,15 +20,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 const date = "2026-10-26T12:00:00.000Z";
-function json(body: unknown, pending = false) {
+function json(body: unknown) {
   return new Response(JSON.stringify(body), {
-    headers: {
-      "content-type": "application/json",
-      ...(pending ? { "x-chat-title-pending": "true" } : {}),
-    },
+    headers: { "content-type": "application/json" },
   });
 }
-async function setup(stream: boolean) {
+async function setup() {
   stubNativeDialog();
   let releaseReply!: () => void;
   const responseReady = new Promise<void>((resolve) => {
@@ -75,7 +74,6 @@ async function setup(stream: boolean) {
         return json({ messages: [] });
       if (url === "/api/chat" && init?.method === "POST") {
         await responseReady;
-        if (!stream) return json({ messages: [user, assistant] }, true);
         return new Response(
           [
             { type: "start", userMessage: user },
@@ -105,7 +103,7 @@ async function setup(stream: boolean) {
       return json({ ok: true });
     },
   );
-  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("fetch", withChatChannel(fetchMock));
   const view = render(<TrainerDashboard />);
   fireEvent.click(
     screen.getByRole("button", { name: "Expand conversation selector" }),
@@ -138,31 +136,28 @@ async function advanceRefresh(ms: number) {
   await act(async () => vi.advanceTimersByTimeAsync(ms));
 }
 
-it.each([false, true])(
-  "reconciles a late title after answer completion without replacing transcript/selection (stream=%s)",
-  async (stream) => {
-    const app = await setup(stream);
-    await app.finishReply();
-    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
-    app.settle();
-    await advanceRefresh(250);
-    expect(
-      screen.getByRole("button", {
-        name: 'Conversation options for "Weekend trail plan"',
-      }),
-    ).toBeTruthy();
-    expect(screen.getByText("A useful answer.")).toBeTruthy();
-    expect(
-      window.localStorage.getItem("trainer.activeConversationId") || "default",
-    ).toBe("default");
-    const reads = app.listReads();
-    await advanceRefresh(750);
-    expect(app.listReads()).toBe(reads);
-  },
-);
+it("reconciles a late title after answer completion without replacing transcript or selection", async () => {
+  const app = await setup();
+  await app.finishReply();
+  expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+  app.settle();
+  await advanceRefresh(250);
+  expect(
+    screen.getByRole("button", {
+      name: 'Conversation options for "Weekend trail plan"',
+    }),
+  ).toBeTruthy();
+  expect(screen.getByText("A useful answer.")).toBeTruthy();
+  expect(
+    window.localStorage.getItem("trainer.activeConversationId") || "default",
+  ).toBe("default");
+  const reads = app.listReads();
+  await advanceRefresh(750);
+  expect(app.listReads()).toBe(reads);
+});
 
 it("bounds unresolved title refresh to four reads even after server shutdown", async () => {
-  const app = await setup(false);
+  const app = await setup();
   await app.finishReply();
   const reads = app.listReads();
   for (const [index, delay] of [250, 750, 1500, 2500].entries()) {
@@ -177,7 +172,7 @@ it("bounds unresolved title refresh to four reads even after server shutdown", a
 });
 
 it("does not start a title refresh if the response arrives after unmount", async () => {
-  const app = await setup(false);
+  const app = await setup();
   app.view.unmount();
   await app.finishReply();
   const reads = app.listReads();
@@ -186,7 +181,7 @@ it("does not start a title refresh if the response arrives after unmount", async
 });
 
 it("stops pending title refresh after unmount", async () => {
-  const app = await setup(false);
+  const app = await setup();
   await app.finishReply();
   const reads = app.listReads();
   app.view.unmount();

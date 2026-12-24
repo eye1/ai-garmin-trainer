@@ -325,7 +325,14 @@ export function useChatFeature({
     function schedule() {
       if (!mountedRef.current || titleRefreshRef.current || !pending.size)
         return;
-      titleRefreshRef.current = setTimeout(() => runInBackground(poll()), 1250);
+      let remaining = 1;
+      for (const count of pending.values())
+        remaining = Math.max(remaining, count);
+      const delays = [250, 750, 1500, 2500];
+      titleRefreshRef.current = setTimeout(
+        () => runInBackground(poll()),
+        delays[4 - remaining],
+      );
     }
     async function poll() {
       const checked = [...pending];
