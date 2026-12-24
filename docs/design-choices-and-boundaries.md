@@ -6,7 +6,7 @@ The model reasons; SQL retrieves bounded local facts; math transforms them; appl
 
 ### Local-first and private by default
 
-[Desktop](desktop.md) owns the supported macOS ARM64, private single-user loopback product and original-preserving adoption. Private plaintext permissions are not encryption or protection from same-user/privileged processes/backups. [Garmin connection](garmin-auth.md) owns native key handling without email/password/MFA; [runtime](local-runtime.md) owns provider selection. Secrets, auth/session rows, raw FIT, paths, connector handles and env values never enter trainer context. Native Settings may expose editable non-secret configuration, never saved secrets.
+[Desktop](desktop.md) owns supported platforms, private loopback operation and original-preserving adoption. Private plaintext permissions are not encryption or protection from same-user/privileged processes/backups. [Garmin connection](garmin-auth.md) owns native key handling without email/password/MFA; [runtime](local-runtime.md) owns provider selection. Secrets, auth/session rows, raw FIT, paths, connector handles and env values never enter trainer context. Native Settings may expose editable non-secret configuration, never saved secrets.
 
 Hosted/LAN/multi-user operation, non-loopback Ollama, Garmin write-back and production operations are outside the local MVP. Browser support is retired; legacy connector paths are inert compatibility state, not account switching.
 

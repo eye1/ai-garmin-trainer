@@ -12,7 +12,7 @@ Part of [architecture](../architecture.md). This page owns component boundaries,
 
 ## Weekly plans and reviews
 
-`weekly/{contracts,calendar}` owns civil Monday/timezone/DST identity; `weekly/application` owns bounded documents and guarded synchronous saves. Composition lazily binds SQLite/clock/IDs. Weekly artifacts/proposals count for upgrade backup detection and survive chat/Profile/Garmin deletion.
+`weekly/{contracts,calendar}` owns civil Monday/timezone/DST identity; `weekly/application` owns bounded documents and guarded synchronous saves. Composition lazily binds SQLite/clock/IDs. Weekly artifacts/proposals count for upgrade backup detection. [Bulk deletion](analytics-and-local-data.md#local-data-application-and-adapters) keeps saved plans but chat/Profile clearing removes legacy proposals.
 
 Tools require complete prior-visible evidence from foreground preload or explicit prior-pass reads, plus current-turn/calendar/content/privacy/full-snapshot checks. [Chat preparation](ai-and-chat.md#chat-execution-and-delivery) owns preload bounds and invalidation. General Plan and weekly mutations have separate one-attempt outcomes; focused KPI and narrative changes share the weekly transaction/attempt, including uncertainty. Review/next-plan may commit atomically. Disclose prior successful effects after later failure; never replay legacy proposals. Debug/grounding carry metadata, not document bodies. [Coaching](../coaching-instructions-and-sources.md#weekly-planning-and-review) owns no-save intent, without a consent classifier or injection-proof guarantee.
 

@@ -30,8 +30,9 @@ Pure policies own nullish merging, clock freshness, Garmin/stream timing, paging
 
 `db/local-data-lifecycle` owns atomic bulk deletion, with counts read after commit:
 
-- Chat/Profile clears messages, conversations and Profile, preserving semantic memory.
-- Garmin clears raw archive/additional evidence/coverage, then its existing table list in order. It does not additionally clear `activity_hr_zone_time`, `activity_detail_attempt`, memory, plans, app metadata, auth or files. These are compatibility exclusions, not cleanup opportunities.
+- **Clear chats and Profile** deletes messages, conversations, Profile and pending weekly proposals; it keeps Garmin data.
+- **Delete imported Garmin data** clears the raw archive, additional evidence and coverage, then the remaining tables in order. It keeps chats, Profile, `activity_hr_zone_time` and `activity_detail_attempt`.
+- Both erase the generated memory summary but keep authored Memory preferences, legacy semantic memory, saved plans, app metadata, auth and files.
 
 Later failure rolls back all statements; no retry or widened count transaction. [Persistence](server-and-persistence.md#persistence-owners) separately owns single-conversation deletion.
 

@@ -182,7 +182,7 @@ Three fictional strength/gravel/hiking summaries with exact selection and wide/n
 
 `npm run smoke:weekly-kpis -- --scratch "$scratch" --bundle "$bundle"`
 
-Actual two-week Refresh/persistence plus fixed score/gap/layout proof. `--automatic-points` adds declared-rule evidence; `--refresh-only` is a smaller release-risk scope, not full presentation. `--comparison` instead runs the read-only historical comparison with wide/narrow captures, Clear, period changes and restart. `--storage-error` instead verifies a malformed Weekly document in an owned synthetic database: the safe error is visible, malformed bytes are unchanged, and the masked image reveals only the exact authored error. [KPI contract](smoke/features.md#finite-authored-weekly-kpis).
+For scoring-only changes (points, totals, precedence), add `--automatic-points --refresh-only` for focused Refresh and restart proof, not the full score/gap/layout gallery. If historical comparison changes, run `--comparison` separately for read-only wide/narrow, Clear, period and restart proof. `--storage-error` instead checks the masked authored error and unchanged malformed Weekly bytes in an owned synthetic database. [KPI contract](smoke/features.md#finite-authored-weekly-kpis).
 
 ## weekly-kpi-chat — Ordinary authored KPI tool/chat wiring
 

@@ -72,7 +72,7 @@ Masks admit exact authored grids/notes/captions/periods, bounded 54 civil weeks+
 
 ### Actual two-week Refresh
 
-One visible enabled Refresh requires latest-plan recipes; no arbitrary week/no retry. Actual measurements must become current 2 sessions/150min, previous 1 session/108min while reviewed KPI bytes stay identical. Capture refreshed Progress top/middle/grid wide/narrow (`--automatic-points` adds a narrow grid image scrolled to the Total row), then restart/preserve both measurements and reviews. `--refresh-only` selects these images/Refresh/restart and explicitly omits historical/period proof. Final-DMG transport is [separate](ownership.md#final-dmg-payload-handoff).
+For scoring-only work, use the [focused run](../smoke-commands.md#weekly-kpis--ordinary-authored-planprogress-presentation-and-refresh); it omits historical/period proof. One enabled Refresh needs latest-plan recipes, no arbitrary week or retry. Verify current 2 sessions/150min and previous 1 session/108min with unchanged reviewed KPI bytes. Capture Progress top/middle/grid wide/narrow (`--automatic-points` adds the narrow Total row), then verify persistence after restart. [Final-DMG transport](ownership.md#final-dmg-payload-handoff) is separate.
 
 ### Read-only historical comparison
 
