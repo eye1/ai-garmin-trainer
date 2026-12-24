@@ -2,6 +2,7 @@ import type { SummaryInspection } from "./memory-inspection";
 import type { DensifyReview } from "@/lib/memory/summary-densify";
 import { CHATGPT_PLAN_USAGE_LIMIT } from "@/lib/ai/provider-errors";
 import { safeFailureDiagnostic } from "@/lib/diagnostics/provider-failure";
+import { providerFailureMeaning } from "@/lib/diagnostics/provider-failure-rules";
 
 export function memoryStatus(memory: SummaryInspection) {
   if (!memory.enabled)
@@ -21,8 +22,8 @@ export function memoryStatus(memory: SummaryInspection) {
     canRetrySummary(memory)
   ) {
     if (
-      memory.providerFailure?.category ===
-      "subscription_sharing_usage_limit_exceeded"
+      providerFailureMeaning(memory.providerFailure ?? undefined).kind ===
+      "plan_limit"
     )
       return `Memory updates are paused. ${CHATGPT_PLAN_USAGE_LIMIT} Retry summary processing when ready.`;
     return "Memory updates are paused after a provider failure. Retry summary processing when ready.";

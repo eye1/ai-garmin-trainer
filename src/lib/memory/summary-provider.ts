@@ -2,10 +2,7 @@ import { generateText, NoObjectGeneratedError, Output } from "ai";
 import { z } from "zod";
 import { selectedModel } from "../ai/providers";
 import { chatgptText } from "../ai/chatgpt-generation";
-import {
-  densifyProviderFailureDiagnostic,
-  providerFailureDiagnostic,
-} from "../ai/provider-errors";
+import { providerFailureDiagnostic } from "../ai/provider-errors";
 import { getOptionalEnv, type AppEnv } from "../env";
 import {
   summaryConfiguration,
@@ -92,10 +89,8 @@ export function createSummaryGeneration(
       : undefined;
   return {
     failure: (error) =>
-      purpose === "densify"
-        ? NoObjectGeneratedError.isInstance(error)
-          ? { category: "response_decoding_failed", stage: "sdk_decode" }
-          : densifyProviderFailureDiagnostic(selected.entry.provider, error)
+      purpose === "densify" && NoObjectGeneratedError.isInstance(error)
+        ? { category: "response_decoding_failed", stage: "sdk_decode" }
         : providerFailureDiagnostic(selected.entry.provider, error),
     async generate(system, prompt, signal, format = "replacement") {
       const schema =

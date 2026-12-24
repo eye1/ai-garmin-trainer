@@ -1,5 +1,6 @@
 import type { ProviderFailureDiagnostic } from "../ai/debug-types";
 import { safeFailureDiagnostic } from "../diagnostics/provider-failure";
+import { providerFailureMeaning } from "../diagnostics/provider-failure-rules";
 import type { SummaryGeneration } from "./summary-application";
 import { CHATGPT_PLAN_USAGE_LIMIT } from "../ai/provider-errors";
 import { LocalFailure, noteLocalFailure } from "../diagnostics/local-failure";
@@ -55,42 +56,38 @@ const DENSIFY_SYSTEM = `Curate the complete saved generated summary for useful d
 const DENSIFY_DEADLINE_MS = 60_000;
 
 function providerFailureDetail(failure: ProviderFailureDiagnostic): string {
-  const { category, stage, status } = failure;
-  if (category === "subscription_sharing_usage_limit_exceeded")
-    return `${CHATGPT_PLAN_USAGE_LIMIT} Wait and try again, or choose another model for this run.`;
+  const { kind } = providerFailureMeaning(failure);
+  const { status } = failure;
   const http = status !== undefined && status >= 400 ? ` (HTTP ${status})` : "";
-  if (category === "model_not_found")
-    return `The selected model is not available on this connection${http}. Choose another model for this run.`;
-  if (category === "insufficient_quota")
-    return `The provider's API quota is exhausted${http}. Check billing or choose another model for this run.`;
-  if (category === "deadline_exceeded" || status === 408)
-    return `The provider request timed out${http}. Try again when ready.`;
-  if (
-    status === 401 ||
-    stage === "native_credential" ||
-    category === "connection_unavailable"
-  )
-    return `The selected connection could not sign in${http}. Renew your sign-in or check your API key in Settings.`;
-  if (
-    category === "connection_invalidated" ||
-    category === "admission_invalidated"
-  )
-    return "The connection changed during Densify. Refresh and check your connection before trying again.";
-  if (
-    category === "provider_transport_failed" ||
-    category === "request_interrupted" ||
-    category === "stream_interrupted"
-  )
-    return `The connection to the provider was interrupted${http}. Check your connection and try again.`;
-  if (status === 403)
-    return `The provider denied access${http}. Check your connection and model access in Settings.`;
-  if (status === 429 || category === "rate_limit_exceeded")
-    return `The provider is limiting requests${http}. Wait and try again, or choose another model for this run.`;
-  if (status !== undefined && status >= 500)
-    return `The provider could not complete the request${http}. Try again later.`;
-  if (status !== undefined && status >= 400)
-    return `The provider rejected the request${http}. Check whether the model is available on your connection or choose another model for this run.`;
-  return "The provider did not return a usable summary. Try again or choose another model for this run.";
+  switch (kind) {
+    case "plan_limit":
+      return `${CHATGPT_PLAN_USAGE_LIMIT} Wait and try again, or choose another model for this run.`;
+    case "model_unavailable":
+      return `The selected model is not available on this connection${http}. Choose another model for this run.`;
+    case "quota":
+      return `The provider's API quota is exhausted${http}. Check billing or choose another model for this run.`;
+    case "credits":
+      return `The provider's API credits or balance are exhausted${http}. Check provider billing.`;
+    case "timeout":
+      return `The provider request timed out${http}. Try again when ready.`;
+    case "sign_in":
+      return `The selected connection could not sign in${http}. Renew your sign-in or check your API key in Settings.`;
+    case "connection_changed":
+      return "The connection changed during Densify. Refresh and check your connection before trying again.";
+    case "interrupted":
+      return `The connection to the provider was interrupted${http}. Check your connection and try again.`;
+    case "denied":
+      return `The provider denied access${http}. Check your connection and model access in Settings.`;
+    case "rate_limit":
+      return `The provider is limiting requests${http}. Wait and try again, or choose another model for this run.`;
+    case "service":
+      return `The provider could not complete the request${http}. Try again later.`;
+    case "rejected":
+    case "other_http_error":
+      return `The provider rejected the request${http}. Check whether the model is available on your connection or choose another model for this run.`;
+    case "unrecognized":
+      return "The provider did not return a usable summary. Try again or choose another model for this run.";
+  }
 }
 
 function localFailureDetail(error: unknown): string {

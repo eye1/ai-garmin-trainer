@@ -1,4 +1,5 @@
 import { safeFailureDiagnostic } from "../diagnostics/provider-failure";
+import { providerFailureMeaning } from "../diagnostics/provider-failure-rules";
 export {
   safeFailureDiagnostic,
   safeFailureCategory,
@@ -26,11 +27,7 @@ const providerTypes = new Set([
   "context_length_exceeded",
 ]);
 
-function boundedStatus(error: unknown): {
-  status?: number;
-  errorType?: string;
-  explicitSummaryCategory?: "model_not_found" | "insufficient_quota";
-} {
+function sdkFailure(error: unknown) {
   let current = error;
   for (let depth = 0; depth < 3; depth += 1) {
     if (!current || typeof current !== "object") break;
@@ -51,54 +48,50 @@ function boundedStatus(error: unknown): {
         (value): value is string =>
           typeof value === "string" && providerTypes.has(value),
       );
-      const explicitSummaryCategory = fields.find(
-        (value) =>
-          value === "model_not_found" || value === "insufficient_quota",
-      );
-      return { status, errorType, explicitSummaryCategory };
+      const category =
+        fields.find(
+          (value) =>
+            value === "model_not_found" || value === "insufficient_quota",
+        ) ??
+        fields.find(
+          (value) =>
+            value === "billing_error" || value === "credit_balance_error",
+        ) ??
+        `http_${status}`;
+      return { status, errorType, category };
     }
     current = candidate.lastError;
   }
-  return {};
+  return undefined;
 }
 
-function closedProviderFailure(provider: string | undefined, error: unknown) {
-  if (error instanceof ProviderRequestFailure) return error.failure;
+function readProviderFailure(provider: string | undefined, error: unknown) {
   if (provider === "chatgpt" && error && typeof error === "object") {
-    const failure = safeFailureDiagnostic(
+    const diagnostic = safeFailureDiagnostic(
       (error as { failure?: unknown }).failure,
     );
-    if (failure) return failure;
+    if (diagnostic) return { diagnostic };
   }
-  const { status } = boundedStatus(error);
-  return status === undefined
-    ? undefined
-    : safeFailureDiagnostic({
-        category: `http_${status}`,
+  const sdk = sdkFailure(error);
+  return {
+    diagnostic:
+      sdk &&
+      safeFailureDiagnostic({
+        category: sdk.category,
         stage: "upstream_request",
-        status,
-      });
+        status: sdk.status,
+      }),
+    errorType: sdk?.errorType,
+  };
 }
 
 export function providerFailureDiagnostic(
   provider: string | undefined,
   error: unknown,
 ) {
-  const failure = closedProviderFailure(provider, error);
-  return failure?.category === "model_not_found"
-    ? { ...failure, category: "request_failed" }
-    : failure;
-}
-
-export function densifyProviderFailureDiagnostic(
-  provider: string,
-  error: unknown,
-) {
-  const failure = closedProviderFailure(provider, error);
-  const { explicitSummaryCategory } = boundedStatus(error);
-  return failure && explicitSummaryCategory
-    ? { ...failure, category: explicitSummaryCategory }
-    : failure;
+  return error instanceof ProviderRequestFailure
+    ? error.failure
+    : readProviderFailure(provider, error).diagnostic;
 }
 
 function providerLabel(provider: string | undefined) {
@@ -133,9 +126,9 @@ export function providerFailureMessage(
 ): string {
   if (error instanceof ProviderRequestFailure) return error.message;
   const label = providerLabel(provider);
-  const { status, errorType } = boundedStatus(error);
-  const diagnostic = providerFailureDiagnostic(provider, error);
-  if (diagnostic?.category === "subscription_sharing_usage_limit_exceeded")
+  const { diagnostic, errorType } = readProviderFailure(provider, error);
+  const { chatKind } = providerFailureMeaning(diagnostic, errorType);
+  if (chatKind === "plan_limit")
     return `${CHATGPT_PLAN_USAGE_LIMIT} Wait and try again, or choose another model. No alternate model was selected.`;
   const errorClass =
     error instanceof TypeError
@@ -145,30 +138,36 @@ export function providerFailureMessage(
         : error instanceof Error
           ? "Error"
           : "NonErrorThrown";
-  const http = status ?? diagnostic?.status;
+  const http = diagnostic?.status;
+  const advice: Partial<Record<typeof chatKind, string>> = {
+    quota: "API quota exhausted. Check provider billing.",
+    credits: "API credits or balance exhausted. Check provider billing.",
+    sign_in: "could not sign in. Renew your sign-in in Settings.",
+    http_credentials:
+      "authentication/permission failed. Check the selected connection in Settings.",
+    model_unavailable:
+      "model is not available on this connection. Choose another model.",
+    timeout: "request timed out. Try again when ready.",
+    interrupted:
+      "connection to the provider was interrupted. Check your connection and try again.",
+    rate_limit: "rate limit reached. Retry later.",
+    rejected:
+      "rejected the model or chat/tool request. Check model and tool support.",
+    service: "service could not complete the request.",
+  };
+  const knownAdvice = advice[chatKind];
+  const cause =
+    knownAdvice ??
+    (error instanceof Error && error.message === "provider_timeout"
+      ? "request deadline expired."
+      : "request did not return a usable response.");
   const context = [
-    http && `HTTP ${http}`,
+    http !== undefined && (http >= 400 || !knownAdvice) && `HTTP ${http}`,
     diagnostic?.stage.replaceAll("_", " "),
     errorType ?? diagnostic?.category,
     !diagnostic ? errorClass : undefined,
   ]
     .filter(Boolean)
     .join(" · ");
-  const cause =
-    http === 402 ||
-    (http === 400 &&
-      (errorType === "billing_error" || errorType === "credit_balance_error"))
-      ? "API credits or balance exhausted. Check provider billing."
-      : http === 401 || http === 403
-        ? "authentication/permission failed. Check the selected connection in Settings."
-        : http === 429
-          ? "rate limit reached. Retry later."
-          : http === 400 || http === 404 || http === 413 || http === 422
-            ? "rejected the model or chat/tool request. Check model and tool support."
-            : http && http >= 500
-              ? "service could not complete the request."
-              : error instanceof Error && error.message === "provider_timeout"
-                ? "request deadline expired."
-                : "request did not return a usable response.";
   return `${label} ${cause}${context ? ` (${context})` : ""} No alternate model was selected.`;
 }
