@@ -942,8 +942,13 @@ describe("same writer, staged candidate and atomic complete replacement", () => 
       } else expect(published).toBe(false);
       if (["cancel", "failure", "timestamp", "reopen"].includes(action))
         expect(storage.inspect()).toEqual(before);
-      expect(storage.status(now).unpricedAttempts).toBeGreaterThan(0);
-      expect(storage.status(now).reservedUsdToday).toBe(0);
+      expect(
+        db
+          .prepare(
+            "select reserved,reserved_usd,usage_json from summary_attempt where job_id=?",
+          )
+          .get(job.jobId),
+      ).toEqual({ reserved: 1, reserved_usd: null, usage_json: null });
       expect(db.prepare("select count(*) as n from message").get()).toEqual({
         n: action === "new-source" ? 4 : 3,
       });
@@ -1000,8 +1005,20 @@ describe("same writer, staged candidate and atomic complete replacement", () => 
     ).not.toHaveProperty("sourceId");
     expect(storage.inspect()).toEqual(before);
     expect(status()?.state).toBe("interrupted");
-    expect(storage.status(now).unpricedAttempts).toBeGreaterThan(0);
-    expect(storage.status(now).unknownReservedUsd).toBe(0);
+    const attempts = db
+      .prepare(
+        "select reserved_usd,usage_json from summary_attempt where reserved=1",
+      )
+      .all() as { reserved_usd: number | null; usage_json: string }[];
+    expect(attempts).toEqual([
+      { reserved_usd: null, usage_json: expect.any(String) },
+    ]);
+    const [attempt] = attempts;
+    expect(JSON.parse(attempt.usage_json)).toMatchObject({
+      input: null,
+      output: null,
+      cached: null,
+    });
     await engine.tick(new AbortController().signal);
     expect(generate).toHaveBeenCalledTimes(1);
   });

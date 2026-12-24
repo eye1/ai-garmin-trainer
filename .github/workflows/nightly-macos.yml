@@ -44,7 +44,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     env:
-      RUSTUP_TOOLCHAIN: 1.98.0
+      RUSTUP_TOOLCHAIN: 1.98.1
       TESTED_SOURCE: ${{ needs.change-gate.outputs.source_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -75,7 +75,7 @@ jobs:
       - name: Install locked dependencies and fixed Rust
         run: |
           npm ci --no-fund
-          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy
           rustc --version
           cargo --version
       - name: Full quality and production backend (one build)

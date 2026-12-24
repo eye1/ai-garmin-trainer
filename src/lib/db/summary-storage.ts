@@ -30,7 +30,6 @@ import {
   summaryPriceBasis,
   SUMMARY_PATCH_REJECTIONS,
   SUMMARY_DEBOUNCE_MS,
-  SUMMARY_PRICE_BASIS,
   type SummaryBatch,
   type SummarySource,
   type SummaryStatus,
@@ -264,44 +263,8 @@ function spend(now: number) {
   return {
     day,
     ...((getDatabase()
-      .prepare(
-        "select attempts,reserved_usd as usd from summary_spend where day=?",
-      )
-      .get(day) as { attempts: number; usd: number } | undefined) ?? {
-      attempts: 0,
-      usd: 0,
-    }),
-  };
-}
-
-function summaryCostObservations(day: string) {
-  return getDatabase()
-    .prepare(
-      `with counters as (
-    select reserved_usd,spend_day,price_basis,
-      case when json_valid(usage_json) then json_extract(usage_json,'$.input') end as input,
-      case when json_valid(usage_json) then json_extract(usage_json,'$.output') end as output,
-      case when json_valid(usage_json) then json_type(usage_json,'$.input') end as inputKind,
-      case when json_valid(usage_json) then json_type(usage_json,'$.output') end as outputKind
-    from summary_attempt where reserved=1
-  ), observations as (
-    select *,coalesce(inputKind='integer' and input between 0 and 9007199254740991
-      and outputKind='integer' and output between 0 and 9007199254740991,0) as known from counters
-  ) select
-    coalesce(sum(case when known and price_basis=? and spend_day=? then (input*0.1+output*0.5)/1000000 else 0 end),0) as estimatedUsdToday,
-    coalesce(sum(case when not known or price_basis is not ? then coalesce(reserved_usd,0) else 0 end),0) as unknownReservedUsd,
-    coalesce(sum(case when not known or price_basis is not ? then 1 else 0 end),0) as unpricedAttempts
-  from observations`,
-    )
-    .get(
-      SUMMARY_PRICE_BASIS,
-      day,
-      SUMMARY_PRICE_BASIS,
-      SUMMARY_PRICE_BASIS,
-    ) as {
-    estimatedUsdToday: number;
-    unknownReservedUsd: number;
-    unpricedAttempts: number;
+      .prepare("select attempts from summary_spend where day=?")
+      .get(day) as { attempts: number } | undefined) ?? { attempts: 0 }),
   };
 }
 
@@ -788,9 +751,6 @@ export const summaryStorage: SummaryStorage = {
       model: c.model,
       usedByChat: false,
       attemptsToday: budget.attempts,
-      reservedUsdToday: budget.usd,
-      ...summaryCostObservations(budget.day),
-      priceBasis: summaryPriceBasis(c.model),
     };
   },
   admit(now, jobId) {

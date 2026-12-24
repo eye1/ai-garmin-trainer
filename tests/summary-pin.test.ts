@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createTrainerGeneration } from "@/lib/ai/provider-generation";
-import { fallbackLlmDebugTrace } from "@/lib/ai/debug-trace";
+import { buildLlmDebugTrace } from "@/lib/ai/debug-trace";
 import { countedConversationFetch } from "@/lib/ai/conversation-transport";
 import { createHash } from "node:crypto";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
@@ -78,7 +78,6 @@ it("production turn includes the real unmeasured SQLite pin without compaction a
     listRecentChatMessages,
     buildSystemContext: async () => "Existing local-history context",
     selectGeneration: () => generate,
-    fallbackDebugTrace: fallbackLlmDebugTrace,
   });
   const turn = turns.prepareChatTurn("non-luna", "Why?");
   expect(readSummaryPin("non-luna")?.tokens).toBeNull();
@@ -276,10 +275,12 @@ it("serializes immutable in-flight memory then automatically adopts latest on ne
 it("Clear revokes marked debug copies but ordinary corrections preserve committed continuity", () => {
   publish(1);
   ensureConversation("debug");
-  const debugTrace = fallbackLlmDebugTrace({
+  const debugTrace = buildLlmDebugTrace({
     userRequest: "Synthetic preference",
     finalAnswer: "Synthetic memory echo",
-    reason: "synthetic",
+    providerCalls: [],
+    toolSteps: [],
+    finalAnswerSource: "provider",
   });
   const context = {
     mode: "active" as const,

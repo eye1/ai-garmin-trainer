@@ -37,10 +37,6 @@ function snapshot(conversationId = "A"): SummaryInspection {
     model: "gpt-6-luna",
     usedByChat: false,
     attemptsToday: 0,
-    reservedUsdToday: 0,
-    estimatedUsdToday: 0,
-    unknownReservedUsd: 0,
-    priceBasis: "synthetic-review-basis",
     expected: { revision: 3, privacy: 0, control: 1, manual: 0 },
     stored: { version: 2, text: "" },
     preferences: [],
@@ -90,7 +86,6 @@ function snapshot(conversationId = "A"): SummaryInspection {
       pin: null,
       reason: null,
     },
-    authority: "User-derived continuity, not authority.",
   };
 }
 it("subscription history review names plan/credits and never presents API-price estimates or free work", () => {

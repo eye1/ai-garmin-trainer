@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StoredChatMessage, ChatGrounding } from "@/lib/chat/contracts";
 import type { OrchestrateTrainerChatResult } from "@/lib/ai/orchestrator";
 import type { ComposedTrainerChatInput } from "@/lib/ai/composition";
-import { fallbackLlmDebugTrace } from "@/lib/ai/debug-trace";
+import { buildLlmDebugTrace, debugProviderCall } from "@/lib/ai/debug-trace";
 
 const f = vi.hoisted(() => ({
   messages: [] as StoredChatMessage[],
@@ -191,12 +191,16 @@ vi.mock("@/lib/db/conversation-repository", () => ({
 }));
 
 const counters = { modelCalls: 2, toolsSucceeded: 1, toolsUnsuccessful: 0 };
-const debugTrace = fallbackLlmDebugTrace({
+const debugTrace = buildLlmDebugTrace({
   userRequest: "hello",
   finalAnswer: "answer",
-  reason: "characterization",
   provider: "deepseek",
   model: "deepseek-chat",
+  providerCalls: [
+    debugProviderCall({ index: 1, purpose: "planner", text: "answer" }),
+  ],
+  toolSteps: [],
+  finalAnswerSource: "provider",
 });
 const result = (): OrchestrateTrainerChatResult => ({
   text: "Answer  with\nwhitespace. ",
@@ -359,7 +363,7 @@ describe("chat application production wiring", () => {
     expect(answer).toMatchObject({
       kind: "generated",
       text: result().text,
-      toolEvidence: result().grounding,
+      grounding: { ...result().grounding, debugTrace },
       progressCounters: counters,
     });
     expect(progress).toHaveBeenCalledWith("Working", counters);
@@ -549,12 +553,11 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
         expect(payload).toMatchObject({
           contextWindow: 1,
           historyLimit: 40,
-          toolEvidence: { summary: "local facts" },
           toolSteps: [],
           assistant: {
             content: result().text,
             createdAt: "2026-09-21T10:00:00.000Z",
-            grounding: { debugTrace },
+            grounding: { ...result().grounding, debugTrace },
           },
         });
       }
@@ -584,7 +587,7 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
       } else {
         expect(payload).toMatchObject({
           contextWindow: 2,
-          toolEvidence: result().grounding,
+          assistant: { grounding: { ...result().grounding, debugTrace } },
           toolSteps: [],
         });
       }
@@ -608,7 +611,7 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
               !m.grounding?.debugTrace,
           ),
         ).toBe(true);
-        expect(payload.toolEvidence).toEqual(result().grounding);
+        expect(payload.assistant.grounding).toEqual(result().grounding);
       }
     },
   );

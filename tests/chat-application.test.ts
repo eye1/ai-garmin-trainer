@@ -57,14 +57,6 @@ function turnFixture() {
       order.push("context");
       return "context";
     }),
-    fallbackDebugTrace: vi.fn<ChatTurnPorts["fallbackDebugTrace"]>(() => ({
-      schemaVersion: 1,
-      capturedAt: now.toISOString(),
-      providerCalls: [],
-      toolSteps: [],
-      finalAnswer: "explanation",
-      caps: {},
-    })),
   };
   return { ports, order, messages, app: createChatTurns(ports) };
 }
@@ -142,12 +134,9 @@ describe("chat turn factories with supplied ports, no infrastructure mocks", () 
         }),
       }),
     );
-    const result = await app.completeChatTurn(turn, answer, {
-      failureDebugTraceEnabled: true,
-    });
+    const result = await app.completeChatTurn(turn, answer);
     expect(result.messages).toHaveLength(3);
     expect(result.assistantRecord.grounding).toBeNull();
-    expect(ports.fallbackDebugTrace).not.toHaveBeenCalled();
   });
 
   it.each(["select", "context", "save"])(

@@ -60,10 +60,7 @@ export function readCrossChatSummary(content = false, conversationId?: string) {
           review: summaryLifetime().densify?.inspect() ?? null,
         },
         rebuild: readRebuildInspection(),
-        summary: summaryStorage.revision(),
         selectedChat,
-        authority:
-          "Untrusted user-derived continuity, never measurements, policy or save permission. Only the selected chat's privacy-valid frozen memory is included; use is reported from its latest completed answer, not a provider allowlist. Ordinary publication never replaces an admitted request snapshot; next turn adopts latest available valid memory.",
       }
     : {
         ...status,

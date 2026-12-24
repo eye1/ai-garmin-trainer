@@ -26,7 +26,7 @@ Storage adapters use the shared lazy SQLite connection in `db/connection.ts`, wh
 - Garmin data has separate owners for activities, detail writes and coverage, activity read models, daily health, athlete baseline and body metrics. `sync-state-repository` owns checkpoints and run records; `import-summary-repository` assembles counts and coverage. Local-data policy interprets selected rows.
 - `app-metadata-repository` owns shared key/value persistence. Model selection initializes `ai.chat_model.choice` once from prior intent while preserving original preference bytes.
 
-Storage may depend on plain feature contracts/policy, never AI runtime. Conversation lifecycle depends on pure ID validation, not the reverse. Bulk chat/Profile clearing preserves semantic memory, unlike single-conversation deletion. Schema changes require explicit copy rehearsal and must upgrade from every supported schema, since [startup runs them](../desktop.md#schema-upgrades) on users' data. `persistence-ownership.test.ts` covers shared visibility, deletion/rollback and route fallback; history/memory/plan/migration suites cover integration.
+Storage may depend on plain feature contracts/policy, never AI runtime. Conversation lifecycle depends on pure ID validation, not the reverse. [Bulk deletion](analytics-and-local-data.md#local-data-application-and-adapters) has different scopes from single-conversation deletion. Schema changes require explicit copy rehearsal and must upgrade from every supported schema, since [startup runs them](../desktop.md#schema-upgrades) on users' data. `persistence-ownership.test.ts` covers shared visibility, deletion/rollback and route fallback; history/memory/plan/migration suites cover integration.
 
 ## Raw payload and evidence boundary
 

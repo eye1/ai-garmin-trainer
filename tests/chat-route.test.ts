@@ -810,16 +810,17 @@ async function postChat(message: string, conversationId?: string) {
     }),
   );
   return response.json() as Promise<{
-    assistant: { content: string; grounding?: Record<string, unknown> | null };
+    assistant: {
+      content: string;
+      grounding?: {
+        tool?: string;
+        toolSteps?: Array<{ tool: string; status?: string; reason?: string }>;
+        [key: string]: unknown;
+      } | null;
+    };
     messages?: Array<{ grounding?: Record<string, unknown> | null }>;
     contextWindow: number;
     historyLimit: number;
-    toolEvidence?: {
-      tool?: string;
-      summary?: string;
-      debugTrace?: Record<string, unknown>;
-      toolSteps?: Array<{ tool: string; status?: string; reason?: string }>;
-    } | null;
     toolSteps?: Array<{ tool: string; status: string; reason?: string }>;
     llmDebugTracesEnabled?: boolean;
   }>;
@@ -939,7 +940,7 @@ describe("chat route LLM tool orchestration", () => {
       "What is my sync status and detail coverage?",
     );
 
-    expect(payload.toolEvidence?.tool).toBe("getSyncStatus");
+    expect(payload.assistant.grounding?.tool).toBe("getSyncStatus");
     expect(payload.toolSteps?.[0]).toMatchObject({
       tool: "getSyncStatus",
       status: "succeeded",
@@ -1001,7 +1002,7 @@ describe("chat route LLM tool orchestration", () => {
     const payload = await postChat("sync Garmin now");
 
     expect(runGarminSync).toHaveBeenCalledOnce();
-    expect(payload.toolEvidence?.tool).toBe("runGarminSync");
+    expect(payload.assistant.grounding?.tool).toBe("runGarminSync");
     expect(payload.assistant.content).toContain("sync complete");
   });
 
@@ -1016,7 +1017,7 @@ describe("chat route LLM tool orchestration", () => {
     expect(
       payload.toolSteps?.every((step) => step.status === "succeeded"),
     ).toBe(true);
-    expect(payload.toolEvidence?.tool).toBe("getSyncStatus");
+    expect(payload.assistant.grounding?.tool).toBe("getSyncStatus");
     expect(payload.assistant.content).toContain("local normalized store");
     expect(payload.assistant.content).not.toContain(
       "selected more than one tool",
@@ -1039,7 +1040,7 @@ describe("chat route LLM tool orchestration", () => {
     const payload = await postChat("sync my most recent data");
 
     expect(runGarminSync).toHaveBeenCalledTimes(2);
-    expect(payload.toolEvidence?.tool).toBe("runGarminSync");
+    expect(payload.assistant.grounding?.tool).toBe("runGarminSync");
     expect(payload.toolSteps?.map((step) => step.status)).toEqual([
       "succeeded",
       "succeeded",
@@ -1059,7 +1060,7 @@ describe("chat route LLM tool orchestration", () => {
       contentMarkdown: "# Aerobic base plan\n- Easy hike\n- Recovery day",
     });
     expect(savedTrainingPlan?.title).toBe("Aerobic base plan");
-    expect(payload.toolEvidence?.tool).toBe("saveTrainingPlan");
+    expect(payload.assistant.grounding?.tool).toBe("saveTrainingPlan");
     expect(payload.assistant.content).toContain("Saved your Training Plan");
   });
 
@@ -1068,7 +1069,8 @@ describe("chat route LLM tool orchestration", () => {
 
     expect(replaceTrainingPlan).not.toHaveBeenCalled();
     expect(savedTrainingPlan).toBeNull();
-    expect(payload.toolEvidence).toBeNull();
+    expect(payload.assistant.grounding?.tool).toBeUndefined();
+    expect(payload.assistant.grounding?.toolSteps ?? []).toEqual([]);
     expect(payload.assistant.content).toContain("will not save it unless");
   });
 
@@ -1080,7 +1082,9 @@ describe("chat route LLM tool orchestration", () => {
     expect(backfillActivityDetail).toHaveBeenCalledWith("123456", {
       force: true,
     });
-    expect(payload.toolEvidence?.tool).toBe("forceRefreshActivityDetail");
+    expect(payload.assistant.grounding?.tool).toBe(
+      "forceRefreshActivityDetail",
+    );
     expect(payload.assistant.content).toContain(
       "preserved previous usable detail yes",
     );
@@ -1089,7 +1093,7 @@ describe("chat route LLM tool orchestration", () => {
   it("routes explicit activity ID comparisons through read-only SQL", async () => {
     const payload = await postChat("Compare 111111 222222 333333");
 
-    expect(payload.toolEvidence?.tool).toBe("runReadOnlySql");
+    expect(payload.assistant.grounding?.tool).toBe("runReadOnlySql");
     expect(runReadOnlySql).toHaveBeenCalledWith(
       expect.objectContaining({
         resultName: "comparison_rows",
@@ -1111,7 +1115,7 @@ describe("chat route LLM tool orchestration", () => {
     );
     expect(payload.assistant.content).toContain("Source climb — Špik");
     expect(payload.assistant.content).not.toContain("Provider invented");
-    expect(payload.toolEvidence?.tool).toBe("runMathAnalysis");
+    expect(payload.assistant.grounding?.tool).toBe("runMathAnalysis");
   });
 
   it("grounds activity effort and training-load answers on normalized SQL fields", async () => {
@@ -1125,7 +1129,7 @@ describe("chat route LLM tool orchestration", () => {
         maxRows: 10,
       }),
     );
-    expect(payload.toolEvidence?.tool).toBe("runReadOnlySql");
+    expect(payload.assistant.grounding?.tool).toBe("runReadOnlySql");
     expect(payload.assistant.content).toContain("training load 126");
     expect(payload.assistant.content).toContain("58 total intensity minutes");
   });
@@ -1146,7 +1150,7 @@ describe("chat route LLM tool orchestration", () => {
     );
     expect(payload.assistant.content).toContain("snowboarding");
     expect(payload.assistant.content).not.toContain("Tool step");
-    expect(payload.toolEvidence?.tool).toBe("runMathAnalysis");
+    expect(payload.assistant.grounding?.tool).toBe("runMathAnalysis");
   });
 
   it("performs named lookup without arbitrary latest fallback", async () => {
@@ -1157,7 +1161,7 @@ describe("chat route LLM tool orchestration", () => {
     expect(verifyActivityReference).toHaveBeenCalledWith({
       suppliedName: "Triglav summit hike",
     });
-    expect(payload.toolEvidence?.tool).toBe("verifyActivityReference");
+    expect(payload.assistant.grounding?.tool).toBe("verifyActivityReference");
     expect(payload.assistant.content).toContain(
       "No matching normalized local activity was found",
     );
@@ -1182,7 +1186,8 @@ describe("chat route LLM tool orchestration", () => {
 
     expect(payload.assistant.content).toContain("I'll pull up");
     expect(generateText).toHaveBeenCalledOnce();
-    expect(payload.toolEvidence).toBeNull();
+    expect(payload.assistant.grounding?.tool).toBeUndefined();
+    expect(payload.assistant.grounding?.toolSteps ?? []).toEqual([]);
     expect(payload.toolSteps).toEqual([]);
     expect(messages.at(-1)?.content).toBe(payload.assistant.content);
   });
@@ -1241,19 +1246,21 @@ describe("chat route LLM tool orchestration", () => {
     expect(generateText).toHaveBeenCalledOnce();
     expect(payload.assistant.content).not.toContain("model returned a plan");
     expect(payload.assistant.content).not.toContain("safe local-data tool");
-    expect(payload.toolEvidence).toBeNull();
+    expect(payload.assistant.grounding?.tool).toBeUndefined();
+    expect(payload.assistant.grounding?.toolSteps ?? []).toEqual([]);
     expect(payload.toolSteps).toEqual([]);
     expect(messages.at(-1)?.content).toBe(payload.assistant.content);
   });
 
   it("supports latest analysis only when the planner writes a bounded SQL query", async () => {
     const latest = await postChat("Tell me about my latest activity");
-    expect(latest.toolEvidence?.tool).toBe("runReadOnlySql");
+    expect(latest.assistant.grounding?.tool).toBe("runReadOnlySql");
     expect(latest.assistant.content).toContain("latest-999");
 
     messages = [];
     const generic = await postChat("I never did this activity");
-    expect(generic.toolEvidence).toBeNull();
+    expect(generic.assistant.grounding?.tool).toBeUndefined();
+    expect(generic.assistant.grounding?.toolSteps ?? []).toEqual([]);
     expect(generic.assistant.content).toBe("model response");
   });
 
@@ -1404,7 +1411,8 @@ describe("chat route LLM tool orchestration", () => {
     expect(describeGarminDatabase).not.toHaveBeenCalled();
     expect(runReadOnlySql).not.toHaveBeenCalled();
     expect(payload.toolSteps).toEqual([]);
-    expect(payload.toolEvidence).toBeNull();
+    expect(payload.assistant.grounding?.tool).toBeUndefined();
+    expect(payload.assistant.grounding?.toolSteps ?? []).toEqual([]);
     expect(payload.assistant.content).toContain(
       "model selected multiple tools",
     );

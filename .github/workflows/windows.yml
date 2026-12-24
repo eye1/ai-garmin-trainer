@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  RUSTUP_TOOLCHAIN: 1.98.0
+  RUSTUP_TOOLCHAIN: 1.98.1
   TESTED_SOURCE: ${{ github.sha }}
   CI: "true"
   NEXT_TELEMETRY_DISABLED: "1"
@@ -65,7 +65,7 @@ jobs:
           "Source: $env:TESTED_SOURCE; run: $env:GITHUB_RUN_ID; image: $env:ImageOS $env:ImageVersion"
           "OS: $($os.Caption) $($os.Version) build $($os.BuildNumber) $env:PROCESSOR_ARCHITECTURE (Windows Server 2025 x64 host)"
           node --version; python --version
-          rustup toolchain install 1.98.0 --profile minimal
+          rustup toolchain install 1.98.1 --profile minimal
           rustc -vV; cargo --version
           & "$env:ProgramFiles\7-Zip\7z.exe" | Select-Object -First 2
           $webview = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue

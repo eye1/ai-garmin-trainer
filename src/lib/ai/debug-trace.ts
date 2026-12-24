@@ -291,28 +291,3 @@ export function buildLlmDebugTrace(input: {
     ...(truncated ? { truncated: true } : {}),
   };
 }
-
-export function fallbackLlmDebugTrace(input: {
-  provider?: string;
-  model?: string | null;
-  userRequest: string;
-  finalAnswer: string;
-  toolSteps?: DebuggableToolStep[];
-  reason: string;
-}): LlmDebugTrace {
-  return buildLlmDebugTrace({
-    provider: input.provider,
-    model: input.model,
-    userRequest: input.userRequest,
-    providerCalls: [
-      debugProviderCall({
-        index: 1,
-        purpose: "failure_fallback",
-        text: input.reason,
-      }),
-    ],
-    toolSteps: input.toolSteps ?? [],
-    finalAnswer: input.finalAnswer,
-    finalAnswerSource: "deterministic_fallback",
-  });
-}

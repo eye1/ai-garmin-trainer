@@ -83,7 +83,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 45
     env:
-      RUSTUP_TOOLCHAIN: 1.98.0
+      RUSTUP_TOOLCHAIN: 1.98.1
     outputs:
       started: ${{ steps.start.outputs.utc }}
       finished: ${{ steps.finish.outputs.utc }}
@@ -110,12 +110,12 @@ jobs:
           python-version: "3.12"
       - name: Install pinned Rust toolchain
         run: |
-          rustup toolchain install 1.98.0 --profile minimal
+          rustup toolchain install 1.98.1 --profile minimal
           if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain install failed' }
           rustc -vV; cargo --version
       - name: Install pinned Clippy component
         if: ${{ inputs.lint_rust }}
-        run: rustup component add clippy --toolchain 1.98.0
+        run: rustup component add clippy --toolchain 1.98.1
       - name: Restore third-party Rust dependencies only
         id: rust-cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0

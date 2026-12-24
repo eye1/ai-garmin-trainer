@@ -31,7 +31,6 @@ export type SummaryInspection = Omit<SummaryStatus, "usedByChat"> & {
     pin: SummaryPin | null;
     reason: string | null;
   } | null;
-  authority: string;
 };
 
 export function validRebuildInspection(
@@ -107,16 +106,6 @@ export function decodeMemoryInspection(body: unknown): SummaryInspection {
         typeof preference.id !== "string" ||
         typeof preference.text !== "string",
     ) ||
-    ![
-      result.reservedUsdToday,
-      result.estimatedUsdToday,
-      result.unknownReservedUsd,
-    ].every(
-      (value) =>
-        typeof value === "number" && Number.isFinite(value) && value >= 0,
-    ) ||
-    typeof result.priceBasis !== "string" ||
-    !result.priceBasis ||
     (result.rebuild !== undefined && !validRebuildInspection(result.rebuild))
   )
     throw new Error("Unsupported memory inspection");

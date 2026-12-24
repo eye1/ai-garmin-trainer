@@ -1,6 +1,6 @@
 # Source-beta readiness foundation
 
-The supported product is the advanced-user local **macOS ARM64 Tauri app**, from source or [published binaries](../../../releases). [Windows 11 x64](windows.md) is supported with an unsigned per-user installer. Availability is not clean-machine certification, a beta invitation or commercial multi-user support.
+The local Tauri app supports **macOS ARM64 and Windows 11 x64**. See [build from source](../README.md#build-from-source) or [releases](../../../releases), including an unsigned [Windows installer](windows.md). Availability is not clean-machine certification, a beta invitation or commercial multi-user support.
 
 ## Supported boundary
 

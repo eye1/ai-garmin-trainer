@@ -61,7 +61,7 @@ it("keeps existing compaction liabilities without attempt/spending admission cap
   ).toEqual({ day: "2099-01-01", attempts: 25, reserved_usd: 0.1 });
 });
 
-it("represents unpriced selected-model summary attempts separately from preserved USD reservations", () => {
+it("records unpriced selected-model usage without changing legacy USD reservations", () => {
   const raw = encodeSummarySelection({
     id: "entry_local",
     provider: "ollama",
@@ -69,6 +69,9 @@ it("represents unpriced selected-model summary attempts separately from preserve
   });
   const now = Date.now();
   summaryStorage.configure(true, raw, 6000);
+  db.prepare(
+    "insert into summary_attempt(job_id,started_at,outcome,reserved,source_ids_json,upper_event,prior_revision,privacy_generation,control_generation,reserved_usd,price_basis) values('old',1,'interrupted',1,'[]',0,0,0,0,0.01,'legacy-flat-reservation')",
+  ).run();
   const turn = conversationHistory.admit(
     "authored",
     "Short weekdays chosen for time.",
@@ -82,19 +85,26 @@ it("represents unpriced selected-model summary attempts separately from preserve
   expect(summaryStorage.reserve(batch, now + 2001)).toBe(true);
   summaryStorage.usage(batch, { input: 10, output: 5, cached: null });
   summaryStorage.fail(batch, "summary_invalid_output", now + 2001);
-  db.prepare(
-    "insert into summary_attempt(job_id,started_at,outcome,reserved,source_ids_json,upper_event,prior_revision,privacy_generation,control_generation,reserved_usd,price_basis) values('old',1,'interrupted',1,'[]',0,0,0,0,0.01,'legacy-flat-reservation')",
-  ).run();
-  expect(summaryStorage.status(now)).toMatchObject({
-    reservedUsdToday: 0,
-    estimatedUsdToday: 0,
-    unknownReservedUsd: 0.01,
-    unpricedAttempts: 2,
-    priceBasis: "unknown-price/no-reservation",
-  });
   expect(
     db
-      .prepare("select reserved_usd from summary_attempt where job_id='new'")
-      .get(),
-  ).toEqual({ reserved_usd: null });
+      .prepare(
+        "select job_id,reserved,reserved_usd,price_basis,usage_json from summary_attempt order by job_id",
+      )
+      .all(),
+  ).toEqual([
+    {
+      job_id: "new",
+      reserved: 1,
+      reserved_usd: null,
+      price_basis: "unknown-price/no-reservation",
+      usage_json: JSON.stringify({ input: 10, output: 5, cached: null }),
+    },
+    {
+      job_id: "old",
+      reserved: 1,
+      reserved_usd: 0.01,
+      price_basis: "legacy-flat-reservation",
+      usage_json: null,
+    },
+  ]);
 });

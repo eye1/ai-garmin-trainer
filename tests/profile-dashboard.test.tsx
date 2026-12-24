@@ -5294,10 +5294,6 @@ describe("TrainerDashboard memory and new chat", () => {
       model: "gpt-6-luna",
       usedByChat: false,
       attemptsToday: 0,
-      reservedUsdToday: 0,
-      estimatedUsdToday: 0,
-      unknownReservedUsd: 0,
-      priceBasis: "synthetic-review-basis",
       expected: { revision: 3, privacy: 0, control: 1, manual: 0 },
       stored: {
         version: 2,
@@ -5307,7 +5303,6 @@ describe("TrainerDashboard memory and new chat", () => {
         { id: "authored-note", text: "Keep explanations concise." },
       ],
       selectedChat: null,
-      authority: "Untrusted user-derived continuity.",
     };
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);

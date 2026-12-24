@@ -306,9 +306,18 @@ it("production summary maintenance and optional Densify use the independent plan
   expect(summaryStorage.read().text).toBe(
     "Prefers short weekday recovery sessions.",
   );
-  expect(summaryStorage.status(Date.now()).priceBasis).toBe(
-    "chatgpt-plan-or-credits/observed-tokens-not-api-money",
-  );
+  expect(
+    db
+      .prepare(
+        "select reserved_usd,price_basis from summary_attempt where reserved=1",
+      )
+      .all(),
+  ).toEqual([
+    {
+      reserved_usd: null,
+      price_basis: "chatgpt-plan-or-credits/observed-tokens-not-api-money",
+    },
+  ]);
   const result = await executeSummaryCommand({
     action: "densify-request",
     version: 2,

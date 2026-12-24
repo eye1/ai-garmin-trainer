@@ -29,7 +29,7 @@ Only saved generated text/target is sent, not history/preferences. Saved text st
 - Turn Off/On: retain content but stop use/admission; Enable needs active native config and does not import Off history.
 - Manage → Clear saved memory: remove summary/preferences/pins and record cutoff including incomplete turns. Originals/other stores remain; future turns may learn again.
 
-No generated cards/IDs/per-fact Forget promise. **Deleting chats/messages does not clear saved memory** and may leave deleted-source influence. Clear is removal. Deleted originals cannot be re-exported/replayed; affected pending work refuses. Other source edits may invalidate the whole generated summary; earlier-history coverage-loss warning persists until Clear/completed reviewed update, not new-only learning/manual editing. [Privacy](cross-chat-summary.md#stable-pin-inspection-controls-and-privacy) owns exact scopes.
+Deleting one chat or message keeps saved memory and may leave its influence. **Clear chats and Profile** and **Delete imported Garmin data** erase the generated summary but keep preferences you added in Memory. There is no per-fact Forget control. See [privacy and invalidation](cross-chat-summary.md#stable-pin-inspection-controls-and-privacy) for pending work, source edits and the coverage-loss warning.
 
 ### Progress and normal learning
 

@@ -1,6 +1,6 @@
 # Architecture
 
-The supported product is a macOS ARM64 Tauri app with a private single-user loopback Next.js/Node backend, not a standalone browser app or hosted service. The model reasons; SQL retrieves bounded facts; pure math transforms them. UI composition owns neither coaching, persistence nor credentials. [Design choices](design-choices-and-boundaries.md) explains this division; [guardrails](project-guardrails.md) defines enforcement and its limits.
+The Tauri app runs on macOS ARM64 and Windows 11 x64 with a private, single-user loopback Next.js/Node backend. No browser-only or hosted mode. The model reasons; SQL retrieves bounded facts; pure math transforms them. UI composition owns neither coaching, persistence nor credentials. [Design choices](design-choices-and-boundaries.md) explains this division; [guardrails](project-guardrails.md) defines enforcement and its limits.
 
 ## Desktop runtime boundary
 

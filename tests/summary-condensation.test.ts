@@ -189,8 +189,7 @@ it("does not replay a failed/unknown effect", async () => {
   now += 600000;
   await worker.tick(new AbortController().signal);
   expect(generate).toHaveBeenCalledTimes(1);
-  expect(attempts()[0].usage_json).toBeNull();
-  expect(storage.status(now).unpricedAttempts).toBe(1);
+  expect(attempts()).toMatchObject([{ reserved: 1, usage_json: null }]);
   expect(storage.inspect().text).toBe("Previous valid publication.");
 });
 it.each(["abort", "configuration", "manual", "source", "lease"])(
@@ -248,9 +247,9 @@ it("preserves unknown effect accounting after cancel and rejects its late result
   expect(attempts()).toHaveLength(1);
   expect(attempts()[0]).toMatchObject({
     outcome: "summary_interrupted",
+    reserved: 1,
     usage_json: null,
   });
-  expect(storage.status(now).unpricedAttempts).toBe(1);
 });
 it("refuses obsolete live secondary reservation even with historical size-only rejection data", () => {
   source();

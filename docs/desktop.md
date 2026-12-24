@@ -14,7 +14,7 @@ open 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Outbeat.app'
 
 Bundle runs outside checkout. `desktop:dev` rebuilds production resources and opens native development host, not HMR/browser server. Rebuild changes; quit/reopen startup-only settings. Native startup and Settings HTML work without the backend. Maintenance CLIs neither serve nor configure desktop.
 
-Build uses `--no-sign --no-binary-patching`; never disable Gatekeeper/sign/install to bypass errors. Build with the pinned rustup 1.98.0 toolchain ([setup](validation.md#local-tool-setup)); Homebrew rustc fails to load proc-macros (E0463) at Tauri's macOS deployment target. [Nightly](validation.md#change-gated-native-nightly) reuses one production backend build with assembler-only `desktop:assemble`; this is not release packaging/ordinary smoke. Assemble-only requires same inputs; `desktop:resources` builds and assembles.
+Build uses `--no-sign --no-binary-patching`; never disable Gatekeeper/sign/install to bypass errors. Build with the pinned rustup 1.98.1 toolchain ([setup](validation.md#local-tool-setup)); Homebrew rustc fails to load proc-macros (E0463) at Tauri's macOS deployment target. [Nightly](validation.md#change-gated-native-nightly) reuses one production backend build with assembler-only `desktop:assemble`; this is not release packaging/ordinary smoke. Assemble-only requires same inputs; `desktop:resources` builds and assembles.
 
 ### Reproducible resources
 
@@ -139,4 +139,4 @@ npm run desktop:test:native
 
 Native tests need assembled resources. Actual ordinary smoke uses outside-checkout bundles/populated copies and affected setup/Save/restart/commit-uncertainty/saved-feature scenarios. Real keys need separate authority/operator entry; unavailable proof stays explicit. Keep inspected captures local.
 
-On failure inspect version/privacy/explicit paths, readonly integrity/schema and exact owners; rebuild bad resources/ABI on ARM64. Source diagnostics never read native settings/Keychain. Do not share credentials/private paths/raw logs. Recovery needs compatible state/backups, not browser fallback/reset/env import/automatic downgrade.
+On failure inspect version/privacy/paths, readonly integrity/schema and owners; rebuild bad resources/ABI for the affected platform. Source diagnostics do not read native settings. Do not share credentials/private paths/raw logs. Recovery needs compatible state/backups, not browser fallback/reset/env import/automatic downgrade.

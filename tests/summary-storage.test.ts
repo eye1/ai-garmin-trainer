@@ -255,10 +255,13 @@ describe("real SQLite incremental coverage, leases, atomicity and control", () =
     expect(storage.admit(now + 1000000, "blind-replay")).toBeNull();
     storage.control("retry", now + 1000000);
     expect(storage.admit(now + 1000001, "explicit")).not.toBeNull();
-    expect(storage.status(now)).toMatchObject({
-      reservedUsdToday: 0,
-      unpricedAttempts: 1,
-    });
+    expect(
+      db
+        .prepare(
+          "select reserved,reserved_usd,usage_json from summary_attempt where job_id=?",
+        )
+        .get(batch.jobId),
+    ).toEqual({ reserved: 1, reserved_usd: null, usage_json: null });
   });
   it.each(["delete", "edit", "clear", "disable", "config", "manual"])(
     "rejects late publication after %s and does not resurrect text",
@@ -444,19 +447,19 @@ describe("real SQLite incremental coverage, leases, atomicity and control", () =
     const last = storage.admit(now, "eleventh")!;
     expect(storage.reserve(last, now)).toBe(true);
     expect(storage.reserve(last, now)).toBe(false);
-    const status = storage.status(now);
-    expect(status).toMatchObject({ attemptsToday: 11 });
-    expect(status.reservedUsdToday).toBe(0);
-    expect(status.unknownReservedUsd).toBe(0);
-    expect(status.unpricedAttempts).toBe(11);
+    expect(storage.status(now).attemptsToday).toBe(11);
+    const attempts =
+      "select reserved,reserved_usd,usage_json from summary_attempt order by job_id";
+    const before = db.prepare(attempts).all();
+    expect(before).toEqual(
+      Array(11).fill({ reserved: 1, reserved_usd: null, usage_json: null }),
+    );
     const bytes = db.serialize();
     db.close();
     db = new Database(bytes);
     expect(storage.status(now - 86400000).attemptsToday).toBe(11);
     expect(storage.status(now + 86400000).attemptsToday).toBe(0);
-    expect(storage.status(now + 86400000).unknownReservedUsd).toBeCloseTo(
-      status.unknownReservedUsd,
-    );
+    expect(db.prepare(attempts).all()).toEqual(before);
   });
   it("preserves actual production-adapter serialized active input/tools on ordinary S publication", async () => {
     complete();
@@ -687,9 +690,10 @@ describe("supplied generation with real SQLite application", () => {
     now += 120001;
     await app.tick(abort.signal);
     expect(storage.status(now).frontier).toBe(0);
-    expect(storage.status(now)).toMatchObject({
-      reservedUsdToday: 0,
-      unpricedAttempts: 1,
-    });
+    expect(
+      db
+        .prepare("select reserved,reserved_usd,usage_json from summary_attempt")
+        .all(),
+    ).toEqual([{ reserved: 1, reserved_usd: null, usage_json: null }]);
   });
 });
