@@ -76,7 +76,7 @@ Old archives lack these fields; history needs **fresh official reads**. `backfil
 
 1. Approve exact target; stop all writers and acquire shared lease without killing/deleting to force access.
 2. Verify a pre-write WAL-consistent recovery backup, integrity/FKs/schema.
-3. Explicitly migrate approved target to schema 30; backfill rejects other schemas.
+3. Upgrade the approved target to the current schema, by opening it in the app or with `db:migrate`; backfill rejects older schemas.
 4. Rehearse same operation on disposable copy. Snow history requires **full stored selection/range**, not sampling. Present backup/rehearsal/preservation/coverage/request bounds and obtain fresh primary migration/backfill approval. Start/source merge/earlier general-backfill consent is insufficient. Key/service access and stop/build/activation/reopen retain separate exact authority.
 
 ### Run
