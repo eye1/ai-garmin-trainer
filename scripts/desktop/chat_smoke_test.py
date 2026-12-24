@@ -10,7 +10,7 @@ import sqlite3
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import chat_smoke
 from chat_smoke import ANSWER, FOLLOWUP, MODEL, AuthoredProvider, response, seed_run
 
@@ -594,6 +594,23 @@ class ChatSmokeTests(unittest.TestCase):
             chat_smoke.capture_failure_stage(ValueError('private dom snippet')),
             'unexpected-error',
         )
+
+    def test_provider_error_capture_retries_only_canonical_answer(self):
+        answer_pending = RuntimeError(
+            chat_smoke.ORDINARY_CHAT_CAPTURE_REFUSAL_PREFIX + 'canonical-answer'
+        )
+        private_ancestor = RuntimeError(
+            chat_smoke.ORDINARY_CHAT_CAPTURE_REFUSAL_PREFIX + 'private-ancestor'
+        )
+        run = Mock()
+        run.command.side_effect = [answer_pending, private_ancestor]
+        with (
+            patch.object(chat_smoke.time, 'sleep') as sleep,
+            self.assertRaisesRegex(RuntimeError, 'private-ancestor'),
+        ):
+            chat_smoke.capture_provider_error(run)
+        sleep.assert_called_once_with(0.25)
+        self.assertEqual(run.command.call_count, 2)
 
     def test_post_restart_capture_failure_records_viewport_and_safe_stage_in_receipt(self):
         self.addCleanup(os.umask, os.umask(0o077))
