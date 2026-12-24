@@ -51,7 +51,6 @@ export type ChatTurnAnswer =
       conversationContext?: ConversationContextObservation;
       text: string;
       grounding: ChatGrounding | null;
-      toolEvidence: ChatGrounding | null;
       toolSteps: ChatGenerationResult["toolSteps"];
       progressCounters: ChatGenerationResult["progressCounters"];
     };
@@ -326,7 +325,6 @@ export function createChatTurns(ports: ChatTurnPorts) {
       ...(observation ? { conversationContext: observation } : {}),
       text: result.text,
       grounding: withDebugTrace(grounding, result.debugTrace),
-      toolEvidence: result.grounding,
       toolSteps: result.toolSteps,
       progressCounters: result.progressCounters,
     };
@@ -335,24 +333,10 @@ export function createChatTurns(ports: ChatTurnPorts) {
   async function completeChatTurn(
     input: PreparedChatTurn,
     answer: ChatTurnAnswer,
-    options: { failureDebugTraceEnabled?: boolean } = {},
   ): Promise<{
     assistantRecord: StoredChatMessage;
     messages: StoredChatMessage[];
   }> {
-    const grounding =
-      answer.kind === "previous-failure" && options.failureDebugTraceEnabled
-        ? withDebugTrace(
-            answer.grounding,
-            ports.fallbackDebugTrace({
-              userRequest: input.latestMessage,
-              finalAnswer: answer.text,
-              toolSteps: answer.grounding?.toolSteps,
-              reason:
-                "Explained the previous persisted tool failure without a new provider call.",
-            }),
-          )
-        : answer.grounding;
     try {
       input.assertCurrent?.();
     } catch (error) {
@@ -365,13 +349,13 @@ export function createChatTurns(ports: ChatTurnPorts) {
       input.admission && ports.history
         ? ports.history.complete(input.admission, {
             content: answer.text,
-            grounding,
+            grounding: answer.grounding,
           })
         : appendChatMessage({
             conversationId: input.conversationId,
             role: "assistant",
             content: answer.text,
-            grounding,
+            grounding: answer.grounding,
           });
     const messages = listRecentChatMessages(
       input.conversationId,

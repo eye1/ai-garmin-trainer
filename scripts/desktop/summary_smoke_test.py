@@ -109,11 +109,6 @@ class SummarySmokeTests(unittest.TestCase):
             'usedByChat': False,
             'processing': {'state': 'eligible'},
             'attemptsToday': 0,
-            'unpricedAttempts': 0,
-            'reservedUsdToday': 0,
-            'estimatedUsdToday': 0,
-            'unknownReservedUsd': 0,
-            'priceBasis': smoke.PRICE_BASIS,
             'cap': 6000,
             'publishedAt': 1,
             'expected': {'revision': 3, 'privacy': 0, 'control': 1, 'manual': 0},
@@ -134,7 +129,7 @@ class SummarySmokeTests(unittest.TestCase):
             json.loads(body), {'version': 2, 'expected': value['expected'], 'action': 'clear'}
         )
 
-    def test_cost_metadata_accepts_only_finite_nonnegative_values_and_the_reviewed_basis(self):
+    def test_status_accepts_only_the_reviewed_metadata_keys(self):
         value = {
             'version': 1,
             'state': 'fresh',
@@ -150,11 +145,6 @@ class SummarySmokeTests(unittest.TestCase):
             'usedByChat': False,
             'processing': {'state': 'eligible'},
             'attemptsToday': 12,
-            'unpricedAttempts': 2,
-            'reservedUsdToday': 0.03,
-            'estimatedUsdToday': 0.001,
-            'unknownReservedUsd': 0.02,
-            'priceBasis': smoke.PRICE_BASIS,
             'cap': 20000,
             'publishedAt': 1,
             'expected': {'revision': 3, 'privacy': 0, 'control': 1, 'manual': 0},
@@ -162,13 +152,7 @@ class SummarySmokeTests(unittest.TestCase):
         run = SimpleNamespace(child=object(), origin='http://127.0.0.1:1')
         for key, replacement in [
             (None, None),
-            ('estimatedUsdToday', -1),
-            ('unknownReservedUsd', float('nan')),
-            ('reservedUsdToday', 'private'),
-            ('priceBasis', 'unreviewed'),
             ('privateText', 'forbidden'),
-            ('unpricedAttempts', -1),
-            ('unpricedAttempts', 'private'),
         ]:
             candidate = {**value, **({key: replacement} if key else {})}
             client = Mock()

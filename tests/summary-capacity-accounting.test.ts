@@ -32,8 +32,8 @@ it("adds only measured memory to the existing whole-request allocation, keeping 
     expect(() => conversationInputLimit(invalid)).toThrow("accounting_invalid");
 });
 
-it("admits one small completed activity after two seconds and separates observed estimates from unknown liabilities", () => {
-  const now = Date.now();
+it("admits one small completed activity after two seconds and records usage without a USD reservation", () => {
+  const now = new Date(2026, 10, 3, 12).getTime();
   storage.configure(true, "gpt-6-luna", 20000);
   const turn = history.admit("small", "I prefer short weekdays.");
   history.complete(turn.admission, { content: "Noted.", grounding: null });
@@ -42,18 +42,30 @@ it("admits one small completed activity after two seconds and separates observed
   const batch = storage.admit(now + 2000, "due")!;
   expect(batch.sources).toHaveLength(1);
   expect(storage.reserve(batch, now + 2000)).toBe(true);
-  expect(storage.status(now)).toMatchObject({
-    unknownReservedUsd: 0,
-    reservedUsdToday: 0,
-    unpricedAttempts: 1,
+  expect(storage.status(now).attemptsToday).toBe(1);
+  const attempt = db.prepare(
+    "select reserved,reserved_usd,spend_day,price_basis,usage_json from summary_attempt where job_id=?",
+  );
+  const reservation = {
+    reserved: 1,
+    reserved_usd: null,
+    spend_day: "2026-11-03",
+    price_basis:
+      "luna-standard-2026-11-04/usd-per-million:0.10-input,0.50-output;reserve:0.25-input",
+  };
+  expect(attempt.get(batch.jobId)).toEqual({
+    ...reservation,
+    usage_json: null,
   });
   storage.usage(batch, { input: 1000, output: 2000, cached: null });
   storage.fail(batch, "summary_invalid_output", now + 2001);
-  const status = storage.status(now);
-  expect(status.reservedUsdToday).toBe(0);
-  expect(status.unpricedAttempts).toBe(0);
-  expect(status.estimatedUsdToday).toBeCloseTo(0.0011);
-  expect(status.unknownReservedUsd).toBe(0);
+  expect(attempt.get(batch.jobId)).toEqual({
+    ...reservation,
+    usage_json: JSON.stringify({ input: 1000, output: 2000, cached: null }),
+  });
+  expect(db.prepare("select * from summary_spend").all()).toEqual([
+    { day: "2026-11-03", attempts: 1, reserved_usd: 0 },
+  ]);
   expect(storage.admit(now + 100000, "no-blind-retry")).toBeNull();
 });
 

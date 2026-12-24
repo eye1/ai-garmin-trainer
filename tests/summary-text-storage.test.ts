@@ -188,8 +188,6 @@ describe("complete-text real SQLite lifecycle", () => {
       providerFailure: diagnostic,
       frontier: before.frontier,
       pending: 1,
-      estimatedUsdToday: before.estimatedUsdToday,
-      unknownReservedUsd: before.unknownReservedUsd,
       attemptsToday: before.attemptsToday,
     });
     const bytes = db.serialize();
@@ -285,7 +283,7 @@ describe("complete-text real SQLite lifecycle", () => {
       providerFailure: { category: "http_503" },
       pending: 1,
       frontier: 0,
-      unpricedAttempts: 1,
+      attemptsToday: 1,
     });
     await engine.tick(new AbortController().signal);
     expect(generate).toHaveBeenCalledTimes(1);
@@ -342,7 +340,7 @@ describe("complete-text real SQLite lifecycle", () => {
       reason: "summary_provider_failure",
       processing: { state: "parked" },
       pending: 1,
-      unpricedAttempts: 4,
+      attemptsToday: 4,
     });
     expect(records).toEqual([
       expect.objectContaining({ attempt: 1, outcome: "retry_scheduled" }),

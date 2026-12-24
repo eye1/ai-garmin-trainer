@@ -1,4 +1,3 @@
-import { deflateRawSync } from "node:zlib";
 import { buildFit, buildZip } from "./official-fit-fixture";
 import {
   binary,
@@ -94,7 +93,7 @@ export function summaryRow(date: string, day: AccountDay | undefined) {
   };
 }
 
-export function sleepRow(date: string) {
+function sleepRow(date: string) {
   return {
     calendarDate: date,
     sleepTimeSeconds: 27_000,
@@ -275,4 +274,3 @@ export function accountApi(account: Account) {
 export function fitFor(options: Parameters<typeof buildFit>[0] = {}) {
   return buildZip(buildFit(options));
 }
-export { deflateRawSync };
