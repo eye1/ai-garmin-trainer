@@ -72,17 +72,9 @@ function failureKind(
 
 export function providerFailureMeaning(
   failure: ProviderFailureDiagnostic | undefined,
-  firstAllowedSdkType?: string,
 ) {
-  const http = httpFailureKind(failure?.status, failure?.category);
-  const kind = failureKind(failure, http);
-  const chatHttp = httpFailureKind(failure?.status, firstAllowedSdkType);
-  const chatKind =
-    kind === "plan_limit" || kind === "quota"
-      ? kind
-      : chatHttp === "sign_in" || chatHttp === "denied"
-        ? "http_credentials"
-        : (chatHttp ?? kind);
+  const httpKind = httpFailureKind(failure?.status, failure?.category);
+  const kind = failureKind(failure, httpKind);
   const retryable =
     !failure ||
     (![
@@ -95,8 +87,8 @@ export function providerFailureMeaning(
       kind !== "quota" &&
       kind !== "plan_limit" &&
       kind !== "model_unavailable" &&
-      (http
-        ? ["timeout", "rate_limit", "service"].includes(http)
+      (httpKind
+        ? ["timeout", "rate_limit", "service"].includes(httpKind)
         : ["timeout", "rate_limit", "interrupted"].includes(kind) ||
           [
             "response_incomplete",
@@ -105,5 +97,5 @@ export function providerFailureMeaning(
             "generation_failed",
           ].includes(failure.category) ||
           /^http_(408|429|5[0-9]{2})$/.test(failure.category)));
-  return { kind, chatKind, retryable };
+  return { kind, httpKind, retryable };
 }

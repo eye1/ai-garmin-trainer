@@ -63,12 +63,20 @@ it.each([
     /credits or balance exhausted.*provider billing/,
   ],
   [
-    "400 with a different reported chat type",
+    "400 with a billing code and a generic SDK type",
     openai(api(400, "billing_error", "invalid_request_error")),
     "billing_error",
     "credits",
     false,
-    /rejected the model.*HTTP 400/,
+    /credits or balance exhausted.*provider billing.*HTTP 400/,
+  ],
+  [
+    "400 with a credit balance code and a generic SDK type",
+    openai(api(400, "credit_balance_error", "invalid_request_error")),
+    "credit_balance_error",
+    "credits",
+    false,
+    /credits or balance exhausted.*provider billing.*HTTP 400/,
   ],
   [
     "ChatGPT sign-in",
