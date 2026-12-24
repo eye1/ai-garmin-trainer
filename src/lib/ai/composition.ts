@@ -8,13 +8,14 @@ import { supportsActivityImages } from "./provider-activity-images";
 
 export type ComposedTrainerChatInput = OrchestrateTrainerChatInput & {
   model: unknown;
+  signal?: AbortSignal;
 };
 
 export function orchestrateTrainerChat(input: ComposedTrainerChatInput) {
-  const { model, ...turn } = input;
+  const { model, signal, ...turn } = input;
   return orchestrate(turn, {
     activityImagesSupported: supportsActivityImages(model),
-    generate: createTrainerGeneration(model),
+    generate: createTrainerGeneration(model, signal),
     executeTool: executeTrainerTool,
   });
 }

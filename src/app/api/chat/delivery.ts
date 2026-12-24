@@ -109,7 +109,7 @@ function apiMessage(message: StoredChatMessage, includeDebugTrace = false) {
 
 type ApiChatMessage = ReturnType<typeof apiMessage>;
 
-type ChatStreamEvent =
+export type ChatStreamEvent =
   | { type: "start"; conversationId: string; userMessage: ApiChatMessage }
   | ({ type: "status" } & TrainerProgress)
   | { type: "delta"; textDelta: string }
@@ -125,28 +125,94 @@ type ChatStreamEvent =
     }
   | { type: "error"; code: string; message: string; retryable: boolean };
 
-function streamJsonEvent(
-  controller: ReadableStreamDefaultController<Uint8Array>,
-  event: ChatStreamEvent,
-): void {
-  controller.enqueue(new TextEncoder().encode(`${JSON.stringify(event)}\n`));
-}
-
-function streamStatus(
-  controller: ReadableStreamDefaultController<Uint8Array>,
-  message: string,
-  counters?: TrainerProgressCounters,
-): void {
-  streamJsonEvent(controller, {
-    type: "status",
-    message,
-    ...(counters ? { counters } : {}),
-  });
-}
-
 function visibleDeltas(text: string): string[] {
   const matches = text.match(/\S+\s*/g);
   return matches?.length ? matches : [text];
+}
+
+export async function deliverChatEvents(
+  input: PreparedChatTurn,
+  debugTraceEnabled: boolean,
+  requestSignal: AbortSignal,
+  emit: (event: ChatStreamEvent) => void,
+  cancelWork?: AbortSignal,
+) {
+  const status = (message: string, counters?: TrainerProgressCounters) =>
+    emit({ type: "status", message, ...(counters ? { counters } : {}) });
+  let answer: ChatTurnAnswer | undefined;
+  let operation = "Start chat delivery";
+  try {
+    input.assertCurrent?.();
+    emit({
+      type: "start",
+      conversationId: input.conversationId,
+      userMessage: apiMessage(input.userRecord, debugTraceEnabled),
+    });
+    status("Preparing local data, conversation, and trainer context…");
+    let latestCounters: TrainerProgressCounters | undefined;
+    operation = "Generate chat answer";
+    answer = await generateChatTurn(input, {
+      debugTraceEnabled,
+      ...(cancelWork ? { signal: cancelWork } : {}),
+      onStatus: (message, counters) => {
+        latestCounters = counters;
+        if (!requestSignal.aborted) status(message, counters);
+      },
+    });
+    input.assertCurrent?.();
+    if (answer.kind === "generated") {
+      latestCounters = answer.progressCounters;
+      emit({
+        type: "metadata",
+        grounding: groundingForApi(answer.grounding, false),
+      });
+    }
+    status("Formatting the completed response…", latestCounters);
+    for (const textDelta of cancelWork
+      ? [answer.text]
+      : visibleDeltas(answer.text)) {
+      if (requestSignal.aborted) throw new Error("stream aborted");
+      input.assertCurrent?.();
+      emit({ type: "delta", textDelta });
+    }
+    if (requestSignal.aborted) throw new Error("stream aborted");
+    operation = "Save chat answer";
+    const { assistantRecord, messages } = await completeChatTurn(input, answer);
+    operation = "Deliver saved chat answer";
+    input.assertCurrent?.();
+    emit({
+      type: "done",
+      assistantMessage: apiMessage(assistantRecord, debugTraceEnabled),
+      conversationId: input.conversationId,
+      contextWindow: activeTranscriptContext(messages).length,
+      historyLimit: CHAT_HISTORY_LIMIT,
+      ...(answer.kind === "generated" && answer.conversationContext
+        ? { conversationContext: answer.conversationContext }
+        : {}),
+      llmDebugTracesEnabled: debugTraceEnabled,
+    });
+  } catch (error) {
+    if (cancelWork?.aborted) return;
+    const failure = conversationInterruption(
+      error,
+      answer?.kind === "generated" ? answer.toolSteps : [],
+    );
+    emit({
+      type: "error",
+      code: requestSignal.aborted ? "aborted" : "chat_failed",
+      message:
+        error instanceof Error && error.message === "stream aborted"
+          ? "Chat stream stopped before a complete assistant answer was persisted."
+          : safeChatFailureMessage(
+              failure instanceof ConversationInterruptionError
+                ? failure
+                : new ChatDeliveryFailure(operation, failure),
+            ),
+      retryable: true,
+    });
+  } finally {
+    input.abandon?.();
+  }
 }
 
 export function streamingResponse(
@@ -155,94 +221,23 @@ export function streamingResponse(
     debugTraceEnabled: boolean;
   },
 ) {
+  let cancelled = false;
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      let answer: ChatTurnAnswer | undefined;
-      let operation = "Start chat delivery";
-      try {
-        input.assertCurrent?.();
-        streamJsonEvent(controller, {
-          type: "start",
-          conversationId: input.conversationId,
-          userMessage: apiMessage(input.userRecord, input.debugTraceEnabled),
-        });
-        streamStatus(
-          controller,
-          "Preparing local data, conversation, and trainer context…",
-        );
-        let latestCounters: TrainerProgressCounters | undefined;
-        operation = "Generate chat answer";
-        answer = await generateChatTurn(input, {
-          debugTraceEnabled: input.debugTraceEnabled,
-          onStatus: (message, counters) => {
-            latestCounters = counters;
-            streamStatus(controller, message, counters);
-          },
-        });
-        input.assertCurrent?.();
-        if (answer.kind === "generated") {
-          latestCounters = answer.progressCounters;
-          streamJsonEvent(controller, {
-            type: "metadata",
-            grounding: groundingForApi(answer.grounding, false),
-          });
-        }
-
-        streamStatus(
-          controller,
-          "Formatting the completed response…",
-          latestCounters,
-        );
-        for (const textDelta of visibleDeltas(answer.text)) {
-          if (input.requestSignal.aborted) throw new Error("stream aborted");
-          input.assertCurrent?.();
-          streamJsonEvent(controller, { type: "delta", textDelta });
-        }
-        if (input.requestSignal.aborted) throw new Error("stream aborted");
-        operation = "Save chat answer";
-        const { assistantRecord, messages } = await completeChatTurn(
-          input,
-          answer,
-        );
-        operation = "Deliver saved chat answer";
-        input.assertCurrent?.();
-        streamJsonEvent(controller, {
-          type: "done",
-          assistantMessage: apiMessage(
-            assistantRecord,
-            input.debugTraceEnabled,
-          ),
-          conversationId: input.conversationId,
-          contextWindow: activeTranscriptContext(messages).length,
-          historyLimit: CHAT_HISTORY_LIMIT,
-          ...(answer.kind === "generated" && answer.conversationContext
-            ? { conversationContext: answer.conversationContext }
-            : {}),
-          llmDebugTracesEnabled: input.debugTraceEnabled,
-        });
-        controller.close();
-      } catch (error) {
-        const failure = conversationInterruption(
-          error,
-          answer?.kind === "generated" ? answer.toolSteps : [],
-        );
-        streamJsonEvent(controller, {
-          type: "error",
-          code: input.requestSignal.aborted ? "aborted" : "chat_failed",
-          message:
-            error instanceof Error && error.message === "stream aborted"
-              ? "Chat stream stopped before a complete assistant answer was persisted."
-              : safeChatFailureMessage(
-                  failure instanceof ConversationInterruptionError
-                    ? failure
-                    : new ChatDeliveryFailure(operation, failure),
-                ),
-          retryable: true,
-        });
-        controller.close();
-      } finally {
-        input.abandon?.();
-      }
+      const encoder = new TextEncoder();
+      await deliverChatEvents(
+        input,
+        input.debugTraceEnabled,
+        input.requestSignal,
+        (event) => {
+          if (!cancelled)
+            controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        },
+      );
+      if (!cancelled) controller.close();
+    },
+    cancel() {
+      cancelled = true;
     },
   });
   return new Response(stream, {

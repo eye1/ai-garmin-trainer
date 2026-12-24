@@ -107,47 +107,125 @@ pub enum Region {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ParallelChat {
+    Select,
+    New,
+    Cancel,
+    Expand,
+    Collapse,
+    Held,
+    Mixed,
+    CollapsedUnread,
+    Cancelled,
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Step {
     Snapshot {},
-    Viewport { width: u16, height: u16 },
-    Panel { view: Panel },
-    PanelState { view: Panel },
-    PlanTab { tab: Tab },
-    PlanState { tab: Tab },
-    HistoryWeek { index: u8 },
+    Viewport {
+        width: u16,
+        height: u16,
+    },
+    Panel {
+        view: Panel,
+    },
+    PanelState {
+        view: Panel,
+    },
+    PlanTab {
+        tab: Tab,
+    },
+    PlanState {
+        tab: Tab,
+    },
+    HistoryWeek {
+        index: u8,
+    },
     HistoryWeekState {},
-    HealthPeriod { period: HealthPeriod },
-    HealthPeriodState { period: HealthPeriod },
-    ProgressPeriod { period: ProgressPeriod },
-    ProgressPeriodState { period: ProgressPeriod },
-    ActivitySearch { text: String },
+    HealthPeriod {
+        period: HealthPeriod,
+    },
+    HealthPeriodState {
+        period: HealthPeriod,
+    },
+    ProgressPeriod {
+        period: ProgressPeriod,
+    },
+    ProgressPeriodState {
+        period: ProgressPeriod,
+    },
+    ActivitySearch {
+        text: String,
+    },
     ActivitySearchState {},
-    ActivityFind { id: String },
+    ActivityFind {
+        id: String,
+    },
     ActivityListed {},
     ActivitySelect {},
-    ActivityState { id: String },
+    ActivityState {
+        id: String,
+    },
     ActivityTidy {},
-    CellMark { row: u8, column: u8 },
+    CellMark {
+        row: u8,
+        column: u8,
+    },
     TotalMark {},
-    Readout { chart: Chart, point: u8 },
+    Readout {
+        chart: Chart,
+        point: u8,
+    },
     ReadoutState {},
     ReadoutClear {},
-    Presentation { zone: String, label: String },
-    Terrain { section: u8 },
-    Enlarge { widget: Widget },
-    EnlargeState { widget: Widget },
+    Presentation {
+        zone: String,
+        label: String,
+    },
+    Terrain {
+        section: u8,
+    },
+    Enlarge {
+        widget: Widget,
+    },
+    EnlargeState {
+        widget: Widget,
+    },
     EnlargeClose {},
-    RouteMetric { metric: RouteMetric },
-    RouteMetricState { metric: RouteMetric },
-    MapControl { control: MapControl },
-    MapState { expect: MapExpect },
-    Table { table: Table, axis: Axis, index: u8 },
-    Scroll { region: Region, position: f64 },
-    ChatText { text: String },
+    RouteMetric {
+        metric: RouteMetric,
+    },
+    RouteMetricState {
+        metric: RouteMetric,
+    },
+    MapControl {
+        control: MapControl,
+    },
+    MapState {
+        expect: MapExpect,
+    },
+    Table {
+        table: Table,
+        axis: Axis,
+        index: u8,
+    },
+    Scroll {
+        region: Region,
+        position: f64,
+    },
+    ChatText {
+        text: String,
+    },
     ChatSubmit {},
     ChatPendingState {},
     ChatState {},
+    ParallelChat {
+        operation: ParallelChat,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        slot: Option<u8>,
+    },
 }
 
 impl Step {
@@ -180,6 +258,10 @@ impl Step {
             }
             Self::Scroll { position, .. } => (0.0..=1.0).contains(position),
             Self::ChatText { text } => text.encode_utf16().count() <= 512,
+            Self::ParallelChat { operation, slot } => match operation {
+                ParallelChat::Select => slot.is_some_and(|slot| (1..=7).contains(&slot)),
+                _ => slot.is_none(),
+            },
             _ => true,
         }
     }
@@ -200,7 +282,8 @@ impl Step {
             | Self::EnlargeState { .. }
             | Self::RouteMetricState { .. }
             | Self::MapState { .. }
-            | Self::ReadoutState {} => count == Some(2) && value["ready"].is_boolean(),
+            | Self::ReadoutState {}
+            | Self::ParallelChat { .. } => count == Some(2) && value["ready"].is_boolean(),
             _ => count == Some(1),
         }
     }
@@ -245,6 +328,8 @@ mod tests {
             json!({"action":"readout", "chart":"achievement", "point":7}),
             json!({"action":"readout-clear"}),
             json!({"action":"chat-pending-state"}),
+            json!({"action":"parallel-chat", "operation":"select", "slot":7}),
+            json!({"action":"parallel-chat", "operation":"mixed"}),
             json!({"action":"presentation", "zone":"Europe/Rome", "label":"Outbeat coach"}),
         ] {
             assert!(serde_json::from_value::<Step>(valid).unwrap().valid());
@@ -269,6 +354,10 @@ mod tests {
             json!({"action":"scroll", "region":"plan", "position":1.001}),
             json!({"action":"chat-text", "text":"🏔".repeat(257)}),
             json!({"action":"chat-submit", "text":"unknown field"}),
+            json!({"action":"parallel-chat", "operation":"select"}),
+            json!({"action":"parallel-chat", "operation":"select", "slot":8}),
+            json!({"action":"parallel-chat", "operation":"cancel", "slot":1}),
+            json!({"action":"parallel-chat", "operation":"delete", "selector":"button"}),
             json!({"action":"unknown"}),
             json!({"action":"plan-tab", "tab":"settings"}),
             json!({"action":"plan-tab", "tab":"history", "extra":1}),
@@ -300,6 +389,10 @@ mod tests {
                 expect: MapExpect::Mapbox,
             },
             Step::ChatPendingState {},
+            Step::ParallelChat {
+                operation: ParallelChat::Held,
+                slot: None,
+            },
             Step::HistoryWeekState {},
             Step::ActivitySearchState {},
         ] {

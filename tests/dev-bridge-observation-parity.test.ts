@@ -269,6 +269,18 @@ describe("dev bridge observation key parity", () => {
       smokeOnly: [],
     });
   });
+  it("matches the parallel-chat demo observation with the closed native boolean result", () => {
+    const js = observedKeys(parseSmoke(), "parallelChatReply").top;
+    const native = readFileSync("src-tauri/src/demo_scene.rs", "utf8");
+    expect(native).toMatch(
+      /\| Self::ParallelChat \{ \.\. \} => count == Some\(2\) && value\["ready"\]\.is_boolean\(\)/,
+    );
+    expect(compare(new Set(["ok", "ready"]), js), "ParallelChat keys").toEqual({
+      rustOnly: [],
+      smokeOnly: [],
+    });
+  });
+
   it("fails loudly rather than passing on an unresolved bridge arm", () => {
     expect(() => bridgeKeys("NoSuchCommand")).toThrow(/not found/);
   });

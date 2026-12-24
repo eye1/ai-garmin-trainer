@@ -180,12 +180,13 @@ export function beginConversationDeletion(conversationId: string): void {
   if (
     db
       .prepare(
-        "select 1 from conversation where id=? union all select 1 from message where conversation_id=? limit 1",
+        `select 1 from conversation where id=? union all select 1 from message where conversation_id=?
+        union all select 1 from semantic_memory where source_conversation_id=? and kind='conversation' and status<>'deleted' limit 1`,
       )
-      .get(conversationId, conversationId)
+      .get(conversationId, conversationId, conversationId)
   )
     db.prepare(
-      "update conversation_history_control set privacy_generation=privacy_generation+1,deletion_generation=deletion_generation+1 where id=1",
+      "update conversation_history_control set deletion_generation=deletion_generation+1 where id=1",
     ).run();
 }
 export function endConversationDeletion(): void {

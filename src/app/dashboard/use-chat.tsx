@@ -13,7 +13,6 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   type ChatMessage,
   type ChatPayload,
-  type ChatStreamEvent,
   type ConversationCreatePayload,
   type ConversationDeletePayload,
   type ConversationListPayload,
@@ -23,6 +22,35 @@ import {
 } from "./contracts";
 import { readJsonResponse } from "./transport";
 import { useActiveConversation } from "../use-active-conversation";
+import { chatChannelFailure, useChatChannel } from "./use-chat-channel";
+
+type AnswerView = {
+  row: ConversationSummary;
+  running: boolean;
+  unread: boolean;
+  progress: TrainerProgress | null;
+  messages: ChatMessage[];
+  failure?: { text: string; message: string; cancelled: boolean };
+  cancelError?: string;
+};
+
+function includeMessages(history: ChatMessage[], extra: ChatMessage[]) {
+  const existing = new Set(history.map((message) => message.id));
+  const user = extra.find((message) => message.role === "user");
+  const userIndex = user
+    ? history.findIndex((message) => message.id === user.id)
+    : -1;
+  const answerPersisted =
+    userIndex >= 0 && history[userIndex + 1]?.role === "assistant";
+  return [
+    ...history,
+    ...extra.filter(
+      (message) =>
+        !existing.has(message.id) &&
+        !(answerPersisted && message.id.startsWith("streaming-assistant-")),
+    ),
+  ];
+}
 
 export function useChatFeature({
   setStatus,
@@ -52,7 +80,23 @@ export function useChatFeature({
 }) {
   const [message, setMessage] = useState("");
 
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [historyMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [answers, setAnswers] = useState(() => new Map<string, AnswerView>());
+  const runningRef = useRef(new Map<string, { cancel: () => Promise<void> }>());
+  const channel = useChatChannel();
+
+  function updateAnswer(
+    id: string,
+    update: (answer: AnswerView) => AnswerView,
+  ) {
+    setAnswers((items) => {
+      const answer = items.get(id);
+      if (!answer) return items;
+      const next = new Map(items);
+      next.set(id, update(answer));
+      return next;
+    });
+  }
 
   const [conversationId, setConversationId] = useActiveConversation();
   const selectedIdRef = useRef(conversationId);
@@ -83,21 +127,15 @@ export function useChatFeature({
   function applySelection(id: string | null | undefined) {
     selectionRevisionRef.current++;
     setSelectionError("");
+    if (id) updateAnswer(id, (answer) => ({ ...answer, unread: false }));
     if (selectedIdRef.current === id) return;
     selectedIdRef.current = id;
     chatHistoryRequestRef.current++;
     skipInitialHistoryRef.current = null;
-    const refresh = titleRefreshRef.current;
-    if (refresh) {
-      refresh.cancelled = true;
-      clearTimeout(refresh.timer);
-    }
     setConversationId(id);
     setChatMessages([]);
     setHistoryCursor(null);
     setIsHistoryLoading(false);
-    setLastFailedMessage("");
-    setSelectionError("");
     forceNextScrollRef.current = true;
   }
 
@@ -179,33 +217,32 @@ export function useChatFeature({
 
   const [isRenamingConversation, setIsRenamingConversation] = useState(false);
 
-  const [isChatLoading, setIsChatLoading] = useState(false);
-
-  const [chatPendingStatus, setChatPendingStatus] =
-    useState<TrainerProgress | null>(null);
-
-  const [lastFailedMessage, setLastFailedMessage] = useState("");
+  const selectedAnswer = conversationId
+    ? answers.get(conversationId)
+    : undefined;
+  const isChatLoading = selectedAnswer?.running ?? false;
+  const chatMessages = useMemo(
+    () =>
+      selectedAnswer?.messages.length
+        ? includeMessages(historyMessages, selectedAnswer.messages)
+        : historyMessages,
+    [historyMessages, selectedAnswer?.messages],
+  );
 
   const [llmDebugTracesEnabled, setLlmDebugTracesEnabled] = useState(false);
 
   const chatHistoryRequestRef = useRef(0);
   const skipInitialHistoryRef = useRef<string | null>(null);
 
-  const chatAbortRef = useRef<AbortController | null>(null);
-  const titleRefreshRef = useRef<{
-    timer?: ReturnType<typeof setTimeout>;
-    cancelled: boolean;
-  } | null>(null);
+  const titleRefreshRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingTitlesRef = useRef(new Map<string, number>());
 
-  useEffect(() => {
-    return () => {
-      const refresh = titleRefreshRef.current;
-      if (refresh) {
-        refresh.cancelled = true;
-        clearTimeout(refresh.timer);
-      }
-    };
-  }, []);
+  useEffect(
+    () => () => {
+      if (titleRefreshRef.current) clearTimeout(titleRefreshRef.current);
+    },
+    [],
+  );
 
   const renameInputRef = useRef<HTMLInputElement>(null);
 
@@ -222,13 +259,20 @@ export function useChatFeature({
     [chatMessages],
   );
 
-  function cancelChat() {
-    chatAbortRef.current?.abort();
-    setChatPendingStatus(null);
-    setStatus({
-      kind: "busy",
-      message: "Chat: cancelling streamed response before completion…",
-    });
+  async function cancelChat() {
+    const id = selectedIdRef.current;
+    const turn = id ? runningRef.current.get(id) : undefined;
+    if (!id || !turn) return;
+    updateAnswer(id, (answer) => ({ ...answer, cancelError: undefined }));
+    try {
+      await turn.cancel();
+    } catch (error) {
+      if (runningRef.current.get(id) === turn)
+        updateAnswer(id, (answer) => ({
+          ...answer,
+          cancelError: `Cancel failed: ${error instanceof Error ? error.message : "try again."}`,
+        }));
+    }
   }
 
   function conversationUrl(id: string, cursor?: string | null): string {
@@ -263,7 +307,11 @@ export function useChatFeature({
         });
       return reconciled;
     } catch (error) {
-      if (mountedRef.current && request === listRequestRef.current)
+      if (
+        showStatus &&
+        mountedRef.current &&
+        request === listRequestRef.current
+      )
         setStatus({
           kind: "error",
           message: `Conversation list failed: ${error instanceof Error ? error.message : "unknown error"}`,
@@ -272,43 +320,32 @@ export function useChatFeature({
   }
 
   function refreshPendingTitle(id: string) {
-    const previous = titleRefreshRef.current;
-    if (previous) {
-      previous.cancelled = true;
-      clearTimeout(previous.timer);
+    const pending = pendingTitlesRef.current;
+    pending.set(id, 4);
+    function schedule() {
+      if (!mountedRef.current || titleRefreshRef.current || !pending.size)
+        return;
+      titleRefreshRef.current = setTimeout(() => runInBackground(poll()), 1250);
     }
-    const refresh = {
-      cancelled: false,
-      timer: undefined as ReturnType<typeof setTimeout> | undefined,
-    };
-    titleRefreshRef.current = refresh;
-    const delays = [250, 750, 1500, 2500];
-    function schedule(index: number) {
-      if (refresh.cancelled || index >= delays.length) return;
-      refresh.timer = setTimeout(() => {
-        runInBackground(
-          loadConversations(false).then((items) => {
-            if (
-              !refresh.cancelled &&
-              items?.find((item) => item.id === id)?.titlePending
-            )
-              schedule(index + 1);
-          }),
-        );
-      }, delays[index]);
+    async function poll() {
+      const checked = [...pending];
+      const items = await loadConversations(false);
+      titleRefreshRef.current = null;
+      for (const [chat, remaining] of checked) {
+        if (
+          deletedIdsRef.current.has(chat) ||
+          remaining <= 1 ||
+          items?.find((item) => item.id === chat)?.titlePending === false
+        )
+          pending.delete(chat);
+        else pending.set(chat, remaining - 1);
+      }
+      schedule();
     }
-    schedule(0);
+    schedule();
   }
 
   async function selectConversation(id: string) {
-    if (isChatLoading) {
-      setStatus({
-        kind: "error",
-        message:
-          "Cancel or finish the current streamed answer before switching conversations.",
-      });
-      return;
-    }
     if (deletedIdsRef.current.has(id)) return;
     applySelection(id);
     await persistSelection(id);
@@ -340,10 +377,9 @@ export function useChatFeature({
         throw new Error("Invalid history response");
       const nextMessages = payload.messages ?? [];
       rememberTranscriptFollowIntent();
-      setChatMessages(nextMessages);
+      setChatMessages((items) => includeMessages(nextMessages, items));
       setLlmDebugTracesEnabled(payload.llmDebugTracesEnabled === true);
       setHistoryCursor(payload.nextCursor ?? null);
-      setLastFailedMessage("");
       forceNextScrollRef.current = true;
     } catch (error) {
       if (mountedRef.current && chatHistoryRequestRef.current === requestId)
@@ -528,15 +564,8 @@ export function useChatFeature({
   }
 
   async function deleteConversationById(targetId: string) {
-    if (isChatLoading) {
-      setStatus({
-        kind: "error",
-        message:
-          "Cancel or finish the current streamed answer before deleting.",
-      });
+    if (runningRef.current.has(targetId) || deletedIdsRef.current.has(targetId))
       return;
-    }
-    if (deletedIdsRef.current.has(targetId)) return;
     deletedIdsRef.current.add(targetId);
     listRequestRef.current++;
     if (selectedIdRef.current === targetId) {
@@ -553,6 +582,11 @@ export function useChatFeature({
         );
         if (!mountedRef.current) return;
         listRequestRef.current++;
+        setAnswers((items) => {
+          const next = new Map(items);
+          next.delete(targetId);
+          return next;
+        });
         setConversations(
           (payload.conversations ?? []).filter(
             (item) => !deletedIdsRef.current.has(item.id),
@@ -592,7 +626,7 @@ export function useChatFeature({
   }
 
   async function createConversation(firstSend = false) {
-    if (chatAbortRef.current || creatingRef.current) return;
+    if (creatingRef.current) return;
     creatingRef.current = true;
     let revision = ++selectionRevisionRef.current;
     setStatus({
@@ -613,6 +647,11 @@ export function useChatFeature({
         if (!mountedRef.current || revision !== selectionRevisionRef.current)
           return;
         const id = payload.conversation.id;
+        listRequestRef.current++;
+        setConversations((items) => [
+          payload.conversation,
+          ...items.filter((item) => item.id !== id),
+        ]);
         applySelection(id);
         if (firstSend) skipInitialHistoryRef.current = id;
         revision = selectionRevisionRef.current;
@@ -655,7 +694,7 @@ export function useChatFeature({
     let id = selectedIdRef.current;
     if (
       !trimmed ||
-      chatAbortRef.current ||
+      (id && runningRef.current.has(id)) ||
       creatingRef.current ||
       !canSendToSelection(id)
     )
@@ -667,176 +706,137 @@ export function useChatFeature({
     }
     if (!id || id !== selectedIdRef.current || deletedIdsRef.current.has(id))
       return;
-    await streamChat(id, trimmed, firstSend);
+    await startAnswer(id, trimmed, firstSend);
   }
 
-  async function streamChat(
-    conversationId: string,
+  async function startAnswer(
+    id: string,
     trimmed: string,
     preserveNewDraft: boolean,
   ) {
-    const pendingAssistantId = `streaming-assistant-${Date.now()}`;
-    let assistantDraft = "";
-    let acceptsProgress = true;
-    let titlePending = false;
-    chatHistoryRequestRef.current += 1;
-    const controller = new AbortController();
-    chatAbortRef.current = controller;
+    if (runningRef.current.has(id)) return;
+    const turnId = crypto.randomUUID();
+    const pendingId = `streaming-assistant-${turnId}`;
+    const now = new Date().toISOString();
+    const row = conversations.find((item) => item.id === id) ?? {
+      id,
+      title: "Trainer chat",
+      updatedAt: now,
+      createdAt: now,
+    };
+    const previous = answers.get(id);
+    if (previous?.messages.length)
+      setChatMessages((items) => includeMessages(items, previous.messages));
+    setAnswers((items) =>
+      new Map(items).set(id, {
+        row,
+        running: true,
+        unread: false,
+        messages: [],
+        progress: { message: "Starting your request…" },
+      }),
+    );
     setMessage((draft) =>
       preserveNewDraft && draft.trim() !== trimmed ? draft : "",
     );
-    setLastFailedMessage("");
-    setChatPendingStatus({ message: "Starting your request…" });
-    setIsChatLoading(true);
     forceNextScrollRef.current = true;
-    setStatus({ kind: "busy", message: "Chat: starting your request…" });
+    let partial = "";
+    const isCurrent = () =>
+      mountedRef.current &&
+      !deletedIdsRef.current.has(id) &&
+      runningRef.current.get(id) === handle;
 
-    function applyEvent(event: ChatStreamEvent) {
-      if (chatAbortRef.current !== controller || controller.signal.aborted)
-        return;
-      if (event.type === "start") {
-        setChatMessages((items) => [...items, event.userMessage]);
-        return;
-      }
-      if (event.type === "status") {
-        if (!acceptsProgress) return;
-        setChatPendingStatus({
-          message: event.message,
-          counters: validProgressCounters(event.counters),
-        });
-        setStatus({ kind: "busy", message: `Chat: ${event.message}` });
-        return;
-      }
-      if (event.type === "metadata") return;
-      if (event.type === "delta") {
-        acceptsProgress = false;
-        setChatPendingStatus(null);
-        assistantDraft += event.textDelta;
-        setChatMessages((items) => {
-          const withoutPending = items.filter(
-            (item) => item.id !== pendingAssistantId,
-          );
-          return [
-            ...withoutPending,
-            {
-              id: pendingAssistantId,
-              role: "assistant",
-              content: assistantDraft,
-              createdAt: new Date().toISOString(),
-            },
-          ];
-        });
-        return;
-      }
-      if (event.type === "done") {
-        acceptsProgress = false;
-        setChatPendingStatus(null);
-        setChatMessages((items) => [
-          ...items.filter((item) => item.id !== pendingAssistantId),
-          event.assistantMessage,
-        ]);
-        setLlmDebugTracesEnabled(event.llmDebugTracesEnabled === true);
-        const grounding = event.assistantMessage.grounding;
-        const planSaved = savedTrainingPlan(grounding);
-        runInBackground(loadMemories(false));
-        runInBackground(loadConversations(false));
-        if (planSaved) runInBackground(loadTrainingPlan("chat-save", false));
-        if (loadWeekly && shouldRefreshWeekly(grounding))
-          runInBackground(loadWeekly());
-        setStatus({
-          kind: "ok",
-          message: "Chat: streamed response complete.",
-        });
-        return;
-      }
-      acceptsProgress = false;
-      setChatPendingStatus(null);
-      setLastFailedMessage(trimmed);
-      setChatMessages((items) =>
-        items.filter((item) => item.id !== pendingAssistantId),
-      );
-      setStatus({
-        kind: event.code === "aborted" ? "ok" : "error",
-        message:
-          event.code === "aborted"
-            ? "Chat: response cancelled before a complete assistant answer was persisted. Retry is available."
-            : `Chat failed: ${event.message}`,
-      });
+    function finish(assistant?: ChatMessage, failure?: AnswerView["failure"]) {
+      if (!isCurrent()) return;
+      runningRef.current.delete(id);
+      const unread = selectedIdRef.current !== id && !failure?.cancelled;
+      updateAnswer(id, (answer) => ({
+        ...answer,
+        running: false,
+        progress: null,
+        unread,
+        failure,
+        cancelError: undefined,
+        messages: [
+          ...answer.messages.filter((item) => item.id !== pendingId),
+          ...(assistant ? [assistant] : []),
+        ],
+      }));
+      runInBackground(loadConversations(false));
     }
-
-    try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          conversationId,
-          message: trimmed,
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          stream: true,
-        }),
-        signal: controller.signal,
-      });
-      titlePending = response.headers.get("x-chat-title-pending") === "true";
-      if (!response.ok) await readJsonResponse(response);
-      if (!response.body)
-        throw new Error("The local chat response had no body.");
-      if (response.headers.get("content-type")?.includes("application/json")) {
-        const payload = (await response.json()) as ChatPayload;
-        const nextMessages = payload.messages ?? [];
-        setChatMessages(nextMessages);
-        setChatPendingStatus(null);
-        setLlmDebugTracesEnabled(payload.llmDebugTracesEnabled === true);
-        runInBackground(loadMemories(false));
-        runInBackground(loadConversations(false));
-        if (savedTrainingPlan(payload.toolEvidence))
-          runInBackground(loadTrainingPlan("chat-save", false));
-        if (loadWeekly && shouldRefreshWeekly(payload.toolEvidence))
-          runInBackground(loadWeekly());
-        setStatus({
-          kind: "ok",
-          message: "Chat: response complete.",
-        });
-        return;
-      }
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          applyEvent(JSON.parse(line) as ChatStreamEvent);
+    function fail(message: string, cancelled = false) {
+      finish(undefined, { text: trimmed, message, cancelled });
+    }
+    const handle = channel.start(turnId, trimmed, {
+      conversationId: id,
+      disconnected: () => fail(chatChannelFailure()),
+      event(event) {
+        if (!isCurrent()) return;
+        switch (event.type) {
+          case "start":
+            if (event.conversationId !== id) return;
+            updateAnswer(id, (answer) => ({
+              ...answer,
+              messages: [event.userMessage],
+            }));
+            return;
+          case "status":
+            if (!partial)
+              updateAnswer(id, (answer) => ({
+                ...answer,
+                progress: {
+                  message: event.message,
+                  counters: validProgressCounters(event.counters),
+                },
+              }));
+            return;
+          case "metadata":
+            return;
+          case "delta": {
+            partial += event.textDelta;
+            const content = partial;
+            updateAnswer(id, (answer) => ({
+              ...answer,
+              progress: null,
+              messages: [
+                ...answer.messages.filter((item) => item.id !== pendingId),
+                {
+                  id: pendingId,
+                  role: "assistant",
+                  content,
+                  createdAt: now,
+                },
+              ],
+            }));
+            return;
+          }
+          case "done": {
+            if (event.conversationId !== id) return;
+            finish(event.assistantMessage);
+            if (selectedIdRef.current === id)
+              setLlmDebugTracesEnabled(event.llmDebugTracesEnabled === true);
+            const grounding = event.assistantMessage.grounding;
+            runInBackground(loadMemories(false));
+            if (savedTrainingPlan(grounding))
+              runInBackground(loadTrainingPlan("chat-save", false));
+            if (loadWeekly && shouldRefreshWeekly(grounding))
+              runInBackground(loadWeekly());
+            return;
+          }
+          case "error":
+            fail(event.message, event.code === "aborted");
         }
-      }
-      if (buffer.trim()) applyEvent(JSON.parse(buffer) as ChatStreamEvent);
+      },
+    });
+    runningRef.current.set(id, handle);
+    try {
+      const { titlePending } = await handle.started;
+      if (titlePending && mountedRef.current && !deletedIdsRef.current.has(id))
+        refreshPendingTitle(id);
     } catch (error) {
-      setChatPendingStatus(null);
-      setLastFailedMessage(trimmed);
-      setChatMessages((items) =>
-        items.filter((item) => item.id !== pendingAssistantId),
+      fail(
+        error instanceof Error ? error.message : "The answer could not start.",
       );
-      setStatus({
-        kind: controller.signal.aborted ? "ok" : "error",
-        message: controller.signal.aborted
-          ? "Chat: response cancelled before completion. Retry is available."
-          : `Chat failed: ${error instanceof Error ? error.message : "unknown error"}`,
-      });
-    } finally {
-      if (
-        titlePending &&
-        mountedRef.current &&
-        selectedIdRef.current === conversationId
-      )
-        refreshPendingTitle(conversationId);
-      if (chatAbortRef.current === controller) {
-        chatAbortRef.current = null;
-        setChatPendingStatus(null);
-        setIsChatLoading(false);
-      }
     }
   }
 
@@ -844,13 +844,26 @@ export function useChatFeature({
     await submitChat(messageInputRef.current?.value ?? message);
   }
 
-  const conversationRows =
-    conversationId && !activeConversation
-      ? [
-          { id: conversationId, title: "Trainer chat", updatedAt: null },
-          ...conversations,
-        ]
-      : conversations;
+  const readingRows = new Set(conversations.map((item) => item.id));
+  const trackedRows = [...answers.entries()].flatMap(([id, answer]) =>
+    (answer.running || answer.unread) &&
+    !readingRows.has(id) &&
+    !deletedIdsRef.current.has(id)
+      ? [answer.row]
+      : [],
+  );
+  const conversationRows = [...trackedRows, ...conversations];
+  if (
+    conversationId &&
+    !activeConversation &&
+    !trackedRows.some((row) => row.id === conversationId)
+  )
+    conversationRows.unshift({
+      id: conversationId,
+      title: "Trainer chat",
+      updatedAt: "",
+      createdAt: "",
+    });
   return {
     resolveConversationSelection,
     retryConversationSelection,
@@ -862,7 +875,17 @@ export function useChatFeature({
     chatMessages,
     isChatLoading,
     canSendChat: canSendToSelection(conversationId) && !isChatLoading,
-    chatPendingStatus,
+    chatPendingStatus: selectedAnswer?.progress ?? null,
+    chatNotice: selectedAnswer?.cancelError ?? selectedAnswer?.failure?.message,
+    chatNoticeCancelled:
+      !selectedAnswer?.cancelError &&
+      selectedAnswer?.failure?.cancelled === true,
+    answerMarkers: new Map(
+      [...answers].map(([id, answer]) => [
+        id,
+        { running: answer.running, unread: answer.unread },
+      ]),
+    ),
     renameTarget,
     renameInputRef,
     conversationRows,
@@ -883,7 +906,7 @@ export function useChatFeature({
     message,
     setMessage,
     sendChat,
-    lastFailedMessage,
+    lastFailedMessage: selectedAnswer?.failure?.text ?? "",
     submitChat,
     cancelChat,
     llmDebugTracesEnabled,

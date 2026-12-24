@@ -18,6 +18,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -168,13 +169,14 @@ def open_demo(
     overlays=(),
     scene_file=None,
     mapbox_token=None,
+    replay_sleep=time.sleep,
 ):
     done = done or stop_event()
     emit = emit or (lambda line: print(line, flush=True))
     scratch = private_directory(resources.configure(canonical(scratch)))
     bundle = canonical(bundle)
     built = build_dataset(dataset, scratch, anchor, overlays=overlays, scene_file=scene_file)
-    replay = ReplayServer(load_script(script_path(built))).start()
+    replay = ReplayServer(load_script(script_path(built)), sleep=replay_sleep).start()
     run = None
     try:
         source = source_identity()

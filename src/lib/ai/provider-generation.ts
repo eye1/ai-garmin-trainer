@@ -179,8 +179,12 @@ export function createConversationCompactionGeneration(
   };
 }
 
-export function createTrainerGeneration(model: unknown): TrainerGeneration {
+export function createTrainerGeneration(
+  model: unknown,
+  signal?: AbortSignal,
+): TrainerGeneration {
   return async (request) => {
+    signal?.throwIfAborted();
     const hasImages =
       request.exchanges?.some((exchange) => exchange.images?.length) ?? false;
     if (
@@ -191,6 +195,9 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
     )
       throw new Error("conversation_model_capability_unavailable");
     const controller = new AbortController();
+    const requestSignal = signal
+      ? AbortSignal.any([signal, controller.signal])
+      : controller.signal;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timeoutId = setTimeout(() => {
@@ -201,7 +208,7 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
     try {
       if (isChatgptModel(model)) {
         const generated = await Promise.race([
-          chatgptTrainerGeneration(model, request, controller.signal),
+          chatgptTrainerGeneration(model, request, requestSignal),
           timeout,
         ]);
         if (!["stop", "tool-calls"].includes(generated.finishReason))
@@ -326,7 +333,7 @@ export function createTrainerGeneration(model: unknown): TrainerGeneration {
               },
             }
           : {}),
-        abortSignal: controller.signal,
+        abortSignal: requestSignal,
       };
       const result = (
         generateText as unknown as (

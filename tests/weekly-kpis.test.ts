@@ -371,6 +371,28 @@ it("refuses missing/incomplete/stale reads, superseded turns and incompatible re
   ).toThrow("incompatible_kpi_track");
   expect(app.readKpis(week)).toEqual(saved);
 });
+it("preserves the first KPI save when an overlapping chat uses the same prior read", () => {
+  const otherTurn = {
+    ...turn,
+    conversationId: "independent",
+    turnId: "other-user-turn",
+  };
+  const firstView = app.readKpis(week);
+  const secondView = app.readKpis(week);
+  const first = authoredKpiSet();
+  const second = authoredKpiSet();
+  second.items[0].label = "Different outcome";
+  app.saveKpis({ weekStart: week, commitment: first }, turn, [firstView]);
+  const saved = app.readKpis(week);
+  expect(() =>
+    app.saveKpis({ weekStart: week, commitment: second }, otherTurn, [
+      secondView,
+    ]),
+  ).toThrow("prior_complete");
+  expect(app.readKpis(week)).toEqual(saved);
+  expect(saved.sets[0].items[0].label).toBe(first.items[0].label);
+});
+
 it("makes combined narrative, sets, assessments and signature registration atomic; focused writes leave narrative bytes intact", () => {
   const narrative = {
     weekStart: week,

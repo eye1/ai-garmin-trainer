@@ -98,7 +98,100 @@ function controlledSyncStream() {
     },
     close() {
       controller?.close();
+      controller = null;
     },
+  };
+}
+
+function withChatChannel(
+  fetchFixture: (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ) => Promise<Response>,
+) {
+  const channelId = "authored-channel";
+  let stream = controlledSyncStream();
+  const active = new Map<string, (event: Record<string, unknown>) => void>();
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) !== "/api/chat") return fetchFixture(input, init);
+    if (init?.method === "DELETE") {
+      const { turnId } = JSON.parse(String(init.body));
+      active.get(turnId)?.({
+        type: "error",
+        code: "aborted",
+        message: "Cancelled",
+        retryable: true,
+      });
+      return new Response(null, { status: 204 });
+    }
+    if (init?.method !== "POST") {
+      stream = controlledSyncStream();
+      const ownedStream = stream;
+      init?.signal?.addEventListener("abort", () => ownedStream.close(), {
+        once: true,
+      });
+      stream.push({ type: "ready", channelId });
+      return stream.response;
+    }
+    const { conversationId, turnId } = JSON.parse(String(init.body));
+    const ownedStream = stream;
+    let terminal = false;
+    const emit = (event: Record<string, unknown>) => {
+      if (init.signal?.aborted || terminal) return;
+      terminal = event.type === "done" || event.type === "error";
+      if (terminal) active.delete(turnId);
+      ownedStream.push({
+        type: "turn",
+        conversationId,
+        turnId,
+        event: { conversationId, ...event },
+      });
+    };
+    active.set(turnId, emit);
+    const response = await fetchFixture(input, init);
+    if (!response.ok) return response;
+    if (response.headers.get("content-type")?.includes("application/json")) {
+      const { messages } = await response.json();
+      for (const message of messages ?? []) {
+        if (message.role === "assistant")
+          emit({ type: "done", assistantMessage: message });
+        else emit({ type: "start", userMessage: message });
+      }
+      if (!terminal)
+        emit({
+          type: "error",
+          code: "fixture_ended",
+          message: "End of test turn",
+          retryable: true,
+        });
+    } else if (response.body) {
+      const decoder = new TextDecoder();
+      let buffer = "";
+      response.body
+        .pipeTo(
+          new WritableStream<Uint8Array>({
+            write(value) {
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split("\n");
+              buffer = lines.pop() ?? "";
+              for (const line of lines) if (line) emit(JSON.parse(line));
+            },
+            close() {
+              if (!terminal && !init.signal?.aborted) {
+                ownedStream.close();
+              }
+            },
+          }),
+        )
+        .catch((error: unknown) =>
+          emit({
+            type: "error",
+            code: "fixture_failed",
+            message: String(error),
+          }),
+        );
+    }
+    return new Response(null, { status: 202 });
   };
 }
 
@@ -749,7 +842,7 @@ describe("TrainerDashboard Profile hydration", () => {
         return jsonResponse(emptyChat);
       return jsonResponse({ ok: true });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", withChatChannel(fetchMock));
 
     render(React.createElement(TrainerDashboard));
     fireEvent.change(screen.getByLabelText("Message"), {
@@ -871,20 +964,22 @@ describe("TrainerDashboard Profile hydration", () => {
       let stream = controlledSyncStream();
       vi.stubGlobal(
         "fetch",
-        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-          const url = String(input);
-          if (url === "/api/conversations/selection")
-            return selectionResponse(init);
-          if (url === "/api/profile") return jsonResponse(profile([]));
-          if (url.startsWith("/api/chat") && init?.method === "POST")
-            return stream.response;
-          if (
-            url.startsWith("/api/chat") ||
-            (url.startsWith("/api/conversations/") && init?.method === "GET")
-          )
-            return jsonResponse(emptyChat);
-          return jsonResponse({ ok: true });
-        }),
+        withChatChannel(
+          vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url === "/api/conversations/selection")
+              return selectionResponse(init);
+            if (url === "/api/profile") return jsonResponse(profile([]));
+            if (url.startsWith("/api/chat") && init?.method === "POST")
+              return stream.response;
+            if (
+              url.startsWith("/api/chat") ||
+              (url.startsWith("/api/conversations/") && init?.method === "GET")
+            )
+              return jsonResponse(emptyChat);
+            return jsonResponse({ ok: true });
+          }),
+        ),
       );
       render(React.createElement(TrainerDashboard));
       fireEvent.change(screen.getByLabelText("Message"), {
@@ -920,7 +1015,6 @@ describe("TrainerDashboard Profile hydration", () => {
       ).toBe(streaming.parentElement);
       if (terminal === "cancel") {
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-        expect(screen.queryByTestId("pending-step-status")).toBeNull();
       }
       stream.push(
         terminal === "done"
@@ -988,7 +1082,7 @@ describe("TrainerDashboard Profile hydration", () => {
     },
   );
 
-  it("refreshes the summary after a JSON reply and shows concise completion status", async () => {
+  it("refreshes the summary after a completed reply", async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "/api/conversations/selection")
@@ -1016,7 +1110,7 @@ describe("TrainerDashboard Profile hydration", () => {
         return jsonResponse(emptyChat);
       return jsonResponse({ ok: true });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", withChatChannel(fetchMock));
 
     render(React.createElement(TrainerDashboard));
     openSettings();
@@ -1039,7 +1133,6 @@ describe("TrainerDashboard Profile hydration", () => {
     expect(
       await screen.findByText("Use an easy aerobic effort tomorrow."),
     ).toBeTruthy();
-    expect(await screen.findByText("Chat: response complete.")).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringMatching(/^\/api\/cross-chat-summary\?view=content(?:&|$)/),
       { cache: "no-store" },
@@ -1049,7 +1142,7 @@ describe("TrainerDashboard Profile hydration", () => {
     expect(screen.queryByText(/recent local turns/i)).toBeNull();
   });
 
-  it("uses concise user-facing wording for streamed completion status", async () => {
+  it("renders one copy of the completed answer after partial delivery", async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "/api/conversations/selection")
@@ -1087,7 +1180,7 @@ describe("TrainerDashboard Profile hydration", () => {
         return jsonResponse(emptyChat);
       return jsonResponse({ ok: true });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", withChatChannel(fetchMock));
 
     render(React.createElement(TrainerDashboard));
     openSettings();
@@ -1107,9 +1200,10 @@ describe("TrainerDashboard Profile hydration", () => {
     fireEvent.click(chatControls().getByRole("button", { name: "Send" }));
 
     expect(await screen.findByText("Keep tomorrow easy.")).toBeTruthy();
-    expect(
-      await screen.findByText("Chat: streamed response complete."),
-    ).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull(),
+    );
+    expect(screen.getAllByText("Keep tomorrow easy.")).toHaveLength(1);
     expect(screen.queryByText(/Active chat context/i)).toBeNull();
     expect(screen.queryByText(/session lines/i)).toBeNull();
     expect(screen.queryByText(/recent local turns/i)).toBeNull();
@@ -1172,7 +1266,7 @@ describe("TrainerDashboard Profile hydration", () => {
         return jsonResponse(emptyChat);
       return jsonResponse({ ok: true });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", withChatChannel(fetchMock));
 
     render(React.createElement(TrainerDashboard));
 
@@ -1207,7 +1301,8 @@ describe("TrainerDashboard Profile hydration", () => {
     expect(JSON.parse(String(postCalls[0]?.[1]?.body))).toMatchObject({
       conversationId: "default",
       message: "What should I do tomorrow?",
-      stream: true,
+      channelId: expect.any(String),
+      turnId: expect.any(String),
     });
     expect(message.value).toBe("");
   });
@@ -5708,7 +5803,7 @@ describe("TrainerDashboard memory and new chat", () => {
         return jsonResponse(emptyChat);
       return jsonResponse({ ok: true });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", withChatChannel(fetchMock));
 
     render(React.createElement(TrainerDashboard));
 
@@ -6078,95 +6173,189 @@ describe("TrainerDashboard memory and new chat", () => {
     });
   });
 
-  it("disables saved-conversation deletion while a streamed answer is in flight", async () => {
+  it("keeps parallel progress, answers, unread, cancellation and retry with their own chats", async () => {
     const updatedAt = "2026-07-17T12:00:00.000Z";
-    let resolveChat!: (response: Response) => void;
-    const chatPost = new Promise<Response>((resolve) => {
-      resolveChat = resolve;
-    });
-    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url === "/api/conversations/selection")
-        return selectionResponse(init);
-      if (url === "/api/profile") return jsonResponse(profile([]));
-      if (url === "/api/conversations")
-        return jsonResponse({
-          conversations: [
-            {
-              id: "default",
-              title: "Active plan",
-              createdAt: updatedAt,
-              updatedAt,
-            },
-            {
-              id: "previous-chat",
-              title: "Previous climb chat",
-              createdAt: updatedAt,
-              updatedAt,
-            },
-          ],
-        });
-      if (url.startsWith("/api/conversations/default"))
-        return jsonResponse({
-          conversationId: "default",
-          messages: [],
-          contextWindow: 0,
-          historyLimit: 12,
-        });
-      if (url === "/api/chat" && init?.method === "POST") return chatPost;
-      if (
-        url.startsWith("/api/chat") ||
-        (url.startsWith("/api/conversations/") && init?.method === "GET")
-      )
-        return jsonResponse(emptyChat);
-      return jsonResponse({ ok: true });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
+    const rows = [
+      { id: "default", title: "Active plan", createdAt: updatedAt, updatedAt },
+      {
+        id: "previous",
+        title: "Previous climb",
+        createdAt: updatedAt,
+        updatedAt,
+      },
+      { id: "idle", title: "Idle chat", createdAt: updatedAt, updatedAt },
+    ];
+    const streams = new Map<string, ReturnType<typeof controlledSyncStream>>();
+    let persisted = false;
+    const user = {
+      id: "user-a",
+      role: "user",
+      content: "Question for A",
+      createdAt: updatedAt,
+    };
+    const posted: {
+      conversationId: string;
+      turnId: string;
+      channelId: string;
+      message: string;
+    }[] = [];
+    const transport = vi.fn(
+      withChatChannel((input, init) => {
+        const url = String(input);
+        if (url === "/api/conversations/selection")
+          return selectionResponse(init);
+        if (url === "/api/profile") return jsonResponse(profile([]));
+        if (url === "/api/conversations")
+          return jsonResponse({ conversations: rows });
+        if (url === "/api/conversations/idle" && init?.method === "DELETE") {
+          rows.pop();
+          return jsonResponse({
+            deleted: true,
+            nextConversationId: "previous",
+            conversations: rows,
+          });
+        }
+        if (url === "/api/chat" && init?.method === "POST") {
+          const body = JSON.parse(String(init.body));
+          posted.push(body);
+          const stream = controlledSyncStream();
+          streams.set(body.conversationId, stream);
+          return stream.response;
+        }
+        if (url.startsWith("/api/conversations/"))
+          return jsonResponse({
+            ...emptyChat,
+            messages: persisted && url.includes("/default?") ? [user] : [],
+          });
+        return jsonResponse({ ok: true });
+      }),
+    );
+    vi.stubGlobal("fetch", transport);
     render(React.createElement(TrainerDashboard));
 
-    fireEvent.change(screen.getByLabelText("Message"), {
-      target: { value: "Hold this stream open" },
-    });
+    const send = async (value: string) => {
+      fireEvent.change(screen.getByLabelText("Message"), { target: { value } });
+      const button = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Send",
+      });
+      await waitFor(() => expect(button.disabled).toBe(false));
+      fireEvent.click(button);
+    };
+    const row = (title: string) =>
+      within(
+        screen
+          .getByRole("button", { name: new RegExp(`^${title}`) })
+          .closest('[role="listitem"]') as HTMLElement,
+      );
+    await send(user.content);
+    await waitFor(() => expect(posted).toHaveLength(1));
+    const a = streams.get("default")!;
+    a.push({ type: "start", userMessage: user });
+    a.push({ type: "status", message: "Progress for A" });
+    expect(await screen.findByText("Progress for A")).toBeTruthy();
+    await openConversationMenu("Active plan");
+    expect(
+      screen.getByRole<HTMLButtonElement>("menuitem", { name: "Delete" })
+        .disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Previous climb/ }));
+    expect(screen.queryByText("Progress for A")).toBeNull();
+    await send("Question for B");
+    await waitFor(() => expect(posted).toHaveLength(2));
+    expect(posted[0].channelId).toBe(posted[1].channelId);
+    expect(posted[0].turnId).not.toBe(posted[1].turnId);
+    expect(
+      row("Active plan").getByRole("img", { name: "Answering" }),
+    ).toBeTruthy();
+    expect(
+      row("Previous climb").getByRole("img", { name: "Answering" }),
+    ).toBeTruthy();
+    const b = streams.get("previous")!;
+    b.push({ type: "status", message: "Progress for B" });
+    expect(await screen.findByText("Progress for B")).toBeTruthy();
+
+    await clickConversationMenuItem("Idle chat", "Delete");
+    fireEvent.click(
+      within(
+        screen.getByRole("dialog", { name: "Delete conversation?" }),
+      ).getByRole("button", { name: "Delete conversation" }),
+    );
     await waitFor(() =>
-      expect(
-        (
-          chatControls().getByRole("button", {
-            name: "Send",
-          }) as HTMLButtonElement
-        ).disabled,
-      ).toBe(false),
+      expect(screen.queryByRole("button", { name: /^Idle chat/ })).toBeNull(),
     );
-    fireEvent.click(chatControls().getByRole("button", { name: "Send" }));
-    await openConversationMenu("Previous climb chat");
-
-    await waitFor(() => {
-      expect(
-        (screen.getByRole("menuitem", { name: "Delete" }) as HTMLButtonElement)
-          .disabled,
-      ).toBe(true);
-    });
-
-    resolveChat(
-      new Response(
-        JSON.stringify({
-          conversationId: "default",
-          messages: [],
-          contextWindow: 0,
-          historyLimit: 12,
-        }),
-        { headers: { "content-type": "application/json" } },
+    expect(screen.getByText("Progress for B")).toBeTruthy();
+    persisted = true;
+    fireEvent.click(screen.getByRole("button", { name: /^Active plan/ }));
+    expect(await screen.findByText("Progress for A")).toBeTruthy();
+    expect(screen.getAllByText(user.content)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("Cancelled")).toBeTruthy();
+    expect(
+      row("Active plan").queryByRole("img", { name: "Unread reply" }),
+    ).toBeNull();
+    expect(
+      transport.mock.calls.find(
+        ([, init]) =>
+          init?.method === "DELETE" &&
+          String(init.body).includes(posted[0].turnId),
       ),
-    );
-    await waitFor(() => {
-      expect(
-        (
-          chatControls().getByRole("button", {
-            name: "Send",
-          }) as HTMLButtonElement
-        ).disabled,
-      ).toBe(true);
+    ).toBeDefined();
+    a.push({ type: "delta", textDelta: "Obsolete cancelled answer" });
+    b.push({
+      type: "done",
+      assistantMessage: {
+        id: "b",
+        role: "assistant",
+        content: "Only B finished",
+        createdAt: updatedAt,
+      },
     });
+    expect(
+      await row("Previous climb").findByRole("img", { name: "Unread reply" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Only B finished")).toBeNull();
+    expect(screen.queryByText("Obsolete cancelled answer")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Collapse conversation selector" }),
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Expand conversation selector" })
+        .getAttribute("aria-description"),
+    ).toBe("Unread replies");
+    await expandConversationSelector();
+    fireEvent.click(screen.getByRole("button", { name: /^Previous climb/ }));
+    expect(await screen.findByText("Only B finished")).toBeTruthy();
+    expect(
+      row("Previous climb").queryByRole("img", { name: "Unread reply" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Active plan/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(posted.at(-1)).toMatchObject({
+        conversationId: "default",
+        message: user.content,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Previous climb/ }));
+    streams.get("default")!.push({
+      type: "error",
+      code: "chat_failed",
+      message: "Only A failed",
+      retryable: true,
+    });
+    expect(
+      await row("Active plan").findByRole("img", { name: "Unread reply" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Only A failed")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Active plan/ }));
+    expect(await screen.findByText("Only A failed")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+    expect(
+      transport.mock.calls.filter(
+        ([url, init]) => url === "/api/chat" && !init?.method,
+      ),
+    ).toHaveLength(1);
   });
 
   it("starts a manual new chat without replaying the visible transcript", async () => {
@@ -6218,7 +6407,7 @@ describe("TrainerDashboard memory and new chat", () => {
         return jsonResponse({ conversation: created });
       return jsonResponse({ ok: true });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", withChatChannel(fetchMock));
 
     render(React.createElement(TrainerDashboard));
 
@@ -6263,20 +6452,22 @@ describe("TrainerDashboard transcript scrolling", () => {
       const stream = controlledSyncStream();
       vi.stubGlobal(
         "fetch",
-        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-          const url = String(input);
-          if (url === "/api/conversations/selection")
-            return selectionResponse(init);
-          if (url === "/api/profile") return jsonResponse(profile([]));
-          if (url.startsWith("/api/chat") && init?.method === "POST")
-            return stream.response;
-          if (
-            url.startsWith("/api/chat") ||
-            (url.startsWith("/api/conversations/") && init?.method === "GET")
-          )
-            return jsonResponse(emptyChat);
-          return jsonResponse({ ok: true, conversations: [], memories: [] });
-        }),
+        withChatChannel(
+          vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+            const url = String(input);
+            if (url === "/api/conversations/selection")
+              return selectionResponse(init);
+            if (url === "/api/profile") return jsonResponse(profile([]));
+            if (url.startsWith("/api/chat") && init?.method === "POST")
+              return stream.response;
+            if (
+              url.startsWith("/api/chat") ||
+              (url.startsWith("/api/conversations/") && init?.method === "GET")
+            )
+              return jsonResponse(emptyChat);
+            return jsonResponse({ ok: true, conversations: [], memories: [] });
+          }),
+        ),
       );
       render(React.createElement(TrainerDashboard));
       const transcript = screen.getByRole("log", { name: "Chat transcript" });
@@ -6428,7 +6619,7 @@ describe("TrainerDashboard transcript scrolling", () => {
         return jsonResponse(emptyChat);
       return jsonResponse({ ok: true });
     });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", withChatChannel(fetchMock));
 
     render(React.createElement(TrainerDashboard));
 

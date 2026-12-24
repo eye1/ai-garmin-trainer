@@ -69,12 +69,13 @@ function run(
     request: TrainerGenerationRequest,
   ) => Promise<TrainerGenerationResult>,
   executeTool = vi.fn(async (input) => step(input.toolName)),
+  weeklyTurn = turn,
 ) {
   return orchestrateTrainerChat(
     {
       system: { policy: "stable", context: "fresh" },
       userRequest: "Authored request",
-      weeklyTurn: turn,
+      weeklyTurn,
       planningPreload: preload,
       debug: { enabled: true },
     },
@@ -259,7 +260,30 @@ it("supports first-pass guarded exact edits, but still rejects concurrent edits"
       saveGuarded: app.saveGuarded,
     }),
   );
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const second = run(
+    preload,
+    async () => {
+      await held;
+      return {
+        toolCalls: [
+          {
+            toolName: "saveTrainingPlan",
+            input: {
+              edits: [{ oldText: "Walk twice.", newText: "Walk four times." }],
+            },
+          },
+        ],
+      };
+    },
+    execute,
+    { ...turn, conversationId: "other", turnId: "u2" },
+  );
   const result = await run(preload, generate, execute);
+  release();
   expect(result.toolSteps.map((s) => [s.tool, s.status])).toEqual([
     ["saveTrainingPlan", "succeeded"],
   ]);
@@ -269,17 +293,7 @@ it("supports first-pass guarded exact edits, but still rejects concurrent edits"
       ? preload.trainingPlan.value
       : undefined,
   );
-  generate.mockReset().mockResolvedValueOnce({
-    toolCalls: [
-      {
-        toolName: "saveTrainingPlan",
-        input: {
-          edits: [{ oldText: "Walk twice.", newText: "Walk four times." }],
-        },
-      },
-    ],
-  });
-  const conflict = await run(preload, generate, execute);
+  const conflict = await second;
   expect(conflict.toolSteps[0].reason).toBe("training_plan_changed_read_again");
   expect(saved!.contentMarkdown).toBe("Walk three times. Preserve strength.");
 });
