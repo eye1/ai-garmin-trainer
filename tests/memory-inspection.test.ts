@@ -10,10 +10,6 @@ const inspection = {
   expected: { revision: 1, privacy: 0, control: 0, manual: 0 },
   stored: { version: 2, text: "Saved summary" },
   preferences: [{ id: "A", text: "Authored" }],
-  reservedUsdToday: 0,
-  estimatedUsdToday: 0,
-  unknownReservedUsd: 0,
-  priceBasis: "authored",
 };
 const rebuild = {
   version: 1,
@@ -40,11 +36,6 @@ it.each([
   { preferences: {} },
   { preferences: [{ id: 1, text: "Authored" }] },
   { preferences: [{ id: "A", text: 1 }] },
-  { reservedUsdToday: "0" },
-  { estimatedUsdToday: Infinity },
-  { unknownReservedUsd: -1 },
-  { priceBasis: 1 },
-  { priceBasis: "" },
   { rebuild: null },
 ])("refuses an unsupported inspection with %j", (patch) => {
   expect(() => decodeMemoryInspection({ ...inspection, ...patch })).toThrow(

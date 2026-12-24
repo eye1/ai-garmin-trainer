@@ -3,7 +3,6 @@
 import contextlib
 import http.client
 import json
-import math
 from pathlib import Path
 import subprocess
 import time
@@ -12,7 +11,6 @@ from native_smoke import private_json, readonly
 from smoke_resources import preserve_failure
 
 
-PRICE_BASIS = 'luna-standard-2026-11-04/usd-per-million:0.10-input,0.50-output;reserve:0.25-input'
 AUTHORED_FAILURE = {
     'category': 'incomplete_sdk_decoding',
     'stage': 'sdk_decode',
@@ -141,11 +139,6 @@ def status(run, action=None):
                 'model',
                 'usedByChat',
                 'attemptsToday',
-                'reservedUsdToday',
-                'estimatedUsdToday',
-                'unknownReservedUsd',
-                'unpricedAttempts',
-                'priceBasis',
                 'cap',
                 'publishedAt',
                 'expected',
@@ -158,13 +151,6 @@ def status(run, action=None):
             raise ValueError('Only the exact authored diagnostic is allowed; no private telemetry')
         if type(value['coverageLost']) is not bool:
             raise ValueError('Unknown summary coverage status')
-        if type(value['unpricedAttempts']) is not int or value['unpricedAttempts'] < 0:
-            raise ValueError('Invalid unpriced attempt count')
-        if value['priceBasis'] != PRICE_BASIS or any(
-            type(value[key]) not in (int, float) or not math.isfinite(value[key]) or value[key] < 0
-            for key in ('reservedUsdToday', 'estimatedUsdToday', 'unknownReservedUsd')
-        ):
-            raise ValueError('Unknown summary cost accounting; no invoice claim')
         if (
             value['version'] != 1
             or set(value['expected']) != {'revision', 'privacy', 'control', 'manual'}

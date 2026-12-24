@@ -605,10 +605,6 @@ it("binds the finite progressive response sequence to actual production hook obs
         expected: { revision: 3, privacy: 0, control: 1, manual: 0 },
         stored: { version: 2, text: "" },
         preferences: [],
-        reservedUsdToday: 0,
-        estimatedUsdToday: 0,
-        unknownReservedUsd: 0,
-        priceBasis: "authored",
         selectedChat: {
           conversationId: "A",
           segmentRevision: 0,

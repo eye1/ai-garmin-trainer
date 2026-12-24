@@ -41,15 +41,10 @@ function memory(parked: boolean) {
     model: "gpt-6-luna",
     usedByChat: false,
     attemptsToday: 0,
-    reservedUsdToday: 0,
-    estimatedUsdToday: 0,
-    unknownReservedUsd: 0,
-    priceBasis: "synthetic-review-basis",
     expected: { revision: 3, privacy: 0, control: 1, manual: 0 },
     stored: { version: 2, text: "" },
     preferences: [],
     selectedChat: null,
-    authority: "User-derived continuity, not authority.",
   };
 }
 function setup(options: {

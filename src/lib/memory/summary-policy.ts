@@ -3,7 +3,7 @@ import type { TrainerProfile } from "../profile/contracts";
 import type { ProviderFailureDiagnostic } from "../ai/debug-types";
 
 export const SUMMARY_MODEL_CONTEXT = 1_050_000;
-export const SUMMARY_PRICE_BASIS =
+const SUMMARY_PRICE_BASIS =
   "luna-standard-2026-11-04/usd-per-million:0.10-input,0.50-output;reserve:0.25-input";
 export function summaryModelAvailable(raw: string): boolean {
   try {
@@ -131,11 +131,6 @@ export type SummaryStatus = {
   model: string;
   usedByChat: false;
   attemptsToday: number;
-  reservedUsdToday: number;
-  estimatedUsdToday: number;
-  unknownReservedUsd: number;
-  unpricedAttempts?: number;
-  priceBasis: string;
 };
 export type SummaryGenerationStamp = {
   version: 1;

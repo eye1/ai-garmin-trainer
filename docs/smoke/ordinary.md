@@ -8,7 +8,7 @@
 
 Preparation preserves keyless v2 config and publishes run-local v3 with Luna summary/title, summary On/6000, empty chat catalog. Production journal ports seed four completed sources plus one incomplete source in a stopped owned current-schema DB. Original transcripts/Profile/Garmin data survive. Legacy memory remains enabled with keyless Ollama embeddings at loopback port 1; no daemon discovery or management. Inputs must have exactly allowed empty/Off/unselected summary metadata; populated/enabled/corrupt/active/aliased/replayed targets refuse.
 
-Actual startup/polling proves scheduled missing-key failure with no provider reservation/frontier advance. Restart proves backlog/failure without replay. Clear includes incomplete-source cutoff; messages survive, Off persists, and control recovery does not apply pending native topology. No fake inference, old-history linking, clock override or bundle patch. This is not generation quality/native Settings/global-pin integration. Live calls require fresh exact route/model/export/cumulative-cost authority, never inherited budgets. Cost DTOs permit only nonnegative finite reserved/observed-estimate/unknown USD and reviewed price basis.
+Actual startup/polling proves scheduled missing-key failure with no provider reservation/frontier advance. Restart proves backlog/failure without replay. Clear includes incomplete-source cutoff; messages survive, Off persists, and control recovery does not apply pending native topology. No fake inference, old-history linking, clock override or bundle patch. This is not generation quality/native Settings/global-pin integration. Live calls require fresh exact route/model/export/cumulative-cost authority, never inherited budgets.
 
 ### Authored paused-summary diagnostic recovery
 

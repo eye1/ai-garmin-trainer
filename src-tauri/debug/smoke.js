@@ -793,11 +793,6 @@
       model: "gpt-6-luna",
       usedByChat: false,
       attemptsToday: 1,
-      reservedUsdToday: 0.04,
-      unpricedAttempts: 2,
-      estimatedUsdToday: 0.002,
-      unknownReservedUsd: 0.01,
-      priceBasis: "authored-presentation-only",
       expected: { revision, privacy: 0, control: 1, manual: 0 },
       stored: {
         version: 2,
@@ -856,7 +851,6 @@
           tokens: null,
         },
       },
-      authority: "Authored fixture continuity, not provider evidence.",
       rebuild: {
         version: 1,
         snapshot: "a".repeat(64),
