@@ -103,7 +103,7 @@ it("preserves every populated authored schema24 table through25, changes effecti
   const before = tables();
   expect(migrateDatabase(db)).toMatchObject({
     fromVersion: 24,
-    toVersion: 30,
+    toVersion: 31,
     applied: [
       "25:memory_freshness_without_erasure",
       "26:structured_weekly_kpis",
@@ -111,6 +111,7 @@ it("preserves every populated authored schema24 table through25, changes effecti
       "28:weekly_kpi_measurements",
       "29:garmin_extra_data",
       "30:snow_run_lift_splits",
+      "31:isolate_conversation_deletion",
     ],
     integrity: "ok",
   });

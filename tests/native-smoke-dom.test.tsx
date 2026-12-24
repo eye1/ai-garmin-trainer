@@ -23,6 +23,7 @@ import { simpleTableFixture, tableFixture } from "../scripts/ci/table-fixture";
 import { HealthDashboardView } from "../src/app/dashboard/health-metrics";
 import { ModelSettingsCard } from "../src/app/dashboard/model-settings-card";
 import { useModelSettings } from "../src/app/dashboard/use-model-settings";
+import { useChatChannel } from "../src/app/dashboard/use-chat-channel";
 import { modelSettingsSnapshot } from "../src/lib/model-settings/policy";
 import type { HealthDashboardDay } from "../src/app/dashboard/contracts";
 import { WeeklyKpiScorecard } from "../src/app/dashboard/weekly-kpi-scorecard";
@@ -247,22 +248,20 @@ function composerFixture(eligibility?: "mixed" | "empty", preview = false) {
     const model = useModelSettings(true);
     const [draft, setDraft] = useState("");
     const [streaming, setStreaming] = useState(false);
+    const chatChannel = useChatChannel();
     async function send() {
       if (!preview) return posts();
       setStreaming(true);
       setDraft("");
-      try {
-        const response = await fetch("/api/chat", {
-          method: "POST",
-          body: JSON.stringify({ message: draft, stream: true }),
-          signal: new AbortController().signal,
-        });
-        await response.body!.getReader().read();
-      } catch {
-        return;
-      } finally {
-        setStreaming(false);
-      }
+      const turn = chatChannel.start(crypto.randomUUID(), draft, {
+        conversationId: "preview",
+        disconnected: () => setStreaming(false),
+        event: (event) => {
+          if (event.type === "done" || event.type === "error")
+            setStreaming(false);
+        },
+      });
+      await turn.started;
     }
     return (
       <>

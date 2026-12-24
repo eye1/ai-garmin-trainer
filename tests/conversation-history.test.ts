@@ -5,6 +5,12 @@ import { conversationHistory as history } from "@/lib/db/conversation-history";
 import { appendChatMessage } from "@/lib/db/conversation-repository";
 import { deleteConversation } from "@/lib/db/conversation-lifecycle";
 import { saveTrainerProfile } from "@/lib/db/profile-repository";
+import {
+  clearChatAndProfile,
+  clearGarminData,
+} from "@/lib/db/local-data-lifecycle";
+import { summaryStorage } from "@/lib/db/summary-storage";
+import { SCHEMA_MIGRATIONS } from "./historical-schema-fixture";
 import { compactConversation } from "@/lib/chat/conversation-compaction";
 import { createChatTurns } from "@/lib/chat/turn";
 import type { ChatGenerationInput, ChatGenerator } from "@/lib/chat/ports";
@@ -225,6 +231,115 @@ describe("actual SQLite completion journal, segments and privacy", () => {
         .get(),
     ).toEqual({ n: 0 });
   });
+
+  it("upgrades prior deletion triggers without removing surviving history, compacts or pins", async () => {
+    const prior = SCHEMA_MIGRATIONS.find(
+      (migration) => migration.version === 27,
+    )!;
+    for (const name of [
+      "conversation_message_delete",
+      "conversation_memory_edit",
+    ]) {
+      db.exec(`drop trigger ${name}`);
+      db.exec(
+        prior.statements.find((sql) =>
+          sql.startsWith(`create trigger ${name} `),
+        )!,
+      );
+    }
+    db.prepare(
+      "update app_metadata set value='30' where key='schema_version'",
+    ).run();
+    summaryStorage.configure(true, "gpt-6-luna", 6000);
+    summaryStorage.editSummary(
+      summaryStorage.version(),
+      "Retained summary",
+      Date.now(),
+    );
+    const { current, replay } = seed();
+    expect(await compactConversation(history, replay, generation())).toBe(true);
+    const before = history.read(current.admission);
+    expect(before.segment.pinnedSummary).not.toBeNull();
+    complete("Idle", "Unshared context", "Idle answer");
+    db.prepare(
+      `insert into semantic_memory
+      (id,user_id,kind,text,status,embedding_json,embedding_model,source_conversation_id,source,created_at,updated_at)
+      values ('legacy','local','conversation','unshared legacy memory','active','[]','legacy','Idle','chat',0,0)`,
+    ).run();
+    expect(migrateDatabase(db)).toMatchObject({
+      fromVersion: 30,
+      toVersion: 31,
+      integrity: "ok",
+    });
+    expect(migrateDatabase(db).applied).toEqual([]);
+    expect(deleteConversation("Idle")).toBe(true);
+    expect(
+      db.prepare("select status from semantic_memory where id='legacy'").get(),
+    ).toEqual({ status: "deleted" });
+    expect(history.read(current.admission)).toEqual(before);
+    expect(
+      history.complete(current.admission, {
+        content: "Still answering",
+        grounding: null,
+      }).content,
+    ).toBe("Still answering");
+    expect(db.prepare("pragma foreign_key_check").all()).toEqual([]);
+  });
+
+  it.each([
+    ["clear memory", () => summaryStorage.control("clear", Date.now())],
+    ["turn off memory", () => summaryStorage.control("disable", Date.now())],
+    [
+      "edit memory",
+      () =>
+        summaryStorage.editSummary(
+          summaryStorage.version(),
+          "Changed",
+          Date.now(),
+        ),
+    ],
+    [
+      "change Profile",
+      () =>
+        saveTrainerProfile({
+          goals: ["Fictional new goal"],
+          sports: [],
+          preferences: {},
+          constraints: [],
+        }),
+    ],
+    ["reset chats and Profile", clearChatAndProfile],
+    ["remove Garmin data", clearGarminData],
+  ] as const)(
+    "invalidates both running answers when the user chooses to %s",
+    (_label, revoke) => {
+      summaryStorage.configure(true, "gpt-6-luna", 6000);
+      summaryStorage.editSummary(
+        summaryStorage.version(),
+        "Before",
+        Date.now(),
+      );
+      const turns = [
+        history.admit("One", "First"),
+        history.admit("Two", "Second"),
+      ];
+      revoke();
+      for (const { admission } of turns) {
+        expect(() =>
+          history.complete(admission, {
+            content: "Must not save",
+            grounding: null,
+          }),
+        ).toThrow("invalidated");
+        history.abandon(admission);
+      }
+      expect(
+        db
+          .prepare("select count(*) as n from message where role='assistant'")
+          .get(),
+      ).toEqual({ n: 0 });
+    },
+  );
 
   it("source edits and Profile corrections invalidate active work and increment durable source version", () => {
     const { current, replay } = seed();

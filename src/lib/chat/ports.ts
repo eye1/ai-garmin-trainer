@@ -67,7 +67,10 @@ export type ChatTurnPorts = {
     content: string;
     grounding?: ChatGrounding | null;
   }): StoredChatMessage;
-  selectGeneration(assertCurrent?: () => void): ChatGenerator;
+  selectGeneration(
+    assertCurrent?: () => void,
+    signal?: AbortSignal,
+  ): ChatGenerator;
   buildSystemContext(
     history: StoredChatMessage[],
   ): TrainerSystemPrompt | Promise<TrainerSystemPrompt>;

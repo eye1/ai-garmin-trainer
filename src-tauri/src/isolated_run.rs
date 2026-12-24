@@ -997,6 +997,7 @@ pin.close()
         let commands = [
             command(serde_json::json!({"action":"snapshot"})),
             command(serde_json::json!({"action":"chat-text","text":"invented prompt"})),
+            command(serde_json::json!({"action":"parallel-chat","operation":"held"})),
         ];
         let permits = |run: Option<Admission>| {
             let config = crate::dev_bridge::Config {

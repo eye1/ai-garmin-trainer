@@ -2016,7 +2016,18 @@
     composerPreview = null;
     clearTimeout(preview.expiry);
     globalThis.fetch = preview.fetch;
-    preview.controller?.error(new DOMException("Preview ended", "AbortError"));
+    if (preview.turn)
+      preview.send({
+        type: "turn",
+        ...preview.turn,
+        event: {
+          type: "error",
+          code: "aborted",
+          message: "Preview ended",
+          retryable: false,
+        },
+      });
+    preview.controller?.close();
   }
   const composerDraft = () =>
     `T0246-composer-${globalThis.__trainerOrdinaryIsolated?.runId}`;
@@ -2190,32 +2201,66 @@
         select.value !== footerEntries[0][0]
       )
         throw Error("Owned synthetic catalog and draft required");
+      const encoder = new TextEncoder();
       const preview = {
         fetch: globalThis.fetch,
+        channelId: crypto.randomUUID(),
+        turn: null,
         controller: null,
         expiry: null,
+        send(frame) {
+          this.controller?.enqueue(
+            encoder.encode(`${JSON.stringify(frame)}\n`),
+          );
+        },
       };
       composerPreview = preview;
       globalThis.fetch = (input, init) => {
-        if (String(input) === "/api/chat" && init?.method === "POST") {
-          const body = JSON.parse(init.body);
-          if (body.message !== composerDraft() || body.stream !== true)
-            return Promise.reject(Error("Synthetic preview only"));
-          return Promise.resolve(
-            new Response(
-              new ReadableStream({
-                start(controller) {
-                  preview.controller = controller;
-                  init.signal.addEventListener(
-                    "abort",
-                    () => resetComposerPreview(),
-                    { once: true },
-                  );
-                },
-              }),
-              { headers: { "content-type": "application/x-ndjson" } },
-            ),
-          );
+        if (String(input) === "/api/chat") {
+          if (!init?.method && !preview.controller) {
+            return Promise.resolve(
+              new Response(
+                new ReadableStream({
+                  start(controller) {
+                    preview.controller = controller;
+                    preview.send({
+                      type: "ready",
+                      channelId: preview.channelId,
+                    });
+                    init?.signal?.addEventListener(
+                      "abort",
+                      () => resetComposerPreview(),
+                      { once: true },
+                    );
+                  },
+                }),
+                { headers: { "content-type": "application/x-ndjson" } },
+              ),
+            );
+          }
+          const body = JSON.parse(init?.body ?? "{}");
+          if (
+            init?.method === "POST" &&
+            !preview.turn &&
+            preview.controller &&
+            body.channelId === preview.channelId &&
+            body.message === composerDraft()
+          ) {
+            preview.turn = {
+              turnId: body.turnId,
+              conversationId: body.conversationId,
+            };
+            return Promise.resolve(new Response(null, { status: 202 }));
+          }
+          if (
+            init?.method === "DELETE" &&
+            body.channelId === preview.channelId &&
+            body.turnId === preview.turn?.turnId
+          ) {
+            resetComposerPreview();
+            return Promise.resolve(new Response(null, { status: 204 }));
+          }
+          return Promise.reject(Error("Synthetic preview only"));
         }
         if (init?.method && init.method !== "GET")
           return Promise.reject(Error("Preview cannot mutate backend"));
@@ -5864,6 +5909,9 @@
       status() !== "";
   }
   let demoSearchReady = null;
+  function parallelChatReply(ready) {
+    return { ok: true, ready };
+  }
   async function demoAction(step) {
     if (!demoAdmitted) throw Error("Native demo admission required");
     switch (step.action) {
@@ -6184,6 +6232,90 @@
           (pane.scrollHeight - pane.clientHeight) * step.position,
         );
         break;
+      }
+      case "parallel-chat": {
+        const { operation, slot } = step;
+        const selector = ".conversation-sidebar .conversation-selector-toggle";
+        if (
+          observe().view !== "Trainer" ||
+          Object.keys(step).sort().join(",") !==
+            (operation === "select"
+              ? "action,operation,slot"
+              : "action,operation")
+        )
+          throw Error("Parallel chat requires the isolated Trainer");
+        const toggle = demoUnique(selector);
+        const expanded = toggle.getAttribute("aria-expanded") === "true";
+        const history = ".conversation-sidebar .conversation-list";
+        const working = [
+          ...document.querySelectorAll(
+            `${history} .conversation-marker-working`,
+          ),
+        ].filter(visible).length;
+        const unread = [
+          ...document.querySelectorAll(
+            `${history} .conversation-marker-unread`,
+          ),
+        ].filter(visible).length;
+        switch (operation) {
+          case "select": {
+            if (!expanded || !Number.isInteger(slot) || slot < 1 || slot > 7)
+              throw Error(
+                "Select a bounded parallel-chat fixture with history open",
+              );
+            const title = `Parallel chat ${slot}`;
+            const rows = [
+              ...document.querySelectorAll(`${history} .conversation-select`),
+            ].filter((row) => row.querySelector("span")?.textContent === title);
+            if (rows.length !== 1 || !visible(rows[0]) || rows[0].disabled)
+              throw Error("Parallel-chat fixture selection unavailable");
+            demoClick(rows[0]);
+            await waitFor(
+              () => rows[0].getAttribute("aria-current") === "true",
+              "Selected parallel-chat fixture",
+            );
+            return parallelChatReply(true);
+          }
+          case "new":
+            if (!expanded) throw Error("History must be open");
+            demoClick(target("New chat", ".conversation-sidebar button"));
+            await waitFor(
+              () =>
+                [
+                  ...document.querySelectorAll(
+                    `${history} .conversation-select[aria-current=true] > span`,
+                  ),
+                ].some((node) => node.textContent === "New chat"),
+              "Selected new chat",
+            );
+            return parallelChatReply(true);
+          case "cancel":
+            demoClick(target("Cancel", ".composer-dock button"));
+            return parallelChatReply(true);
+          case "expand":
+          case "collapse":
+            if (expanded !== (operation === "expand")) demoClick(toggle);
+            return parallelChatReply(true);
+          case "held":
+            return parallelChatReply(working >= 7 && unread === 0);
+          case "mixed":
+            return parallelChatReply(working >= 5 && unread === 1);
+          case "collapsed-unread":
+            return parallelChatReply(
+              !expanded &&
+                toggle.getAttribute("aria-description") === "Unread replies" &&
+                visible(toggle.querySelector(".conversation-toggle-unread")),
+            );
+          case "cancelled":
+            return parallelChatReply(
+              !demoUnique(".composer-dock textarea").disabled &&
+                [...document.querySelectorAll(".composer-dock button")].some(
+                  (button) => name(button) === "Retry" && visible(button),
+                ),
+            );
+          default:
+            throw Error("Unknown parallel-chat fixture action");
+        }
       }
       case "chat-text":
         demoInput(

@@ -54,6 +54,9 @@ export function ChatView({
   trainingPlan,
   trainingPlanStale,
   chatPendingStatus,
+  chatNotice,
+  chatNoticeCancelled,
+  answerMarkers,
   messageInputRef,
   message,
   setMessage,
@@ -113,6 +116,9 @@ export function ChatView({
   trainingPlan: TrainingPlan | null;
   trainingPlanStale: boolean;
   chatPendingStatus: TrainerProgress | null;
+  chatNotice?: string;
+  chatNoticeCancelled: boolean;
+  answerMarkers: ReadonlyMap<string, { running: boolean; unread: boolean }>;
   messageInputRef: RefObject<HTMLTextAreaElement | null>;
   message: string;
   setMessage: Dispatch<SetStateAction<string>>;
@@ -120,7 +126,7 @@ export function ChatView({
   canSendChat: boolean;
   lastFailedMessage: string;
   submitChat: (text: string) => Promise<void>;
-  cancelChat: () => void;
+  cancelChat: () => Promise<void>;
   generateConversationTitle: (id: string) => Promise<void>;
   titleGeneration: {
     id: string;
@@ -165,6 +171,7 @@ export function ChatView({
   const titleRunning =
     titleGeneration?.state === "running" &&
     titleGeneration.id === conversationId;
+  const hasUnread = [...answerMarkers.values()].some((marker) => marker.unread);
   const conversationSelectorLabel = conversationSelectorExpanded
     ? "Collapse conversation selector"
     : "Expand conversation selector";
@@ -189,6 +196,11 @@ export function ChatView({
             aria-expanded={conversationSelectorExpanded}
             aria-controls="conversation-selector-body"
             aria-label={conversationSelectorLabel}
+            aria-description={
+              hasUnread && !conversationSelectorExpanded
+                ? "Unread replies"
+                : undefined
+            }
             title={conversationSelectorLabel}
           >
             <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -201,6 +213,12 @@ export function ChatView({
                 strokeLinejoin="round"
               />
             </svg>
+            {hasUnread && !conversationSelectorExpanded ? (
+              <span
+                className="conversation-marker conversation-marker-unread conversation-toggle-unread"
+                aria-hidden="true"
+              />
+            ) : null}
           </button>
         </div>
         {conversationSelectorExpanded ? null : (
@@ -247,6 +265,19 @@ export function ChatView({
                     <span>{item.title}</span>
                     <small>{dateLabel(item.updatedAt)}</small>
                   </button>
+                  {answerMarkers.get(item.id)?.running ? (
+                    <span
+                      className="conversation-marker conversation-marker-working"
+                      role="img"
+                      aria-label="Answering"
+                    />
+                  ) : answerMarkers.get(item.id)?.unread ? (
+                    <span
+                      className="conversation-marker conversation-marker-unread"
+                      role="img"
+                      aria-label="Unread reply"
+                    />
+                  ) : null}
                   <div className="conversation-menu-wrap">
                     <button
                       type="button"
@@ -320,7 +351,9 @@ export function ChatView({
               closeConversationMenu();
               setDeleteTarget(openConversationMenuItem);
             }}
-            disabled={isChatLoading}
+            disabled={
+              answerMarkers.get(openConversationMenuItem.id)?.running === true
+            }
           >
             Delete
           </button>
@@ -640,6 +673,14 @@ export function ChatView({
         </div>
 
         <div className="composer-dock" aria-label="Message composer">
+          {chatNotice ? (
+            <p
+              className="chat-answer-notice"
+              role={chatNoticeCancelled ? "status" : "alert"}
+            >
+              {chatNotice}
+            </p>
+          ) : null}
           <label className="message-composer">
             <span className="visually-hidden">Message</span>
             <textarea
@@ -672,7 +713,7 @@ export function ChatView({
               <button
                 type="button"
                 className="secondary-button"
-                onClick={cancelChat}
+                onClick={() => runInBackground(cancelChat())}
               >
                 Cancel
               </button>

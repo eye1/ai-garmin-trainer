@@ -27,6 +27,9 @@ export function deleteConversation(id = DEFAULT_CONVERSATION_ID): boolean {
       "delete from conversation_summary_pin where conversation_id = ?",
     ).run(conversationId);
     db.prepare(
+      "delete from conversation_segment where conversation_id = ?",
+    ).run(conversationId);
+    db.prepare(
       "update semantic_memory set status = 'deleted', updated_at = ? where source_conversation_id = ? and kind = 'conversation'",
     ).run(Date.now(), conversationId);
     const deleted = db

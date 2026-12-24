@@ -201,6 +201,16 @@ class Replay:
             return 400, error_body('demo_stream_unsupported', 'Streaming is not implemented.'), 0
         if is_title_request(body):
             text, _ = latest_user_text(body)
+            try:
+                prompt = json.loads(text)
+            except json.JSONDecodeError:
+                prompt = text
+            if (
+                isinstance(prompt, dict)
+                and set(prompt) == {'firstPrompt'}
+                and isinstance(prompt['firstPrompt'], str)
+            ):
+                text = prompt['firstPrompt']
             title = ' '.join(text.split())[:60] or 'Demo chat'
             return (
                 200,

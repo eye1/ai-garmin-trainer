@@ -118,6 +118,7 @@ const NEW_STEPS: Record<string, unknown>[] = [
   { action: "readout-state" },
   { action: "readout-clear" },
   { action: "chat-pending-state" },
+  { action: "parallel-chat", operation: "held" },
   { action: "enlarge", widget: "route" },
   { action: "enlarge-state", widget: "route" },
   { action: "enlarge-close" },
@@ -148,6 +149,40 @@ describe("demo-admitted scene actions", () => {
       ).toContain("Scripted demo");
     },
   );
+
+  it("observes only authored parallel-chat state and rejects extra fields or unbounded selection", async () => {
+    load();
+    const area = document.createElement("aside");
+    area.className = "conversation-sidebar";
+    area.innerHTML = `<button class="conversation-selector-toggle" aria-expanded="true"></button>
+      <div class="conversation-list">
+        <button class="conversation-select"><span>Parallel chat 1</span></button>
+        <button class="conversation-select"><span>Private unrelated title</span></button>
+        ${'<span class="conversation-marker-working"></span>'.repeat(7)}
+      </div>`;
+    document.body.append(area);
+    const selection = area.querySelectorAll(".conversation-select");
+    selection[0].addEventListener("click", () =>
+      selection[0].setAttribute("aria-current", "true"),
+    );
+    const unrelated = vi.fn();
+    selection[1].addEventListener("click", unrelated);
+    expect(await demo({ action: "parallel-chat", operation: "held" })).toEqual({
+      ok: true,
+      ready: true,
+    });
+    expect(
+      await demo({ action: "parallel-chat", operation: "select", slot: 1 }),
+    ).toEqual({ ok: true, ready: true });
+    for (const step of [
+      { operation: "select", slot: 2 },
+      { operation: "select", slot: 0 },
+      { operation: "held", slot: 1 },
+      { operation: "select", slot: 1, selector: "button" },
+    ])
+      expect((await demo({ action: "parallel-chat", ...step })).ok).toBe(false);
+    expect(unrelated).not.toHaveBeenCalled();
+  });
 
   it("completes an admitted snapshot request even when WebKit pauses animation frames", async () => {
     load();

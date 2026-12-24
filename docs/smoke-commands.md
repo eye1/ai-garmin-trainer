@@ -22,11 +22,17 @@ Run the desktop, CI and demo Python unittest suites. They check tooling contract
 
 After `npm ci`, exclusively prepares synthetic SQLite/provenance. Use the stdout record containing `prepared`, then `<prepared>/selection.json`; disposition is separate. Pass the task root, not a category child. Outputs survive immediate exit, not scheduled expiry. No runtime proof. [Inputs](smoke-inputs.md).
 
+## parallel-chat — Trainer WebView connection isolation
+
+`npm run env -- python3 scripts/demo/parallel_chat_smoke.py --scratch "$scratch" --bundle "$bundle"`
+
+This regression needs an actual WKWebView: request-mocked or Node tests cannot detect per-origin HTTP/1.1 starvation. It opens a quiet owned demo copy with eight authored, independently held provider replies, exercises history/New chat/Sync/Cancel while they overlap, checks persistence and captures expanded and collapsed markers wide and narrow. Prepare the task's `evidence/screenshots` directory first and inspect the four originals. No live provider, OS input or private data. The closed demo `parallel-chat` steps select only numbered fixture rows, use existing Trainer controls and return only `ok` and `ready` booleans.
+
 ## demo — Editable demo fixtures, scripted chat and scene capture
 
 `npm run demo:build -- --dataset outbeat-demo --scratch "$scratch"`; `npm run demo:open -- --dataset outbeat-demo --bundle "$bundle" --scratch "$scratch"`; `npm run demo:scene -- --scene <file> --bundle "$bundle" --scratch "$scratch"`; `npm run demo:record -- --upstream <https base URL> --model <id> --out <file>`
 
-Fictional or sanitized JSON builds a verified database and keyless settings. `demo:open` presents an owned copy of the ordinary build on that data with keyless scripted chat and stays open until stopped. `demo:scene` uses the same admission to render local app-view PNGs and stepped JPEG frames for video (`ffmpeg`), or opt in to an owned macOS window still/recording with Screen Recording permission. `demo:record` records scripted replies through a loopback proxy and needs exact provider, model and spend approval. Not a regression run; no private or service authority. [Fixture owner](demo-fixtures.md) · [Scene owner](demo-scenes.md).
+Fictional or sanitized JSON builds a verified database and keyless settings. `demo:open` presents an owned copy of the ordinary build on that data with keyless scripted chat and stays open until stopped. `demo:scene` uses the same admission to render local app-view PNGs and stepped JPEG frames for video (`ffmpeg`), or opt in to an owned macOS window still/recording with Screen Recording permission. `demo:record` records scripted replies through a loopback proxy and needs exact provider, model and spend approval. Scene rendering is not a regression run; no private or service authority. [Fixture owner](demo-fixtures.md) · [Scene owner](demo-scenes.md).
 
 ## demo-import — Reviewed real-data import into demo fixtures
 

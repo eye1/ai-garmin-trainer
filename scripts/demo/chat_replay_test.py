@@ -122,13 +122,14 @@ class ReplayTests(unittest.TestCase):
     def test_stream_requests_are_refused_and_titles_never_consume_a_script(self):
         status, body, _ = self.replay.answer({**request('ridge hike'), 'stream': True})
         self.assertEqual((status, body['error']['type']), (400, 'demo_stream_unsupported'))
-        title = request(
-            'ridge hike', system='Summarize as a concise descriptive chat title. Return JSON.'
-        )
-        _, reply, _ = self.replay.answer(title)
-        self.assertEqual(
-            json.loads(reply['choices'][0]['message']['content']), {'title': 'ridge hike'}
-        )
+        for text in ['ridge hike', json.dumps({'firstPrompt': 'ridge hike'})]:
+            title = request(
+                text, system='Summarize as a concise descriptive chat title. Return JSON.'
+            )
+            _, reply, _ = self.replay.answer(title)
+            self.assertEqual(
+                json.loads(reply['choices'][0]['message']['content']), {'title': 'ridge hike'}
+            )
         _, step, _ = self.replay.answer(request('ridge hike'))
         self.assertEqual(step['choices'][0]['finish_reason'], 'tool_calls')
 

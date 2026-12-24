@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 
-export const LATEST_SCHEMA_VERSION = 30;
+export const LATEST_SCHEMA_VERSION = 31;
 const SCHEMA_VERSION_KEY = "schema_version";
 
 const LEGACY_ATHLETE_BASELINE_TABLE_SQL = `create table if not exists garmin_athlete_baseline (id text primary key default 'default', fetched_at integer not null, source text not null, availability text not null, running_lactate_threshold_heart_rate_bpm integer, cycling_lactate_threshold_heart_rate_bpm integer, rowing_lactate_threshold_heart_rate_bpm integer, cycling_ftp_watts integer, cycling_ftp_measured_on text, cycling_ftp_source_stale integer, vo2_max_running real, vo2_max_cycling real, available_training_days_json text not null default '[]', preferred_long_training_days_json text not null default '[]')`;
@@ -501,6 +501,23 @@ const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
       `create table garmin_data_coverage (data_group text not null check(data_group in ('sleep','hrv','vo2_max','body_battery','stress','activity_body_battery','running_dynamics','snowboard_splits','lap_hr_zones','snow_run_lift_splits')), subject_type text not null check(subject_type in ('date','activity')), subject_id text not null, status text not null check(status in ('populated','empty','unavailable','failed')), reason text, updated_at integer not null, primary key (data_group, subject_type, subject_id))`,
       `insert into garmin_data_coverage select * from garmin_data_coverage_v29`,
       `drop table garmin_data_coverage_v29`,
+    ],
+  },
+  {
+    version: 31,
+    name: "isolate_conversation_deletion",
+    statements: [
+      `drop trigger conversation_message_delete`,
+      `drop trigger conversation_memory_edit`,
+      `create trigger conversation_message_delete after delete on message begin
+        update conversation_turn set source_version=source_version+1,status='aborted' where user_id=old.id or assistant_id=old.id;
+        update conversation_history_control set privacy_generation=privacy_generation+1,deletion_generation=deletion_generation+1
+          where id=1 and deleting_conversation is not old.conversation_id;
+       end`,
+      `create trigger conversation_memory_edit after update of text,status on semantic_memory when old.text<>new.text or old.status<>new.status begin
+        update conversation_history_control set privacy_generation=privacy_generation+1 where id=1
+          and not coalesce(old.text=new.text and new.status='deleted' and new.kind='conversation' and new.source_conversation_id=deleting_conversation,0);
+       end`,
     ],
   },
 ];

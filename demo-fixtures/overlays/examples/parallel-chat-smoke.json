@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "description": "Eight finite authored Trainer replies for native parallel transport verification.",
+  "chat": {
+    "turns": [
+      {
+        "id": "parallel-1",
+        "match": { "equals": "Parallel question 1" },
+        "steps": [{ "text": "Parallel answer 1.", "delayMs": 1000 }]
+      },
+      {
+        "id": "parallel-2",
+        "match": { "equals": "Parallel question 2" },
+        "steps": [{ "text": "Parallel answer 2.", "delayMs": 2000 }]
+      },
+      {
+        "id": "parallel-3",
+        "match": { "equals": "Parallel question 3" },
+        "steps": [{ "text": "Parallel answer 3.", "delayMs": 3000 }]
+      },
+      {
+        "id": "parallel-4",
+        "match": { "equals": "Parallel question 4" },
+        "steps": [{ "text": "Parallel answer 4.", "delayMs": 4000 }]
+      },
+      {
+        "id": "parallel-5",
+        "match": { "equals": "Parallel question 5" },
+        "steps": [{ "text": "Parallel answer 5.", "delayMs": 5000 }]
+      },
+      {
+        "id": "parallel-6",
+        "match": { "equals": "Parallel question 6" },
+        "steps": [{ "text": "Parallel answer 6.", "delayMs": 6000 }]
+      },
+      {
+        "id": "parallel-7",
+        "match": { "equals": "Parallel question 7" },
+        "steps": [{ "text": "Parallel answer 7.", "delayMs": 7000 }]
+      },
+      {
+        "id": "parallel-8",
+        "match": { "equals": "Parallel question 8" },
+        "steps": [{ "text": "Parallel answer 8.", "delayMs": 8000 }]
+      }
+    ]
+  }
+}

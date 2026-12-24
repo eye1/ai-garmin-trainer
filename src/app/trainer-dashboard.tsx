@@ -171,6 +171,9 @@ export function TrainerDashboard() {
     chatMessages,
     isChatLoading,
     chatPendingStatus,
+    chatNotice,
+    chatNoticeCancelled,
+    answerMarkers,
     renameTarget,
     renameInputRef,
     conversationRows,
@@ -916,6 +919,9 @@ export function TrainerDashboard() {
           trainingPlan={trainingPlan}
           trainingPlanStale={trainingPlanStale}
           chatPendingStatus={chatPendingStatus}
+          chatNotice={chatNotice}
+          chatNoticeCancelled={chatNoticeCancelled}
+          answerMarkers={answerMarkers}
           messageInputRef={messageInputRef}
           message={message}
           setMessage={setMessage}

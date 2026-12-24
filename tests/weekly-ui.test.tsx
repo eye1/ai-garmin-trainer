@@ -13,6 +13,7 @@ import { useChatFeature } from "../src/app/dashboard/use-chat";
 import { useWeeklyFeature } from "../src/app/dashboard/use-weekly";
 import { WeeklyPlanView } from "../src/app/dashboard/weekly-plan-view";
 import type { WeeklyRecord } from "../src/lib/weekly/contracts";
+import { controlledNdjson, withChatChannel } from "./chat-channel-fixture";
 
 afterEach(() => {
   cleanup();
@@ -34,9 +35,9 @@ const withUpcomingProbe = (
       );
     return ordered(input, init);
   });
-it.each(["JSON", "NDJSON"])(
-  "refreshes both saved plans once after a %s chat response",
-  async (transport) => {
+it.each(["selected", "background"])(
+  "refreshes both saved plans once when the %s chat completes",
+  async (visibility) => {
     const grounding = {
       tool: "getSyncStatus",
       toolSteps: [
@@ -51,31 +52,20 @@ it.each(["JSON", "NDJSON"])(
       createdAt: "2026-09-26T12:00:00Z",
       grounding,
     };
-    const fetch = vi.fn((url: RequestInfo | URL) =>
-      Promise.resolve(
-        String(url) === "/api/conversations/selection"
-          ? response({ conversationId: "default" })
-          : String(url) === "/api/chat"
-            ? transport === "NDJSON"
-              ? new Response(
-                  JSON.stringify({
-                    type: "done",
-                    assistantMessage,
-                    conversationId: "default",
-                  }) + "\n",
-                  { headers: { "content-type": "application/x-ndjson" } },
-                )
-              : new Response(
-                  JSON.stringify({
-                    messages: [{ ...assistantMessage, grounding: null }],
-                    toolEvidence: grounding,
-                  }),
-                  { headers: { "content-type": "application/json" } },
-                )
-            : response({ conversations: [] }),
-      ),
-    );
-    vi.stubGlobal("fetch", fetch);
+    const frames = controlledNdjson();
+    const fetch = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url) === "/api/chat") return frames.response;
+      if (String(url) === "/api/conversations/selection")
+        return Promise.resolve(
+          response(
+            init?.method === "PUT"
+              ? JSON.parse(String(init.body))
+              : { conversationId: "default" },
+          ),
+        );
+      return Promise.resolve(response({ conversations: [] }));
+    });
+    vi.stubGlobal("fetch", withChatChannel(fetch));
     const loadWeekly = vi.fn(async () => {});
     const loadTrainingPlan = vi.fn(async () => {});
     const { result } = renderHook(() =>
@@ -98,6 +88,16 @@ it.each(["JSON", "NDJSON"])(
     );
     await act(() => result.current.resolveConversationSelection());
     await act(() => result.current.submitChat("Update plans directly"));
+    if (visibility === "background")
+      await act(() => result.current.selectConversation("other"));
+    await act(async () => {
+      frames.push({
+        type: "done",
+        assistantMessage,
+        conversationId: "default",
+      });
+      frames.close();
+    });
     expect(loadWeekly).toHaveBeenCalledTimes(1);
     expect(loadTrainingPlan).toHaveBeenCalledExactlyOnceWith(
       "chat-save",

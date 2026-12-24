@@ -21,6 +21,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+import { withChatChannel } from "./chat-channel-fixture";
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -97,7 +99,7 @@ async function setup() {
       return json({ ok: true });
     },
   );
-  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("fetch", withChatChannel(fetchMock));
   render(<TrainerDashboard />);
   fireEvent.click(
     screen.getByRole("button", { name: "Expand conversation selector" }),

@@ -148,6 +148,7 @@ it("preserves migration data, creates no history, is idempotent and detects week
     "28:weekly_kpi_measurements",
     "29:garmin_extra_data",
     "30:snow_run_lift_splits",
+    "31:isolate_conversation_deletion",
   ]);
   expect(
     db.prepare("select count(*) as count from conversation_completion").get(),

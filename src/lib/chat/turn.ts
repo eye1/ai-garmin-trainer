@@ -111,6 +111,7 @@ export function createChatTurns(ports: ChatTurnPorts) {
     options: {
       debugTraceEnabled: boolean;
       onStatus?: ChatGenerationInput["onStatus"];
+      signal?: AbortSignal;
     },
   ): Promise<ChatTurnAnswer> {
     const previousFailure = latestFailedAssistantMessage(
@@ -130,7 +131,7 @@ export function createChatTurns(ports: ChatTurnPorts) {
     input.assertCurrent?.();
     let generate: ReturnType<typeof ports.selectGeneration>;
     try {
-      generate = ports.selectGeneration(input.assertCurrent);
+      generate = ports.selectGeneration(input.assertCurrent, options.signal);
     } catch (error) {
       throw new ChatPreparationFailure("Select chat model", error);
     }
@@ -252,7 +253,9 @@ export function createChatTurns(ports: ChatTurnPorts) {
           compactionReason = reason;
           compactionStage = stage;
         },
+        options.signal,
       );
+      input.assertCurrent?.();
       publication = published ? "published" : "retained";
       replay = ports.history.read(replay.admission);
       try {

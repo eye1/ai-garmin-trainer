@@ -328,6 +328,7 @@ const groups = [
       "terrain-tuning/route",
       "activity-detail/route",
       "chat/route",
+      "chat/channel",
       "chat/delivery",
       "conversations/route",
       "conversations/selection/route",
@@ -374,6 +375,7 @@ export const presentationModules = new Set([
   "app/dashboard/activity-presentation.ts",
   "app/dashboard/sync-presentation.ts",
   "app/dashboard/sync-state.ts",
+  "app/dashboard/use-chat-channel.ts",
   ...[
     "formatting",
     "garmin-source-label",

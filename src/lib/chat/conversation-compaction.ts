@@ -24,7 +24,9 @@ export async function compactConversation(
     reason: CompactionReason,
     stage: NonNullable<ConversationContextObservation["compactionStage"]>,
   ) => void,
+  signal?: AbortSignal,
 ): Promise<boolean> {
+  signal?.throwIfAborted();
   let stage: NonNullable<ConversationContextObservation["compactionStage"]> =
     "eligibility";
   let reported = false;
@@ -46,6 +48,9 @@ export async function compactConversation(
   if (!history.reserveCompaction(replay.admission))
     return fail("budget-exhausted");
   const controller = new AbortController();
+  const requestSignal = signal
+    ? AbortSignal.any([signal, controller.signal])
+    : controller.signal;
   const expiresAt = performance.now() + COMPACTION_TIMEOUT_MS;
   const expired = () =>
     controller.signal.aborted || performance.now() >= expiresAt;
@@ -70,7 +75,8 @@ export async function compactConversation(
     });
     history.assertCurrent(replay.admission);
     stage = "counted-generation";
-    const result = await generation.generate(POLICY, prompt, controller.signal);
+    const result = await generation.generate(POLICY, prompt, requestSignal);
+    signal?.throwIfAborted();
     if (expired()) return fail("timeout");
     if (result.length > COMPACTION_TEXT_LIMIT) return fail("output-oversize");
     const compact = validateCompaction(JSON.parse(result) as unknown);
@@ -85,6 +91,7 @@ export async function compactConversation(
   try {
     return await Promise.race([work(), deadline]);
   } catch (error) {
+    if (signal?.aborted) throw error;
     if (expired()) return fail("timeout");
     if (error instanceof SyntaxError) return fail("invalid-output");
     if (error instanceof ConversationCapacityError)

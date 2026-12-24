@@ -17,6 +17,11 @@ vi.mock("@/lib/chat/context", () => ({
     messages.map((m) => m.content),
 }));
 import {
+  cancelChannelTurn,
+  openChatChannel,
+  startChannelTurn,
+} from "@/app/api/chat/channel";
+import {
   jsonResponse,
   safeChatFailureMessage,
   streamingResponse,
@@ -64,6 +69,176 @@ beforeEach(() => {
     return { assistantRecord, messages: [userRecord, assistantRecord] };
   });
 });
+
+async function eventsFromChannel(signal = new AbortController().signal) {
+  const reader = openChatChannel(signal).body!.getReader();
+  const decoder = new TextDecoder();
+  const next = async () => {
+    const { value, done } = await reader.read();
+    if (done) return null;
+    return JSON.parse(decoder.decode(value));
+  };
+  const { channelId } = await next();
+  return { channelId: channelId as string, next, close: () => reader.cancel() };
+}
+
+it("runs eight turns on one channel and routes completion, cancellation and failure without mixing chats", async () => {
+  const channel = await eventsFromChannel();
+  const pending = new Map<
+    string,
+    { resolve: () => void; fail: () => void; signal: AbortSignal }
+  >();
+  const releases = Array.from({ length: 8 }, () => vi.fn());
+  f.generate.mockImplementation(
+    (input: PreparedChatTurn, { signal }: { signal: AbortSignal }) =>
+      new Promise<ChatTurnAnswer>((resolve, reject) => {
+        pending.set(input.conversationId, {
+          resolve: () =>
+            resolve({ ...answer, text: `Answer ${input.conversationId}` }),
+          fail: () => reject(new Error("synthetic_failure")),
+          signal,
+        });
+      }),
+  );
+  f.complete.mockImplementation(
+    async (input: PreparedChatTurn, result: ChatTurnAnswer) => ({
+      assistantRecord: {
+        ...assistantRecord,
+        conversationId: input.conversationId,
+        content: result.text,
+      },
+      messages: [],
+    }),
+  );
+  try {
+    for (const [index, abandon] of releases.entries()) {
+      const conversationId = `c-${index}`;
+      expect(
+        startChannelTurn(
+          channel.channelId,
+          `t-${index}`,
+          () => ({
+            ...turn,
+            conversationId,
+            abandon,
+            userRecord: { ...userRecord, conversationId, id: `u-${index}` },
+          }),
+          false,
+        ),
+      ).toBeDefined();
+    }
+    expect(pending.size).toBe(8);
+    expect(
+      startChannelTurn(
+        channel.channelId,
+        "t-0",
+        () => {
+          throw new Error("must not prepare twice");
+        },
+        false,
+      ),
+    ).toBeUndefined();
+    cancelChannelTurn("not-the-owner", "t-0");
+    expect(pending.get("c-0")!.signal.aborted).toBe(false);
+    cancelChannelTurn(channel.channelId, "t-0");
+    expect(pending.get("c-0")!.signal.aborted).toBe(true);
+    expect(releases[0]).toHaveBeenCalled();
+    pending.get("c-0")!.resolve();
+    pending.get("c-2")!.fail();
+    for (const index of [7, 1, 6, 3, 5, 4]) {
+      expect(pending.get(`c-${index}`)!.signal.aborted).toBe(false);
+      pending.get(`c-${index}`)!.resolve();
+    }
+    const terminals = [];
+    while (terminals.length < 8) {
+      const frame = await channel.next();
+      expect(frame).not.toBeNull();
+      if (frame.type !== "turn") continue;
+      expect(frame.turnId).toBe(frame.conversationId.replace(/^c/, "t"));
+      if (["done", "error"].includes(frame.event.type)) terminals.push(frame);
+    }
+    expect(
+      terminals.map((frame) => [
+        frame.conversationId,
+        frame.event.code ?? frame.event.assistantMessage.content,
+      ]),
+    ).toEqual([
+      ["c-0", "aborted"],
+      ["c-2", "chat_failed"],
+      ["c-7", "Answer c-7"],
+      ["c-1", "Answer c-1"],
+      ["c-6", "Answer c-6"],
+      ["c-3", "Answer c-3"],
+      ["c-5", "Answer c-5"],
+      ["c-4", "Answer c-4"],
+    ]);
+    const replay = vi.fn(() => turn);
+    expect(
+      startChannelTurn(channel.channelId, "t-0", replay, false),
+    ).toBeUndefined();
+    expect(
+      startChannelTurn(channel.channelId, "t-7", replay, false),
+    ).toBeUndefined();
+    expect(replay).not.toHaveBeenCalled();
+    expect(f.complete).toHaveBeenCalledTimes(6);
+  } finally {
+    await channel.close();
+  }
+});
+
+it.each(["read-cancel", "request-abort"])(
+  "releases only the disconnected channel's admissions (%s)",
+  async (mode) => {
+    const abort = new AbortController();
+    const lost = await eventsFromChannel(abort.signal);
+    const live = await eventsFromChannel();
+    const abandonLost = vi.fn();
+    const abandonLive = vi.fn();
+    const signals: AbortSignal[] = [];
+    f.generate.mockImplementation(
+      (_turn, { signal }: { signal: AbortSignal }) => {
+        signals.push(signal);
+        return new Promise<ChatTurnAnswer>((_, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          }),
+        );
+      },
+    );
+    startChannelTurn(
+      lost.channelId,
+      "first",
+      () => ({ ...turn, abandon: abandonLost }),
+      false,
+    );
+    startChannelTurn(
+      live.channelId,
+      "second",
+      () => ({ ...turn, abandon: abandonLive }),
+      false,
+    );
+    try {
+      if (mode === "request-abort") abort.abort();
+      else await lost.close();
+      expect(abandonLost).toHaveBeenCalled();
+      expect(abandonLive).not.toHaveBeenCalled();
+      expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+      expect(
+        startChannelTurn(
+          lost.channelId,
+          "late",
+          () => {
+            throw new Error("must not prepare while disconnected");
+          },
+          false,
+        ),
+      ).toBeUndefined();
+      expect(f.complete).not.toHaveBeenCalled();
+    } finally {
+      await live.close();
+    }
+  },
+);
 
 it("reports completed weekly saves and measurement refreshes after interruption", () => {
   const earlier = conversationInterruption(

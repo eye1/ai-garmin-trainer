@@ -75,7 +75,7 @@ const turns = createChatTurns({
   listRecentChatMessages,
   buildSystemContext,
   fallbackDebugTrace: fallbackLlmDebugTrace,
-  selectGeneration: (assertCurrent) => {
+  selectGeneration: (assertCurrent, signal) => {
     const {
       model,
       provider,
@@ -97,6 +97,7 @@ const turns = createChatTurns({
     }) =>
       orchestrateTrainerChat({
         model,
+        ...(signal ? { signal } : {}),
         ...(conversation ? { conversation } : {}),
         ...(assertCurrent ? { assertCurrent } : {}),
         system,

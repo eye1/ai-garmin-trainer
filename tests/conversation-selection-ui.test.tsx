@@ -12,6 +12,8 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { TrainerDashboard } from "../src/app/trainer-dashboard";
 
+import { withChatChannel } from "./chat-channel-fixture";
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -77,7 +79,7 @@ function setup(
       return json({});
     },
   );
-  vi.stubGlobal("fetch", fetcher);
+  vi.stubGlobal("fetch", withChatChannel(fetcher));
   render(<TrainerDashboard />);
   fireEvent.click(
     screen.getByRole("button", { name: "Expand conversation selector" }),
@@ -393,7 +395,8 @@ it.each(["button", "Enter"])(
     expect(JSON.parse(String(requests[1][1]?.body))).toMatchObject({
       conversationId: created.id,
       message: "Plan tomorrow",
-      stream: true,
+      channelId: expect.any(String),
+      turnId: expect.any(String),
     });
     const events = [
       {
