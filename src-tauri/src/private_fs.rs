@@ -58,9 +58,15 @@ pub enum Walk {
     Unsafe,
 }
 
+pub struct Access {
+    pub kind: Kind,
+    pub owned: bool,
+    pub restricted: bool,
+}
+
 pub use os::{
-    create_at, create_dir_at, exists_at, id, meta, open_at, open_dir_at, path_meta, remove_at,
-    rename_at, sync_dir, try_lock, unlock, Lock,
+    access, create_at, create_dir_at, create_private_dir, exists_at, id, meta, open_at,
+    open_dir_at, path_meta, remove_at, rename_at, sync_dir, try_lock, unlock, Lock,
 };
 
 pub fn walk(path: &Path, create: bool) -> Result<File, Walk> {
@@ -159,7 +165,7 @@ pub fn create_private_file(path: &Path) -> io::Result<File> {
 
 #[cfg(unix)]
 mod os {
-    use super::{FileId, Kind, Meta};
+    use super::{Access, FileId, Kind, Meta};
     use std::ffi::{CString, OsStr};
     use std::fs::{self, File};
     use std::io;
@@ -220,6 +226,17 @@ mod os {
     }
     pub fn path_meta(path: &Path) -> io::Result<Meta> {
         fs::symlink_metadata(path).map(|m| from_std(&m))
+    }
+    pub fn access(path: &Path) -> io::Result<Access> {
+        path_meta(path).map(|m| Access {
+            kind: m.kind,
+            owned: m.owned,
+            restricted: m.restricted,
+        })
+    }
+    pub fn create_private_dir(path: &Path) -> io::Result<()> {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().mode(0o700).create(path)
     }
     pub(super) fn local_form(_path: &Path) -> bool {
         true
@@ -345,7 +362,7 @@ mod os {
 
 #[cfg(windows)]
 mod os {
-    use super::{FileId, Kind, Meta};
+    use super::{Access, FileId, Kind, Meta};
     use std::ffi::{c_void, OsStr};
     use std::fs::File;
     use std::io;
@@ -379,7 +396,7 @@ mod os {
         SECURITY_ATTRIBUTES, SID, TOKEN_OWNER, TOKEN_QUERY, TOKEN_USER,
     };
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, FileBasicInfo, FileIdInfo, FlushFileBuffers, GetDriveTypeW,
+        CreateDirectoryW, CreateFileW, FileBasicInfo, FileIdInfo, FlushFileBuffers, GetDriveTypeW,
         GetFileInformationByHandle, GetFileInformationByHandleEx, GetFileType,
         BY_HANDLE_FILE_INFORMATION, DELETE, FILE_ADD_FILE, FILE_ATTRIBUTE_DIRECTORY,
         FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_REPARSE_POINT, FILE_BASIC_INFO, FILE_DELETE_CHILD,
@@ -672,36 +689,45 @@ mod os {
             file: u128::from_le_bytes(info.FileId.Identifier),
         })
     }
-    pub fn meta(file: &File) -> io::Result<Meta> {
-        let object = handle(file);
+    fn information(object: HANDLE) -> io::Result<BY_HANDLE_FILE_INFORMATION> {
         // SAFETY: BY_HANDLE_FILE_INFORMATION has only integer scalars and integer FILETIME fields.
         let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { zeroed() };
-        // SAFETY: FILE_BASIC_INFO contains only integer timestamps and flags, all valid when zeroed.
-        let mut basic: FILE_BASIC_INFO = unsafe { zeroed() };
-        // SAFETY: The borrowed handle stays live and info is writable storage for the full handle-information record.
-        if unsafe { GetFileInformationByHandle(object, &mut info) } == 0
-            // SAFETY: The same live handle and exact-size aligned FILE_BASIC_INFO output stay valid through this query.
-            || unsafe {
-                GetFileInformationByHandleEx(
-                    object,
-                    FileBasicInfo,
-                    &mut basic as *mut _ as *mut c_void,
-                    size_of::<FILE_BASIC_INFO>() as u32,
-                )
-            } == 0
-        {
+        // SAFETY: Callers hold the handle's File, and info is writable storage for the full record.
+        if unsafe { GetFileInformationByHandle(object, &mut info) } == 0 {
             return Err(io::Error::last_os_error());
         }
-        let kind = if info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        Ok(info)
+    }
+    fn kind(object: HANDLE, info: &BY_HANDLE_FILE_INFORMATION) -> Kind {
+        if info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             Kind::Other
         } else if info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
             Kind::Directory
-        // SAFETY: The File owns object throughout this handle-only query.
+        // SAFETY: Callers hold the handle's File throughout this handle-only query.
         } else if unsafe { GetFileType(object) } == FILE_TYPE_DISK {
             Kind::File
         } else {
             Kind::Other
-        };
+        }
+    }
+    pub fn meta(file: &File) -> io::Result<Meta> {
+        let object = handle(file);
+        let info = information(object)?;
+        // SAFETY: FILE_BASIC_INFO contains only integer timestamps and flags, all valid when zeroed.
+        let mut basic: FILE_BASIC_INFO = unsafe { zeroed() };
+        // SAFETY: The borrowed handle stays live and the exact-size aligned FILE_BASIC_INFO output is valid through this query.
+        if unsafe {
+            GetFileInformationByHandleEx(
+                object,
+                FileBasicInfo,
+                &mut basic as *mut _ as *mut c_void,
+                size_of::<FILE_BASIC_INFO>() as u32,
+            )
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        let kind = kind(object, &info);
         let (owned, restricted, ancestor_safe) = security(object);
         Ok(Meta {
             id: id(file)?,
@@ -721,6 +747,36 @@ mod os {
         wide(&text)
     }
     pub fn path_meta(path: &Path) -> io::Result<Meta> {
+        meta(&open_path(path)?)
+    }
+    pub fn access(path: &Path) -> io::Result<Access> {
+        let file = open_path(path)?;
+        let object = handle(&file);
+        let kind = kind(object, &information(object)?);
+        let (owned, restricted, _) = security(object);
+        Ok(Access {
+            kind,
+            owned,
+            restricted,
+        })
+    }
+    pub fn create_private_dir(path: &Path) -> io::Result<()> {
+        if !local_form(path) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let descriptor = private_descriptor(true)?;
+        let attributes = SECURITY_ATTRIBUTES {
+            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: descriptor.0,
+            bInheritHandle: 0,
+        };
+        // SAFETY: The NUL-terminated path, attributes and their descriptor stay live through the call.
+        if unsafe { CreateDirectoryW(verbatim(path).as_ptr(), &attributes) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+    fn open_path(path: &Path) -> io::Result<File> {
         if !local_form(path) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
@@ -739,8 +795,8 @@ mod os {
         if object == INVALID_HANDLE_VALUE {
             return Err(io::Error::last_os_error());
         }
-        // SAFETY: CreateFileW succeeded, yielding a new handle owned exclusively by the temporary File.
-        meta(&unsafe { File::from_raw_handle(object as _) })
+        // SAFETY: CreateFileW succeeded, yielding a new handle owned exclusively by the returned File.
+        Ok(unsafe { File::from_raw_handle(object as _) })
     }
     pub(super) fn local_form(path: &Path) -> bool {
         let Some(text) = path.to_str() else {
@@ -1235,6 +1291,16 @@ pub mod testing {
         }
         #[cfg(windows)]
         super::os::set_dacl(path, "D:P(A;;FA;;;{user})(A;;FA;;;SY)(A;;FR;;;WD)");
+    }
+    pub fn make_replaceable(path: impl AsRef<Path>) {
+        let path = path.as_ref();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o777)).unwrap();
+        }
+        #[cfg(windows)]
+        super::os::set_dacl(path, "D:P(A;;FA;;;{user})(A;;FA;;;SY)(A;;FA;;;WD)");
     }
     pub fn remove_link(link: impl AsRef<Path>) {
         let link = link.as_ref();

@@ -84,7 +84,7 @@ Schema26 adds `weekly_kpi` week JSON and unique concept/track signatures in `wee
 
 For an approved stopped target, genuine recoverable pre-upgrade backup and compatible activation plan:
 
-Explicit process-env `DATABASE_PATH` with `npm run db:migrate` performs writer admission and schema DDL. It requires canonical target/parent, refuses fresh sidecar collisions and preserves explicit fresh creation. Populated/upgrade backups are exclusive siblings in canonical owner-private `backups`; SQLite online backup includes WAL, becomes standalone DELETE-journal and passes integrity/FK/version checks before DDL. Partial output remains; no automatic restore/downgrade/lease theft.
+Explicit process-env `DATABASE_PATH` with `npm run db:migrate` performs writer admission and schema DDL. It requires canonical target/parent, refuses fresh sidecar collisions and preserves explicit fresh creation. Populated/upgrade backups are exclusive siblings in `backups`, under the [upgrade folder rule](desktop.md#schema-upgrades); SQLite online backup includes WAL, becomes standalone DELETE-journal and passes integrity/FK/version checks before DDL. Partial output remains; no automatic restore/downgrade/lease theft.
 
 Reverify the target before separately approved activation. Restoring backups needs reconciliation and separate authority. A source change or rehearsal does not authorize installation or primary mutation.
 

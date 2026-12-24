@@ -737,6 +737,7 @@ pub fn database_refusal(code: &str) -> Option<&'static str> {
     Some(match code {
         "upgrade-in-use" | "SQLITE_BUSY" | "SQLITE_LOCKED" => "Another Outbeat window or tool is using your data. Quit it, then reopen Outbeat.",
         "upgrade-backup" => "Outbeat couldn't make a verified backup, so your data wasn't changed. Free disk space or check the backups folder beside your database, then reopen.",
+        "upgrade-backup-folder" => "Outbeat can't use the backups folder beside your database, so your data wasn't changed. Its permissions are too open to other accounts, or it isn't a normal folder. Rename that folder so Outbeat can make a new one, then reopen.",
         "upgrade-failed" => "The upgrade didn't finish, so your data wasn't changed. A backup is in the backups folder beside your database. If the disk is full, free space, then reopen.",
         "database-newer" => "A newer Outbeat has opened this data. Install that version to use it. Nothing was changed.",
         "database-damaged" | "database-integrity" | "SQLITE_CORRUPT" | "SQLITE_NOTADB" => "Your database didn't pass its check. Nothing was changed.",
