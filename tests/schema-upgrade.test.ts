@@ -11,12 +11,13 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   truncateSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   assertAdoptableDatabase,
   assertDesktopDatabase,
@@ -228,30 +229,67 @@ describe("startup schema upgrade", () => {
     expect(await upgrade(path)).toEqual(["upgrading", "upgraded"]);
   });
 
+  it("upgrades under a shared folder into an ordinary backups folder", async () => {
+    const { root, path, backups, backup } = fixture();
+    mkdirSync(backups);
+    chmodSync(backups, 0o755);
+    chmodSync(root, 0o777);
+    expect(await upgrade(path)).toEqual(["upgrading", "upgraded"]);
+    if (posix) {
+      expect(statSync(backups).mode & 0o777).toBe(0o755);
+      expect(statSync(backup).mode & 0o777).toBe(0o600);
+    }
+  });
+
   it.each<[string, (backups: string) => void]>([
     ["is a file", (backups) => writeFileSync(backups, "")],
+    [
+      "is a link",
+      (backups) => {
+        mkdirSync(`${backups}-elsewhere`, { mode: 0o700 });
+        symlinkSync(`${backups}-elsewhere`, backups, "junction");
+      },
+    ],
     ...(posix
-      ? ([
-          [
-            "is readable by others",
-            (backups) => {
-              mkdirSync(backups);
-              chmodSync(backups, 0o755);
-            },
-          ],
-          [
-            "cannot be written",
-            (backups) => mkdirSync(backups, { mode: 0o500 }),
-          ],
-        ] as [string, (backups: string) => void][])
+      ? ([0o720, 0o702].map((mode) => [
+          `has mode ${mode.toString(8)}`,
+          (backups: string) => {
+            mkdirSync(backups);
+            chmodSync(backups, mode);
+          },
+        ]) as [string, (backups: string) => void][])
       : []),
-  ])("changes nothing when the backup folder %s", async (_, arrange) => {
+  ])("names the folder when the backup folder %s", async (_, arrange) => {
     const { path, backups } = fixture();
     arrange(backups);
     const before = digest(path);
-    await refuses(path, "upgrade-backup");
+    await refuses(path, "upgrade-backup-folder");
     expect(digest(path)).toBe(before);
   });
+
+  it.runIf(posix)("refuses a backup folder another account owns", async () => {
+    const { path, backups } = fixture();
+    mkdirSync(backups, { mode: 0o700 });
+    const other = vi
+      .spyOn(process, "getuid")
+      .mockReturnValue(statSync(backups).uid + 1);
+    try {
+      await refuses(path, "upgrade-backup-folder");
+    } finally {
+      other.mockRestore();
+    }
+  });
+
+  it.runIf(posix)(
+    "changes nothing when the backup folder cannot be written",
+    async () => {
+      const { path, backups } = fixture();
+      mkdirSync(backups, { mode: 0o500 });
+      const before = digest(path);
+      await refuses(path, "upgrade-backup");
+      expect(digest(path)).toBe(before);
+    },
+  );
 
   it("reports a backup problem when not even the writer lock can be made", async () => {
     const { path } = fixture();

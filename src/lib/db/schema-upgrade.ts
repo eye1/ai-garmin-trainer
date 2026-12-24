@@ -36,6 +36,7 @@ export const SCHEMA_UPGRADE_METADATA_KEY = "schema_upgrade";
 export type DatabaseRefusalCode =
   | "upgrade-in-use"
   | "upgrade-backup"
+  | "upgrade-backup-folder"
   | "upgrade-failed"
   | "database-newer"
   | "database-damaged"
@@ -73,11 +74,9 @@ function prepareBackupDirectory(databasePath: string): string {
     !stat.isDirectory() ||
     !isCanonicalLocalPath(folder) ||
     (process.platform !== "win32" &&
-      (stat.uid !== process.getuid?.() || (stat.mode & 0o077) !== 0))
+      (stat.uid !== process.getuid?.() || (stat.mode & 0o022) !== 0))
   )
-    throw new Error(
-      "Backup directory must be canonical, owner-private and unaliased; existing objects are not adopted.",
-    );
+    throw new DatabaseRefusal("upgrade-backup-folder");
   return folder;
 }
 
@@ -169,6 +168,7 @@ export async function backUpAndMigrate(
       observe,
     );
   } catch (error) {
+    if (error instanceof DatabaseRefusal) throw error;
     throw new DatabaseRefusal("upgrade-backup", error);
   }
   const at = { db, backup: backupPath };

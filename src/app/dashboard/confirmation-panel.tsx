@@ -1,7 +1,7 @@
 import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
 
 export const UPGRADE_BACKUPS_NOTE =
-  "Upgrade backups still keep a copy. To remove it, delete the files in the backups folder beside your database.";
+  "Upgrade backups, if any, may still hold a copy. To remove it, delete the files in the backups folder beside your database.";
 
 export function ConfirmationPanel({
   title,

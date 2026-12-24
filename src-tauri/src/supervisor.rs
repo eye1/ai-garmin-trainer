@@ -97,14 +97,33 @@ fn await_backend(
 }
 
 fn prepare_backup_directory(database: &str) -> Result<(), &'static str> {
-    let refused = crate::settings::database_refusal("upgrade-backup")
-        .unwrap_or("The database backup folder is unavailable.");
-    let path = Path::new(database).parent().ok_or(refused)?.join("backups");
-    let directory = crate::private_fs::walk(&path, true).map_err(|_| refused)?;
-    if !crate::private_fs::meta(&directory).is_ok_and(|meta| meta.private_dir())
-        || !crate::private_fs::same_object(&path, &directory)
+    use crate::private_fs::{access, create_private_dir, Kind};
+    let message = |code| {
+        crate::settings::database_refusal(code)
+            .unwrap_or("The database backup folder is unavailable.")
+    };
+    let database = Path::new(database);
+    let path = database
+        .parent()
+        .ok_or(message("upgrade-backup"))?
+        .join("backups");
+    match create_private_dir(&path) {
+        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+            return Err(message("upgrade-backup"));
+        }
+        _ => {}
+    }
+    let unusable = message("upgrade-backup-folder");
+    let folder = access(&path).map_err(|_| unusable)?;
+    if folder.kind != Kind::Directory {
+        return Err(unusable);
+    }
+    if !(folder.owned && folder.restricted)
+        && access(database)
+            .map_err(|_| message("upgrade-backup"))?
+            .restricted
     {
-        return Err(refused);
+        return Err(unusable);
     }
     Ok(())
 }
@@ -438,15 +457,55 @@ mod tests {
         assert!(result.err().unwrap().contains("Your data is safe"));
     }
     #[test]
-    fn the_backup_folder_is_private_and_a_shared_one_is_refused() {
-        use crate::private_fs::testing::{make_shared, private_root};
+    fn a_shared_parent_gets_a_private_backup_folder() {
+        use crate::private_fs::{access, testing::*, walk};
         let root = private_root("outbeat-backups");
         let database = root.join("trainer.sqlite");
+        write_private(&database, b"x");
+        make_replaceable(&root);
+        assert!(walk(&root, false).is_err());
         let database = database.to_str().unwrap();
         prepare_backup_directory(database).unwrap();
         prepare_backup_directory(database).unwrap();
-        make_shared(root.join("backups"));
-        assert!(prepare_backup_directory(database).is_err());
+        let folder = root.join("backups");
+        assert!(access(&folder).unwrap().restricted);
+        std::fs::write(folder.join("copy"), b"x").unwrap();
+        #[cfg(windows)]
+        assert!(access(&folder.join("copy")).unwrap().restricted);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn a_shared_backup_folder_is_refused_only_for_a_private_database() {
+        use crate::private_fs::testing::*;
+        let root = private_root("outbeat-backups");
+        let database = root.join("trainer.sqlite");
+        write_private(&database, b"x");
+        let folder = root.join("backups");
+        private_dir(&folder);
+        make_shared(&folder);
+        let path = database.to_str().unwrap();
+        let refused = prepare_backup_directory(path).unwrap_err();
+        assert!(refused.contains("permissions"));
+        make_shared(&database);
+        prepare_backup_directory(path).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn a_linked_or_replaced_backup_folder_is_refused() {
+        use crate::private_fs::testing::*;
+        let root = private_root("outbeat-backups");
+        let database = root.join("trainer.sqlite");
+        write_private(&database, b"x");
+        make_shared(&database);
+        let path = database.to_str().unwrap();
+        let folder = root.join("backups");
+        let elsewhere = root.join("elsewhere");
+        private_dir(&elsewhere);
+        symlink(&elsewhere, &folder).unwrap();
+        assert!(prepare_backup_directory(path).is_err());
+        remove_link(&folder);
+        std::fs::write(&folder, b"x").unwrap();
+        assert!(prepare_backup_directory(path).is_err());
         std::fs::remove_dir_all(root).unwrap();
     }
 
