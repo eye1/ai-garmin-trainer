@@ -1,6 +1,6 @@
 # Local validation and smoke checklist
 
-After [tool setup](#local-tool-setup), run validation in the subshell shown there. Ubuntu `validate:ci` checks formatting, lint/dead code, architecture, the comment ratchet, both Knip modes, fresh types and Vitest/Python tests; full validate adds Next build. `scripts/validate-stages.mjs` owns that stage list: it generates types first, runs the static checks side by side, then Vitest and the Python suites side by side, and starts a later wave only when every stage of the earlier one passed. Every stage runs to completion so one run reports every failure; the verdict is non-zero when any stage fails, is killed or cannot start, and each stage's output and seconds are printed. Required hosted checks must **succeed on exact PR head** before merge; pending/skipped/neutral is not success. [Guardrails](project-guardrails.md) owns individual rules.
+After [tool setup](#local-tool-setup), run validation in the subshell shown there. Ubuntu `validate:ci` checks formatting, lint/dead code, architecture, the comment ratchet, both Knip modes, fresh types and Vitest/Python tests; full validate adds Next build. `scripts/validate-stages.mjs` owns that stage list: it generates types first, runs the static checks and Python suites side by side, then runs Vitest only if they all pass. Vitest uses four workers on four-core GitHub-hosted Linux runners and keeps its default elsewhere. Stages in a started wave run to completion so one run reports every failure in that wave; the verdict is non-zero when any stage fails, is killed or cannot start, and each stage's output and seconds are printed. Required hosted checks must **succeed on exact PR head** before merge; pending/skipped/neutral is not success. [Guardrails](project-guardrails.md) owns individual rules.
 
 Use the [testing guide](testing.md) to choose which test level should prove a behavior.
 
@@ -92,7 +92,7 @@ Nightly and Windows workflows cache npm downloads by lockfile. Only shared Windo
 
 ### Deterministic checks and diagnostics
 
-Use focused affected tests early; load-sensitive failures need affected file then normal-concurrency Vitest, not dropped assertions or enlarged timeouts. Trainer changes include real locked-SDK serialized wire checks for batching/prefix/counter presence, prior-visible preload/save/freshness regressions and long-turn trace storage/reload pressure. Native authored round/time comparisons remain distinct from separately authorized live subscription latency/cache/answer-quality proof. Real CLI refusal/DOM/byte-preservation tests remain meaningful boundaries. `npm run smoke:test` runs unittest quietly (`-b -q`): a passing suite prints only its label and summary, and a failing test prints its captured output; rerun one suite without `-b -q` to see all output.
+Use focused affected tests early. Trainer changes include real locked-SDK serialized wire checks for batching/prefix/counter presence, prior-visible preload/save/freshness regressions and long-turn trace storage/reload pressure. Native authored round/time comparisons remain distinct from separately authorized live subscription latency/cache/answer-quality proof. Real CLI refusal/DOM/byte-preservation tests remain meaningful boundaries. `npm run smoke:test` runs unittest quietly (`-b -q`): a passing suite prints only its label and summary, and a failing test prints its captured output; rerun one suite without `-b -q` to see all output.
 
 ```bash
 npm run doctor -- --json
@@ -104,6 +104,8 @@ npm run build
 Doctor and database status reports need review before sharing. They report local configuration/version/schema, not remote readiness. Doctor reads no Garmin key and only probes the model for explicitly configured local Ollama chat. Exclude credentials/provider URLs/prompts/GPS/raw data/env values.
 
 #### Vitest timeouts
+
+On a busy Mac, rerun the timing-out file alone; if it passes, rerun the affected set with `VITEST_MAX_WORKERS=2` or, if a full local run is already needed, use `VITEST_MAX_WORKERS=2 npm run validate`. Set it only for that invocation: keep defaults, test selection and time limits unchanged, and let hosted `Validate` on the exact PR head decide instead of repeating full local runs.
 
 Use the shared `tests/temp-directory.ts` helper for test-created temporary folders; close SQLite handles before cleanup. Scope dashboard queries to the relevant panel or dialog while retaining role and accessible-name checks when those are the behavior under test. Existing stable DOM hooks may identify non-accessible structure; do not add product attributes solely for tests.
 

@@ -36,4 +36,4 @@ Pure policies own nullish merging, clock freshness, Garmin/stream timing, paging
 
 Later failure rolls back all statements; no retry or widened count transaction. [Persistence](server-and-persistence.md#persistence-owners) separately owns single-conversation deletion.
 
-Verification: SQL application/execution/dependency/compatibility, math/tools, calculated-grade and local-data suites. Real SQLite tests cover readonly settings, deletion order/exclusions and late rollback; erased dependency types remain checked.
+Verification: SQL application/execution/compatibility, math/tools, calculated-grade and local-data suites. Real SQLite tests cover readonly settings, deletion order/exclusions and late rollback. [`npm run architecture`](../project-guardrails.md#architecture-boundaries) checks imports, including erased types; `tool-runtime-ownership` checks that trainer tools use the guarded SQL facade.

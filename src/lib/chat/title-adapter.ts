@@ -10,7 +10,7 @@ import {
   recordTitleUsage,
 } from "../db/conversation-title-spend";
 import { normalizeConversationTitle } from "./conversation-policy";
-import { transientProviderFailure } from "../diagnostics/provider-failure";
+import { providerFailureMeaning } from "../diagnostics/provider-failure-rules";
 import { recordProviderFailure } from "../diagnostics/failure-log";
 import type { ProviderFailureDiagnostic } from "../ai/debug-types";
 
@@ -93,7 +93,7 @@ async function attemptTitle(
             elapsedMs: deadlineMs,
           }
         : generation.failure?.(error);
-    const retryable = transientProviderFailure(failure);
+    const { retryable } = providerFailureMeaning(failure);
     recordProviderFailure({
       purpose: "title",
       failure,

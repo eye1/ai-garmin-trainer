@@ -3,7 +3,6 @@ import next from "eslint-config-next/core-web-vitals";
 import sonarjs from "eslint-plugin-sonarjs";
 import globals from "globals";
 import tseslint from "typescript-eslint";
-import architecture from "./scripts/eslint-architecture.mjs";
 import noVoidPromise, {
   noDiscardedRejection,
 } from "./scripts/eslint-async.mjs";
@@ -39,7 +38,6 @@ const config = [
     languageOptions: { globals: globals.node },
     plugins: {
       sonarjs,
-      architecture: { rules: { boundaries: architecture } },
       async: {
         rules: {
           "no-void-promise": noVoidPromise,
@@ -54,7 +52,6 @@ const config = [
         "error",
         { argsIgnorePattern: "^_" },
       ],
-      "architecture/boundaries": "error",
       "sonarjs/no-identical-functions": "error",
       "sonarjs/no-all-duplicated-branches": "error",
       "sonarjs/no-identical-conditions": "error",
@@ -150,12 +147,6 @@ const config = [
           ],
         },
       ],
-    },
-  },
-  {
-    files: ["src/lib/ai/math-analysis.ts"],
-    rules: {
-      "no-restricted-globals": ["error", ...ambientCapabilities],
     },
   },
   {

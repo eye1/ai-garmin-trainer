@@ -169,6 +169,7 @@ const groups = [
     [
       "redaction",
       "provider-failure",
+      "provider-failure-rules",
       "local-failure",
       "accepted-failure",
       "accepted-failure-reasons",

@@ -15,7 +15,6 @@ import {
   recordProviderFailure,
   type ProviderFailureRecord,
 } from "@/lib/diagnostics/failure-log";
-import { transientProviderFailure } from "@/lib/diagnostics/provider-failure";
 
 const FAILURE_LOG_LIMIT_BYTES = 512 * 1024;
 const FAILURE_LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -159,80 +158,5 @@ describe("provider failure diagnostics file", () => {
     vi.stubEnv("TRAINER_DIAGNOSTICS_DIR", "");
     recordProviderFailure(record, now);
     expect(existsSync(file())).toBe(false);
-  });
-});
-
-describe("transient provider failure classification", () => {
-  it.each([
-    [undefined, true],
-    [{ category: "http_503", stage: "upstream_request", status: 503 }, true],
-    [{ category: "http_500", stage: "upstream_request", status: 500 }, true],
-    [
-      {
-        category: "rate_limit_exceeded",
-        stage: "upstream_request",
-        status: 429,
-      },
-      true,
-    ],
-    [{ category: "http_408", stage: "upstream_request", status: 408 }, true],
-    [{ category: "stream_interrupted", stage: "upstream_read" }, true],
-    [{ category: "request_interrupted", stage: "upstream_request" }, true],
-    [
-      {
-        category: "response_incomplete",
-        stage: "stream_validation",
-        status: 200,
-      },
-      true,
-    ],
-    [
-      {
-        category: "missing_completion",
-        stage: "stream_validation",
-        status: 200,
-      },
-      true,
-    ],
-    [{ category: "deadline_exceeded", stage: "generation" }, true],
-    [{ category: "request_failed", stage: "generation" }, true],
-    [{ category: "http_401", stage: "upstream_request", status: 401 }, false],
-    [{ category: "http_403", stage: "upstream_request", status: 403 }, false],
-    [{ category: "http_400", stage: "upstream_request", status: 400 }, false],
-    [{ category: "http_404", stage: "upstream_request", status: 404 }, false],
-    [
-      {
-        category: "insufficient_quota",
-        stage: "upstream_request",
-        status: 429,
-      },
-      false,
-    ],
-    [
-      {
-        category: "subscription_sharing_usage_limit_exceeded",
-        stage: "stream_validation",
-        status: 200,
-      },
-      false,
-    ],
-    [{ category: "connection_unavailable", stage: "native_credential" }, false],
-    [{ category: "connection_invalidated", stage: "native_poll" }, false],
-    [{ category: "admission_invalidated", stage: "local_admission" }, false],
-    [{ category: "request_aborted", stage: "aborted" }, false],
-    [
-      {
-        category: "unsupported_output",
-        stage: "stream_validation",
-        status: 200,
-      },
-      false,
-    ],
-    [
-      { category: "incomplete_sdk_decoding", stage: "sdk_decode", status: 200 },
-      false,
-    ],
-  ] as const)("%j → transient %s", (failure, expected) => {
-    expect(transientProviderFailure(failure)).toBe(expected);
   });
 });

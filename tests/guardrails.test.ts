@@ -1,26 +1,15 @@
 import { ESLint } from "eslint";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
-import path from "node:path";
+import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { integrationTimeoutMs } from "./test-timeouts";
 
 const clientFile = "src/app/eslint-guardrail-probe.tsx";
-const backendProbe = "src/lib/db/eslint-guardrail-probe.ts";
-const componentProbe = "src/components/eslint-guardrail-probe.tsx";
 const libraryProbe = "src/lib/eslint-guardrail-probe.ts";
 const testProbe = "tests/eslint-guardrail-probe.ts";
 const scriptProbe = "scripts/eslint-guardrail-probe.ts";
-const probeFiles = [
-  clientFile,
-  backendProbe,
-  componentProbe,
-  libraryProbe,
-  testProbe,
-  scriptProbe,
-];
+const probeFiles = [clientFile, libraryProbe, testProbe, scriptProbe];
 for (const file of probeFiles) {
-  mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, "export {};\n", { flag: "wx" });
 }
 afterAll(() => {
@@ -44,10 +33,6 @@ async function messages(code: string, filePath: string) {
 async function rules(code: string, filePath: string) {
   return (await messages(code, filePath)).map((message) => message.ruleId);
 }
-
-const storageFile = "src/lib/db/connection.ts";
-const mathFile = "src/lib/ai/math-analysis.ts";
-const boundary = "architecture/boundaries";
 
 beforeAll(async () => {
   vi.stubEnv("CI", "true");
@@ -111,123 +96,6 @@ describe("dashboard lint boundaries", () => {
     expect(
       await rules("const confirm = () => true; confirm();", clientFile),
     ).toEqual([]);
-  });
-});
-
-describe("direct architecture boundaries", () => {
-  it.each([
-    'import { value } from "@/lib/db/activity-repository"; void value;',
-    'import { value } from "../lib/db/activity-repository"; void value;',
-    'import { value } from "@/lib/garmin/connection"; void value;',
-    'export { value } from "@/lib/garmin/importer";',
-    'export * from "@/lib/env";',
-    'void import("@/lib/ai/providers");',
-    'void require("../lib/db/activity-repository");',
-    'import database = require("@/lib/db/activity-repository"); void database;',
-    'const target = "@/lib/db/activity-repository"; void import(target);',
-  ])("rejects client server dependency: %s", async (code) => {
-    expect(await rules(`"use client"; ${code}`, clientFile)).toContain(
-      boundary,
-    );
-  });
-
-  it.each([
-    'import type { Value } from "@/lib/db/activity-repository"; export type Result = Value;',
-    'import { type Value } from "@/lib/db/activity-repository"; export type Result = Value;',
-    'export type { Value } from "@/lib/db/activity-repository";',
-    'import { progress } from "@/lib/ai/trainer-progress"; void progress;',
-    'import { normalize } from "@/lib/garmin/normalize"; void normalize;',
-    'function example(require: (name: string) => void) { require("@/lib/db/activity-repository"); } void example;',
-  ])(
-    "allows client shared/type-only and shadowed loader cases: %s",
-    async (code) => {
-      expect(await rules(`"use client"; ${code}`, clientFile)).not.toContain(
-        boundary,
-      );
-    },
-  );
-
-  it("allows server route orchestration and applies client directives outside app", async () => {
-    const code =
-      'import { getDb } from "@/lib/db/activity-repository"; void getDb;';
-    expect(await rules(code, "src/app/api/summary/route.ts")).toContain(
-      boundary,
-    );
-    expect(
-      await rules(
-        'import { importSummary } from "@/lib/local-data/composition"; void importSummary;',
-        "src/app/api/summary/route.ts",
-      ),
-    ).not.toContain(boundary);
-    expect(await rules(`"use client"; ${code}`, componentProbe)).toContain(
-      boundary,
-    );
-  });
-
-  it.each([
-    'import { context } from "../ai/context"; void context;',
-    'export * from "@/lib/ai/providers";',
-    'void import("@ai-sdk/openai");',
-    'void require("ai");',
-  ])("rejects storage AI execution: %s", async (code) => {
-    expect(await rules(code, storageFile)).toContain(boundary);
-  });
-
-  it.each([
-    'import type { TrainerProfile } from "../ai/context"; export type Profile = TrainerProfile;',
-    'import { normalize } from "../garmin/normalize"; void normalize;',
-    'import Database from "better-sqlite3"; void Database;',
-  ])("allows storage contracts and owned persistence: %s", async (code) => {
-    expect(await rules(code, storageFile)).not.toContain(boundary);
-  });
-
-  it("leaves local math imports to the transitive graph gate", async () => {
-    expect(
-      await rules(
-        'import { score } from "./pure-helper"; void score;',
-        mathFile,
-      ),
-    ).not.toContain(boundary);
-  });
-
-  it.each([
-    "process.env",
-    "globalThis.fetch",
-    "fetch",
-    "Function",
-    "eval",
-    "window",
-    "WebSocket",
-  ])("rejects ambient math capability %s", async (code) => {
-    expect(await rules(`void ${code};`, mathFile)).toContain(
-      "no-restricted-globals",
-    );
-  });
-
-  it("allows pure math, erased SQL row types and local shadowing", async () => {
-    expect(
-      await rules(
-        'import type { AnalysisRow } from "./analytics/contracts"; export function score(row: AnalysisRow, fetch: number) { return Math.abs(fetch) + Number(row.value); }',
-        mathFile,
-      ),
-    ).toEqual([]);
-  });
-});
-
-describe("feature ownership editor feedback", () => {
-  it.each([
-    'import type { Database } from "better-sqlite3"; export type Store = Database;',
-    'export type { AppEnv } from "../env";',
-    'export { trainerProfile } from "./composition";',
-    'export type Store = import("../db/connection");',
-    "export const load = () => import(name);",
-  ])("rejects inward dependency %s", async (code) => {
-    expect(await rules(code, "src/lib/profile/application.ts")).toContain(
-      boundary,
-    );
-  });
-  it("requires a role for new backend helpers", async () => {
-    expect(await rules("export {};", backendProbe)).toContain(boundary);
   });
 });
 
