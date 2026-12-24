@@ -193,6 +193,11 @@ pub fn private_directory(path: &Path) -> Result<(), String> {
         .map_err(str::to_owned)
 }
 
+fn digest_hex(digest: Sha256) -> String {
+    let bytes = digest.finalize();
+    std::fmt::from_fn(|f| bytes.iter().try_for_each(|byte| write!(f, "{byte:02x}"))).to_string()
+}
+
 pub fn sha_file(path: &Path) -> Result<String, &'static str> {
     let mut file = File::open(path).map_err(|_| DENIED)?;
     let mut digest = Sha256::new();
@@ -204,7 +209,7 @@ pub fn sha_file(path: &Path) -> Result<String, &'static str> {
         }
         digest.update(&buffer[..n]);
     }
-    Ok(format!("{:x}", digest.finalize()))
+    Ok(digest_hex(digest))
 }
 
 fn inventory(
@@ -321,7 +326,7 @@ fn verify_artifact(descriptor: &Descriptor) -> Result<(), &'static str> {
         digest.update(hash.as_bytes());
         digest.update(b"\n");
     }
-    if format!("{:x}", digest.finalize()) != descriptor.artifact_inventory_hash {
+    if digest_hex(digest) != descriptor.artifact_inventory_hash {
         return Err(refusal("artifact-inventory-digest"));
     }
     let resources = bundle.join(&resource_prefix);
