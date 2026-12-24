@@ -2969,6 +2969,12 @@ h2 {
 }
 
 .data-upgrade-notice code {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
   overflow-wrap: anywhere;
   user-select: text;
 }
