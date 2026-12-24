@@ -157,7 +157,7 @@ describe("Tauri-only product launch contract", () => {
     expect(setup).not.toContain(
       "Existing databases won’t be upgraded automatically.",
     );
-    expect(setup).toContain("Use existing data — no migration");
+    expect(setup).toContain("Use existing data — older data is upgraded");
     const desktop = readFileSync(join(root, "docs/desktop.md"), "utf8");
     expect(desktop).toContain("first quit other owners");
     expect(desktop).toContain("evaluate on a disposable populated backup");

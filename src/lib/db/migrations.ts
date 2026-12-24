@@ -980,7 +980,15 @@ export type MigrationResult = {
   integrity: string;
 };
 
-export function migrateDatabase(db: Database.Database): MigrationResult {
+export type MigrationHooks = {
+  onMigration?: () => void;
+  beforeCommit?: () => void;
+};
+
+export function migrateDatabase(
+  db: Database.Database,
+  hooks: MigrationHooks = {},
+): MigrationResult {
   if (hasTable(db, "app_metadata")) {
     const raw = db
       .prepare("select value from app_metadata where key=?")
@@ -1000,7 +1008,7 @@ export function migrateDatabase(db: Database.Database): MigrationResult {
       "Unsupported SQLite schema version; preserve data and use a compatible build.",
     );
   const applied: string[] = [];
-  db.transaction(() => {
+  const integrity = db.transaction(() => {
     for (const migration of SCHEMA_MIGRATIONS) {
       if (migration.version <= fromVersion) continue;
       if (migration.version === 24) validateLegacySummary(db);
@@ -1008,16 +1016,19 @@ export function migrateDatabase(db: Database.Database): MigrationResult {
       if (migration.version === 24) transitionWholeSummary(db);
       setSchemaVersion(db, migration.version);
       applied.push(`${migration.version}:${migration.name}`);
+      hooks.onMigration?.();
     }
     if (applied.length === 0) {
       for (const statement of BASE_SCHEMA_SQL) db.exec(statement);
       if (currentSchemaVersion(db) === 0)
         setSchemaVersion(db, LATEST_SCHEMA_VERSION);
     }
+    hooks.beforeCommit?.();
+    const result = runIntegrityCheck(db);
+    if (result !== "ok")
+      throw new Error(`SQLite integrity check failed: ${result}`);
+    return result;
   })();
-  const integrity = runIntegrityCheck(db);
-  if (integrity !== "ok")
-    throw new Error(`SQLite integrity check failed: ${integrity}`);
   return {
     fromVersion,
     toVersion: currentSchemaVersion(db),

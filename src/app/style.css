@@ -2919,7 +2919,8 @@ h2 {
 
 .chat-title-bar,
 .memory-paused-notice,
-.auto-sync-stopped-notice {
+.auto-sync-stopped-notice,
+.data-upgrade-notice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2960,8 +2961,27 @@ h2 {
   font-size: 14px;
 }
 
+.data-upgrade-notice {
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+}
+
+.data-upgrade-notice code {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .memory-paused-notice > span,
-.auto-sync-stopped-notice > span {
+.auto-sync-stopped-notice > span,
+.data-upgrade-notice > span {
   flex: 1 1 260px;
   min-width: 0;
 }
@@ -2971,7 +2991,8 @@ h2 {
 }
 
 .memory-paused-notice > .memory-paused-dismiss,
-.auto-sync-stopped-notice > .auto-sync-notice-dismiss {
+.auto-sync-stopped-notice > .auto-sync-notice-dismiss,
+.data-upgrade-notice > .data-upgrade-notice-dismiss {
   margin-left: auto;
   padding: 2px 9px;
   border-color: transparent;

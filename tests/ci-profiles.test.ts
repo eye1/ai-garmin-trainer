@@ -364,6 +364,7 @@ describe("economical CI profiles", () => {
       "tests/persistence-ownership.test.ts",
       "tests/activity-images.test.ts",
       "tests/chatgpt-oauth.test.mjs",
+      "tests/schema-upgrade.test.ts",
       "tests/ci-profiles.test.ts",
       "tests/windows-app-smoke.test.ts",
       "tests/native-smoke-dom.test.tsx",

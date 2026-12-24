@@ -1,12 +1,5 @@
-import {
-  closeSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  realpathSync,
-} from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { closeSync, existsSync, openSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, resolve } from "node:path";
 import Database from "better-sqlite3";
 import {
   currentSchemaVersion,
@@ -14,7 +7,9 @@ import {
   LATEST_SCHEMA_VERSION,
   migrateDatabase,
   runIntegrityCheck,
+  type MigrationResult,
 } from "../src/lib/db/migrations";
+import { backUpAndMigrate } from "../src/lib/db/schema-upgrade";
 import { acquireDatabaseWriter } from "../src/lib/db/writer-ownership";
 
 async function main() {
@@ -49,44 +44,21 @@ async function main() {
       throw new Error(
         "Pre-upgrade integrity check failed; no migration applied.",
       );
+    let result: MigrationResult;
     if (
       existed &&
       (before < LATEST_SCHEMA_VERSION || databaseHasUserData(db))
     ) {
-      const parent = join(dirname(target), "backups");
-      if (!existsSync(parent)) mkdirSync(parent, { mode: 0o700 });
-      const stat = lstatSync(parent);
-      if (
-        !stat.isDirectory() ||
-        realpathSync(parent) !== parent ||
-        stat.uid !== process.getuid?.() ||
-        (stat.mode & 0o077) !== 0
-      )
-        throw new Error(
-          "Backup directory must be canonical, owner-private and unaliased; existing objects are not adopted.",
-        );
-      backupPath = join(
-        parent,
+      if (process.platform === "win32")
+        throw new Error("Windows source-CLI migration is not supported.");
+      const upgraded = await backUpAndMigrate(
+        db,
+        target,
         `trainer-schema-backup-${new Date().toISOString().replace(/[:.]/g, "-")}.sqlite`,
       );
-      closeSync(openSync(backupPath, "wx", 0o600));
-      await db.backup(backupPath);
-      const backup = new Database(backupPath, { fileMustExist: true });
-      try {
-        backup.pragma("journal_mode = DELETE");
-        if (
-          runIntegrityCheck(backup) !== "ok" ||
-          currentSchemaVersion(backup) !== before ||
-          backup.prepare("pragma foreign_key_check").all().length
-        )
-          throw new Error(
-            "Recovery backup verification failed; no migration applied.",
-          );
-      } finally {
-        backup.close();
-      }
-    }
-    const result = migrateDatabase(db);
+      backupPath = upgraded.backupPath;
+      result = upgraded;
+    } else result = migrateDatabase(db);
     console.log(
       JSON.stringify({
         ok: true,

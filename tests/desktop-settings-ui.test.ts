@@ -482,6 +482,20 @@ describe("trusted local desktop settings UI", () => {
     (call.input as { garminKey?: unknown; settings?: { garminKey?: unknown } })
       .garminKey ??
     (call.input as { settings: { garminKey?: unknown } }).settings.garminKey;
+  it("says that data is being upgraded while setup waits for the backend", async () => {
+    await waitFor(() => expect(listeners["desktop-upgrading"]).toBeDefined());
+    const status = document.getElementById("status")!;
+    const before = status.textContent;
+    const upgrading = listeners["desktop-upgrading"] as unknown as (event: {
+      payload: boolean;
+    }) => void;
+    upgrading({ payload: true });
+    expect(status.textContent).toBe(
+      "Upgrading your data. This can take a few minutes.",
+    );
+    upgrading({ payload: false });
+    expect(status.textContent).toBe(before);
+  });
   it("opens the required-key route at the masked input and keeps other settings reachable", async () => {
     await waitFor(() =>
       expect(listeners["desktop-requires-garmin"]).toBeDefined(),

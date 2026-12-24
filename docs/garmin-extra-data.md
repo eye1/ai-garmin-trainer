@@ -1,6 +1,6 @@
 # Additional Garmin evidence and explicit history backfill
 
-Owns official-Sync extra fields, coverage, UI/trainer projections and maintenance. Schema 30 adds individual snow splits to schema 29 groups; older builds refuse and startup never migrates. Views read stored data, never import.
+Owns official-Sync extra fields, coverage, UI/trainer projections and maintenance. Schema 30 adds individual snow splits to schema 29 groups; older builds refuse, and [startup upgrades](desktop.md#schema-upgrades) older data without backfilling it. Views read stored data, never import.
 
 ## Field and coverage contract
 
@@ -76,7 +76,7 @@ Old archives lack these fields; history needs **fresh official reads**. `backfil
 
 1. Approve exact target; stop all writers and acquire shared lease without killing/deleting to force access.
 2. Verify a pre-write WAL-consistent recovery backup, integrity/FKs/schema.
-3. Explicitly migrate approved target to schema 30; backfill rejects other schemas.
+3. Upgrade the approved target to the current schema, by opening it in the app or with `db:migrate`; backfill rejects older schemas.
 4. Rehearse same operation on disposable copy. Snow history requires **full stored selection/range**, not sampling. Present backup/rehearsal/preservation/coverage/request bounds and obtain fresh primary migration/backfill approval. Start/source merge/earlier general-backfill consent is insufficient. Key/service access and stop/build/activation/reopen retain separate exact authority.
 
 ### Run

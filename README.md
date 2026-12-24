@@ -91,9 +91,9 @@ There is no default model and no automatic fallback. How well the trainer works 
 
 ### Upgrading
 
-There is no auto-update. Quit the app, then install the new release the same way: on a Mac run the install command again, on Windows run the new installer over the old one. Either way the app is replaced and your data is left alone. Retain a compatible prior app and verified database/settings backups. The app is named Outbeat; versions up to 0.1.6 were named _AI Trainer for Garmin Connect_ (up to 0.1.4, _Garmin Trainer_). On a Mac, the installer removes those earlier apps after installing Outbeat, which uses the same data and settings; remove the old Dock pin or Login Item once. Upgrading from the old _Garmin Trainer_ Windows program is not supported. A copy installed by hand is not replaced automatically: do not run both names together. See [installing a release](docs/release.md#installing-a-published-release--only-after-an-actual-authorized-release).
+There is no auto-update. Quit the app, then install the new release the same way: on a Mac run the install command again, on Windows run the new installer over the old one. Either way the app is replaced and your data is kept. Keep the previous installer and a copy of your settings if you may want to go back. The app is named Outbeat; versions up to 0.1.6 were named _AI Trainer for Garmin Connect_ (up to 0.1.4, _Garmin Trainer_). On a Mac, the installer removes those earlier apps after installing Outbeat, which uses the same data and settings; remove the old Dock pin or Login Item once. Upgrading from the old _Garmin Trainer_ Windows program is not supported. A copy installed by hand is not replaced automatically: do not run both names together. See [installing a release](docs/release.md#installing-a-published-release--only-after-an-actual-authorized-release).
 
-**Check the selected release notes before replacing an existing app.** An unchanged database format needs no migration; a changed format needs a manual upgrade first. The app never upgrades your database on its own, and today the upgrade runs from a source checkout of that version. Back up your database, then follow [database upgrades](docs/release.md#existing-database-upgrades-and-recovery).
+When a new version needs a newer database format, it backs up your database and upgrades it at the next start; you do nothing. The backup stays in the `backups` folder beside the database until you delete it. Older app versions can't open an upgraded database; the release notes say when the format changes. [Database upgrades](docs/desktop.md#schema-upgrades)
 
 ## What is inside
 
@@ -134,6 +134,8 @@ Compare seven days side by side, or switch to weekly and monthly averages: sleep
 ## Privacy
 
 - **Stored on your computer:** your Garmin data, chats, plans and profile, in a database file at a location you choose. The app has no account, telemetry or server of its own.
+- **What the delete actions erase.** **Clear chats and Profile** erases all chats, your Profile and the generated memory summary, and keeps Garmin data and preferences you added in Memory. **Delete imported Garmin data** erases that data and the generated memory summary, and keeps chats, Profile and added preferences.
+- **Upgrade backups keep deleted data.** A database upgrade leaves a backup beside the database. It still holds chats and Garmin data you delete later, until you delete the files in its `backups` folder.
 - **Sent to Garmin:** read-only requests to Garmin's Personal API with your key. The app never asks for your Garmin email, password or verification code.
 - **Sent to the AI model:** your question plus bounded context: your profile, the conversation and the data the trainer looks up for it. With supported models, requested activity-panel images (including route maps) may also be sent. With a cloud provider this leaves your computer. Chat titles and memory use a model you select separately, even when chat uses local Ollama. Your Garmin key, the database file and raw activity files are never sent.
 - **Sent to OpenTopoMap:** opening an activity with a route loads map tiles, so the map server sees which area you are viewing.
@@ -142,7 +144,7 @@ Compare seven days side by side, or switch to weekly and monthly averages: sleep
 - **Memory across chats is off by default.** Deleting one chat keeps saved memory. See [Memory](docs/memory.md) for what clears it.
 - **Local debug traces** can contain your chats and Garmin data. Do not share them.
 
-Run the app only for yourself on your own computer. It has no sign-in, and other programs running as your user can reach it; never expose it over a network or tunnel. Check [what each action erases](docs/source-beta-readiness.md#local-data-lifecycle).
+Run the app only for yourself on your own computer. It has no sign-in, and other programs running as your user can reach it; never expose it over a network or tunnel.
 
 ## Status and limits
 

@@ -14,6 +14,7 @@ const routes = {
   "conversations/selection/route": "chat/conversation-composition",
   "conversations/[conversationId]/route": "chat/conversation-composition",
   "conversations/[conversationId]/title/route": "chat/composition",
+  "data-upgrade/route": "local-data/composition",
   "delete/route": "local-data/composition",
   "health-dashboard/route": "local-data/composition",
   "cross-chat-summary/route": "memory/summary-composition",

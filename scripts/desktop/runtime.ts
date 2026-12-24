@@ -4,7 +4,14 @@ import { join } from "node:path";
 import next from "next";
 import { adoptConfiguration, configureDesktopNext } from "./config";
 import { acceptsDesktopRequest } from "./http-policy";
-import { assertDesktopDatabase } from "../../src/lib/db/desktop-preflight";
+import {
+  assertAdoptableDatabase,
+  assertDesktopDatabase,
+} from "../../src/lib/db/desktop-preflight";
+import {
+  DatabaseRefusal,
+  upgradeDesktopDatabase,
+} from "../../src/lib/db/schema-upgrade";
 import {
   ownsDatabaseWriter,
   releaseDatabaseWritersForProcessExit,
@@ -75,6 +82,10 @@ async function main(): Promise<void> {
   pruneProviderFailureLog();
   stage = "database";
   const adoptedDatabase = process.env.DATABASE_PATH!;
+  await upgradeDesktopDatabase(adoptedDatabase, {
+    upgrading: () => report({ type: "upgrading", version: 1 }),
+    upgraded: () => report({ type: "upgraded", version: 1 }),
+  });
   assertDesktopDatabase(adoptedDatabase);
   stage = "resources";
   const root = process.cwd();
@@ -308,7 +319,7 @@ async function entry(): Promise<void> {
         await readPrivateFrame(),
         fresh ? "new" : "existing",
       );
-      if (!fresh) assertDesktopDatabase(fields.DATABASE_PATH);
+      if (!fresh) assertAdoptableDatabase(fields.DATABASE_PATH);
       for (const slot of SECRET_SLOTS) delete fields[slot];
       delete fields.CHAT_MODEL_CATALOG;
       delete fields.CHAT_SELECTION_COMPATIBILITY;
@@ -324,8 +335,8 @@ async function entry(): Promise<void> {
     try {
       const fields = validateSettings(await readPrivateFrame());
       stage = "database";
-      assertDesktopDatabase(fields.DATABASE_PATH);
-      report({ ok: true, fields });
+      const { upgrade } = assertAdoptableDatabase(fields.DATABASE_PATH);
+      report({ ok: true, fields, ...(upgrade && { upgrade }) });
       process.exit(0);
     } catch (error) {
       report({ ok: false, stage, code: desktopValidationFailureCode(error) });
@@ -334,7 +345,8 @@ async function entry(): Promise<void> {
   }
   await main();
 }
-entry().catch(() => {
-  report({ type: "failed", version: 1, code: stage });
+entry().catch((error: unknown) => {
+  const code = error instanceof DatabaseRefusal ? error.refusal : stage;
+  report({ type: "failed", version: 1, code });
   process.exit(1);
 });

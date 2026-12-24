@@ -22,7 +22,7 @@ MACOS = (
     'minimum macOS 12.0 is not minimum-OS certification',
 )
 RECOVERY = (
-    'explicit database upgrade',
+    'automatic database upgrade',
     'prior compatible app',
     'database backup and settings',
 )
@@ -86,10 +86,8 @@ def validate(root, notes, version, path):
     old, new = baseline['schema'], value['schema']
     required = [
         'unsigned',
-        'matching source CLI',
-        'stopped owner',
-        'verified backups',
-        'startup never upgrades them',
+        'upgraded automatically at startup',
+        'verified backup',
         'Bundled notices are not redistribution authorization',
     ]
     forbidden = []
@@ -97,8 +95,8 @@ def validate(root, notes, version, path):
         if old != new:
             raise ValueError(
                 'A release including Windows changes the database schema '
-                f'({old} → {new}); Windows migration is unqualified, so this needs a separate '
-                'operator decision before any cut'
+                f'({old} → {new}); the upgrade has no hands-on Windows proof, so this needs a '
+                'separate operator decision before any cut'
             )
         required.extend([*WINDOWS, WINDOWS_MIGRATION])
         if value['windowsHandsOn']:

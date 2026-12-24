@@ -1,7 +1,9 @@
 """Prior-release selection, download verification and upgraded-program contracts; no provider."""
 
+import contextlib
 import json
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest import mock
@@ -125,19 +127,76 @@ class FetchTests(unittest.TestCase):
 
 
 class SchemaTests(unittest.TestCase):
-    def test_schema_change_since_prior_release_stops_for_operator_decision(self):
+    def check(self, prior, current):
         record = {'commit': 'a' * 40}
         with (
             mock.patch.object(upgrade, 'git', return_value='source'),
-            mock.patch.object(upgrade.release_preflight, 'schema', side_effect=[30, 31]),
+            mock.patch.object(upgrade.release_preflight, 'schema', side_effect=[prior, current]),
         ):
-            with self.assertRaisesRegex(ValueError, 'separate operator decision'):
-                upgrade.check_schema(record)
-        with (
-            mock.patch.object(upgrade, 'git', return_value='source'),
-            mock.patch.object(upgrade.release_preflight, 'schema', side_effect=[30, 30]),
-        ):
-            self.assertEqual(upgrade.check_schema(record), 30)
+            return upgrade.check_schema(record)
+
+    def test_prior_schema_startup_can_upgrade_is_accepted(self):
+        self.assertEqual(self.check(30, 30), (30, 30))
+        self.assertEqual(self.check(30, 31), (30, 31))
+        self.assertEqual(self.check(26, 31), (26, 31))
+
+    def test_prior_schema_startup_cannot_upgrade_is_refused(self):
+        for prior, current in [(25, 31), (31, 30)]:
+            with self.subTest(prior=prior), self.assertRaisesRegex(ValueError, 'cannot upgrade'):
+                self.check(prior, current)
+
+
+class UpgradeResultTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.database = Path(self.temp.name).resolve() / 'trainer.sqlite'
+        self.write(self.database, 30, 'Run 10 km')
+        self.before = upgrade.user_rows(self.database)
+        self.backup = self.database.parent / 'backups/trainer.sqlite.schema-30-to-31.backup.sqlite'
+
+    def write(self, path, schema, goal):
+        with contextlib.closing(sqlite3.connect(path)) as database, database:
+            database.execute('create table if not exists app_metadata(key text primary key, value)')
+            database.execute('create table if not exists trainer_profile(goals)')
+            database.execute(
+                "insert or replace into app_metadata values('schema_version',?)", (str(schema),)
+            )
+            database.execute('delete from trainer_profile')
+            database.execute('insert into trainer_profile values(?)', (goal,))
+
+    def upgraded(self):
+        self.backup.parent.mkdir()
+        self.write(self.backup, 30, 'Run 10 km')
+        self.write(self.database, 31, 'Run 10 km')
+        with contextlib.closing(sqlite3.connect(self.database)) as database, database:
+            database.execute("alter table trainer_profile add column added default 'new'")
+
+    def check(self):
+        upgrade.check_upgrade(self.database, self.before, 30, 31)
+
+    def test_upgraded_data_with_its_prior_backup_passes(self):
+        self.upgraded()
+        self.check()
+
+    def test_missing_upgrade_changed_rows_or_wrong_backup_refuse(self):
+        with self.assertRaisesRegex(ValueError, 'did not upgrade'):
+            self.check()
+        self.upgraded()
+        self.write(self.backup, 31, 'Run 10 km')
+        with self.assertRaisesRegex(ValueError, 'backup'):
+            self.check()
+        self.write(self.backup, 30, 'Run 10 km')
+        with contextlib.closing(sqlite3.connect(self.database)) as database, database:
+            database.execute("update trainer_profile set goals='Changed'")
+        with self.assertRaisesRegex(ValueError, 'User rows changed'):
+            self.check()
+
+    def test_unchanged_schema_keeps_no_backup(self):
+        upgrade.check_upgrade(self.database, self.before, 30, 30)
+        self.backup.parent.mkdir()
+        with self.assertRaisesRegex(ValueError, 'must not create'):
+            upgrade.check_upgrade(self.database, self.before, 30, 30)
 
 
 class UpgradedProgramTests(unittest.TestCase):

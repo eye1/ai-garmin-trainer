@@ -952,6 +952,7 @@ pin.close()
                         &std::sync::atomic::AtomicBool::new(false),
                         &std::sync::atomic::AtomicBool::new(false),
                         None,
+                        &|_| {},
                     );
                     frame.fill(0);
                     result.map(|mut service| service.stop())

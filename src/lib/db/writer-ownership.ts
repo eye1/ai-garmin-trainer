@@ -35,8 +35,14 @@ function canonicalDatabase(databasePath: string): string {
   return realLocalPath(requested);
 }
 
-function writerFailure(rule: string, error?: unknown): LocalFailure {
-  const failure = new LocalFailure("database_writer_lock_failed", rule, error);
+export class DatabaseInUseFailure extends LocalFailure {}
+
+function writerFailure(
+  rule: string,
+  error?: unknown,
+  Failure = LocalFailure,
+): LocalFailure {
+  const failure = new Failure("database_writer_lock_failed", rule, error);
   noteLocalFailure("Acquire database writer lock", failure);
   return failure;
 }
@@ -65,13 +71,15 @@ function holdLock(path: string): Database.Database {
     return lock;
   } catch (error) {
     lock?.close();
+    const busy = ["SQLITE_BUSY", "SQLITE_LOCKED"].includes(
+      localException(error).code ?? "",
+    );
     throw writerFailure(
-      ["SQLITE_BUSY", "SQLITE_LOCKED"].includes(
-        localException(error).code ?? "",
-      )
+      busy
         ? "Another Outbeat window or database tool is using this database. Quit it, then reopen."
         : `Could not take the database writer lock (${localException(error).code ?? "unknown error"}).`,
       error,
+      busy ? DatabaseInUseFailure : LocalFailure,
     );
   }
 }
@@ -92,7 +100,11 @@ function exclusiveProbe(database: string): void {
   try {
     fd = openSync(database, constants.O_RDONLY | EXCLUSIVE);
   } catch (error) {
-    const failure = new LocalFailure(
+    const Failure =
+      localException(error).code === "EBUSY"
+        ? DatabaseInUseFailure
+        : LocalFailure;
+    const failure = new Failure(
       "database_writer_probe_failed",
       `Exclusive database open failed (${localException(error).code ?? "unknown OS code"}). Quit its owner before retrying.`,
       error,
@@ -134,7 +146,10 @@ export function acquireDatabaseWriter(databasePath: string): () => void {
             ? "Database is open elsewhere. Quit its owner first."
             : undefined;
       if (rule) {
-        const failure = new LocalFailure(
+        const Failure = rule.startsWith("Database is open elsewhere")
+          ? DatabaseInUseFailure
+          : LocalFailure;
+        const failure = new Failure(
           "database_writer_probe_failed",
           rule,
           result.error,

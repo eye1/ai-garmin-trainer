@@ -447,6 +447,17 @@ fn launch(
         &runtime.quitting,
         cancel,
         diagnostics.as_deref(),
+        &|active| {
+            startup::set(
+                app,
+                if active {
+                    startup::Stage::UpgradingData
+                } else {
+                    startup::Stage::StartingOutbeat
+                },
+            );
+            let _ = app.emit_to("setup", "desktop-upgrading", active);
+        },
     );
     snapshot.fill(0);
     let mut service = result?;
@@ -762,7 +773,7 @@ async fn save_settings(
             if !reconciled { return Err("Previous live outcome remains unknown. Reload to reconcile or explicitly quit/reopen before another Save; no retry performed."); }
             runtime.live_unknown.store(false, Ordering::SeqCst);
         }
-        let fields = settings::validate(&resources(&app)?, &input.fields)?;
+        let (fields, _) = settings::validate(&resources(&app)?, &input.fields)?;
         if let Some(run) = app.try_state::<std::sync::Arc<isolated_run::Admission>>() {
             run.confine(&fields)?;
         }

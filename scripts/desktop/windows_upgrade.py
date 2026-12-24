@@ -6,18 +6,21 @@ that carries the Outbeat Windows release triple; with none it reports the fixed
 outcome UNAVAILABLE, never success. `scenario` runs on a fresh hosted Windows
 Server 2025 x64 runner: verify and install the prior release, save synthetic
 Goals through the prior app, install the exact candidate over it, then verify
-program replacement, preserved data/settings/schema, current readback, owned
-settlement and the preserving uninstall. Legacy Garmin Trainer installers are
+program replacement and preserved data/settings, launch the candidate so it
+upgrades an older schema, then verify the backup and user rows, current
+readback, owned settlement and the preserving uninstall. Legacy Garmin Trainer installers are
 never selected. Nothing is uploaded.
 """
 
 import argparse
 import contextlib
+import io
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import tarfile
 import time
 import uuid
 
@@ -35,6 +38,15 @@ import windows_smoke_state as state
 UNAVAILABLE = 'unavailable: no prior Outbeat Windows release'
 AVAILABLE = 'available'
 MAX_PAGES = 5
+UPGRADE_SOURCE = 'src/lib/db/desktop-preflight.ts'
+SEED_PATHS = ['src', 'scripts', 'tsconfig.json', 'package.json']
+RUNTIME_STATE = {
+    'app_metadata',
+    'conversation_history_control',
+    'summary_control',
+    'summary_original_boundary',
+    'summary_state',
+}
 STAGES = [
     'priorVerify',
     'priorInstall',
@@ -42,6 +54,7 @@ STAGES = [
     'upgradeInstall',
     'preservedAcrossUpgrade',
     'currentReadback',
+    'schemaUpgrade',
     'settlement',
     'uninstall',
     'dataPreservation',
@@ -156,19 +169,82 @@ def fetch(prior, directory):
     return record
 
 
+def oldest_upgradable(text):
+    values = re.findall(r'^const OLDEST_UPGRADABLE_SCHEMA_VERSION = ([1-9][0-9]*);$', text, re.M)
+    if len(values) != 1:
+        raise ValueError('Source needs one OLDEST_UPGRADABLE_SCHEMA_VERSION')
+    return int(values[0])
+
+
 def check_schema(record):
-    """The candidate must keep the prior release's schema; Windows migration is unqualified."""
+    """The prior release's schema and the candidate's; startup must be able to get between them."""
     git(REPO, 'merge-base', '--is-ancestor', record['commit'], 'HEAD')
     prior = release_preflight.schema(
         git(REPO, 'show', record['commit'] + ':' + release_preflight.SCHEMA_PATH)
     )
     current = release_preflight.schema((REPO / release_preflight.SCHEMA_PATH).read_text())
-    if prior != current:
-        raise ValueError(
-            f'Schema changed since the prior Windows release ({prior} → {current}); '
-            'Windows migration is unqualified and needs a separate operator decision'
-        )
-    return current
+    oldest = oldest_upgradable((REPO / UPGRADE_SOURCE).read_text())
+    if not oldest <= prior <= current:
+        raise ValueError(f'Startup cannot upgrade the prior Windows schema ({prior} → {current})')
+    return prior, current
+
+
+def prior_source(commit, directory):
+    """The prior release's own seed code, so its app gets a database at its own schema."""
+    archive = subprocess.run(
+        ['git', '-C', str(REPO), 'archive', '--format=tar', commit, *SEED_PATHS],
+        capture_output=True,
+        check=True,
+        timeout=120,
+    ).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        tar.extractall(directory, filter='data')
+    return directory
+
+
+def user_rows(database, columns=None):
+    """User rows by table; `columns` restricts a later read to what existed before."""
+    with contextlib.closing(readonly(database)) as opened:
+        if columns is None:
+            tables = opened.execute(
+                "select name from sqlite_master where type='table' and name not like 'sqlite_%'"
+            ).fetchall()
+            columns = {
+                name: [row[1] for row in opened.execute(f'pragma table_info("{name}")')]
+                for (name,) in tables
+                if name not in RUNTIME_STATE
+            }
+        rows = {
+            name: sorted(
+                repr(row)
+                for row in opened.execute(
+                    'select ' + ','.join(f'"{c}"' for c in names) + f' from "{name}"'
+                )
+            )
+            for name, names in columns.items()
+        }
+    return columns, rows
+
+
+def check_upgrade(database, before, prior, current):
+    """The candidate reached its schema, kept every user row and left a verified backup."""
+    columns, rows = before
+    if schema_version(database) != str(current):
+        raise ValueError('Candidate did not upgrade the database schema')
+    if user_rows(database, columns)[1] != rows:
+        raise ValueError('User rows changed during the schema upgrade')
+    backups = database.parent / 'backups'
+    if prior == current:
+        if os.path.lexists(backups):
+            raise ValueError('An unchanged schema must not create a backup')
+        return
+    backup = backups / f'{database.name}.schema-{prior}-to-{current}.backup.sqlite'
+    if (
+        [path.name for path in backups.iterdir()] != [backup.name]
+        or schema_version(backup) != str(prior)
+        or user_rows(backup, columns)[1] != rows
+    ):
+        raise ValueError('Upgrade backup is missing or differs from the prior data')
 
 
 def upgraded_program(program, expected, prior_payload):
@@ -215,7 +291,8 @@ def scenario(args):
     try:
         prior = json.loads(args.prior.read_text())
         prior_record = fetch(prior, state.mkdir(scratch / 'prior'))
-        schema = check_schema(prior_record)
+        prior_schema, schema = check_schema(prior_record)
+        seed_source = prior_source(prior_record['commit'], state.mkdir(scratch / 'prior-source'))
         prior_installer = scratch / 'prior' / prior_record['artifact']['name']
         prior_payload = windows_release.record_payload(prior_installer, prior_record, scratch)
 
@@ -239,7 +316,12 @@ def scenario(args):
             markers = app.inventory(appdata)
             passed('priorInstall')
             run = app.InstalledRun(
-                scratch, program, app.build_identity(prior_record), installed, verify_prior
+                scratch,
+                program,
+                app.build_identity(prior_record),
+                installed,
+                verify_prior,
+                seed_source,
             )
             run.start(run.binary)
             sentinel = run.profile_scenario()
@@ -247,6 +329,9 @@ def scenario(args):
             passed('priorSave')
             with contextlib.closing(readonly(run.database)) as database:
                 saved = fingerprint(database)
+            rows = user_rows(run.database)
+            if not all(rows[1][name] for name in ('activity', 'message', 'trainer_profile')):
+                raise ValueError('Prior synthetic data is empty')
             settings = app.inventory(run.root / 'config')
             app.execute_installer(
                 installer, ['/S', '/NS', '/D=' + str(program)], cwd=installer.parent
@@ -258,8 +343,8 @@ def scenario(args):
             app.assert_preserved(
                 run.database, saved, run.root / 'config', settings, appdata, markers
             )
-            if schema_version(run.database) != str(schema):
-                raise ValueError('Database schema version changed during upgrade')
+            if schema_version(run.database) != str(prior_schema):
+                raise ValueError('Installing changed the database schema version')
             passed('preservedAcrossUpgrade')
             run.rebind(app.build_identity(record), upgraded, verify_current)
             run.start(run.binary)
@@ -267,6 +352,8 @@ def scenario(args):
             run.denials()
             passed('currentReadback')
             run.stop()
+            check_upgrade(run.database, rows, prior_schema, schema)
+            passed('schemaUpgrade')
             run.check_current()
             passed('settlement')
             with contextlib.closing(readonly(run.database)) as database:
@@ -287,6 +374,7 @@ def scenario(args):
                     'to': record['version'],
                     'host': host['host'],
                     'osBuild': host['osBuild'],
+                    'priorSchema': prior_schema,
                     'schema': schema,
                     'stalePreviousVersionFiles': len(stale),
                     'outcomes': outcomes,

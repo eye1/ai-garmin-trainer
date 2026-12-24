@@ -13,6 +13,12 @@ PRODUCT = 'Outbeat'
 FORMER_PRODUCTS = ('AI Trainer for Garmin Connect', 'Garmin Trainer')
 WARNINGS = (
     'Unsigned and not notarized; macOS may refuse to open this app.\n'
+    'Older databases are upgraded automatically at startup after a verified backup; earlier app versions then refuse them.\n'
+    'Bundled notices are not redistribution authorization.\n'
+)
+LAST_MANUAL_UPGRADE_VERSION = '0.3.2'
+MANUAL_UPGRADE_WARNINGS = (
+    'Unsigned and not notarized; macOS may refuse to open this app.\n'
     'Existing databases require the matching source CLI, a stopped owner and verified backups; startup never upgrades them.\n'
     'Bundled notices are not redistribution authorization.\n'
 )
@@ -79,7 +85,8 @@ def check(root, expected=None, *, prepared=False):
         prepared and status != 'Status: prepared'
     ):
         raise ValueError('Reviewed prepared notes required for a real release')
-    if not all(line in text for line in WARNINGS.splitlines()):
+    warnings = MANUAL_UPGRADE_WARNINGS if version == LAST_MANUAL_UPGRADE_VERSION else WARNINGS
+    if not all(line in text for line in warnings.splitlines()):
         raise ValueError('Release signing/upgrade/rights warnings missing')
     return version, text
 

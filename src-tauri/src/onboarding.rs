@@ -267,7 +267,11 @@ fn refusal(bytes: &[u8]) -> &'static str {
     let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
         return "Setup helper stopped before reporting a result, so your entries were not checked. Reinstall Outbeat and retry.";
     };
-    match value["code"].as_str().unwrap_or("") {
+    let code = value["code"].as_str().unwrap_or("");
+    if let Some(message) = crate::settings::database_refusal(code) {
+        return message;
+    }
+    match code {
         "provider-key" => "Setup refused a provider API key. Paste only the key itself, without spaces, line breaks or placeholder text.",
         "provider-key-missing" => "Setup needs the API key for the selected provider.",
         "garmin-key" => "Setup refused the Garmin key. Paste only the key, without spaces.",
@@ -276,8 +280,8 @@ fn refusal(bytes: &[u8]) -> &'static str {
         "endpoint" => "Setup refused an endpoint. Use HTTP without credentials, query or fragment; Ollama must be local.",
         "advanced" => "Setup refused an advanced memory or summary value. Restore the default and retry.",
         "canonical-path" | "database-file" => "Setup refused the database path. Choose a regular local file, not an alias or link.",
-        "database-schema" | "database-integrity" | "database-compatibility" | "database-control" => "Setup refused the existing database. Back it up, or create a new database instead.",
-        _ => "Setup validation refused. Check provider key, calendar date, paths, current schema and advanced values. No plaintext fallback.",
+        "database-schema" | "database-compatibility" | "database-control" => "Setup refused the existing database. Back it up, or create a new database instead.",
+        _ => "Setup validation refused. Check provider key, calendar date, paths, database and advanced values. No plaintext fallback.",
     }
 }
 
@@ -305,6 +309,8 @@ pub fn validate(
     struct Validated {
         ok: bool,
         fields: BTreeMap<String, String>,
+        #[serde(default, rename = "upgrade")]
+        _upgrade: bool,
     }
     let result: Validated =
         serde_json::from_slice(&bytes).map_err(|_| "Settings validation protocol refused.")?;

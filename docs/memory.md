@@ -61,4 +61,4 @@ A chat that is not manually titled and still shows its first-message excerpt, wi
 
 ## Backup, restore, and reset
 
-[Compatibility](cross-chat-summary.md#compatibility-and-validation) owns explicit rehearsed exact-target migration and ambiguous-legacy refusal. Startup never migrates; source delivery does not activate DB or recover lost text. Preserve compatible backups/settings/archives; favor forward fix, not downgrade/copy-back. Clear/removal does not erase transcripts/Profile/Garmin/plans/legacy stores/provider logs/backups; no “all memory erased” guarantee.
+[Compatibility](cross-chat-summary.md#compatibility-and-validation) owns rehearsed migration and ambiguous-legacy refusal. Startup [upgrades a supported older database](desktop.md#schema-upgrades) after a backup; source delivery does not activate DB or recover lost text. Preserve compatible backups/settings/archives; favor forward fix, not downgrade/copy-back. Clear/removal does not erase transcripts/Profile/Garmin/plans/legacy stores/provider logs/backups (including [upgrade backups](desktop.md#schema-upgrades)); no “all memory erased” guarantee.

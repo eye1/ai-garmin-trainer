@@ -76,7 +76,7 @@ Quality is independent of coverage: useful decisions/constraints/reasons, honest
 
 ## Compatibility and validation
 
-Startup/Use-existing never migrate. Separately authorize exact DB/settings, preserve backups, rehearse populated/actual-derived online copies with integrity/FKs/idempotent reopen/original/accounting preservation, then controlled migration. Older readers refuse new schemas; use compatible forward fix, never downgrade/blind copy-back.
+Startup [upgrades a supported older database](desktop.md#schema-upgrades) after a backup. Before a release changes this data, separately authorize exact DB/settings, preserve backups, rehearse populated/actual-derived online copies with integrity/FKs/idempotent reopen/original/accounting preservation, Older readers refuse new schemas; use compatible forward fix, never downgrade/blind copy-back.
 
 Relevant transitions: schema 24 carries complete text into v2/separate preferences, invalidates incompatible pins and interrupts staged work without refunds/invented completion. Only proven standalone authored notes map losslessly; source-linked/ambiguous manual edits and corrupt/unsupported records refuse transactionally. Schema 25 removes obsolete correction/Profile erasure triggers without transforming stored rows. Schema 27 separates deletion versus memory authority, adds coverageLost/debug tables and recreates triggers without inventing old revisions/recovering lost text. Earlier restrictions/Clear floors/usage/originals remain authoritative. Detailed migration DDL/rehearsal history belongs in migrations/tests/Git, not this guide.
 

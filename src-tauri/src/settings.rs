@@ -661,6 +661,11 @@ fn validation_diagnostic(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
     Some((stage, code))
 }
 
+fn validation_diagnostic_code(bytes: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    value["code"].as_str().map(str::to_owned)
+}
+
 #[cfg(any(windows, test))]
 fn validation_loader_diagnostic(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
     let text = String::from_utf8_lossy(bytes);
@@ -728,10 +733,22 @@ fn validation_loader_diagnostic(bytes: &[u8]) -> Option<(&'static str, &'static 
     Some((code, module))
 }
 
+pub fn database_refusal(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "upgrade-in-use" | "SQLITE_BUSY" | "SQLITE_LOCKED" => "Another Outbeat window or tool is using your data. Quit it, then reopen Outbeat.",
+        "upgrade-backup" => "Outbeat couldn't make a verified backup, so your data wasn't changed. Free disk space or check the backups folder beside your database, then reopen.",
+        "upgrade-failed" => "The upgrade didn't finish, so your data wasn't changed. A backup is in the backups folder beside your database. If the disk is full, free space, then reopen.",
+        "database-newer" => "A newer Outbeat has opened this data. Install that version to use it. Nothing was changed.",
+        "database-damaged" | "database-integrity" | "SQLITE_CORRUPT" | "SQLITE_NOTADB" => "Your database didn't pass its check. Nothing was changed.",
+        "database-unsupported" => "This database is older than Outbeat can upgrade, or isn't Outbeat data. Nothing was changed.",
+        _ => return None,
+    })
+}
+
 pub fn validate(
     resources: &Path,
     fields: &BTreeMap<String, String>,
-) -> Result<BTreeMap<String, String>, &'static str> {
+) -> Result<(BTreeMap<String, String>, bool), &'static str> {
     let mut input = serde_json::to_vec(fields).map_err(|_| "Invalid settings.")?;
     if input.len() > 96 * 1024 {
         return Err("Settings too large.");
@@ -781,7 +798,7 @@ pub fn validate(
                     if let Some(code) = exit.code() {
                         eprintln!("Desktop settings child exit: {code}");
                     }
-                    return Err("Settings invalid. Check existing current-schema database, absolute private paths, date, endpoints and advanced values.");
+                    return Err("Settings invalid. Check the existing database, absolute private paths, date, endpoints and advanced values.");
                 }
                 break;
             }
@@ -827,7 +844,11 @@ pub fn validate(
         }
     }
     error_bytes.fill(0);
-    result?;
+    if let Err(error) = result {
+        return Err(validation_diagnostic_code(&bytes)
+            .and_then(|code| database_refusal(&code))
+            .unwrap_or(error));
+    }
     read.map_err(|_| "Settings result unavailable.")?;
     if bytes.len() > 128 * 1024 {
         return Err("Settings result too large.");
@@ -836,13 +857,15 @@ pub fn validate(
     struct Validated {
         ok: bool,
         fields: BTreeMap<String, String>,
+        #[serde(default)]
+        upgrade: bool,
     }
     let result: Validated =
         serde_json::from_slice(&bytes).map_err(|_| "Settings validation failed.")?;
     if !result.ok {
         return Err("Settings invalid.");
     }
-    Ok(result.fields)
+    Ok((result.fields, result.upgrade))
 }
 
 #[cfg(test)]
@@ -1499,7 +1522,7 @@ mod tests {
         let quitting = AtomicBool::new(false);
         crate::onboarding::initialize(&resources, &database, &root, &mut None, &cancel, &quitting)
             .unwrap();
-        let fields = validate(
+        let (fields, upgrade) = validate(
             &resources,
             &BTreeMap::from([
                 (
@@ -1512,6 +1535,7 @@ mod tests {
             ]),
         )
         .unwrap();
+        assert!(!upgrade);
         let path = root.join("settings-v2.json");
         let mut v2 = Settings {
             version: 2,

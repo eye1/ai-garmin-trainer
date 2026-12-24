@@ -83,14 +83,14 @@ Context uses the actual prior-release full commit/version/schema. A context incl
 }
 ```
 
-Baseline must be locally available and an ancestor; fetch it explicitly if absent. Version/schema come from that Git object; current schema from `src/lib/db/migrations.ts`. Unknown/unsupported/contradictory/downgrade context refuses. A context including Windows whose schema differs from the baseline refuses: Windows migration is unqualified, so that cut needs a separate operator decision. The notes are part of the candidate's source, so decide at the cut whether this release will claim a hands-on test. With `windowsHandsOn: true` the reviewed text carries the hands-on sentence, and a passing [hands-on check](windows.md#hands-on-windows-11-check) of that exact candidate is required before tag/draft; a failed or missing check stops the release, and a new cut (a fix, or the claim removed) produces a new candidate. Every cut including Windows updates tracked `release-notes/windows-preflight.json` in the cut diff after preparation; the `windows.yml` export checks it before building.
+Baseline must be locally available and an ancestor; fetch it explicitly if absent. Version/schema come from that Git object; current schema from `src/lib/db/migrations.ts`. Unknown/unsupported/contradictory/downgrade context refuses. A context including Windows whose schema differs from the baseline refuses: hosted checks upgrade only small synthetic data on Windows Server, so that cut needs a separate operator decision. The notes are part of the candidate's source, so decide at the cut whether this release will claim a hands-on test. With `windowsHandsOn: true` the reviewed text carries the hands-on sentence, and a passing [hands-on check](windows.md#hands-on-windows-11-check) of that exact candidate is required before tag/draft; a failed or missing check stops the release, and a new cut (a fix, or the claim removed) produces a new candidate. Every cut including Windows updates tracked `release-notes/windows-preflight.json` in the cut diff after preparation; the `windows.yml` export checks it before building.
 
 Assertions are narrow case-insensitive literals (bold ignored), not an NLP classifier. Preserve these reviewed disclosures and inspect other prose for contradictions:
 
 - Windows: **Windows 11 x64**, **no Authenticode verified publisher**, **automated checks on Windows 11 (ARM runner, emulated x64) and Windows Server 2025 x64**, **Windows 10 and Windows on ARM are not supported**, **Windows existing-database migration via the source CLI is not qualified**, plus an unsigned sentence. With `windowsHandsOn: true` also **Windows 11 x64 was also hands-on tested on a real PC for this release**; with `false`, any mention of "hands-on" refuses. A release without automated upgrade evidence (no prior Outbeat Windows release) says so.
 - macOS: unsigned/not-notarized warning and **minimum macOS 12.0 is not minimum-OS certification**.
-- Matching-source CLI, stopped-owner, verified-backup, no-startup-upgrade and redistribution warnings.
-- Changed schema (macOS-only cuts; Windows cuts refuse): `Version <baseline-version> uses schema <old>; this release uses schema <new>.` Include **explicit database upgrade**, **prior compatible app** and **database backup and settings**.
+- Automatic startup upgrade after a verified backup, earlier versions refusing upgraded data, and the redistribution warning.
+- Changed schema (macOS-only cuts; Windows cuts refuse): `Version <baseline-version> uses schema <old>; this release uses schema <new>.` Include **automatic database upgrade**, **prior compatible app** and **database backup and settings**.
 - Unchanged schema: `No database schema change: <old> → <new>.` Unknown is not unchanged; contradictory release-level declarations refuse. Intermediate migration references are not the release transition.
 
 Historical notes/assets remain immutable. Disclosure checks perform no migration and confer no Windows migration qualification.
@@ -180,10 +180,9 @@ Developer synthetic evidence is not clean-machine/minimum-OS/Gatekeeper/singleto
 
 ## Existing database upgrades and recovery
 
-Retain prior compatible app/source/settings and a verified WAL-aware backup. Download users need clean source at the release commit, `npm ci` and CLI prerequisites. Maintenance uses explicit approved canonical process-env DB, never Settings/Keychain discovery.
+The installed app [upgrades an older database itself](desktop.md#schema-upgrades) at its first start, after a verified backup; users run nothing. Older versions then refuse the database. Going back means the compatible older app plus that backup, which loses later changes.
 
-1. Stop/verify every writer, preserving unknown/live leases. Online-backup committed WAL and verify integrity/schema/FKs; never independently copy live main/sidecars. Rehearse on an authored or authorized populated copy in registered disposable storage, not a filename-based ownership claim.
-2. Run on the rehearsal from matching source:
+A macOS release that changes the schema rehearses the upgrade first, from matching source on an authored or authorized populated copy in registered disposable storage, not a filename-based ownership claim. Maintenance uses an explicit approved canonical process-env DB, never Settings/Keychain discovery:
 
 ```bash
 DATABASE_PATH="$REHEARSAL_DB" npm run db:status -- --json
@@ -191,11 +190,8 @@ DATABASE_PATH="$REHEARSAL_DB" npm run db:migrate
 DATABASE_PATH="$REHEARSAL_DB" npm run db:status -- --json
 ```
 
-Migration refuses dotenv/relative targets, acquires the writer lock and exclusively online-backs-up old/populated data to sibling `backups/trainer-schema-backup-*.sqlite`, verifying before DDL. Current populated data may also receive a backup. Failure retains originals/partial outputs, never blind retry. Status is readonly/non-serving, not smoke proof.
+`db:migrate` shares the app's backup and migration code. It refuses dotenv/relative targets, takes the writer lock and writes `backups/trainer-schema-backup-*.sqlite`, verified before any change; current populated data may also receive a backup. Status is readonly/non-serving, not smoke proof. Verify integrity, foreign keys, schema, data preservation and compatible app behavior. Separately approve any change to an actual database.
 
-3. Verify integrity/FKs/schema/data preservation and compatible app behavior. Separately approve actual stopped target/cutover/migration/reopen. Startup/Use existing never migrate.
-4. Restore the compatible pre-upgrade app/DB/settings pair first to a fresh exclusive disposable target, or use a forward fix. Never downgrade, force old writers, overwrite newer settings/writes or blindly copy back. Preserve/reconcile newer work with its owner; versioned catalog/settings compatibility is independent.
+Recover to a fresh disposable target first, or use a forward fix. Never downgrade, force old writers, overwrite newer settings/writes or blindly copy back. Preserve/reconcile newer work with its owner; versioned catalog/settings compatibility is independent.
 
-Read the selected published release's versioned notes for its exact schema transition; compare with the installed version before replacement. On Windows, installing a newer installer over an older one with the same schema needs no migration. An unchanged schema needs no database migration. For older databases, the manual procedure above applies; the historical 0.1.4 transition moved schema 28→30. Saved history stays offline, future Sync needs the official Personal API key. Keep the prior compatible app/backup/settings recovery pair, including schema 28 when upgrading from it; extra-data/snow backfill remains separate, not startup/install behavior. Earlier transition details remain in immutable release notes, not current procedure. Windows source-CLI migration remains unqualified.
-
-Release tooling changes no schema/data/sync semantics, so its production back-sync is a no-op. Deterministic maintenance tests prove copy/refusal/preservation seams, not primary or real-service qualification. Keep path-bearing output private.
+Read the published release's versioned notes for its schema transition. Saved history stays offline, future Sync needs the official Personal API key; extra-data/snow backfill remains separate, not startup/install behavior. Releases up to 0.3.2 did not upgrade at startup, as their immutable notes say. The source CLI migration is not supported on Windows.

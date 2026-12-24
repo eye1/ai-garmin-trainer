@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { ConfirmationPanel } from "./confirmation-panel";
+import { ConfirmationPanel, UPGRADE_BACKUPS_NOTE } from "./confirmation-panel";
 import { canDensifyWithModel } from "./memory-rules";
 import type { SummaryInspection } from "./memory-inspection";
 import type { MemoryAction, useMemoryFeature } from "./use-memory";
@@ -969,7 +969,7 @@ export function MemoryContent({
                     { action: "clear" },
                     "Clear saved memory?",
                     "Clear saved memory",
-                    "Remove saved memory, including manual entries. Future new turns can create memory. Conversations, Profile, Garmin, plans and older records remain. Backups and text already sent to providers are not erased. To pause without deleting, turn memory Off instead.",
+                    `Remove saved memory, including manual entries. Future new turns can create memory. Conversations, Profile, Garmin, plans and older records remain. Backups and text already sent to providers are not erased. ${UPGRADE_BACKUPS_NOTE} To pause without deleting, turn memory Off instead.`,
                     true,
                   )
                 }
