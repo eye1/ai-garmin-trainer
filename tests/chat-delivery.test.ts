@@ -45,7 +45,6 @@ const answer: ChatTurnAnswer = {
   kind: "generated",
   text: "first second",
   grounding: { summary: "safe" },
-  toolEvidence: { summary: "safe" },
   toolSteps: [],
   progressCounters: { modelCalls: 1, toolsSucceeded: 0, toolsUnsuccessful: 0 },
 };
@@ -304,16 +303,14 @@ it("emits all final deltas before requesting completion and done after completio
   }
 });
 
-it("JSON requests failure debug decoration, but counts normal pre-answer context", async () => {
+it("JSON preserves saved grounding and counts normal pre-answer context", async () => {
   const response = await jsonResponse(turn, true);
   expect(await response.json()).toMatchObject({
     contextWindow: 1,
-    assistant: { id: "a" },
+    assistant: { id: "a", grounding: answer.grounding },
     toolSteps: [],
   });
-  expect(f.complete).toHaveBeenCalledWith(turn, answer, {
-    failureDebugTraceEnabled: true,
-  });
+  expect(f.complete).toHaveBeenCalledWith(turn, answer);
 });
 
 it("does not complete when enqueue/encoding fails during delta delivery", async () => {

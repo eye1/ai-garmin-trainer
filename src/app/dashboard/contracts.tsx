@@ -73,7 +73,6 @@ export type ChatPayload = {
   contextWindow?: number;
   historyLimit?: number;
   nextCursor?: string | null;
-  toolEvidence?: ChatGrounding | null;
   llmDebugTracesEnabled?: boolean;
 };
 

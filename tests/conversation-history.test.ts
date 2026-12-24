@@ -18,7 +18,6 @@ import {
   ensureConversation,
   listRecentChatMessages,
 } from "@/lib/db/conversation-repository";
-import { fallbackLlmDebugTrace } from "@/lib/ai/debug-trace";
 import {
   COMPACTION_TIMEOUT_MS,
   ConversationCapacityError,
@@ -544,7 +543,6 @@ describe("actual SQLite completion journal, segments and privacy", () => {
       appendChatMessage,
       buildSystemContext: build,
       selectGeneration: () => generate,
-      fallbackDebugTrace: fallbackLlmDebugTrace,
     });
     const prepared = app.prepareChatTurn(
       "M01-long",

@@ -74,10 +74,4 @@ export type ChatTurnPorts = {
   buildSystemContext(
     history: StoredChatMessage[],
   ): TrainerSystemPrompt | Promise<TrainerSystemPrompt>;
-  fallbackDebugTrace(input: {
-    userRequest: string;
-    finalAnswer: string;
-    toolSteps?: ChatGrounding["toolSteps"];
-    reason: string;
-  }): LlmDebugTrace;
 };

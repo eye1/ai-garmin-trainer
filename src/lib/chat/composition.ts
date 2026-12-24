@@ -3,7 +3,6 @@ import { notifySummaryActivity } from "../memory/summary-lifetime";
 import { noteSummaryActivity } from "../db/summary-storage";
 import { getOptionalEnv, withConfiguration, type AppEnv } from "../env";
 import type { PreparedChatTurn } from "./turn";
-import { fallbackLlmDebugTrace } from "@/lib/ai/debug-trace";
 import { orchestrateTrainerChat } from "@/lib/ai/composition";
 import { conversationHistory } from "@/lib/db/conversation-history";
 import { createConversationCompactionGeneration } from "@/lib/ai/provider-generation";
@@ -74,7 +73,6 @@ const turns = createChatTurns({
   ensureConversation,
   listRecentChatMessages,
   buildSystemContext,
-  fallbackDebugTrace: fallbackLlmDebugTrace,
   selectGeneration: (assertCurrent, signal) => {
     const {
       model,

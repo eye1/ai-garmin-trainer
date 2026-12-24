@@ -261,13 +261,7 @@ export async function jsonResponse(
     if (requestSignal?.aborted)
       throw new Error("conversation_delivery_aborted");
     operation = "Save chat answer";
-    const { assistantRecord, messages } = await completeChatTurn(
-      input,
-      answer,
-      {
-        failureDebugTraceEnabled: debugTraceEnabled,
-      },
-    );
+    const { assistantRecord, messages } = await completeChatTurn(input, answer);
     operation = "Deliver saved chat answer";
     const messagesForContext =
       answer.kind === "previous-failure"
@@ -282,10 +276,6 @@ export async function jsonResponse(
       assistant: apiMessage(assistantRecord, debugTraceEnabled),
       contextWindow: activeTranscriptContext(messagesForContext).length,
       historyLimit: CHAT_HISTORY_LIMIT,
-      toolEvidence:
-        answer.kind === "previous-failure"
-          ? answer.grounding
-          : answer.toolEvidence,
       toolSteps:
         answer.kind === "previous-failure"
           ? []

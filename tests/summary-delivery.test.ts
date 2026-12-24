@@ -9,7 +9,6 @@ import {
 } from "@/lib/db/conversation-repository";
 import { createChatTurns } from "@/lib/chat/turn";
 import type { ChatGenerationInput, ChatGenerator } from "@/lib/chat/ports";
-import { fallbackLlmDebugTrace } from "@/lib/ai/debug-trace";
 import { summaryStorage } from "@/lib/db/summary-storage";
 import { createSummaryEngine } from "@/lib/memory/summary-application";
 let db: Database.Database;
@@ -77,7 +76,6 @@ it.each(["JSON", "NDJSON"])(
         context: "Fresh Profile outranks memory",
       }),
       selectGeneration: () => generate,
-      fallbackDebugTrace: fallbackLlmDebugTrace,
     });
     const turn = app.prepareChatTurn("next-turn", "What still matters?");
     const response =
@@ -140,7 +138,6 @@ it.each(["JSON", "NDJSON"])(
           toolsUnsuccessful: 0,
         },
       }),
-      fallbackDebugTrace: fallbackLlmDebugTrace,
     });
     const turn = app.prepareChatTurn(
       `delivery-${mode}`,
