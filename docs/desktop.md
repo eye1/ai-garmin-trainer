@@ -93,7 +93,7 @@ Startup upgrades a database from Outbeat 0.1.1 (schema 26) or newer automaticall
 - **Nothing is lost on failure.** Without a verified backup there is no upgrade. A failed or killed upgrade leaves the previous data, and the next start recovers. A database that is in use, newer, damaged, unsupported or not Outbeat data is left unchanged, each with its own message.
 - **What you see.** The startup window, and first-run setup, say that data is being upgraded. The 90-second startup limit does not run meanwhile, and quitting still works. Trainer then shows the backup path until you dismiss it.
 - **Settings and setup** accept a supported older database under **Use existing data**; the next start upgrades it. Their checks are read-only.
-- **The `backups` folder** must be private: owner-only on macOS, and created and checked by the app with a current-user/SYSTEM access list on Windows.
+- **The `backups` folder** must be private: owner-only on macOS, and created and checked by the app with a current-user/SYSTEM access list on Windows. On Windows the app also refuses a database kept under a folder other accounts can write to.
 
 Backups are kept until you delete them, one per version step; a repeated attempt replaces its own earlier one only after the new one is verified. A backup holds everything the database held then, including chats and Garmin data you delete later in the app. To remove that data too, delete the files in `backups`.
 

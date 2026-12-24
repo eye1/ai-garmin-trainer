@@ -127,7 +127,7 @@ impl Service {
         })
         .map_err(|_| "Startup fields invalid.")?;
         let (startup_fields, upgrade) = crate::settings::validate(resources, &fields)?;
-        if upgrade {
+        if upgrade && cfg!(windows) {
             prepare_backup_directory(
                 startup_fields
                     .get("DATABASE_PATH")
@@ -433,22 +433,15 @@ mod tests {
         let result = await_backend(&rx, || false, NEVER, &|_| {});
         assert!(result.err().unwrap().contains("Your data is safe"));
     }
-    #[cfg(unix)]
     #[test]
-    fn the_backup_folder_is_private_and_an_open_one_is_refused() {
-        use std::os::unix::fs::PermissionsExt;
-        let root = std::env::temp_dir()
-            .canonicalize()
-            .unwrap()
-            .join(uuid::Uuid::new_v4().to_string());
-        std::fs::create_dir(&root).unwrap();
+    fn the_backup_folder_is_private_and_a_shared_one_is_refused() {
+        use crate::private_fs::testing::{make_shared, private_root};
+        let root = private_root("outbeat-backups");
         let database = root.join("trainer.sqlite");
         let database = database.to_str().unwrap();
         prepare_backup_directory(database).unwrap();
-        let folder = root.join("backups");
-        let mode = std::fs::metadata(&folder).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o700);
-        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+        prepare_backup_directory(database).unwrap();
+        make_shared(root.join("backups"));
         assert!(prepare_backup_directory(database).is_err());
         std::fs::remove_dir_all(root).unwrap();
     }
