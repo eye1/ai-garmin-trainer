@@ -26,27 +26,34 @@ describe("validate stage runner", () => {
       pass("typegen", 0),
       pass("lint", 1),
       pass("knip", 1),
+      pass("smoke:test", 1),
       pass("vitest", 2),
-      pass("smoke:test", 2),
     ]);
     expect(result.code).toBe(0);
     for (const name of ["typegen", "lint", "knip", "vitest", "smoke:test"])
       expect(result.output).toMatch(new RegExp(`${name}: passed`));
   });
 
-  it("reports every stage of a failing wave, names the failure and blocks the next wave", async () => {
-    const result = await drive([
-      pass("typegen", 0),
-      fail("lint", 1),
-      pass("knip", 1),
-      pass("vitest", 2),
-    ]);
-    expect(result.code).not.toBe(0);
-    expect(result.output).toMatch(/lint: failed \(\d+\.\ds, exit 3\)/);
-    expect(result.output).toMatch(/knip: passed/);
-    expect(result.output).toMatch(/vitest: not-run/);
-    expect(result.output).toContain("lint-broken");
-  });
+  it.each(["lint", "smoke:test"])(
+    "reports a failing %s, finishes its peers, and blocks Vitest and build",
+    async (failingStage) => {
+      const result = await drive(
+        stagesFor("validate").map(({ name, wave }) =>
+          name === failingStage ? fail(name, wave) : pass(name, wave),
+        ),
+      );
+      expect(result.code).not.toBe(0);
+      expect(result.output).toMatch(
+        new RegExp(`${failingStage}: failed \\(\\d+\\.\\ds, exit 3\\)`),
+      );
+      const peer = failingStage === "lint" ? "smoke:test" : "lint";
+      expect(result.output).toContain(`${peer}: passed`);
+      expect(result.output).toContain("knip: passed");
+      expect(result.output).toContain("vitest: not-run");
+      expect(result.output).toContain("build: not-run");
+      expect(result.output).toContain(`${failingStage}-broken`);
+    },
+  );
 
   it("does not start later waves once an earlier wave failed", async () => {
     const result = await drive([
@@ -73,20 +80,20 @@ describe("validate stage runner", () => {
   });
 
   it("pins the enrolled stage list and wave order for both profiles", () => {
-    expect(STAGES.map((stage) => stage.name)).toEqual([
-      "typegen",
-      "format",
-      "format:rust",
-      "format:python",
-      "lint:python",
-      "deadcode:python",
-      "lint",
-      "architecture",
-      "comments",
-      "knip",
-      "typecheck",
-      "vitest",
-      "smoke:test",
+    expect(STAGES.map(({ name, wave }) => [name, wave])).toEqual([
+      ["typegen", 0],
+      ["format", 1],
+      ["format:rust", 1],
+      ["format:python", 1],
+      ["lint:python", 1],
+      ["deadcode:python", 1],
+      ["lint", 1],
+      ["architecture", 1],
+      ["comments", 1],
+      ["knip", 1],
+      ["typecheck", 1],
+      ["smoke:test", 1],
+      ["vitest", 2],
     ]);
     expect(stagesFor("validate:ci")).toEqual(STAGES);
     expect(stagesFor("validate").map((stage) => stage.name)).toEqual([

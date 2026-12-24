@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
+import { availableParallelism } from "node:os";
 import { pathToFileURL } from "node:url";
 
 export const STAGES = [
@@ -14,8 +15,17 @@ export const STAGES = [
   { name: "comments", wave: 1, command: "npm run comments" },
   { name: "knip", wave: 1, command: "npm run knip" },
   { name: "typecheck", wave: 1, command: "npm run typecheck:tsc" },
-  { name: "vitest", wave: 2, command: "npm run test:vitest" },
-  { name: "smoke:test", wave: 2, command: "npm run smoke:test" },
+  { name: "smoke:test", wave: 1, command: "npm run smoke:test" },
+  {
+    name: "vitest",
+    wave: 2,
+    command:
+      process.env.GITHUB_ACTIONS === "true" &&
+      process.platform === "linux" &&
+      availableParallelism() === 4
+        ? "npm run test:vitest -- --maxWorkers=4"
+        : "npm run test:vitest",
+  },
 ];
 
 const BUILD_STAGE = { name: "build", wave: 3, command: "npm run build" };
