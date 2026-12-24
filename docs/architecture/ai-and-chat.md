@@ -14,6 +14,10 @@ After a planner failure with executed evidence, the reserve may explain supporte
 
 The provider adapter enables multi-call planner output for applicable selected providers; independent reads share a response, but dispatch remains sequential. Synthesis/auxiliary generation has no action tools. It preserves native identities and ordinary text results. Each call owns a 180000ms AbortController timer, cleared on settlement. HTTP disconnect does not cancel provider/tool effects. Memory configuration remains independent.
 
+### Provider failures
+
+`provider-errors.ts` reads closed codes, stages and HTTP status; `provider-failure-rules.ts` interprets those facts for chat, Densify and automatic memory/title retry. Each surface owns its wording. Rate limiting, exhausted API quota, depleted credits and ChatGPT plan usage limits are distinct; a provider can report a failure inside a successful HTTP stream. Provider message text is not classified or included in user-facing failures or failure records.
+
 ### Ordinary chat answers and evidence
 
 Nonempty text with no pending action calls finishes normally. Mixed text/actions still execute validated actions. Empty/malformed output is a provider failure, not a failed evidence certificate. Final synthesis exposes no tools; unexpected calls never execute. There is no prose classifier, second judge, claim certificate or automatic repair loop. Accurate numbers, faithful prose and disclosed missing/ambiguous/failed/partial/truncated evidence remain model responsibilities; lookup metrics need no duplicate SQL for invented claim references.

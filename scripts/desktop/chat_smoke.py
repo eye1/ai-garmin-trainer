@@ -69,6 +69,18 @@ def capture_failure_stage(error):
     return 'unexpected-error'
 
 
+def capture_provider_error(run):
+    command = {'type': 'captureView', 'view': 'ordinary-chat', 'preset': 'wide'}
+    for _ in range(29):
+        try:
+            return run.command(command)
+        except RuntimeError as error:
+            if capture_failure_stage(error) != 'canonical-answer':
+                raise
+            time.sleep(0.25)
+    return run.command(command)
+
+
 VISION_MODEL = 'llava'
 PANELS = ['heartRate', 'elevation', 'speed', 'route']
 MEMORY_MODEL = 'authored-memory'
@@ -1000,17 +1012,7 @@ def main():
                 stage = 'provider-error-viewport'
                 run.command({'type': 'setViewport', 'preset': 'wide'})
                 stage = 'provider-error-capture'
-                capture = None
-                for _ in range(30):
-                    try:
-                        capture = run.command(
-                            {'type': 'captureView', 'view': 'ordinary-chat', 'preset': 'wide'}
-                        )
-                        break
-                    except RuntimeError as error:
-                        if 'Canonical authored chat answer required' not in str(error):
-                            raise
-                        time.sleep(0.25)
+                capture = capture_provider_error(run)
                 if not capture:
                     raise ValueError('Authored provider failure was not rendered')
                 capture_viewport = None

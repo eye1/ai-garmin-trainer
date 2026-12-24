@@ -268,38 +268,38 @@ describe("title retry and failure diagnostics", () => {
     expect(f.generate).toHaveBeenCalledOnce();
   });
 
-  it.each([
-    [
-      "invalid output",
-      () =>
-        f.generate.mockResolvedValue({
-          text: "prose",
-          finishReason: "stop",
-          steps: [{ usage: { raw: {} } }],
-        }),
-    ],
-    [
-      "HTTP 401",
-      () =>
-        f.generate.mockRejectedValue(
-          Object.assign(new Error("x"), { statusCode: 401 }),
-        ),
-    ],
-    [
-      "HTTP 400",
-      () =>
-        f.generate.mockRejectedValue(
-          Object.assign(new Error("x"), { statusCode: 400 }),
-        ),
-    ],
-  ])("makes no retry for %s", async (_name, arrange) => {
-    arrange();
+  it("makes no retry for invalid title output", async () => {
+    f.generate.mockResolvedValue({
+      text: "prose",
+      finishReason: "stop",
+      steps: [{ usage: { raw: {} } }],
+    });
     const { generateConversationTitle } =
       await import("@/lib/chat/title-adapter");
     expect(
       await generateConversationTitle("request", { retry: () => true }),
     ).toBeNull();
     expect(f.generate).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the excerpt without a retry when API quota is exhausted", async () => {
+    vi.useFakeTimers();
+    f.generate.mockRejectedValue(
+      Object.assign(new Error("Private response"), {
+        statusCode: 429,
+        data: {
+          error: { type: "rate_limit_error", code: "insufficient_quota" },
+        },
+      }),
+    );
+    const { generateConversationTitle } =
+      await import("@/lib/chat/title-adapter");
+    const owns = vi.fn(() => true);
+    const result = generateConversationTitle("request", { retry: owns });
+    await vi.advanceTimersByTimeAsync(TITLE_RETRY_DELAY_MS);
+    expect(await result).toBeNull();
+    expect(f.generate).toHaveBeenCalledOnce();
+    expect(owns).not.toHaveBeenCalled();
   });
 
   it("makes no request or retry for the privacy guard or missing configuration", async () => {

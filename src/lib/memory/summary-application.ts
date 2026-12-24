@@ -11,7 +11,7 @@ import {
 
 import type { ProviderFailureDiagnostic } from "../ai/debug-types";
 import { noteLocalFailure } from "../diagnostics/local-failure";
-import { transientProviderFailure } from "../diagnostics/provider-failure";
+import { providerFailureMeaning } from "../diagnostics/provider-failure-rules";
 
 const SUMMARY_TRANSIENT_BACKOFF_MS = [60_000, 300_000, 1_800_000];
 
@@ -212,7 +212,7 @@ export function createSummaryEngine(ports: {
             !signal.aborted &&
             reason === "summary_provider_failure" &&
             (routine
-              ? transientProviderFailure(providerFailure)
+              ? providerFailureMeaning(providerFailure).retryable
               : typeof error === "object" &&
                 error !== null &&
                 "statusCode" in error &&

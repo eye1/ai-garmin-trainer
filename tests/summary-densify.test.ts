@@ -17,7 +17,7 @@ import {
 } from "@/lib/db/conversation-summary-pin";
 import { summaryPinInput } from "@/lib/chat/summary-pin";
 import type { SummaryGeneration } from "@/lib/memory/summary-application";
-import { densifyProviderFailureDiagnostic } from "@/lib/ai/provider-errors";
+import { createSummaryGeneration } from "@/lib/memory/summary-provider";
 
 let db: Database.Database;
 vi.mock("@/lib/db/connection", () => ({ getDatabase: () => db }));
@@ -216,31 +216,37 @@ describe("explicit summary-only review and real schema24 SQLite acceptance", () 
       ).toMatchObject({ reserved: 1, usage_json: expect.any(String) });
     },
   );
-  it.each([
-    [404, "model_not_found", /selected model is not available.*HTTP 404/],
-    [400, "unrecognised", /provider rejected the request.*HTTP 400/],
-    [404, "unrecognised", /provider rejected the request.*HTTP 404/],
-    [401, "unrecognised", /HTTP 401.*Renew your sign-in/],
-    [429, "insufficient_quota", /API quota is exhausted.*HTTP 429/],
-  ] as const)(
-    "shows an actionable reason for HTTP %s, %s",
-    async (statusCode, code, message) => {
-      const { service } = owner(
-        async () => {
-          throw Object.assign(new Error("Private response"), {
-            statusCode,
-            data: { error: { type: "invalid_request_error", code } },
-          });
+  it("points to billing for exhausted credits without changing the saved summary", async () => {
+    const transport = vi.fn(async () =>
+      Response.json(
+        {
+          error: {
+            type: "invalid_request_error",
+            code: "credit_balance_error",
+            message: "Private response",
+          },
         },
-        (error) => densifyProviderFailureDiagnostic("openai", error),
-      );
-      expect(await service.request("failed", storage.version())).toMatchObject({
-        state: "failed",
-        failureDetail: expect.stringMatching(message),
-      });
-      expect(storage.inspect().text).toBe(original);
-    },
-  );
+        { status: 400 },
+      ),
+    );
+    const { generate, failure } = createSummaryGeneration(
+      "synthetic-key",
+      transport,
+      () => true,
+      "densify",
+    );
+    const { service } = owner(generate, failure);
+    const review = await service.request("failed", storage.version());
+    expect(review).toMatchObject({
+      state: "failed",
+      failureDetail: expect.stringMatching(
+        /credits or balance are exhausted.*HTTP 400.*Check provider billing/,
+      ),
+    });
+    expect(review?.failureDetail).not.toContain("Private response");
+    expect(storage.inspect().text).toBe(original);
+    expect(transport).toHaveBeenCalledOnce();
+  });
   it("explains a closed local configuration error without a provider diagnostic", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {

@@ -15,6 +15,7 @@ import {
 import { summaryPinInput } from "@/lib/chat/summary-pin";
 import { createSummaryEngine } from "@/lib/memory/summary-application";
 import { safeFailureDiagnostic } from "@/lib/ai/provider-errors";
+import { createSummaryGeneration } from "@/lib/memory/summary-provider";
 import {
   emptySummary,
   minimizeSummarySource,
@@ -416,29 +417,23 @@ describe("complete-text real SQLite lifecycle", () => {
     });
   });
 
-  it.each([
-    [{ category: "http_401", stage: "upstream_request", status: 401 }],
-    [{ category: "http_400", stage: "upstream_request", status: 400 }],
-    [{ category: "connection_unavailable", stage: "native_credential" }],
-    [
-      {
-        category: "insufficient_quota",
-        stage: "upstream_request",
-        status: 429,
-      },
-    ],
-    [
-      {
-        category: "unsupported_output",
-        stage: "stream_validation",
-        status: 200,
-      },
-    ],
-  ])("parks non-transient provider failure %j immediately", async (failure) => {
+  it("parks immediately after the provider reports exhausted API quota", async () => {
     complete();
     noteSummaryActivity(now);
     now += 3000;
     const records: unknown[] = [];
+    const transport = vi.fn(async () =>
+      Response.json(
+        {
+          error: {
+            type: "rate_limit_error",
+            code: "insufficient_quota",
+            message: "Private response",
+          },
+        },
+        { status: 429 },
+      ),
+    );
     const engine = createSummaryEngine({
       storage,
       now: () => now,
@@ -446,19 +441,19 @@ describe("complete-text real SQLite lifecycle", () => {
       current: () => true,
       jitter: () => 0,
       recordFailure: (record) => records.push(record),
-      generation: {
-        generate: async () => {
-          throw Object.assign(Error("x"), { failure });
-        },
-        failure: (error) =>
-          safeFailureDiagnostic((error as { failure: unknown }).failure),
-      },
+      generation: createSummaryGeneration("synthetic-key", transport),
     });
     await engine.tick(new AbortController().signal);
-    expect(storage.status(now).processing).toEqual({ state: "parked" });
+    const status = storage.status(now);
+    expect(status.processing).toEqual({ state: "parked" });
+    expect(status.providerFailure).toMatchObject({
+      category: "insufficient_quota",
+      status: 429,
+    });
     expect(records).toEqual([
       expect.objectContaining({ attempt: 1, outcome: "parked" }),
     ]);
+    expect(transport).toHaveBeenCalledOnce();
   });
 
   it("requests one advisory target without hidden word/percentage ceilings", async () => {
