@@ -26,7 +26,7 @@ Garmin composition → official HTTPS reader → normalized imports
 context ← Profile + Garmin facts + local replay + sealed summary pin
 ```
 
-[Runtime and ownership graphs](project-guardrails.md#architecture-boundaries) check client/server, storage/AI, pure-math and layer dependencies plus runtime cycles. They are not a filesystem sandbox or proof of privacy.
+[`npm run architecture`](project-guardrails.md#architecture-boundaries) checks client/server, storage/AI, pure-math and layer dependencies plus runtime cycles. It is not a filesystem sandbox or proof of privacy.
 
 ## Area guides
 

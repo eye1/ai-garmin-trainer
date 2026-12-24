@@ -40,7 +40,7 @@ TS/TSX application, tests and tooling use the actual tsconfig project. `no-float
 
 ## Architecture boundaries
 
-The direct ESLint rule gives editor feedback; `npm run architecture` is the authoritative TypeScript-resolved graph:
+Run `npm run architecture` to check import boundaries in one TypeScript-resolved graph:
 
 - Client runtime closures cannot reach DB, Garmin connector/import, environment or provider capabilities. Pure helpers and erased client contracts are allowed.
 - Storage cannot reach AI runtime/SDKs; plain type contracts and normalization/persistence dependencies are allowed.
@@ -49,7 +49,7 @@ The direct ESLint rule gives editor feedback; `npm run architecture` is the auth
 
 Resolution follows aliases, extensions/indexes and canonical identities. Imports/re-exports, literal dynamic import, unshadowed require and TS import-equals are analyzed. Explicit erased declarations contribute no **runtime** edges; mixed/inferred type usage is conservative, so use `import type`/`export type`. Missing locals fail. Nonliteral loaders/out-of-closure modules fail inside constrained closures. Existing Next CSS/static assets are leaf edges, never math helpers. The checker executes no application module.
 
-This is not package-internal, arbitrary alias or object/prototype/callback capability-flow analysis, a filesystem sandbox, or proof of privacy/coaching semantics. Review aliased loaders and passed capabilities. Feature-specific dependency suites additionally check type-inclusive inner closures; [SQL](architecture/analytics-and-local-data.md) and [AI](architecture/ai-and-chat.md) map their runtime/adapter tests.
+This is not package-internal, arbitrary alias or object/prototype/callback capability-flow analysis, a filesystem sandbox, or proof of privacy/coaching semantics. Review aliased loaders and passed capabilities.
 
 ### Capability owners
 
@@ -71,7 +71,7 @@ Allowed edges:
 
 Ownership includes erased imports/exports, mixed imports, import-type expressions and TS import-equals, transitively. Erased cycles are not runtime cycles. Unknown/unresolved/nonliteral modules, assets and external packages (including their types) fail in inner closures. Only existing exact Zod imports in `ai/tool-contracts` and `training-plan/snapshot` are exceptions, not blanket package purity. Delivery permits `next/server` only, including for type-only dependencies. Inner ambient restrictions still apply.
 
-Role assignment needs review: do not label policy an adapter to pass. Graph diagnostics give source/line/target witnesses. `architecture-graph`, `guardrails` and `backend-composition` tests cover graph/editor rules and lazy route composition, not arbitrary capability-flow/security proof.
+Role assignment needs review: do not label policy an adapter to pass. Graph diagnostics give source/line/target witnesses. `architecture-graph` exercises the checker; `backend-composition` separately verifies lazy route composition.
 
 ## Knip
 
