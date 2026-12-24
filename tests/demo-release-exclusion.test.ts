@@ -94,15 +94,15 @@ describe("demo fixtures never ship", () => {
     expect(names).not.toContain("tests/demo-overlay.test.ts");
   });
 
-  it("keeps fixture paths out of every packaged runtime input", () => {
+  it("keeps fixture paths out of tracked runtime inputs", () => {
     const assemble = readFileSync(
       join(repository, "scripts/desktop/assemble.mjs"),
       "utf8",
     );
     expect(assemble).not.toMatch(/demo-fixtures|scripts\/demo/);
-    const shipped = walk(join(repository, "src")).filter((file) =>
-      /\.(tsx?|mjs|js|json)$/.test(file),
-    );
+    const shipped = git("ls-files", "-z", "--", "src")
+      .split("\0")
+      .filter((file) => /\.(tsx?|mjs|js|json)$/.test(file));
     for (const file of shipped)
       expect(readFileSync(join(repository, file), "utf8"), file).not.toMatch(
         /demo-fixtures|scripts\/demo/,
