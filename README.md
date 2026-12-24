@@ -134,6 +134,7 @@ Compare seven days side by side, or switch to weekly and monthly averages: sleep
 ## Privacy
 
 - **Stored on your computer:** your Garmin data, chats, plans and profile, in a database file at a location you choose. The app has no account, telemetry or server of its own.
+- **What the delete actions erase.** **Clear chats and Profile** erases all chats, your Profile and the generated memory summary, and keeps Garmin data and preferences you added in Memory. **Delete imported Garmin data** erases that data and the generated memory summary, and keeps chats, Profile and added preferences.
 - **Upgrade backups keep deleted data.** A database upgrade leaves a backup beside the database. It still holds chats and Garmin data you delete later, until you delete the files in its `backups` folder.
 - **Sent to Garmin:** read-only requests to Garmin's Personal API with your key. The app never asks for your Garmin email, password or verification code.
 - **Sent to the AI model:** your question plus bounded context: your profile, the conversation and the data the trainer looks up for it. With supported models, requested activity-panel images (including route maps) may also be sent. With a cloud provider this leaves your computer. Chat titles and memory use a model you select separately, even when chat uses local Ollama. Your Garmin key, the database file and raw activity files are never sent.
@@ -143,7 +144,7 @@ Compare seven days side by side, or switch to weekly and monthly averages: sleep
 - **Memory across chats is off by default.** Deleting one chat keeps saved memory. See [Memory](docs/memory.md) for what clears it.
 - **Local debug traces** can contain your chats and Garmin data. Do not share them.
 
-Run the app only for yourself on your own computer. It has no sign-in, and other programs running as your user can reach it; never expose it over a network or tunnel. Check [what each action erases](docs/source-beta-readiness.md#local-data-lifecycle).
+Run the app only for yourself on your own computer. It has no sign-in, and other programs running as your user can reach it; never expose it over a network or tunnel.
 
 ## Status and limits
 

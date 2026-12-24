@@ -368,7 +368,11 @@ mod tests {
     }
     fn backend(script: &[(u64, &'static str)]) -> mpsc::Receiver<Ready> {
         let (tx, rx) = mpsc::channel();
-        let script = script.to_vec();
+        let queued = script.iter().take_while(|(delay, _)| *delay == 0).count();
+        for (_, kind) in &script[..queued] {
+            tx.send(said(kind)).unwrap();
+        }
+        let script = script[queued..].to_vec();
         std::thread::spawn(move || {
             for (delay, kind) in script {
                 std::thread::sleep(Duration::from_millis(delay));
