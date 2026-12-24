@@ -59,6 +59,29 @@ describe("runtime architecture graph", () => {
     );
   });
   it.each([
+    [
+      "components/client.tsx",
+      '"use client"; import "@/lib/db/activity-repository";',
+      "lib/db/activity-repository.ts",
+      "client-server",
+      "client reaches server owner",
+    ],
+    [
+      "lib/db/connection.ts",
+      'import "../ai/providers";',
+      "lib/ai/providers.ts",
+      "storage-ai",
+      "storage reaches AI owner",
+    ],
+  ])(
+    "rejects a direct runtime boundary from %s",
+    (file, code, target, rule, detail) => {
+      expect(diagnostics({ [file]: code, [target]: "export {};" })).toContain(
+        `${rule}: ${file}:1 -> ${target}: ${detail}`,
+      );
+    },
+  );
+  it.each([
     'import "ai";',
     'export * from "@ai-sdk/openai";',
     'import "./ai/providers";',
@@ -155,7 +178,8 @@ describe("type-inclusive backend ownership", () => {
   it("accepts feature contracts, cross-feature applications, adapters and composition", () => {
     expect(
       layers({
-        "app/api/profile/route.ts": 'import "@/lib/profile/composition";',
+        "app/api/activities/route.ts": 'import "@/lib/local-data/composition";',
+        "lib/local-data/composition.ts": 'import "./application";',
         "lib/profile/composition.ts":
           'import "./application"; import "../db/profile-repository";',
         "lib/profile/application.ts":
@@ -213,10 +237,8 @@ describe("type-inclusive backend ownership", () => {
     ["lib/profile/application.ts", 'import "./composition";'],
     ["lib/db/profile-repository.ts", 'import "../profile/composition";'],
     ["lib/profile/composition.ts", 'import "../../app/api/profile/route";'],
-    [
-      "app/api/profile/route.ts",
-      'import "../../../lib/db/profile-repository";',
-    ],
+    ["app/api/activities/route.ts", 'import "@/lib/db/activity-repository";'],
+    ["lib/ai/math-analysis.ts", 'import type { Row } from "./sql-analysis";'],
   ])("rejects reverse ownership from %s", (source, code) => {
     expect(
       layers({
@@ -224,24 +246,34 @@ describe("type-inclusive backend ownership", () => {
         "lib/profile/application.ts": "export {};",
         "lib/profile/composition.ts": "export {};",
         "lib/db/profile-repository.ts": "export {};",
+        "lib/db/activity-repository.ts": "export {};",
         "app/api/profile/route.ts": "export {};",
+        "lib/ai/sql-analysis.ts": "export type Row = number;",
         [source]: code,
       }),
-    ).toContain("layer-dependency:");
+    ).toContain(`layer-dependency: ${source}:1 ->`);
   });
   it.each([
     'import "ai";',
+    'import type { LanguageModel } from "ai";',
     'import type { Model } from "@ai-sdk/openai";',
+    'import type { Database } from "better-sqlite3";',
     'import "node:fs";',
+    'import("node:fs");',
+    'require("node:fs");',
+    'import fs = require("node:fs");',
     'import "next/server";',
+    'import type { NextRequest } from "next/server";',
     'import "zod";',
     "import(name);",
     "require(name);",
     'import "./missing";',
   ])("fails closed for opaque/unapproved dependencies %s", (source) => {
-    expect(layers({ "lib/profile/application.ts": source })).toContain(
-      "layer-dependency:",
+    const output = layers({ "lib/profile/application.ts": source });
+    expect(output).toContain(
+      "layer-dependency: lib/profile/application.ts:1 ->",
     );
+    expect(output).toContain("depend on an inward feature contract/port");
   });
   it.each([
     'import "better-sqlite3";',
@@ -273,6 +305,8 @@ describe("type-inclusive backend ownership", () => {
     "process.env",
     "fetch('/')",
     "globalThis.fetch",
+    "XMLHttpRequest",
+    "require",
     "eval('1')",
     "Function('')",
   ])("rejects inner ambient capabilities %s", (expression) => {
@@ -300,7 +334,7 @@ describe("type-inclusive backend ownership", () => {
     "app/api/new/route.ts",
   ])("requires classification of %s even when unreachable", (name) => {
     expect(layers({ [name]: "export {};" })).toContain(
-      `layer-coverage: ${name}: unclassified backend module`,
+      `layer-coverage: ${name}: unclassified backend module; declare feature/layer in backend-roles.mjs`,
     );
   });
   it("cannot launder a dependency through an unclassified helper outside backend folders", () => {

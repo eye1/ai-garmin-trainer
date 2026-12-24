@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TrainerToolExecutionContext } from "../src/lib/ai/tool-execution-context";
@@ -73,6 +74,17 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+it("keeps trainer tools on the guarded SQL facade", () => {
+  const tools = readFileSync(
+    new URL("../src/lib/ai/tool-composition.ts", import.meta.url),
+    "utf8",
+  );
+  expect(tools).toContain('from "./sql-analysis"');
+  expect(tools).not.toMatch(
+    /sqlite-execution|analytics\/application|(?:\.\.\/|lib\/)db\//,
+  );
 });
 
 describe("within-turn analytical compatibility", () => {

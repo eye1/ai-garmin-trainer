@@ -92,7 +92,7 @@ Nightly and Windows workflows cache npm downloads by lockfile. Only shared Windo
 
 ### Deterministic checks and diagnostics
 
-Use focused affected tests early; load-sensitive failures need affected file then normal-concurrency Vitest, not dropped assertions or enlarged timeouts. Trainer changes include real locked-SDK serialized wire checks for batching/prefix/counter presence, prior-visible preload/save/freshness regressions and long-turn trace storage/reload pressure. Native authored round/time comparisons remain distinct from separately authorized live subscription latency/cache/answer-quality proof. Real CLI refusal/DOM/byte-preservation tests remain meaningful boundaries. `npm run smoke:test` runs unittest quietly (`-b -q`): a passing suite prints only its label and summary, and a failing test prints its captured output; rerun one suite without `-b -q` to see all output.
+Use focused affected tests early. Trainer changes include real locked-SDK serialized wire checks for batching/prefix/counter presence, prior-visible preload/save/freshness regressions and long-turn trace storage/reload pressure. Native authored round/time comparisons remain distinct from separately authorized live subscription latency/cache/answer-quality proof. Real CLI refusal/DOM/byte-preservation tests remain meaningful boundaries. `npm run smoke:test` runs unittest quietly (`-b -q`): a passing suite prints only its label and summary, and a failing test prints its captured output; rerun one suite without `-b -q` to see all output.
 
 ```bash
 npm run doctor -- --json
@@ -104,6 +104,8 @@ npm run build
 Doctor and database status reports need review before sharing. They report local configuration/version/schema, not remote readiness. Doctor reads no Garmin key and only probes the model for explicitly configured local Ollama chat. Exclude credentials/provider URLs/prompts/GPS/raw data/env values.
 
 #### Vitest timeouts
+
+On a busy Mac, rerun the timing-out file alone; if it passes, rerun the affected set with `VITEST_MAX_WORKERS=2` or, if a full local run is already needed, use `VITEST_MAX_WORKERS=2 npm run validate`. Set it only for that invocation: keep defaults, test selection and time limits unchanged, and let hosted `Validate` on the exact PR head decide instead of repeating full local runs.
 
 Use the shared `tests/temp-directory.ts` helper for test-created temporary folders; close SQLite handles before cleanup. Scope dashboard queries to the relevant panel or dialog while retaining role and accessible-name checks when those are the behavior under test. Existing stable DOM hooks may identify non-accessible structure; do not add product attributes solely for tests.
 
