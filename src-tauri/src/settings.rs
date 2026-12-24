@@ -450,7 +450,10 @@ pub struct SavedCommit {
 }
 pub fn garmin_fingerprint(key: Option<&str>) -> Option<String> {
     use sha2::{Digest, Sha256};
-    key.map(|key| format!("{:x}", Sha256::digest(key.as_bytes())))
+    key.map(|key| {
+        let bytes = Sha256::digest(key.as_bytes());
+        std::fmt::from_fn(|f| bytes.iter().try_for_each(|byte| write!(f, "{byte:02x}"))).to_string()
+    })
 }
 #[cfg(test)]
 pub fn save(path: &Path, input: SaveInput) -> Result<String, &'static str> {
@@ -845,6 +848,16 @@ pub fn validate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn garmin_fingerprint_keeps_lowercase_sha256_hex() {
+        assert_eq!(garmin_fingerprint(None), None);
+        assert_eq!(
+            garmin_fingerprint(Some("abc")).as_deref(),
+            Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        );
+    }
+
     #[test]
     fn auto_sync_legacy_absence_and_explicit_off_roundtrip_but_invalid_refuses() {
         let mut settings = Settings {
