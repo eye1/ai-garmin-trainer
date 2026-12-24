@@ -44,7 +44,7 @@ function sdkFailure(error: unknown) {
       status <= 599
     ) {
       const fields = [candidate.data?.error?.type, candidate.data?.error?.code];
-      const errorType = fields.find(
+      const contextCode = fields.find(
         (value): value is string =>
           typeof value === "string" && providerTypes.has(value),
       );
@@ -58,7 +58,7 @@ function sdkFailure(error: unknown) {
             value === "billing_error" || value === "credit_balance_error",
         ) ??
         `http_${status}`;
-      return { status, errorType, category };
+      return { status, contextCode, category };
     }
     current = candidate.lastError;
   }
@@ -81,7 +81,7 @@ function readProviderFailure(provider: string | undefined, error: unknown) {
         stage: "upstream_request",
         status: sdk.status,
       }),
-    errorType: sdk?.errorType,
+    contextCode: sdk?.contextCode,
   };
 }
 
@@ -126,10 +126,16 @@ export function providerFailureMessage(
 ): string {
   if (error instanceof ProviderRequestFailure) return error.message;
   const label = providerLabel(provider);
-  const { diagnostic, errorType } = readProviderFailure(provider, error);
-  const { chatKind } = providerFailureMeaning(diagnostic, errorType);
-  if (chatKind === "plan_limit")
+  const { diagnostic, contextCode } = readProviderFailure(provider, error);
+  const { kind, httpKind } = providerFailureMeaning(diagnostic);
+  if (kind === "plan_limit")
     return `${CHATGPT_PLAN_USAGE_LIMIT} Wait and try again, or choose another model. No alternate model was selected.`;
+  const adviceKind =
+    kind === "quota"
+      ? kind
+      : httpKind === "sign_in" || httpKind === "denied"
+        ? "http_credentials"
+        : (httpKind ?? kind);
   const errorClass =
     error instanceof TypeError
       ? "TypeError"
@@ -139,7 +145,7 @@ export function providerFailureMessage(
           ? "Error"
           : "NonErrorThrown";
   const http = diagnostic?.status;
-  const advice: Partial<Record<typeof chatKind, string>> = {
+  const advice: Partial<Record<typeof adviceKind, string>> = {
     quota: "API quota exhausted. Check provider billing.",
     credits: "API credits or balance exhausted. Check provider billing.",
     sign_in: "could not sign in. Renew your sign-in in Settings.",
@@ -155,7 +161,7 @@ export function providerFailureMessage(
       "rejected the model or chat/tool request. Check model and tool support.",
     service: "service could not complete the request.",
   };
-  const knownAdvice = advice[chatKind];
+  const knownAdvice = advice[adviceKind];
   const cause =
     knownAdvice ??
     (error instanceof Error && error.message === "provider_timeout"
@@ -164,7 +170,7 @@ export function providerFailureMessage(
   const context = [
     http !== undefined && (http >= 400 || !knownAdvice) && `HTTP ${http}`,
     diagnostic?.stage.replaceAll("_", " "),
-    errorType ?? diagnostic?.category,
+    contextCode ?? diagnostic?.category,
     !diagnostic ? errorClass : undefined,
   ]
     .filter(Boolean)
