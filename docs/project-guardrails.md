@@ -2,6 +2,8 @@
 
 [Validation](validation.md) owns setup and execution profiles. After pinned setup, `npm ci && CI=true npm run validate` is comprehensive local validation; push `validate:ci` omits the production build. Both run the stage list in `scripts/validate-stages.mjs`, which generates Next types once before the static checks and runs the test suites side by side. Checks do not rewrite source. Fix formatting explicitly with Prettier, pinned rustfmt or Ruff; type generation/build create ignored output.
 
+The [local pre-push hook](validation.md#local-tool-setup) refuses pushes that fail the comment or Prettier check. Required hosted checks still run independently.
+
 ## Comments
 
 New comments are not allowed. A comment that restates the code, describes a past implementation or excuses a workaround does not belong in the source. Put a durable decision in a guide or an [ADR](adr/README.md), and fix a workaround instead of explaining it. Python docstrings are strings, not comments, and Markdown is out of scope.
@@ -83,7 +85,9 @@ Investigate framework/dynamic/CLI use, then remove real dead code or fix ownersh
 
 ## Rust
 
-Rust **1.98.1** rustfmt checks the whole crate, including Windows source, without compilation. Locked all-target Clippy denies warnings, `dbg_macro`, `todo`, `unimplemented`, `unwrap_used`, `panic`, `get_unwrap`, `unused_result_ok`, `mem_forget` and `await_holding_lock`; `src-tauri/clippy.toml` lets test code unwrap and panic. Assemble current resources first. Hosted Clippy runs after merge, natively in the [macOS](validation.md#macos-nightly) and [Windows tests](validation.md#windows-tests-nightly) nightlies, after assembly and before native tests. It replaces a separate cargo check on macOS. Rustfmt is not compilation or lint proof.
+`desktop:build` refuses a compiler that does not match the [Rust release pin](../scripts/desktop/rust-version.txt) before building resources. See [local tool setup](validation.md#local-tool-setup) for the build command.
+
+Pinned rustfmt checks the whole crate, including Windows source, without compilation. Locked all-target Clippy denies warnings, `dbg_macro`, `todo`, `unimplemented`, `unwrap_used`, `panic`, `get_unwrap`, `unused_result_ok`, `mem_forget` and `await_holding_lock`; `src-tauri/clippy.toml` lets test code unwrap and panic. Assemble current resources first. Hosted Clippy runs after merge, natively in the [macOS](validation.md#macos-nightly) and [Windows tests](validation.md#windows-tests-nightly) nightlies, after assembly and before native tests. It replaces a separate cargo check on macOS. Rustfmt is not compilation or lint proof.
 
 Fix findings in code. Retain existing narrow allows; new allows require a genuinely incorrect finding, smallest item and reason. Deny flags stay in quality commands, not Cargo-wide `warnings=deny`.
 

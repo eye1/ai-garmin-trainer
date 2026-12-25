@@ -3,6 +3,7 @@
   "version": "0.3.2",
   "license": "Apache-2.0",
   "scripts": {
+    "prepare": "node scripts/prepare-git-hooks.mjs",
     "release": "node scripts/desktop/python.mjs scripts/desktop/release.py",
     "release:check": "node scripts/desktop/python.mjs scripts/desktop/release.py check",
     "release:notes:check": "node scripts/desktop/python.mjs scripts/desktop/release_note_fragments.py check",

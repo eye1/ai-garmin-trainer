@@ -687,10 +687,31 @@ def build_ordinary(repo, platform_id=None):
         print('Full ordinary build complete; stable v2 identity and complete inventory stamped.')
 
 
+def check_rust_version(repo):
+    required = Path(__file__).with_name('rust-version.txt').read_text(encoding='ascii').strip()
+    compiler = os.environ.get('RUSTC') or os.environ.get('CARGO_BUILD_RUSTC') or 'rustc'
+    try:
+        output = subprocess.check_output(
+            [compiler, '--version'], cwd=repo / 'src-tauri', timeout=10, stderr=subprocess.STDOUT
+        ).decode(errors='replace')
+        name, _, version = output.strip().partition(' ')
+        found = version.split()[0] if name == 'rustc' and version.strip() else 'unreadable'
+    except (OSError, subprocess.SubprocessError):
+        found = 'unavailable'
+    if found != required:
+        raise SystemExit(
+            f'desktop:build requires rustc {required}; found {found}.\n'
+            'Clear any custom Cargo compiler override, then run:\n'
+            f'  rustup run {required} npm run desktop:build\n'
+            f'If that toolchain is missing: rustup toolchain install {required} --profile minimal'
+        )
+
+
 if __name__ == '__main__':
     from release_metadata import check
 
     root = Path(__file__).resolve().parents[2]
+    check_rust_version(root)
     check(root)
     from release_timing import recording
 

@@ -20,6 +20,7 @@
     "scripts/doctor.ts!",
     "scripts/eslint-async.mjs!",
     "scripts/migrate.ts!",
+    "scripts/prepare-git-hooks.mjs!",
     "scripts/smoke-help.mjs!",
     "scripts/validate-stages.mjs!",
     "src-tauri/ui/setup.js!",
