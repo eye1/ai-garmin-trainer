@@ -8,7 +8,11 @@ const read = (name: string) =>
     readFileSync(new URL(`../${name}`, import.meta.url), "utf8"),
   );
 
-const rustVersion = read("scripts/desktop/rust-version.txt").trim();
+const rustVersion = read("rust-toolchain.toml").match(
+  /^channel[ \t]*=[ \t]*"(\d+\.\d+\.\d+)"$/m,
+)?.[1];
+if (!rustVersion)
+  throw new Error("Missing Rust release in rust-toolchain.toml");
 
 describe("economical CI profiles", () => {
   it("reads LF and Windows CRLF checkout text with identical YAML semantics", () => {
@@ -28,6 +32,11 @@ describe("economical CI profiles", () => {
         expect([...yaml.matchAll(pin)].map((match) => match[1])).toEqual([
           rustVersion,
         ]);
+      }
+      for (const [, componentToolchain] of yaml.matchAll(
+        /--toolchain (\S+)/g,
+      )) {
+        expect(componentToolchain).toBe(rustVersion);
       }
     },
   );

@@ -13,6 +13,7 @@ import stat
 import subprocess
 import tempfile
 import time
+import tomllib
 import uuid
 
 import platform_files
@@ -688,7 +689,8 @@ def build_ordinary(repo, platform_id=None):
 
 
 def check_rust_version(repo):
-    required = Path(__file__).with_name('rust-version.txt').read_text(encoding='ascii').strip()
+    with (repo / 'rust-toolchain.toml').open('rb') as pin:
+        required = tomllib.load(pin)['toolchain']['channel']
     compiler = os.environ.get('RUSTC') or os.environ.get('CARGO_BUILD_RUSTC') or 'rustc'
     try:
         output = subprocess.check_output(
@@ -701,9 +703,10 @@ def check_rust_version(repo):
     if found != required:
         raise SystemExit(
             f'desktop:build requires rustc {required}; found {found}.\n'
-            'Clear any custom Cargo compiler override, then run:\n'
-            f'  rustup run {required} npm run desktop:build\n'
-            f'If that toolchain is missing: rustup toolchain install {required} --profile minimal'
+            'Clear any RUSTUP_TOOLCHAIN, RUSTC, CARGO_BUILD_RUSTC or rustup directory override.\n'
+            "Put rustup's rustc and cargo shims first on PATH so they use rust-toolchain.toml,\n"
+            'then run from the repository root:\n'
+            '  npm run desktop:build'
         )
 
 
