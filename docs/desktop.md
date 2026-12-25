@@ -4,7 +4,7 @@ Tauri supervises a private loopback Next.js/Node backend on **macOS Apple Silico
 
 ## Build and run
 
-Use ARM64 macOS, Xcode/CLT, Rust, Node 22/npm and Python 3.12 for developer scripts. The app bundles Node and needs no Python/uv/uvx; Ollama is independently operator-managed.
+Use ARM64 macOS, Xcode/CLT and the [pinned development tools](validation.md#local-tool-setup). The app bundles Node and needs no Python/uv/uvx; Ollama is independently operator-managed.
 
 ```bash
 npm ci
@@ -14,7 +14,7 @@ open 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Outbeat.app'
 
 Bundle runs outside checkout. `desktop:dev` rebuilds production resources and opens native development host, not HMR/browser server. Rebuild changes; quit/reopen startup-only settings. Native startup and Settings HTML work without the backend. Maintenance CLIs neither serve nor configure desktop.
 
-Build uses `--no-sign --no-binary-patching`; never disable Gatekeeper/sign/install to bypass errors. Build with the pinned rustup 1.98.1 toolchain ([setup](validation.md#local-tool-setup)); Homebrew rustc fails to load proc-macros (E0463) at Tauri's macOS deployment target. [Nightly](validation.md#change-gated-native-nightly) reuses one production backend build with assembler-only `desktop:assemble`; this is not release packaging/ordinary smoke. Assemble-only requires same inputs; `desktop:resources` builds and assembles.
+Build uses `--no-sign --no-binary-patching`; never disable Gatekeeper/sign/install to bypass errors. [Nightly](validation.md#change-gated-native-nightly) reuses one production backend build with assembler-only `desktop:assemble`; this is not release packaging/ordinary smoke. Assemble-only requires same inputs; `desktop:resources` builds and assembles.
 
 ### Reproducible resources
 

@@ -12,7 +12,7 @@ The job summary names the PR, run, attempt and tree when reused. Missing, ambigu
 
 ## Local tool setup
 
-Pin Node 22.24.0, Python 3.12, Rust 1.98.1 and requirements-file Ruff/Vulture. Put Python environment outside checkout (managed disposable scratch). Create it once, then activate it only inside the validation subshell:
+Use Node 22.24.0, Python 3.12, requirements-file Ruff/Vulture and rustup with its `rustc` and `cargo` shims first on `PATH`. From the checkout, rustup reads [`rust-toolchain.toml`](../rust-toolchain.toml) and installs the pinned Rust release, rustfmt and Clippy if needed. Put the Python environment outside the checkout (managed disposable scratch). Create it once, then activate it only inside the validation subshell:
 
 ```bash
 python3.12 -m venv '/absolute/outside-checkout/python-quality'
@@ -20,22 +20,19 @@ python3.12 -m venv '/absolute/outside-checkout/python-quality'
   . '/absolute/outside-checkout/python-quality/bin/activate'
   python3 -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --no-deps -r scripts/python-quality-requirements.txt
 )
-rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy
 
-# Validation only: the venv never reaches the build or smoke shell, which still uses the pinned rustup 1.98.1 toolchain
+# Validation only: keep the venv out of the build and smoke shell
 (
   . '/absolute/outside-checkout/python-quality/bin/activate'
-  export RUSTUP_TOOLCHAIN=1.98.1
-  export PATH="$(dirname "$(rustup which cargo --toolchain 1.98.1)"):$PATH"
   npm ci && CI=true npm run validate
 )
 ```
 
-Run `rustup run 1.98.1 npm run desktop:build` from a fresh shell without this venv on `PATH`. If `desktop:build` sees a different compiler release, it stops before resource assembly and prints the command for the required release. Run ordinary smoke with the same toolchain and environment ([build identity](smoke/ownership.md#ordinary-build-identity-and-current-driver-reuse)).
+Run `npm run desktop:build` from the repository root in a fresh shell without this venv on `PATH`. If a different compiler is selected, the build stops before resource assembly and tells you how to restore the pin. Run ordinary smoke with the same toolchain and environment ([build identity](smoke/ownership.md#ordinary-build-identity-and-current-driver-reuse)).
 
 Run `npm ci` in a development checkout to enable the pre-push hook for the clone and its linked worktrees. It leaves an existing `core.hooksPath` alone. The hook runs `npm run comments` and `npm run format` on the working tree, not the commits being pushed. If npm or `node_modules` is missing, it prints a hint and skips; required CI still runs both checks.
 
-Checks never install/rewrite; missing tools fail. Keep actual Cargo/rustc/environment unchanged through build/smoke, not unrelated Homebrew tools. See [Rust guardrails](project-guardrails.md#rust) for hosted Clippy coverage. Python/JS analysis is not typechecking.
+Validation scripts do not install tools or rewrite source; missing tools fail. Keep actual Cargo/rustc/environment unchanged through build/smoke, not unrelated Homebrew tools. See [Rust guardrails](project-guardrails.md#rust) for hosted Clippy coverage. Python/JS analysis is not typechecking.
 
 ## Workflow changes
 
@@ -82,8 +79,8 @@ npm ci
 CI=true npm run validate
 npm run desktop:assemble
 npm run lint:rust
-rustup run 1.98.1 npm run desktop:test:native
-rustup run 1.98.1 npm run smoke:quick -- --scratch '/absolute/canonical/private-task-scratch' --resources-ready
+npm run desktop:test:native
+npm run smoke:quick -- --scratch '/absolute/canonical/private-task-scratch' --resources-ready
 ```
 
 Assembler-only follows same-input successful build. Resources-ready verifies fingerprint/all hashes or refuses, never silently rebuilds; other commands retain full meaning. Superseded PR/ref runs cancel; nightly serializes without cancelling allocated work. Actions are pinned and installs locked. [Owned disposition](smoke/ownership.md#preparation-reuse-and-owned-disposal) follows settlement/evidence; macOS images remain local. Record actual stages, not inferred later success.

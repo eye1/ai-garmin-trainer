@@ -85,7 +85,7 @@ Investigate framework/dynamic/CLI use, then remove real dead code or fix ownersh
 
 ## Rust
 
-`desktop:build` refuses a compiler that does not match the [Rust release pin](../scripts/desktop/rust-version.txt) before building resources. See [local tool setup](validation.md#local-tool-setup) for the build command.
+`desktop:build` refuses a compiler that does not match the [repository Rust pin](../rust-toolchain.toml) before building resources. See [local tool setup](validation.md#local-tool-setup) for the build command.
 
 Pinned rustfmt checks the whole crate, including Windows source, without compilation. Locked all-target Clippy denies warnings, `dbg_macro`, `todo`, `unimplemented`, `unwrap_used`, `panic`, `get_unwrap`, `unused_result_ok`, `mem_forget` and `await_holding_lock`; `src-tauri/clippy.toml` lets test code unwrap and panic. Assemble current resources first. Hosted Clippy runs after merge, natively in the [macOS](validation.md#macos-nightly) and [Windows tests](validation.md#windows-tests-nightly) nightlies, after assembly and before native tests. It replaces a separate cargo check on macOS. Rustfmt is not compilation or lint proof.
 
