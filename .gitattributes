@@ -4,3 +4,4 @@
 /demo-fixtures export-ignore
 /scripts/demo export-ignore
 /tests/demo-*.test.ts export-ignore
+/.githooks/pre-push text eol=lf

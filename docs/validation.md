@@ -31,7 +31,9 @@ rustup toolchain install 1.98.1 --profile minimal --component rustfmt --componen
 )
 ```
 
-Build identity includes the environment: run `npm run desktop:build` and ordinary smoke from a fresh shell without this venv on `PATH` ([ownership](smoke/ownership.md#ordinary-build-identity-and-current-driver-reuse)).
+Run `rustup run 1.98.1 npm run desktop:build` from a fresh shell without this venv on `PATH`. If `desktop:build` sees a different compiler release, it stops before resource assembly and prints the command for the required release. Run ordinary smoke with the same toolchain and environment ([build identity](smoke/ownership.md#ordinary-build-identity-and-current-driver-reuse)).
+
+Run `npm ci` in a development checkout to enable the pre-push hook for the clone and its linked worktrees. It leaves an existing `core.hooksPath` alone. The hook runs `npm run comments` and `npm run format` on the working tree, not the commits being pushed. If npm or `node_modules` is missing, it prints a hint and skips; required CI still runs both checks.
 
 Checks never install/rewrite; missing tools fail. Keep actual Cargo/rustc/environment unchanged through build/smoke, not unrelated Homebrew tools. See [Rust guardrails](project-guardrails.md#rust) for hosted Clippy coverage. Python/JS analysis is not typechecking.
 

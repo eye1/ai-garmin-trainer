@@ -8,12 +8,29 @@ const read = (name: string) =>
     readFileSync(new URL(`../${name}`, import.meta.url), "utf8"),
   );
 
+const rustVersion = read("scripts/desktop/rust-version.txt").trim();
+
 describe("economical CI profiles", () => {
   it("reads LF and Windows CRLF checkout text with identical YAML semantics", () => {
     const yaml = "on:\n  workflow_dispatch:\npermissions:\n  contents: read\n";
     expect(normalizeNewlines(yaml.replace(/\n/g, "\r\n"))).toBe(yaml);
     expect(normalizeNewlines(yaml)).toBe(yaml);
   });
+
+  it.each(["ci.yml", "nightly-macos.yml", "windows.yml", "windows-tests.yml"])(
+    "uses the desktop Rust release in %s",
+    (workflow) => {
+      const yaml = read(`.github/workflows/${workflow}`);
+      for (const pin of [
+        /RUSTUP_TOOLCHAIN: (\S+)/g,
+        /rustup toolchain install (\S+)/g,
+      ]) {
+        expect([...yaml.matchAll(pin)].map((match) => match[1])).toEqual([
+          rustVersion,
+        ]);
+      }
+    },
+  );
 
   it("runs every blocking gate through one stage owner with fresh type generation and full semantics", () => {
     expect(manifest.scripts["validate:ci"]).toBe(
@@ -90,7 +107,6 @@ describe("economical CI profiles", () => {
     for (const workflow of ["ci.yml", "nightly-macos.yml"]) {
       const yaml = read(`.github/workflows/${workflow}`);
       expect(yaml).toContain('python-version: "3.12"');
-      expect(yaml).toContain("RUSTUP_TOOLCHAIN: 1.98.1");
       expect(yaml).toContain(
         "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
       );
@@ -98,7 +114,7 @@ describe("economical CI profiles", () => {
         "python3 -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --no-deps -r scripts/python-quality-requirements.txt",
       );
       expect(yaml).toContain(
-        "rustup toolchain install 1.98.1 --profile minimal --component rustfmt",
+        `rustup toolchain install ${rustVersion} --profile minimal --component rustfmt`,
       );
     }
   });
@@ -393,7 +409,12 @@ describe("economical CI profiles", () => {
     expect(
       steps.find((step) => step.includes("rustup component add clippy")),
     ).toBe(
-      "Install pinned Clippy component\n        if: ${{ inputs.lint_rust }}\n        run: rustup component add clippy --toolchain 1.98.1\n",
+      [
+        "Install pinned Clippy component",
+        "        if: ${{ inputs.lint_rust }}",
+        `        run: rustup component add clippy --toolchain ${rustVersion}`,
+        "",
+      ].join("\n"),
     );
     expect(steps.find((step) => step.includes("npm run lint:rust"))).toBe(
       "Locked all-target Windows Clippy (with assembled resources)\n        id: clippy\n        if: ${{ inputs.lint_rust }}\n        run: npm run lint:rust\n",
@@ -414,7 +435,6 @@ describe("economical CI profiles", () => {
     expect(cache).toContain(
       "shared-key: windows-tests-${{ runner.os }}-x86_64-pc-windows-msvc-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('src-tauri/Cargo.lock') }}",
     );
-    expect(native).toContain("RUSTUP_TOOLCHAIN: 1.98.1");
     for (const option of [
       "cache-bin",
       "cache-all-crates",

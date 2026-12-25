@@ -1,0 +1,14 @@
+#!/bin/sh
+
+if [ ! -d node_modules ] || ! command -v npm >/dev/null 2>&1; then
+  printf '%s\n' 'Skipping pre-push checks: put npm on PATH and run npm ci. CI still checks comments and formatting.' >&2
+  exit 0
+fi
+
+status=0
+npm run comments || status=1
+npm run format || status=1
+if [ "$status" -ne 0 ]; then
+  printf '%s\n' 'Push refused: fix the comments or formatting failures above and push again.' >&2
+fi
+exit "$status"

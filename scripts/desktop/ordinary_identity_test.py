@@ -20,6 +20,32 @@ import ordinary_identity as identity
 from release_smoke import audit, REQUIRED
 
 
+class RustVersionTests(unittest.TestCase):
+    def test_accepts_the_pinned_release_and_refuses_other_releases(self):
+        required = Path(identity.__file__).with_name('rust-version.txt').read_text().strip()
+        for found in (required, '0.0.0', f'{required}-nightly'):
+            with (
+                self.subTest(found=found),
+                patch.dict(os.environ, {'RUSTC': 'configured-rustc'}, clear=True),
+                patch.object(
+                    identity.subprocess,
+                    'check_output',
+                    return_value=f'rustc {found} (hash)\n'.encode(),
+                ) as probe,
+            ):
+                repo = Path('checkout')
+                if found == required:
+                    identity.check_rust_version(repo)
+                else:
+                    with self.assertRaises(SystemExit) as error:
+                        identity.check_rust_version(repo)
+                    message = str(error.exception)
+                    self.assertIn(f'requires rustc {required}; found {found}.', message)
+                    self.assertIn(f'rustup run {required} npm run desktop:build', message)
+                self.assertEqual(probe.call_args.args[0], ['configured-rustc', '--version'])
+                self.assertEqual(probe.call_args.kwargs['cwd'], repo / 'src-tauri')
+
+
 class OrdinaryIdentityTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
