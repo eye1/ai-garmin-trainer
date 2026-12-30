@@ -33,6 +33,7 @@ export type NormalizedActivity = {
   name: string | null;
   sport: string;
   startedAt: Date;
+  localDate: string;
   durationSec: number | null;
   distanceMeters: number | null;
   calories: number | null;

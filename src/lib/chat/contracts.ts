@@ -68,7 +68,6 @@ export type ChatGrounding = {
 };
 
 export type ChatTurnContext = {
-  currentDate?: string;
   previousFailures?: Array<
     Pick<
       NonNullable<ChatGrounding["toolSteps"]>[number],

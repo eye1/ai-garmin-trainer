@@ -46,8 +46,8 @@ export function importSummary(): LocalImportSummary {
   const history = getCheckpoint("garmin_history_v1");
   const discovery = getCheckpoint("garmin_discovery_v1");
   const latestActivity = getDatabase()
-    .prepare("select max(started_at) as value from activity")
-    .get() as { value: number | null };
+    .prepare("select max(local_date) as value from activity")
+    .get() as { value: string | null };
   const healthRange = getDatabase()
     .prepare("select min(date) as start, max(date) as end from daily_health")
     .get() as { start: string | null; end: string | null };
@@ -64,9 +64,7 @@ export function importSummary(): LocalImportSummary {
         : new Date(lastSuccessfulSync.value).toISOString(),
     athleteBaseline: getGarminAthleteBaseline(),
     bodyMetrics: getGarminBodyMetrics(),
-    latestActivityDate: latestActivity.value
-      ? new Date(latestActivity.value).toISOString().slice(0, 10)
-      : null,
+    latestActivityDate: latestActivity.value,
     healthStartDate: healthRange.start,
     healthEndDate: healthRange.end,
     history: summaryCheckpoint(history),

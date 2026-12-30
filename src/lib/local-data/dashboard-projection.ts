@@ -30,14 +30,13 @@ export function dashboardSupplement(
 }
 
 export function dashboardActivity(activity: NormalizedActivity) {
-  const startedAt = activity.startedAt.toISOString();
-  const date = startedAt.slice(0, 10);
+  const date = activity.localDate;
   return {
     garminId: activity.garminId,
     name: activity.name,
     label: activity.name?.trim() || `${activity.sport} on ${date}`,
     sport: activity.sport,
-    startedAt,
+    startedAt: activity.startedAt.toISOString(),
     date,
     durationSec: activity.durationSec,
     distanceMeters: activity.distanceMeters,

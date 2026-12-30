@@ -75,6 +75,7 @@ export function assertDesktopStructure(db: Database.Database): void {
         "steps",
         "elevation_gain_meters",
         "elevation_loss_meters",
+        "local_date",
       ],
     ],
     ["activity_detail_attempt", ["garmin_id", "status"]],

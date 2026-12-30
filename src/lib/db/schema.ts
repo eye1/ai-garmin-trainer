@@ -6,6 +6,7 @@ export const activity = sqliteTable("activity", {
   name: text("name"),
   sport: text("sport").notNull(),
   startedAt: integer("started_at", { mode: "timestamp" }).notNull(),
+  localDate: text("local_date"),
   durationSec: integer("duration_sec"),
   distanceMeters: real("distance_meters"),
   calories: integer("calories"),

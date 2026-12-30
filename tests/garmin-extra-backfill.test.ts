@@ -220,14 +220,24 @@ describe("explicit extra-data backfill rehearsal", () => {
     const before = preservedState();
     expect(migrateDatabase(db)).toMatchObject({
       fromVersion: 28,
-      toVersion: 31,
+      toVersion: 32,
       applied: [
         "29:garmin_extra_data",
         "30:snow_run_lift_splits",
         "31:isolate_conversation_deletion",
+        "32:activity_local_date",
       ],
     });
-    expect(preservedState()).toBe(before);
+    const migrated = preservedState();
+    const upgraded = JSON.parse(preservedState()) as Record<
+      string,
+      unknown
+    >[][];
+    for (const row of upgraded[1]!) {
+      expect(row.local_date).toMatch(/^2026-\d{2}-\d{2}$/);
+      delete row.local_date;
+    }
+    expect(JSON.stringify(upgraded)).toBe(before);
     const source = account();
     const interrupted = await backfill(source, 1000, 4).run;
     expect(interrupted).toMatchObject({
@@ -260,7 +270,7 @@ describe("explicit extra-data backfill rehearsal", () => {
     });
     expect(runIntegrityCheck(db)).toBe("ok");
     expect(db.prepare("pragma foreign_key_check").all()).toEqual([]);
-    expect(preservedState()).toBe(before);
+    expect(preservedState()).toBe(migrated);
     expect(coverage()).toMatchObject({
       "hrv:populated": DAYS,
       "stress:populated": DAYS,
@@ -292,7 +302,7 @@ describe("explicit extra-data backfill rehearsal", () => {
     expect(await repeat.run).toMatchObject({ status: "completed", pass: 2 });
     expect(extraState()).toBe(after);
     expect(repeat.api.requests).toHaveLength(0);
-    expect(preservedState()).toBe(before);
+    expect(preservedState()).toBe(migrated);
   });
 
   it("records failed groups truthfully, keeps checkpoint-after-data ordering and retries only failures", async () => {

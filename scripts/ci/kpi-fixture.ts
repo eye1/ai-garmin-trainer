@@ -349,7 +349,7 @@ function seedMeasurementRecipe(
     );
   const start = Date.parse(weekInterval(week, "UTC").from);
   const insert = db.prepare(
-    "insert into activity(id,garmin_id,name,sport,started_at,duration_sec,elevation_gain_meters) values (?,?,?,?,?,?,?)",
+    "insert into activity(id,garmin_id,name,sport,started_at,local_date,duration_sec,elevation_gain_meters) values (?,?,?,?,?,?,?,?)",
   );
   insert.run(
     "T0328-a",
@@ -357,6 +357,7 @@ function seedMeasurementRecipe(
     "Authored hike",
     "hiking",
     start + 60_000,
+    week,
     4500,
     300,
   );
@@ -366,6 +367,7 @@ function seedMeasurementRecipe(
     "Authored walk",
     "walking",
     start + 120_000,
+    week,
     4500,
     50,
   );
@@ -375,6 +377,7 @@ function seedMeasurementRecipe(
     "Authored previous hike",
     "hiking",
     Date.parse(weekInterval(addDays(week, -7), "UTC").from) + 60_000,
+    addDays(week, -7),
     6480,
     432,
   );
@@ -456,7 +459,7 @@ export function seedWeeklyComparison(db: Database.Database, now = new Date()) {
     [sleep],
   );
   const activity = db.prepare(
-    "insert into activity(id,garmin_id,name,sport,started_at,duration_sec) values (?,?,?,?,?,?)",
+    "insert into activity(id,garmin_id,name,sport,started_at,local_date,duration_sec) values (?,?,?,?,?,?,?)",
   );
   for (const [offset, sport, seconds] of [
     [7, "snowboarding", null],
@@ -470,6 +473,7 @@ export function seedWeeklyComparison(db: Database.Database, now = new Date()) {
       "Authored comparison activity",
       sport,
       Date.parse(`${addDays(week, -offset)}T12:00:00Z`),
+      addDays(week, -offset),
       seconds,
     );
   }

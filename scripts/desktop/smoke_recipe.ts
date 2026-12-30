@@ -23,6 +23,8 @@ import {
 
 export const RECIPE_VERSION = 1;
 
+const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
 export function anchorTime(anchor: string): number {
   const value = Date.parse(anchor + "T12:00:00Z");
   if (
@@ -97,6 +99,7 @@ export function populate(db: Database.Database, anchor: string) {
         name: `Fictional ${index % 2 ? "cycle" : "walk"} ${index + 1}`,
         sport: index % 2 ? "cycling" : "walking",
         startedAt: new Date(time - index * 2 * DAY),
+        localDate: utcDay(time - index * 2 * DAY),
         durationSec: 1800 + index * 120,
         distanceMeters: 2400 + index * 400,
         calories: 180 + index * 15,
@@ -235,7 +238,7 @@ function populateSupplements(db: Database.Database, time: number) {
   coverDate("vo2_max", 4, "populated");
 
   const insertActivity = db.prepare(
-    "insert into activity (id, garmin_id, name, sport, started_at, duration_sec, distance_meters, calories, avg_heart_rate, max_heart_rate, steps) values (?,?,?,?,?,?,?,?,?,?,?)",
+    "insert into activity (id, garmin_id, name, sport, started_at, local_date, duration_sec, distance_meters, calories, avg_heart_rate, max_heart_rate, steps) values (?,?,?,?,?,?,?,?,?,?,?,?)",
   );
   insertActivity.run(
     "synthetic-activity-run",
@@ -243,6 +246,7 @@ function populateSupplements(db: Database.Database, time: number) {
     "Fictional lap run",
     "running",
     time - DAY / 2,
+    utcDay(time - DAY / 2),
     2400,
     6400,
     410,
@@ -256,6 +260,7 @@ function populateSupplements(db: Database.Database, time: number) {
     "Fictional snow day",
     "resort_snowboarding",
     time - DAY * 1.5,
+    utcDay(time - DAY * 1.5),
     14400,
     38000,
     900,
@@ -275,6 +280,7 @@ function populateSupplements(db: Database.Database, time: number) {
       `Fictional snow ${variant}`,
       variant === "unsupported" ? "backcountry_skiing" : "resort_skiing",
       time - DAY * (2.5 + index),
+      utcDay(time - DAY * (2.5 + index)),
       3600,
       5000,
       300,
@@ -802,7 +808,7 @@ export function recipe(
     populate(db, anchor);
     if (snowNavigation) {
       const insert = db.prepare(
-        "insert into activity (id, garmin_id, name, sport, started_at, duration_sec, distance_meters) values (?, ?, ?, ?, ?, ?, ?)",
+        "insert into activity (id, garmin_id, name, sport, started_at, local_date, duration_sec, distance_meters) values (?, ?, ?, ?, ?, ?, ?, ?)",
       );
       for (let index = 0; index < 100; index++) {
         const id = `snow-page-${index.toString().padStart(3, "0")}`;
@@ -814,6 +820,7 @@ export function recipe(
             : `Fictional page filler ${index}`,
           index === 99 ? "resort_skiing" : "running",
           anchorTime(anchor) - DAY * (1000 + index),
+          utcDay(anchorTime(anchor) - DAY * (1000 + index)),
           3600,
           9000,
         );

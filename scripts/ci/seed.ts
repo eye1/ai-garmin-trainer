@@ -76,6 +76,7 @@ export function seedTerrain(db: Database.Database) {
         name: `T0293 synthetic ${variant}`,
         sport: "hiking",
         startedAt: new Date(Date.UTC(2026, 0, 3 - index)),
+        localDate: `2026-01-0${3 - index}`,
         durationSec: points.at(-1)!.elapsedSec,
         distanceMeters: points.at(-1)!.distanceMeters,
       })
@@ -111,6 +112,7 @@ export function seedActivityLabels(db: Database.Database) {
         name: `T0295 synthetic ${sport}`,
         sport,
         startedAt: sql`${Date.UTC(2026, 0, 3 - index)}`,
+        localDate: `2026-01-0${3 - index}`,
         durationSec: 1800,
         distanceMeters: 1000,
       })

@@ -103,7 +103,7 @@ it("preserves every populated authored schema24 table through25, changes effecti
   const before = tables();
   expect(migrateDatabase(db)).toMatchObject({
     fromVersion: 24,
-    toVersion: 31,
+    toVersion: 32,
     applied: [
       "25:memory_freshness_without_erasure",
       "26:structured_weekly_kpis",
@@ -112,6 +112,7 @@ it("preserves every populated authored schema24 table through25, changes effecti
       "29:garmin_extra_data",
       "30:snow_run_lift_splits",
       "31:isolate_conversation_deletion",
+      "32:activity_local_date",
     ],
     integrity: "ok",
   });
@@ -135,6 +136,10 @@ it("preserves every populated authored schema24 table through25, changes effecti
     garmin_data_coverage: [],
     summary_debug_revision: [],
     summary_debug_event: [],
+    activity: (before.activity as Record<string, unknown>[]).map((row) => ({
+      ...row,
+      local_date: "1970-01-01",
+    })),
     conversation_history_control: (
       before.conversation_history_control as Record<string, unknown>[]
     ).map((row) => ({

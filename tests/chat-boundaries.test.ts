@@ -404,7 +404,6 @@ describe("chat application production wiring", () => {
       expect(f.orchestrate).toHaveBeenCalledWith(
         expect.objectContaining({
           turnContext: {
-            currentDate: new Date().toISOString().slice(0, 10),
             previousFailures: previous?.toolSteps?.map(
               ({ tool, status, reason, summary }) => ({
                 tool,

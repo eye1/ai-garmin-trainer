@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { localDate } from "@/lib/local-date";
 import {
   type HealthDashboardLoadState,
   type HealthDashboardPayload,
@@ -31,7 +32,7 @@ export function useHealthFeature() {
         await fetch("/api/health-dashboard", { method: "GET" }),
       );
       if (generation !== readGeneration.current) return;
-      const today = new Date().toISOString().slice(0, 10);
+      const today = localDate(new Date());
       const previous = selectedRange.current;
       const end = resolveHealthRange(
         previous,

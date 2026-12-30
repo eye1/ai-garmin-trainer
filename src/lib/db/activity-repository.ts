@@ -11,12 +11,13 @@ import type { ActivityDetailStatus } from "../garmin/detail-types";
 export function upsertActivities(activities: NormalizedActivity[]): number {
   const db = getDatabase();
   const insert = db.prepare(`
-    insert into activity (id, garmin_id, name, sport, started_at, duration_sec, distance_meters, calories, avg_heart_rate, max_heart_rate, steps, elevation_gain_meters, elevation_loss_meters, training_effect, anaerobic_training_effect, training_effect_label, training_load, moderate_intensity_minutes, vigorous_intensity_minutes, total_intensity_minutes, source_updated_at)
-    values (@id, @garminId, @name, @sport, @startedAt, @durationSec, @distanceMeters, @calories, @avgHeartRate, @maxHeartRate, @steps, @elevationGainMeters, @elevationLossMeters, @trainingEffect, @anaerobicTrainingEffect, @trainingEffectLabel, @trainingLoad, @moderateIntensityMinutes, @vigorousIntensityMinutes, @totalIntensityMinutes, @sourceUpdatedAt)
+    insert into activity (id, garmin_id, name, sport, started_at, local_date, duration_sec, distance_meters, calories, avg_heart_rate, max_heart_rate, steps, elevation_gain_meters, elevation_loss_meters, training_effect, anaerobic_training_effect, training_effect_label, training_load, moderate_intensity_minutes, vigorous_intensity_minutes, total_intensity_minutes, source_updated_at)
+    values (@id, @garminId, @name, @sport, @startedAt, @localDate, @durationSec, @distanceMeters, @calories, @avgHeartRate, @maxHeartRate, @steps, @elevationGainMeters, @elevationLossMeters, @trainingEffect, @anaerobicTrainingEffect, @trainingEffectLabel, @trainingLoad, @moderateIntensityMinutes, @vigorousIntensityMinutes, @totalIntensityMinutes, @sourceUpdatedAt)
     on conflict(garmin_id) do update set
       name=excluded.name,
       sport=excluded.sport,
       started_at=excluded.started_at,
+      local_date=excluded.local_date,
       duration_sec=excluded.duration_sec,
       distance_meters=excluded.distance_meters,
       calories=excluded.calories,
@@ -43,6 +44,7 @@ export function upsertActivities(activities: NormalizedActivity[]): number {
         name: activity.name,
         sport: activity.sport,
         startedAt: activity.startedAt.getTime(),
+        localDate: activity.localDate,
         durationSec: activity.durationSec,
         distanceMeters: activity.distanceMeters,
         calories: activity.calories,
@@ -71,6 +73,7 @@ type ActivityRow = {
   name: string | null;
   sport: string;
   startedAt: number;
+  localDate: string;
   durationSec: number | null;
   distanceMeters: number | null;
   calories: number | null;
@@ -88,7 +91,7 @@ type ActivityRow = {
   totalIntensityMinutes: number | null;
 };
 
-const activitySelectColumns = `garmin_id as garminId, name, sport, started_at as startedAt, duration_sec as durationSec,
+const activitySelectColumns = `garmin_id as garminId, name, sport, started_at as startedAt, local_date as localDate, duration_sec as durationSec,
               distance_meters as distanceMeters, calories, avg_heart_rate as avgHeartRate,
               max_heart_rate as maxHeartRate, steps, elevation_gain_meters as elevationGainMeters,
               elevation_loss_meters as elevationLossMeters, training_effect as trainingEffect,
@@ -179,7 +182,7 @@ export function listActivitiesForDashboard(
     ? `where lower(coalesce(a.name, '')) like ?
         or lower(a.sport) like ?
         or lower(a.garmin_id) like ?
-        or date(a.started_at / 1000, 'unixepoch') like ?`
+        or a.local_date like ?`
     : "";
   const params = query ? [likeQuery, likeQuery, likeQuery, likeQuery] : [];
   const total = db
@@ -242,26 +245,8 @@ export function listActivitiesForComparison(
   const query = `select ${activitySelectColumns}
        from activity order by started_at desc${limit ? " limit ?" : ""}`;
   const statement = getDatabase().prepare(query);
-  const rows = (limit ? statement.all(limit) : statement.all()) as Array<{
-    garminId: string;
-    name: string | null;
-    sport: string;
-    startedAt: number;
-    durationSec: number | null;
-    distanceMeters: number | null;
-    calories: number | null;
-    avgHeartRate: number | null;
-    maxHeartRate: number | null;
-    steps: number | null;
-    elevationGainMeters: number | null;
-    elevationLossMeters: number | null;
-    trainingEffect: number | null;
-    anaerobicTrainingEffect: number | null;
-    trainingEffectLabel: string | null;
-    trainingLoad: number | null;
-    moderateIntensityMinutes: number | null;
-    vigorousIntensityMinutes: number | null;
-    totalIntensityMinutes: number | null;
-  }>;
+  const rows = (
+    limit ? statement.all(limit) : statement.all()
+  ) as ActivityRow[];
   return rows.map((row) => ({ ...row, startedAt: new Date(row.startedAt) }));
 }

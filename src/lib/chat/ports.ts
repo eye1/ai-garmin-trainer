@@ -55,7 +55,6 @@ export type ChatTurnPorts = {
     message: StoredChatMessage,
     title: string | null,
   ): void;
-  currentDate?(): string;
   weeklyContext?(turn: WeeklyTurn): unknown;
   planningPreload?(turn: WeeklyTurn): PlanningPreload;
   ensureConversation(id: string, title: string): unknown;

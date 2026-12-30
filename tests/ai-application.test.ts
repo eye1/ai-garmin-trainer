@@ -59,7 +59,7 @@ const call = (toolName: string, input: unknown = {}) => ({
 function scripted(
   results: (TrainerGenerationResult | Error)[],
   ports = capabilities(),
-  currentDate = "2026-10-19",
+  recordedFailure = "recorded-failure-marker",
 ) {
   const requests: TrainerGenerationRequest[] = [];
   const executions: TrainerToolExecutionInput[] = [];
@@ -68,7 +68,15 @@ function scripted(
       {
         system: "system",
         userRequest: "Explain evidence",
-        turnContext: { currentDate },
+        turnContext: {
+          previousFailures: [
+            {
+              tool: "runReadOnlySql",
+              status: "failed",
+              summary: recordedFailure,
+            },
+          ],
+        },
       },
       {
         generate: (request) => {
@@ -299,7 +307,6 @@ describe("AI application through supplied capabilities (no infrastructure mocks)
             turn === "initial"
               ? "Why did synthetic-target feel unusually hard after my two previous outings? I had a small meal beforehand."
               : `${turn}: check the same event and preceding outings again; density is not slope.`,
-          turnContext: { currentDate: "2026-10-30" },
         },
         {
           generate: (request) => {
@@ -334,6 +341,7 @@ describe("AI application through supplied capabilities (no infrastructure mocks)
       name: "Synthetic outing",
       sport: "hiking",
       startedAt: new Date("2026-04-12T10:00:00Z"),
+      localDate: "2026-04-12",
       durationSec: 7200,
       distanceMeters: 8000,
       calories: null,
@@ -598,7 +606,7 @@ describe("AI application through supplied capabilities (no infrastructure mocks)
       "planner",
       "planner",
     ]);
-    expect(test.requests[2].system).toContain('"currentDate":"2026-10-19"');
+    expect(test.requests[2].system).toContain("recorded-failure-marker");
     expect(test.requests[2].system).toContain("Correction guidance:");
     expect(test.requests[2].system).toContain("value");
     expect(test.requests[2].system).not.toContain("missing_metric");
@@ -625,6 +633,7 @@ describe("AI application through supplied capabilities (no infrastructure mocks)
         name: "Synthetic activity",
         sport: "hiking",
         startedAt: new Date("2026-10-22T10:00:00Z"),
+        localDate: "2026-10-22",
         durationSec: 3600,
         distanceMeters: 6000,
         calories: null,
@@ -667,10 +676,10 @@ describe("AI application through supplied capabilities (no infrastructure mocks)
               },
         ],
         ports,
-        "2026-10-22",
+        "second-failure-marker",
       );
       const result = await test.run();
-      expect(test.requests[0].system).toContain('"currentDate":"2026-10-22"');
+      expect(test.requests[0].system).toContain("second-failure-marker");
       expect(result.text).toBe(
         corrected
           ? "The calculated value is fourteen."

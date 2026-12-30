@@ -28,7 +28,7 @@ Storage adapters use the shared lazy SQLite connection in `db/connection.ts`, wh
 
 Storage may depend on plain feature contracts/policy, never AI runtime. Conversation lifecycle depends on pure ID validation, not the reverse. [Bulk deletion](analytics-and-local-data.md#local-data-application-and-adapters) has different scopes from single-conversation deletion. Schema changes require explicit copy rehearsal and must upgrade from every supported schema, since [startup runs them](../desktop.md#schema-upgrades) on users' data. `persistence-ownership.test.ts` covers shared visibility, deletion/rollback and route fallback; history/memory/plan/migration suites cover integration.
 
-Never edit migration SQL already on `main`; add a new schema version and pin it in [`migration-sql.test.ts`](../../tests/migration-sql.test.ts).
+A migration step already on `main` never changes, whether it is SQL or TypeScript; add a new schema version and pin its SQL in [`migration-sql.test.ts`](../../tests/migration-sql.test.ts), which checks only the SQL.
 
 ## Raw payload and evidence boundary
 
