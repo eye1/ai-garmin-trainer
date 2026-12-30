@@ -32,6 +32,7 @@ import {
 import {
   summaryConfiguration,
   densifyModels,
+  routineSummaryConnection,
   summaryConnectionCurrent,
   summaryEntryLabel,
 } from "./summary-configuration";
@@ -319,7 +320,7 @@ function applySummaryCommand(command: SummaryCommand) {
 function changeCrossChatSummary(
   action: "clear" | "disable" | "enable" | "retry",
 ) {
-  summaryLifetime().active?.abort();
+  if (action !== "retry") summaryLifetime().active?.abort();
   summaryStorage.control(action, Date.now());
   if (action === "enable" || action === "retry") notifySummaryActivity();
   return readCrossChatSummary();
@@ -331,17 +332,10 @@ export async function tickCrossChatSummary(identity: string): Promise<void> {
   if (lifetime.stopping) return;
   if (lifetime.running) return;
   const env = getOptionalEnv();
-  const connection = {
-    generation: live.generation,
-    chatgpt: env.CHATGPT_CONNECTIONS,
-  };
-  if (
-    lifetime.connection &&
-    (lifetime.connection.generation !== connection.generation ||
-      lifetime.connection.chatgpt !== connection.chatgpt)
-  )
+  const connection = routineSummaryConnection(env);
+  if (lifetime.connection && lifetime.connection.identity !== connection)
     lifetime.connectionChanged = true;
-  lifetime.connection = connection;
+  lifetime.connection = { identity: connection };
   summaryStorage.configure(
     env.SUMMARY_ENABLED === "true",
     env.SUMMARY_MODEL === "unselected" ? "" : env.SUMMARY_MODEL,
@@ -357,8 +351,10 @@ export async function tickCrossChatSummary(identity: string): Promise<void> {
   const current = () =>
     !lifetime.stopping &&
     !abort.signal.aborted &&
-    liveConfigurationStatus().generation === live.generation &&
-    (!rebuilding || summaryConnectionCurrent(env));
+    (rebuilding
+      ? liveConfigurationStatus().generation === live.generation &&
+        summaryConnectionCurrent(env)
+      : routineSummaryConnection(getOptionalEnv()) === connection);
   const generationCurrent = () => {
     if (!current()) return false;
     const latest = summaryStorage.version();

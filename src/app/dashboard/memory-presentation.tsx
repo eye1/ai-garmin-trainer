@@ -1,7 +1,10 @@
 import type { SummaryInspection } from "./memory-inspection";
 import type { DensifyReview } from "@/lib/memory/summary-densify";
 import { safeFailureDiagnostic } from "@/lib/diagnostics/provider-failure";
-import { providerFailureMeaning } from "@/lib/diagnostics/provider-failure-rules";
+import {
+  summaryRetryCause,
+  type SummaryRetryCause,
+} from "@/lib/memory/summary-retry-cause";
 
 export function memoryStatus(memory: SummaryInspection) {
   if (!memory.enabled)
@@ -13,8 +16,6 @@ export function memoryStatus(memory: SummaryInspection) {
     return "Choose a memory model in Settings.";
   if (memory.rebuild?.operation?.state === "active")
     return "Updating memory from chat history";
-  const notice = memoryUpdateNotice(memory);
-  if (notice) return notice.message;
   if (memory.processing?.state === "running")
     return "Updating memory from recent conversations";
   if (
@@ -166,24 +167,7 @@ export function memoryCoverageNote(memory: SummaryInspection) {
     : null;
 }
 
-function memoryFailureCause(memory: SummaryInspection): string {
-  if (memory.reason === "summary_missing_key") return "no_connection";
-  if (memory.reason === "summary_invalid_output") return "unusable_output";
-  if (memory.reason === "summary_interrupted") return "update_interrupted";
-  const failure = memory.providerFailure ?? undefined;
-  if (failure?.connectFailed) return "unreachable";
-  if (failure?.status === 504) return "timeout";
-  if (memory.reason === "summary_admission_changed")
-    return "connection_changed";
-  if (
-    failure?.category === "billing_error" ||
-    failure?.category === "credit_balance_error"
-  )
-    return "credits";
-  return providerFailureMeaning(failure).kind;
-}
-
-const MEMORY_CAUSE_COPY: Record<string, string> = {
+const MEMORY_CAUSE_COPY: Record<SummaryRetryCause, string> = {
   plan_limit:
     "you've reached your ChatGPT plan's usage limit for connected apps.",
   quota:
@@ -209,23 +193,23 @@ const MEMORY_CAUSE_COPY: Record<string, string> = {
     "the provider connection was interrupted. Check your internet connection.",
   unusable_output: "the model's answer couldn't be saved.",
   update_interrupted: "the update was interrupted.",
+  unrecognized: "the provider didn't finish the update.",
 };
 
 export function memoryUpdateNotice(memory: SummaryInspection | null) {
   if (!memory || !canRetrySummary(memory)) return null;
   const cadence = memory.processing?.retryCadence;
-  const parked = memory.processing?.state === "parked";
-  if (!cadence && !parked) return null;
-  const cause = memoryFailureCause(memory);
+  if (!cadence) return null;
+  const cause =
+    memory.processing?.retryCause ??
+    summaryRetryCause(memory.reason, memory.providerFailure);
   const next =
     cadence === "hourly"
       ? "Outbeat tries again about every hour."
-      : cadence === "daily"
-        ? "Outbeat tries again about once a day."
-        : "Updates are paused.";
+      : "Outbeat tries again about once a day.";
   return {
     cause,
-    message: `Memory isn't updating: ${MEMORY_CAUSE_COPY[cause] ?? "the provider didn't finish the update."} ${next}`,
+    message: `Memory isn't updating: ${MEMORY_CAUSE_COPY[cause]} ${next}`,
   };
 }
 

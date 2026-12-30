@@ -265,7 +265,12 @@ const groups = [
     ["activity-image-renderer", "terrain-tuning-store"],
   ],
   ["local-data", "composition", "lib/local-data", ["composition"]],
-  ["memory", "domain", "lib/memory", ["summary-policy", "summary-controls"]],
+  [
+    "memory",
+    "domain",
+    "lib/memory",
+    ["summary-policy", "summary-controls", "summary-retry-cause"],
+  ],
   [
     "memory",
     "application",

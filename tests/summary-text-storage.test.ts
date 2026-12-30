@@ -248,6 +248,72 @@ describe("complete-text real SQLite lifecycle", () => {
     });
   });
   it.each([
+    {
+      status: 503,
+      failures: 3,
+      retryCadence: "hourly",
+      retryCause: "service",
+      delay: 3_600_000,
+    },
+    {
+      status: 524,
+      failures: 3,
+      retryCadence: "daily",
+      retryCause: "timeout",
+      delay: 86_400_000,
+    },
+  ])(
+    "retains the $retryCadence cause and due time through memory edits and Off/On",
+    (failure) => {
+      complete();
+      const job = ready("waiting");
+      db.prepare("update summary_control set failures=?").run(failure.failures);
+      storage.fail(job, "summary_provider_failure", now, undefined, {
+        stage: "upstream_request",
+        category: `http_${failure.status}`,
+        status: failure.status,
+        requestId: "req_not_in_wait_notice",
+      });
+      const expected = {
+        state: "delayed",
+        retryAt: now + failure.delay,
+        retryCadence: failure.retryCadence,
+        retryCause: failure.retryCause,
+      };
+      expect(storage.status(now).processing).toEqual(expected);
+      storage.configure(true, "gpt-6-luna", 2000);
+      expect(storage.status(now).processing).toEqual(expected);
+      expect(storage.status(now).providerFailure).toBeUndefined();
+      storage.control("disable", now);
+      expect(storage.status(now).processing).toEqual({ state: "inactive" });
+      storage.control("enable", now);
+      expect(storage.status(now).processing).toEqual(expected);
+      storage.editSummary(storage.version(), "Edited memory.", now);
+      expect(storage.status(now).processing).toEqual(expected);
+      storage.edit(storage.version(), null, "New preference.", now);
+      expect(storage.status(now).processing).toEqual(expected);
+      expect(storage.status(now).providerFailure).toBeUndefined();
+      expect(storage.admit(now + 3000, "not-yet-due")).toBeNull();
+      storage.control("clear", now);
+      expect(storage.status(now).processing).toEqual({ state: "eligible" });
+    },
+  );
+  it("Retry now resets the wait without detaching an admitted job", () => {
+    complete();
+    const job = ready("original");
+    storage.fail(job, "summary_missing_key", now);
+    now += 3000;
+    const retry = storage.admit(now, "in-flight", true)!;
+    expect(retry).not.toBeNull();
+    storage.control("retry", now);
+    expect(storage.status(now).processing).toEqual({ state: "running" });
+    expect(storage.admit(now + 3000, "duplicate")).toBeNull();
+    expect(
+      storage.publish(retry, candidate(retry, "Published once."), now),
+    ).toBe(true);
+    expect(storage.read().text).toBe("Published once.");
+  });
+  it.each([
     null,
     "not-json",
     "{}",
@@ -479,6 +545,7 @@ describe("complete-text real SQLite lifecycle", () => {
     expect(status.processing).toEqual({
       state: "delayed",
       retryCadence: "hourly",
+      retryCause: "quota",
       retryAt: now + 3_600_000,
     });
     expect(status.providerFailure).toMatchObject({
@@ -499,6 +566,7 @@ describe("complete-text real SQLite lifecycle", () => {
     expect(storage.status(now).processing).toEqual({
       state: "delayed",
       retryCadence: "hourly",
+      retryCause: "no_connection",
       retryAt: due,
     });
     for (let attempt = 2; attempt <= 4; attempt++) {
@@ -509,6 +577,7 @@ describe("complete-text real SQLite lifecycle", () => {
       expect(storage.status(now).processing).toEqual({
         state: "running",
         retryCadence: "hourly",
+        retryCause: "no_connection",
       });
       storage.fail(
         retry,

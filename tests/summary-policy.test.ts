@@ -88,7 +88,7 @@ it.each<[string, ProviderFailureDiagnostic | undefined, number, number]>([
       3_600_000,
     ],
   ),
-  ...[408, 504].map(
+  ...[408, 504, 522, 524, 598, 599].map(
     (status): [string, ProviderFailureDiagnostic, number, number] => [
       "summary_provider_failure",
       { category: `http_${status}`, stage: "upstream_request", status },

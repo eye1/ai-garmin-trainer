@@ -92,6 +92,34 @@ export function densifyModels(env: AppEnv = getOptionalEnv()): DensifyModels {
   };
 }
 
+export function routineSummaryConnection(env: AppEnv) {
+  try {
+    const entry = summaryConfiguration(env)?.entry;
+    switch (entry?.provider) {
+      case "openai":
+        return configuredSecret(env.OPENAI_API_KEY);
+      case "deepseek":
+        return configuredSecret(env.DEEPSEEK_API_KEY);
+      case "openrouter":
+        return configuredSecret(env.OPENROUTER_API_KEY);
+      case "anthropic":
+        return configuredSecret(env.ANTHROPIC_API_KEY);
+      case "ollama":
+        return env.OLLAMA_BASE_URL;
+      case "chatgpt":
+        return chatgptConnection(
+          env.CHATGPT_CONNECTIONS,
+          entry.registrationId,
+          entry.modelId,
+        )?.epoch;
+      default:
+        return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+}
+
 export function summaryConfiguration(env: AppEnv = getOptionalEnv()) {
   const { configured, catalog } = summaryCatalog(env);
   const entry = resolveSummarySelection(env.SUMMARY_MODEL, catalog);

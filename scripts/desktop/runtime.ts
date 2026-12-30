@@ -225,10 +225,15 @@ async function main(): Promise<void> {
   if (!summary.ok) throw new Error("Database owner warmup failed.");
   if (!ownsDatabaseWriter(adoptedDatabase))
     throw new Error("Selected database writer ownership was not established.");
-  await summarySchedule.run();
+  if (stopping) return;
   stage = "ready";
   ready = true;
   report({ type: "ready", version: 1, port: address.port });
+  summarySchedule
+    .run()
+    .catch((error: unknown) =>
+      noteLocalFailure("Start scheduled memory catch-up", error),
+    );
   autoSyncSchedule
     .run()
     .catch((error: unknown) =>

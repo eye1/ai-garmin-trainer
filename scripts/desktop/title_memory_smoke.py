@@ -84,6 +84,8 @@ class FailingProvider:
         self.calls = {'chat': [], 'title': [], 'summary': []}
         self.refusals = []
         self.lock = threading.Lock()
+        self.startup_attempt = threading.Event()
+        self.release_startup_attempt = threading.Event()
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -112,6 +114,11 @@ class FailingProvider:
                     seen = sum(1 for call in owner.calls[kind] if call['status'] != 200)
                     status, message = provider_reply(kind, seen)
                     owner.calls[kind].append({'status': status, 'at': time.time()})
+                    hold_for_readiness = kind == 'summary' and len(owner.calls[kind]) == 3
+                if hold_for_readiness:
+                    owner.startup_attempt.set()
+                    if not owner.release_startup_attempt.wait(120):
+                        return
                 if status != 200:
                     raw = b'{"error":{"message":"authored unavailable","type":"server_error"}}'
                 else:
@@ -145,6 +152,7 @@ class FailingProvider:
             return len(self.calls[kind])
 
     def stop(self):
+        self.release_startup_attempt.set()
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(2)
@@ -321,6 +329,14 @@ def scenario(run, provider):
         run.stop()
         fast_forward(run)
         run.start(run.binary)
+        if ordinal == 3:
+            if not provider.startup_attempt.wait(10):
+                raise ValueError('Startup did not start the overdue memory request')
+            observed = json.loads(api(run, 'GET', '/api/cross-chat-summary'))
+            if observed['processing']['state'] != 'running':
+                raise ValueError('App did not become ready while the provider response was held')
+            evidence['readyWhileProviderHeld'] = True
+            provider.release_startup_attempt.set()
         evidence['backoff'].append(expect_failure(run, provider, ordinal))
     run.stop()
     run.start(run.binary)

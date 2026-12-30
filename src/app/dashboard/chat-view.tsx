@@ -552,7 +552,7 @@ export function ChatView({
           ) : null}
           {memoryNotice ? (
             <div
-              className="memory-paused-notice"
+              className="memory-update-notice"
               role="status"
               aria-label="Memory updates need attention"
             >
@@ -574,7 +574,7 @@ export function ChatView({
               </button>
               <button
                 type="button"
-                className="memory-paused-dismiss"
+                className="memory-notice-dismiss"
                 onClick={memoryNotice.dismiss}
                 aria-label="Dismiss memory notice"
               >

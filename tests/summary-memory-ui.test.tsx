@@ -18,6 +18,7 @@ import {
   HistoryReview,
   memoryCoverageNote,
   memoryStatus,
+  memoryUpdateNotice,
 } from "@/app/dashboard/memory-presentation";
 import type { Status } from "@/app/dashboard/contracts";
 function snapshot(conversationId = "A"): SummaryInspection {
@@ -205,9 +206,10 @@ describe("scheduled summary recovery", () => {
   it("leads with the daily wait; passive refresh preserves focus, scroll and drafts without POST", async () => {
     const value = waiting();
     const fetcher = await mountMemory(value);
-    expect(
-      screen.getByText(/Outbeat tries again about once a day/),
-    ).toBeTruthy();
+    const warning = screen.getByText(/Outbeat tries again about once a day/);
+    expect(warning.getAttribute("role")).toBe("status");
+    expect(warning.closest(".memory-status-row")).toBeNull();
+    expect(screen.getByText("On")).toBeTruthy();
     expect(screen.getByText(/4 conversation updates pending/)).toBeTruthy();
     const summary = screen.getByText("Provider failure details");
     const details = summary.closest("details")!;
@@ -258,6 +260,26 @@ describe("scheduled summary recovery", () => {
     expect(details.open).toBe(false);
     expect(within(details).getByText("200")).toBeTruthy();
   });
+  it("shows the saved wait cause and Retry now even when an edit leaves no current detailed error", async () => {
+    const value: SummaryInspection = {
+      ...waiting(),
+      reason: null,
+      providerFailure: undefined,
+      processing: {
+        state: "delayed",
+        retryCadence: "daily",
+        retryCause: "timeout",
+        retryAt: Date.now() + 86_400_000,
+      },
+    };
+    await mountMemory(value);
+    const warning = screen.getByText(/the provider took too long to respond/);
+    expect(warning.textContent).toContain(
+      "Outbeat tries again about once a day",
+    );
+    expect(screen.getByRole("button", { name: "Retry now" })).toBeTruthy();
+    expect(screen.queryByText("Provider failure details")).toBeNull();
+  });
   it("only the existing deliberate Retry posts once and clears current failure after reread", async () => {
     const value: SummaryInspection = waiting();
     const fetcher = await mountMemory(value, () => {
@@ -299,9 +321,9 @@ describe("scheduled summary recovery", () => {
     expect(
       memoryStatus({ ...value, processing: { state: "running" } }),
     ).toMatch(/Updating memory/);
-    expect(memoryStatus({ ...value, enabled: false })).not.toMatch(/paused/);
+    expect(memoryUpdateNotice({ ...value, enabled: false })).toBeNull();
     expect(
-      memoryStatus({
+      memoryUpdateNotice({
         ...value,
         rebuild: {
           ...value.rebuild!,
@@ -309,7 +331,7 @@ describe("scheduled summary recovery", () => {
             SummaryInspection["rebuild"]
           >["operation"],
         },
-      }),
+      })?.message,
     ).toMatch(/Outbeat tries again about once a day/);
     expect(
       memoryStatus({

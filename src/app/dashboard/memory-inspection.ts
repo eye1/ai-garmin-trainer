@@ -1,5 +1,6 @@
 import type { SummaryPin } from "@/lib/chat/summary-pin";
 import { safeFailureDiagnostic } from "@/lib/diagnostics/provider-failure";
+import { SUMMARY_RETRY_CAUSES } from "@/lib/memory/summary-retry-cause";
 import type {
   DensifyModels,
   SummaryRebuildInspection,
@@ -74,8 +75,12 @@ export function decodeMemoryInspection(body: unknown): SummaryInspection {
       processing.state,
     ) ||
       Object.keys(processing).some(
-        (key) => !["state", "retryAt", "retryCadence"].includes(key),
+        (key) =>
+          !["state", "retryAt", "retryCadence", "retryCause"].includes(key),
       ) ||
+      (processing.retryCause !== undefined &&
+        (!processing.retryCadence ||
+          !SUMMARY_RETRY_CAUSES.includes(processing.retryCause))) ||
       (processing.retryCadence !== undefined &&
         (!["hourly", "daily"].includes(processing.retryCadence) ||
           !["delayed", "running"].includes(processing.state))) ||
