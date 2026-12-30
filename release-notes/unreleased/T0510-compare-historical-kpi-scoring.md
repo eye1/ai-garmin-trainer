@@ -5,4 +5,4 @@ category: Added
 release_note_required: true
 ---
 
-- In Progress, compare past weeks against today’s KPI plan. The comparison shows where evidence is missing and leaves your saved scores unchanged.
+- On the Charts tab of the weekly plan, compare past weeks against today’s KPI plan. The comparison shows where evidence is missing and leaves your saved scores unchanged.
