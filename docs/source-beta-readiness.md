@@ -1,6 +1,6 @@
 # Source-beta readiness foundation
 
-The local Tauri app supports **macOS ARM64 and Windows 11 x64**. See [build from source](../README.md#build-from-source) or [releases](../../../releases), including an unsigned [Windows installer](windows.md). Availability is not clean-machine certification, a beta invitation or commercial multi-user support.
+New [releases](../../../releases) of the local Tauri app are for **macOS ARM64** only. Windows releases are paused; see [Windows](windows.md) for the last Windows installer. You can still [build from source](../README.md#build-from-source) on both platforms. Availability is not clean-machine certification, a beta invitation or commercial multi-user support.
 
 ## Supported boundary
 
