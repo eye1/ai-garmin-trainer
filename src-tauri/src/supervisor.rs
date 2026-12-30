@@ -27,29 +27,31 @@ struct Ready {
 }
 
 fn verify_identity(port: u16, nonce: &str) -> Result<(), &'static str> {
-    let address: SocketAddr = format!("127.0.0.1:{port}")
-        .parse()
-        .map_err(|_| "Invalid owned port.")?;
+    let address: SocketAddr = format!("127.0.0.1:{port}").parse().map_err(|_| {
+        "Outbeat received an invalid address for its local service. Quit and reopen Outbeat."
+    })?;
     let mut socket = TcpStream::connect_timeout(&address, Duration::from_secs(3))
-        .map_err(|_| "Owned backend unavailable.")?;
+        .map_err(|_| "Outbeat couldn't reach its local service. Quit and reopen Outbeat.")?;
     socket
         .set_read_timeout(Some(Duration::from_secs(3)))
-        .map_err(|_| "Readiness timeout setup failed.")?;
+        .map_err(|_| "Outbeat couldn't set a time limit for checking its local service. Quit and reopen Outbeat.")?;
     socket
         .set_write_timeout(Some(Duration::from_secs(3)))
-        .map_err(|_| "Readiness timeout setup failed.")?;
-    write!(socket, "GET /__desktop/ready HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nx-trainer-identity: {nonce}\r\nConnection: close\r\n\r\n").map_err(|_| "Readiness request failed.")?;
+        .map_err(|_| "Outbeat couldn't set a time limit for checking its local service. Quit and reopen Outbeat.")?;
+    write!(socket, "GET /__desktop/ready HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nx-trainer-identity: {nonce}\r\nConnection: close\r\n\r\n").map_err(|_| "Outbeat couldn't ask its local service if it was ready. Quit and reopen Outbeat.")?;
     let mut response = String::new();
     socket
         .take(8192)
         .read_to_string(&mut response)
-        .map_err(|_| "Readiness response failed.")?;
+        .map_err(|_| {
+            "Outbeat couldn't read the reply from its local service. Quit and reopen Outbeat."
+        })?;
     if !response.starts_with("HTTP/1.1 200 ")
         || !response
             .lines()
             .any(|line| line.eq_ignore_ascii_case(&format!("x-trainer-identity: {nonce}")))
     {
-        return Err("Backend identity did not match. No unrelated listener was loaded.");
+        return Err("Outbeat couldn't verify that the reply came from its own service, so it stopped. Quit any other copy of Outbeat, then reopen.");
     }
     Ok(())
 }
@@ -66,10 +68,12 @@ fn await_backend(
     let mut upgrade_seen = false;
     loop {
         if stopped() {
-            return Err("Startup cancelled by quit.");
+            return Err("Startup was cancelled. Open Outbeat again when you're ready.");
         }
         if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-            return Err("Backend startup exceeded 90 seconds. Check config, DB schema/ownership and resources.");
+            return Err(
+                "The local service took too long to start. Quit Outbeat, then open it again.",
+            );
         }
         let message = match messages.recv_timeout(Duration::from_millis(100)) {
             Ok(message) => message,
@@ -78,7 +82,7 @@ fn await_backend(
                 "The data upgrade was interrupted. Your data is safe; reopen Outbeat to finish it.",
             ),
             Err(_) => return Err(
-                "Backend exited before readiness. Check config, schema, ownership and resources.",
+                "The local service stopped before it was ready. Quit Outbeat, then open it again.",
             ),
         };
         match (message.kind.as_str(), message.version) {
@@ -137,14 +141,17 @@ impl Service {
         diagnostics: Option<&Path>,
         upgrading: &dyn Fn(bool),
     ) -> Result<Self, &'static str> {
-        let frame: serde_json::Value =
-            serde_json::from_slice(snapshot).map_err(|_| "Startup frame invalid.")?;
+        let frame: serde_json::Value = serde_json::from_slice(snapshot).map_err(|_| {
+            "Outbeat couldn't read its startup information. Quit and reopen Outbeat."
+        })?;
         let fields = serde_json::from_value(if frame["version"] == 4 {
             frame["activation"]["fields"].clone()
         } else {
             frame["fields"].clone()
         })
-        .map_err(|_| "Startup fields invalid.")?;
+        .map_err(|_| {
+            "Outbeat couldn't read its startup settings. Open Settings and check the saved values."
+        })?;
         let (startup_fields, upgrade) = crate::settings::validate(resources, &fields)?;
         if upgrade && cfg!(windows) {
             prepare_backup_directory(
@@ -178,24 +185,24 @@ impl Service {
             command.env("TRAINER_DIAGNOSTICS_DIR", diagnostics);
         }
         let mut child = Tree::spawn(&mut command)
-            .map_err(|_| "Bundled Node/resources missing or not executable.")?;
+            .map_err(|_| "Outbeat couldn't run a file it needs to start. Reinstall Outbeat.")?;
         if child.share_ownership_with_child().is_err() {
             child.kill();
             let _ = child.wait();
-            return Err("Backend ownership could not be established.");
+            return Err("Outbeat couldn't take control of its local service, so it stopped it. Quit and reopen Outbeat.");
         }
         let sent = child
             .stdin
             .as_mut()
-            .ok_or("Backend activation unavailable.")?
+            .ok_or("Outbeat couldn't send settings to its local service. Quit and reopen Outbeat.")?
             .write_all(snapshot);
         snapshot.fill(0);
         if sent.is_err() {
             child.kill();
             let _ = child.wait();
-            return Err("Backend activation interrupted.");
+            return Err("The local service stopped receiving settings. Quit and reopen Outbeat.");
         }
-        let stdout = child.stdout.take().ok_or("Backend protocol unavailable.")?;
+        let stdout = child.stdout.take().ok_or("Outbeat couldn't receive startup updates from its local service. Quit and reopen Outbeat.")?;
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
@@ -237,17 +244,16 @@ impl Service {
                     return Err(refusal);
                 }
                 return Err(match message.code.as_deref() {
-                    Some("configuration") => "Settings activation refused. Check required provider keys, existing database and private absolute paths; no env file is loaded.",
+                    Some("configuration") => "The local service couldn't use your saved settings. Open Settings and check the provider keys and database location.",
                     Some("database") => "Outbeat couldn't open your database. Check that the file and its folder can be read and written, then reopen.",
-                    Some("database-ownership") => "Database writer admission refused. Quit the other backend and inspect the exact lease/open-file owner; never steal a live lease.",
-                    Some("resources") => "Packaged resources failed. Rebuild the desktop resources and verify bundled Node/SQLite; do not install/sign to bypass this error.",
-                    _ => "Outbeat couldn't start its local service. Quit Outbeat, then open it again.",
+                    Some("database-ownership") => "Outbeat couldn't get sole access to write to your database. Quit any other copy of Outbeat or tool using it, then reopen. Don't remove database lock files to force it open.",
+                    Some("resources") => "An app file failed to load. Reinstall Outbeat from the official download; don't bypass safety checks to use this copy.",
+                    _ => "Its local service didn't start. Quit Outbeat, then open it again.",
                 });
             }
-            service.port = message
-                .port
-                .filter(|port| *port != 0)
-                .ok_or("Backend returned no owned port.")?;
+            service.port = message.port.filter(|port| *port != 0).ok_or(
+                "The local service didn't give Outbeat an address. Quit and reopen Outbeat.",
+            )?;
             verify_identity(service.port, &nonce)
         })();
         if let Err(error) = result {
@@ -426,15 +432,19 @@ mod tests {
         assert_eq!(result.as_deref(), Ok("ready"));
         assert_eq!(shown, [true, false]);
         let (result, _) = waited(&[(0, "upgrading"), (0, "upgraded"), (900, "ready")], NEVER);
-        assert!(result.unwrap_err().contains("exceeded"));
+        let timeout = result.unwrap_err();
+        assert!(timeout.contains("took too long"));
         let (result, shown) = waited(&[(900, "ready")], NEVER);
-        assert!(result.unwrap_err().contains("exceeded"));
+        assert_eq!(result, Err(timeout));
         assert!(shown.is_empty());
     }
     #[test]
     fn quit_ends_an_upgrade_wait() {
         let (result, _) = waited(&[(0, "upgrading")], Duration::from_millis(600));
-        assert_eq!(result, Err("Startup cancelled by quit."));
+        assert_eq!(
+            result,
+            Err("Startup was cancelled. Open Outbeat again when you're ready.")
+        );
     }
     #[test]
     fn upgrade_messages_are_accepted_once_and_in_order() {

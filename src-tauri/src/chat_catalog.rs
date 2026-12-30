@@ -55,7 +55,7 @@ fn id(value: &str) -> bool {
 impl Catalog {
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.version != 1 || self.entries.len() > 32 {
-            return Err("Invalid chat catalog version or size (maximum 32 entries).");
+            return Err("Outbeat couldn't use this model list. Keep at most 32 models and use a list saved by a supported version of Outbeat.");
         }
         let mut ids = HashSet::new();
         let mut tuples = HashSet::new();
@@ -95,10 +95,10 @@ impl Catalog {
                     .map(|v| !text(v, 80))
                     .unwrap_or(false)
             {
-                return Err("Invalid catalog entry: check identity, provider and nonblank bounded model/name without controls.");
+                return Err("Outbeat couldn't use a model entry. Check its provider, account and model name, or remove it and add it again.");
             }
             if !ids.insert(&entry.id) {
-                return Err("Duplicate chat entry identity.");
+                return Err("Two model entries have the same ID. Remove the duplicate and add it again if needed.");
             }
             if !tuples.insert((&entry.provider, &entry.registration_id, &entry.model_id)) {
                 return Err("This provider and exact model ID already exist.");

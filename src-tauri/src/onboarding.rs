@@ -79,7 +79,7 @@ impl State {
 fn name(value: &OsStr) -> Result<OsString, &'static str> {
     private_fs::valid_name(value)
         .then(|| value.to_owned())
-        .ok_or("Invalid private path.")
+        .ok_or("Outbeat couldn't use that file name. Choose a different location on this computer.")
 }
 pub(crate) struct Parent {
     pub(crate) file: File,
@@ -95,14 +95,14 @@ impl Parent {
                 .any(|c| c.is_control() || c == '~' || c == '$')
         {
             return Err(
-                "Choose a canonical absolute private parent, without aliases or expansion.",
+                "Choose an existing private folder by its full location, not a shortcut or link.",
             );
         }
         let file = private_fs::walk(path, create).map_err(|error| match error {
-            Walk::Alias => "Path aliases are not allowed.",
-            Walk::Create => "Cannot exclusively create private app storage.",
-            Walk::Missing => "Private parent missing, aliased or inaccessible. Choose an existing private folder.",
-            Walk::Unsafe => "Unsafe parent ownership or writable path component; no permissions were changed.",
+            Walk::Alias => "Outbeat can't use a shortcut or link. Choose the file or folder itself.",
+            Walk::Create => "Outbeat couldn't create a private folder for its files. Check that you can write to the chosen location.",
+            Walk::Missing => "Outbeat couldn't open the folder. Choose an existing folder you can access, not a shortcut or link.",
+            Walk::Unsafe => "Outbeat can't write safely to that location. Choose a folder only your account can write to. No permissions were changed.",
         })?;
         let parent = Self {
             file,
@@ -114,19 +114,19 @@ impl Parent {
     pub(crate) fn verify(&self) -> Result<(), &'static str> {
         let safe = private_fs::meta(&self.file)
             .map(|meta| meta.private_dir())
-            .map_err(|_| "Private parent unavailable.")?;
+            .map_err(|_| "Outbeat couldn't check the folder. Choose an existing private folder you can access.")?;
         if !safe
             || !private_fs::canonical(&self.path)
             || !private_fs::same_object(&self.path, &self.file)
         {
-            return Err("Private parent changed or is unsafe; original inputs preserved.");
+            return Err("The folder changed or is no longer safe to use. Your existing files are unchanged. Choose a private folder again.");
         }
         Ok(())
     }
     fn create(&self, part: &OsStr) -> Result<File, &'static str> {
         self.verify()?;
         private_fs::create_at(&self.file, part)
-            .map_err(|_| "Fresh destination already exists; nothing was replaced.")
+            .map_err(|_| "Something is already saved at that location. Nothing was replaced. Choose a new name or select the existing database.")
     }
     fn absent(&self, part: &OsStr) -> bool {
         matches!(private_fs::exists_at(&self.file, part), Ok(false))
@@ -158,7 +158,7 @@ impl OwnedSettings {
     pub fn verify(&self, path: &Path) -> Result<(), &'static str> {
         let current = Self::capture(path)?;
         if self.id != current.id || self.bytes != current.bytes {
-            return Err("Committed settings changed outside this operation. Preserve them and reopen explicitly; retry refused.");
+            return Err("The settings changed after they were saved. Keep the file, then quit and reopen Outbeat to use it.");
         }
         Ok(())
     }
@@ -177,20 +177,21 @@ impl OwnedDatabase {
         }
     }
     pub fn verify(&self, requested: &Path) -> Result<(), &'static str> {
-        let meta = private_fs::path_meta(&self.path)
-            .map_err(|_| "Committed database missing; inspect it before retry.")?;
+        let meta = private_fs::path_meta(&self.path).map_err(|_| {
+            "The database just created is missing. Find or restore it before trying setup again."
+        })?;
         if requested != self.path
             || meta.id != self.id
             || !meta.private_file()
             || !private_fs::canonical(requested)
         {
-            return Err("Committed database identity changed. Preserve it and select existing data explicitly after inspection.");
+            return Err("The database at that location isn't the one setup created. Keep it, check which database you want, then choose Use existing.");
         }
         Ok(())
     }
 }
 pub const BUNDLED_TIMEOUT: &str =
-    "Setup resources timed out; inspect retained commit state before retry.";
+    "A setup check took too long. Quit and reopen Outbeat to see what was saved before trying again.";
 
 pub fn bundled(
     resources: &Path,
@@ -213,14 +214,18 @@ pub fn bundled(
         .stderr(Stdio::null());
     crate::process_tree::system_environment(&mut command);
     let mut child = crate::process_tree::Tree::spawn(&mut command)
-        .map_err(|_| "Bundled setup resources unavailable. Rebuild the desktop app.")?;
-    let stdout = child.stdout.take().ok_or("Setup result unavailable.")?;
+        .map_err(|_| "Outbeat couldn't run a file it needs for setup. Reinstall Outbeat.")?;
+    let stdout = child.stdout.take().ok_or(
+        "Outbeat couldn't read the setup result. Quit and reopen to check what was saved.",
+    )?;
     let reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
         let result = stdout.take(limit + 1).read_to_end(&mut bytes);
         (result, bytes)
     });
-    let mut stdin = child.stdin.take().ok_or("Setup pipe unavailable.")?;
+    let mut stdin = child.stdin.take().ok_or(
+        "Outbeat couldn't send information for setup. Quit and reopen before trying again.",
+    )?;
     let mut frame = input.to_vec();
     input.fill(0);
     let sender = std::thread::spawn(move || {
@@ -233,13 +238,15 @@ pub fn bundled(
         loop {
             if cancel.load(Ordering::SeqCst) || quitting.load(Ordering::SeqCst) {
                 return Err(
-                    "Setup cancelled. Already committed database or settings are retained.",
+                    "Setup was cancelled. Any database or settings already saved are kept.",
                 );
             }
             if Instant::now() >= deadline {
                 return Err(BUNDLED_TIMEOUT);
             }
-            if let Some(exit) = child.try_wait().map_err(|_| "Setup interrupted.")? {
+            if let Some(exit) = child.try_wait().map_err(|_| {
+                "Setup was interrupted. Quit and reopen Outbeat to check what was saved."
+            })? {
                 return Ok(exit.success());
             }
             std::thread::sleep(Duration::from_millis(25));
@@ -250,22 +257,28 @@ pub fn bundled(
         child.kill();
     }
     let _ = child.wait();
-    let sent = sender.join().map_err(|_| "Setup input interrupted.")?;
-    let (read, bytes) = reader.join().map_err(|_| "Setup result interrupted.")?;
+    let sent = sender.join().map_err(|_| {
+        "Outbeat couldn't send all the information for setup. Quit and reopen before trying again."
+    })?;
+    let (read, bytes) = reader.join().map_err(|_| "Setup stopped before Outbeat could read its result. Quit and reopen to check what was saved.")?;
     if !result? {
         return Err(refusal(&bytes));
     }
-    sent.map_err(|_| "Setup input interrupted.")?;
-    read.map_err(|_| "Setup result unavailable.")?;
+    sent.map_err(|_| {
+        "Outbeat couldn't send all the information for setup. Quit and reopen before trying again."
+    })?;
+    read.map_err(|_| {
+        "Outbeat couldn't read the setup result. Quit and reopen to check what was saved."
+    })?;
     if bytes.len() as u64 > limit {
-        return Err("Setup result exceeded its bound.");
+        return Err("Setup returned too much information. Quit and reopen Outbeat, then review any unusually long entries.");
     }
     Ok(bytes)
 }
 
 fn refusal(bytes: &[u8]) -> &'static str {
     let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
-        return "Setup helper stopped before reporting a result, so your entries were not checked. Reinstall Outbeat and retry.";
+        return "Outbeat couldn't get a result from setup, so your entries weren't checked. Reinstall Outbeat and try again.";
     };
     let code = value["code"].as_str().unwrap_or("");
     if let Some(message) = crate::settings::database_refusal(code) {
@@ -276,12 +289,12 @@ fn refusal(bytes: &[u8]) -> &'static str {
         "provider-key-missing" => "Setup needs the API key for the selected provider.",
         "garmin-key" => "Setup refused the Garmin key. Paste only the key, without spaces.",
         "history-date" => "History date must be a calendar date no later than today.",
-        "chat-catalog" => "Setup refused the chat model list. Give each entry a provider and a model ID.",
-        "endpoint" => "Setup refused an endpoint. Use HTTP without credentials, query or fragment; Ollama must be local.",
+        "chat-catalog" => "Outbeat couldn't use the model list. Choose a provider and enter a model name or ID for each entry.",
+        "endpoint" => "Outbeat couldn't use a service address. Use a web address without sign-in details or extra parameters. For Ollama, use its address on this computer.",
         "advanced" => "Setup refused an advanced memory or summary value. Restore the default and retry.",
-        "canonical-path" | "database-file" => "Setup refused the database path. Choose a regular local file, not an alias or link.",
+        "canonical-path" | "database-file" => "Outbeat couldn't use that database location. Choose the file itself, not a shortcut or link.",
         "database-schema" | "database-compatibility" | "database-control" => "Setup refused the existing database. Back it up, or create a new database instead.",
-        _ => "Setup validation refused. Check provider key, calendar date, paths, database and advanced values. No plaintext fallback.",
+        _ => "Outbeat couldn't check the setup details. Review your keys, dates, database location and any advanced settings you changed.",
     }
 }
 
@@ -312,10 +325,13 @@ pub fn validate(
         #[serde(default, rename = "upgrade")]
         _upgrade: bool,
     }
-    let result: Validated =
-        serde_json::from_slice(&bytes).map_err(|_| "Settings validation protocol refused.")?;
+    let result: Validated = serde_json::from_slice(&bytes).map_err(|_| {
+        "Outbeat couldn't understand the result of the settings check. Quit and reopen Outbeat."
+    })?;
     if !result.ok {
-        return Err("Settings invalid.");
+        return Err(
+            "Outbeat couldn't use the settings it checked. Open Settings and review your changes.",
+        );
     }
     Ok(result.fields)
 }
@@ -331,18 +347,20 @@ pub fn initialize(
     if let Some(db) = committed {
         return db.verify(target);
     }
-    let parent_path = target.parent().ok_or("Choose a private database parent.")?;
+    let parent_path = target
+        .parent()
+        .ok_or("Choose a private folder for the database.")?;
     let parent = Parent::open(parent_path, parent_path == default_root)?;
     let leaf = target
         .file_name()
-        .ok_or("Choose a fresh database filename.")?;
+        .ok_or("Choose a new file name for the database.")?;
     let target_name = name(leaf)?;
     let sidecars: Vec<OsString> = ["", "-wal", "-shm", "-journal"]
         .iter()
         .map(|suffix| name(format!("{}{suffix}", leaf.to_string_lossy()).as_ref()))
         .collect::<Result<_, _>>()?;
     if sidecars.iter().any(|part| !parent.absent(part)) {
-        return Err("Database or sidecar already exists. Use existing data explicitly; no initialization was performed.");
+        return Err("A database or one of its companion files is already there. Nothing was created. Choose Use existing or pick a new location.");
     }
     let stage_name = name(format!(".trainer-new-{}", uuid::Uuid::new_v4()).as_ref())?;
     let mut stage: Option<File> = None;
@@ -356,13 +374,13 @@ pub fn initialize(
             quitting,
         )?;
         if !bytes.starts_with(b"SQLite format 3\0") {
-            return Err("Fresh database resource protocol refused.");
+            return Err("Outbeat received an unexpected result while creating the database. Quit and reopen to check what was saved.");
         }
         let mut file = parent.create(&stage_name)?;
         let written = file.write_all(&bytes).and_then(|_| file.sync_all());
         bytes.fill(0);
         stage = Some(file);
-        written.map_err(|_| "Cannot persist fresh database. No destination was replaced.")?;
+        written.map_err(|_| "Outbeat couldn't write the new database. Nothing was replaced. Check free disk space and that you can write to the folder.")?;
         let fields = BTreeMap::from([(
             "DATABASE_PATH".to_owned(),
             parent_path.join(&stage_name).to_string_lossy().into_owned(),
@@ -370,27 +388,29 @@ pub fn initialize(
         validate(resources, &fields, cancel, quitting)?;
         parent.verify()?;
         if cancel.load(Ordering::SeqCst) || quitting.load(Ordering::SeqCst) {
-            return Err("Setup cancelled before database publication; no database was published.");
+            return Err("Setup was cancelled before the database was saved. Finish setup when you're ready.");
         }
-        let file = stage.as_ref().ok_or("Fresh staging unavailable.")?;
+        let file = stage.as_ref().ok_or("Outbeat couldn't get the new database ready to save. Quit and reopen before trying again.")?;
         if !parent.identity(&stage_name, file) || sidecars.iter().any(|part| !parent.absent(part)) {
-            return Err("Fresh database identity or destination changed; publication refused.");
+            return Err("The new database or its location changed during setup, so Outbeat stopped. Check the location before trying again.");
         }
-        let id = private_fs::id(file).map_err(|_| "Fresh identity unavailable.")?;
+        let id = private_fs::id(file).map_err(|_| {
+            "Outbeat couldn't verify the new database file. Quit and reopen before trying again."
+        })?;
         if private_fs::rename_at(&parent.file, &stage_name, file, &target_name, false).is_err() {
-            return Err("Fresh database publication refused. Existing destination preserved.");
+            return Err("Outbeat couldn't put the new database in the chosen location. Nothing there was replaced. Choose a new location.");
         }
         *committed = Some(OwnedDatabase {
             path: target.to_owned(),
             id,
         });
         if !private_fs::sync_dir(&parent.file) {
-            return Err("Database committed; directory durability confirmation unavailable. Inspect before retry.");
+            return Err("Outbeat saved the database but couldn't confirm it will still be there after quitting. Check for the file before trying setup again.");
         }
         parent.verify()?;
         committed
             .as_ref()
-            .ok_or("Commit state unavailable.")?
+            .ok_or("Outbeat couldn't confirm what was saved. Quit and reopen to check before trying again.")?
             .verify(target)
     })();
     if let Some(file) = &stage {
@@ -497,12 +517,12 @@ mod tests {
     }
     #[test]
     fn refusals_name_the_failed_check_without_echoing_input() {
-        assert!(refusal(b"").starts_with("Setup helper stopped"));
+        assert!(refusal(b"").contains("Reinstall Outbeat"));
         assert!(refusal(br#"{"ok":false,"code":"garmin-key"}"#).contains("Garmin key"));
         assert!(refusal(br#"{"ok":false,"code":"history-date"}"#).contains("History date"));
-        assert!(refusal(br#"{"ok":false}"#).starts_with("Setup validation refused."));
-        assert!(refusal(br#"{"ok":false,"code":"sk-private"}"#)
-            .starts_with("Setup validation refused."));
+        let generic = refusal(br#"{"ok":false}"#);
+        assert!(generic.starts_with("Outbeat couldn't check the setup details."));
+        assert_eq!(refusal(br#"{"ok":false,"code":"sk-private"}"#), generic);
     }
     #[test]
     fn packaged_initializer_commits_once_retries_exact_identity_and_settles_sidecars() {

@@ -29,7 +29,7 @@ fn valid_slot_value(slot: &str, value: &str) -> bool {
 }
 pub const MAPBOX_TOKEN_REFUSED: &str =
     "Enter a Mapbox public token starting with pk.; secret tokens are not accepted.";
-pub const UNSUPPORTED_V1: &str = "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert.";
+pub const UNSUPPORTED_V1: &str = "This version of Outbeat can't open your old settings. Your files are unchanged. Open Outbeat 0.2.0 or earlier once to update the settings.";
 const RETIRED_GARMIN_FIELDS: [&str; 6] = [
     "GARMIN_MCP_TOKEN_DIR",
     "GARMIN_MCP_COMMAND",
@@ -144,13 +144,13 @@ pub fn selected(directory: &Path) -> PathBuf {
 }
 pub fn private_file(path: &Path) -> Result<(), &'static str> {
     let meta =
-        crate::private_fs::path_meta(path).map_err(|_| "Private file missing or unreadable.")?;
+        crate::private_fs::path_meta(path).map_err(|_| "Outbeat couldn't find or read the settings file. If you moved it, put it back and reopen Outbeat.")?;
     if !path.is_absolute()
         || !meta.private_file()
         || meta.len > 128 * 1024
         || !crate::private_fs::canonical(path)
     {
-        return Err("Private file must be bounded, owner-private, regular and unaliased.");
+        return Err("Outbeat can't use this settings file safely. Restore a backup only your account can access, not a shortcut or link.");
     }
     Ok(())
 }
@@ -222,19 +222,19 @@ fn apply_garmin(next: &mut Settings, update: KeyUpdate) -> Result<(), &'static s
 }
 fn decode(bytes: &[u8]) -> Result<Settings, &'static str> {
     let settings: Settings = serde_json::from_slice(bytes)
-        .map_err(|_| "Private settings invalid; preserve originals and use a compatible build.")?;
+        .map_err(|_| "Outbeat couldn't read the saved settings. Keep the original file and try the Outbeat version that last saved it.")?;
     match settings.version {
         2 | 3 => (),
         1 => return Err(UNSUPPORTED_V1),
         _ => {
             return Err(
-                "Settings version unsupported; preserve originals and use a compatible build.",
+                "This version of Outbeat doesn't recognize the saved settings format. Keep the file and use the version that last saved it.",
             )
         }
     }
     let catalog: Vec<serde_json::Value> =
         serde_json::from_str(include_str!("../ui/settings-fields.json"))
-            .map_err(|_| "Settings catalog unavailable.")?;
+            .map_err(|_| "Outbeat couldn't check the list of settings. Quit and reopen Outbeat.")?;
     if settings.fields.iter().any(|(key, value)| {
         (!catalog
             .iter()
@@ -243,7 +243,7 @@ fn decode(bytes: &[u8]) -> Result<Settings, &'static str> {
             || value.len() > 2048
             || value.chars().any(char::is_control)
     }) {
-        return Err("Saved settings contain unsupported fields; no values are returned.");
+        return Err("The file contains settings this version doesn't recognize. Keep it and use the Outbeat version that last saved it.");
     }
     if settings
         .fields
@@ -251,7 +251,7 @@ fn decode(bytes: &[u8]) -> Result<Settings, &'static str> {
         .is_some_and(|value| value != "true" && value != "false")
     {
         return Err(
-            "Saved auto-sync setting is invalid; preserve originals and use a compatible build.",
+            "Outbeat couldn't read the saved automatic sync setting. Keep your settings file and try the version that last saved it.",
         );
     }
     if let Some(prior) = &settings.selection_compatibility {
@@ -262,7 +262,7 @@ fn decode(bytes: &[u8]) -> Result<Settings, &'static str> {
                 .map(|v| v.len() > 2048 || v.chars().any(char::is_control))
                 .unwrap_or(false)
         {
-            return Err("Unsupported selection compatibility; preserve settings.");
+            return Err("Outbeat couldn't use the saved database or model selection. Keep the settings file and try the version that last saved it.");
         }
         prior.catalog.validate()?;
     }
@@ -270,10 +270,10 @@ fn decode(bytes: &[u8]) -> Result<Settings, &'static str> {
         settings
             .chat_catalog
             .as_ref()
-            .ok_or("Chat catalog missing; preserve settings and use a compatible build.")?
+            .ok_or("The saved model list is missing. Keep your settings file and try the Outbeat version that last saved it.")?
             .validate()?;
     } else if settings.chat_catalog.is_some() {
-        return Err("Unexpected catalog on legacy settings; originals preserved.");
+        return Err("This older settings file contains an unexpected model list. Keep the file and try the Outbeat version that last saved it.");
     }
     if settings
         .garmin_api_key
@@ -281,14 +281,14 @@ fn decode(bytes: &[u8]) -> Result<Settings, &'static str> {
         .map(|key| settings.version != 3 || !valid_garmin_key(key))
         .unwrap_or(false)
     {
-        return Err("Saved Garmin key unsupported; preserve settings and use a compatible build.");
+        return Err("Outbeat couldn't use the saved Garmin key. Keep your settings file and try the version that last saved it.");
     }
     if settings
         .keys
         .iter()
         .any(|(slot, value)| !known_slot(slot) || !valid_slot_value(slot, value))
     {
-        return Err("Settings provider slots unsupported; preserve originals.");
+        return Err("Outbeat couldn't use the saved provider keys. Keep your settings file and try the version that last saved it.");
     }
     Ok(settings)
 }
@@ -298,7 +298,7 @@ pub fn load(path: &Path) -> Result<Settings, &'static str> {
         if ["settings-v1.json", "settings-v2.json", "settings-v3.json"].contains(&name)
             && name != format!("settings-v{}.json", settings.version)
         {
-            return Err("Settings filename/version conflict; preserve originals and use a compatible build.");
+            return Err("The settings file name doesn't match its format. Keep the original and restore a matching backup before reopening Outbeat.");
         }
     }
     Ok(settings)
@@ -306,7 +306,7 @@ pub fn load(path: &Path) -> Result<Settings, &'static str> {
 pub fn revision(path: &Path) -> Result<String, &'static str> {
     match crate::private_fs::path_meta(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok("absent".into()),
-        Err(_) => Err("Settings revision unavailable; reload before saving."),
+        Err(_) => Err("Outbeat couldn't check which settings were saved. Reopen Settings before saving again."),
         Ok(m) => {
             private_file(path)?;
             Ok(m.revision())
@@ -315,7 +315,7 @@ pub fn revision(path: &Path) -> Result<String, &'static str> {
 }
 pub fn check_revision(path: &Path, expected: &str) -> Result<(), &'static str> {
     if revision(path)? != expected {
-        return Err("Settings changed since this form was loaded. Reload before saving; no changes published.");
+        return Err("Settings changed while you were editing. Reopen Settings before saving again; your edits weren't saved.");
     }
     Ok(())
 }
@@ -342,7 +342,7 @@ pub fn snapshot(path: &Path, running: bool) -> Result<Snapshot, &'static str> {
         chat_catalog,
         revision: before,
         activation:
-            "Live state unknown; reload reconciles the owned backend without retrying Save.".into(),
+            "Outbeat couldn't tell which settings took effect. Reopen Settings to check; nothing will be saved again automatically.".into(),
         keys: SLOTS
             .iter()
             .chain([&MAPBOX_SLOT])
@@ -398,11 +398,13 @@ fn apply(next: &mut Settings, updates: BTreeMap<String, KeyUpdate>) -> Result<()
     Ok(())
 }
 fn encode(settings: &Settings) -> Result<Vec<u8>, &'static str> {
-    let bytes = serde_json::to_vec(settings).map_err(|_| "Cannot encode private settings.")?;
+    let bytes = serde_json::to_vec(settings).map_err(|_| {
+        "Outbeat couldn't prepare your settings to save. Reopen Settings and review your changes."
+    })?;
     decode(&bytes)?;
     Ok(bytes)
 }
-pub const DURABILITY_UNCERTAIN: &str = " Verification/directory durability uncertain; reconcile saved state before any retry. Legacy originals retained.";
+pub const DURABILITY_UNCERTAIN: &str = " Outbeat couldn't confirm the settings were saved safely. Quit and reopen to check before trying again. Older settings files were kept.";
 fn message(durable: bool, fresh: bool) -> String {
     let state = if fresh {
         "First-run settings committed."
@@ -472,7 +474,9 @@ fn save_inner(path: &Path, input: SaveInput, fresh: bool) -> Result<SavedCommit,
     let exists =
         !matches!(fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
     if fresh && exists {
-        return Err("Existing settings preserved; this is not a blank installation.");
+        return Err(
+            "Outbeat found saved settings and didn't replace them. Quit and reopen to use them.",
+        );
     }
     let previous = if exists {
         Some(private_store::read(path)?)
@@ -493,14 +497,14 @@ fn save_inner(path: &Path, input: SaveInput, fresh: bool) -> Result<SavedCommit,
             let archive = path.with_file_name("settings-v3-before-single-choice.json");
             let original = previous
                 .as_deref()
-                .ok_or("Original settings unavailable.")?;
+                .ok_or("Outbeat couldn't read the old settings to keep a copy. Quit and reopen before saving again.")?;
             if archive.exists() {
                 if private_store::read(&archive)? != original {
-                    return Err("Original settings archive differs; preserve both and reconcile before saving.");
+                    return Err("The settings backup and the original differ. Keep both files and get help before saving again.");
                 }
             } else if !private_store::publish(&archive, original, None)? {
                 return Err(
-                    "Original settings preservation durability uncertain; reconcile before saving.",
+                    "Outbeat couldn't confirm that the backup of your old settings was saved. Quit and reopen before saving again.",
                 );
             }
         }
@@ -578,9 +582,12 @@ fn frame(settings: &Settings) -> Result<Vec<u8>, &'static str> {
     } else {
         serde_json::json!({"version":1,"fields":fields,"secrets":settings.keys})
     };
-    let mut bytes = serde_json::to_vec(&value).map_err(|_| "Activation unavailable.")?;
+    let mut bytes = serde_json::to_vec(&value)
+        .map_err(|_| "Outbeat couldn't prepare the settings to start. Quit and reopen Outbeat.")?;
     if bytes.len() >= 128 * 1024 {
-        return Err("Activation too large.");
+        return Err(
+            "The startup settings are too large. Open Settings and shorten unusually long entries.",
+        );
     }
     bytes.push(b'\n');
     Ok(bytes)
@@ -604,7 +611,9 @@ pub fn preview(input: &SaveInput) -> Result<Vec<u8>, &'static str> {
                 return Err(MAPBOX_TOKEN_REFUSED);
             }
             if !valid_secret(value) {
-                return Err("Invalid replacement provider key.");
+                return Err(
+                    "Paste only the provider key, without spaces, line breaks or placeholder text.",
+                );
             }
             next.keys.insert(slot.clone(), value.clone());
         }
@@ -767,10 +776,15 @@ pub fn validate(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     crate::process_tree::system_environment(&mut command);
-    let mut child = crate::process_tree::Tree::spawn(&mut command)
-        .map_err(|_| "Settings validator resources unavailable. Rebuild the desktop app.")?;
-    let stdout = child.stdout.take().ok_or("Settings result unavailable.")?;
-    let stderr = child.stderr.take().ok_or("Settings result unavailable.")?;
+    let mut child = crate::process_tree::Tree::spawn(&mut command).map_err(|_| {
+        "Outbeat couldn't run a file it needs to check settings. Reinstall Outbeat."
+    })?;
+    let stdout = child.stdout.take().ok_or(
+        "Outbeat couldn't read the result of its settings check. Quit and reopen Outbeat.",
+    )?;
+    let stderr = child.stderr.take().ok_or(
+        "Outbeat couldn't read the result of its settings check. Quit and reopen Outbeat.",
+    )?;
     let error_reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
         let _ = stderr.take(64 * 1024 + 1).read_to_end(&mut bytes);
@@ -785,26 +799,25 @@ pub fn validate(
         child
             .stdin
             .take()
-            .ok_or("Settings validation pipe unavailable.")?
+            .ok_or("Outbeat couldn't send settings for checking. Quit and reopen Outbeat before retrying.")?
             .write_all(&input)
-            .map_err(|_| "Settings validation interrupted.")?;
+            .map_err(|_| "The settings check was interrupted. Quit and reopen Outbeat before retrying.")?;
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
-            if let Some(exit) = child
-                .try_wait()
-                .map_err(|_| "Settings validation interrupted.")?
-            {
+            if let Some(exit) = child.try_wait().map_err(|_| {
+                "The settings check was interrupted. Quit and reopen Outbeat before retrying."
+            })? {
                 if !exit.success() {
                     #[cfg(windows)]
                     if let Some(code) = exit.code() {
                         eprintln!("Desktop settings child exit: {code}");
                     }
-                    return Err("Settings invalid. Check the existing database, absolute private paths, date, endpoints and advanced values.");
+                    return Err("Some settings couldn't be used. Check the database location, dates, service addresses and advanced settings.");
                 }
                 break;
             }
             if Instant::now() >= deadline {
-                return Err("Settings validation timed out; settings unchanged.");
+                return Err("Checking settings took too long. Your settings are unchanged. Quit and reopen Outbeat before trying again.");
             }
             std::thread::sleep(Duration::from_millis(25));
         }
@@ -814,10 +827,12 @@ pub fn validate(
         child.kill();
     }
     let _ = child.wait();
-    let (read, bytes) = reader.join().map_err(|_| "Settings result interrupted.")?;
-    let mut error_bytes = error_reader
-        .join()
-        .map_err(|_| "Settings result interrupted.")?;
+    let (read, bytes) = reader.join().map_err(|_| {
+        "The settings check stopped before Outbeat could read its result. Quit and reopen Outbeat."
+    })?;
+    let mut error_bytes = error_reader.join().map_err(|_| {
+        "The settings check stopped before Outbeat could read its result. Quit and reopen Outbeat."
+    })?;
     #[cfg(windows)]
     if result.is_err() {
         eprintln!(
@@ -850,9 +865,11 @@ pub fn validate(
             .and_then(|code| database_refusal(&code))
             .unwrap_or(error));
     }
-    read.map_err(|_| "Settings result unavailable.")?;
+    read.map_err(|_| {
+        "Outbeat couldn't read the result of its settings check. Quit and reopen Outbeat."
+    })?;
     if bytes.len() > 128 * 1024 {
-        return Err("Settings result too large.");
+        return Err("The settings check returned too much information. Reopen Settings and shorten unusually long entries.");
     }
     #[derive(Deserialize)]
     struct Validated {
@@ -861,10 +878,13 @@ pub fn validate(
         #[serde(default)]
         upgrade: bool,
     }
-    let result: Validated =
-        serde_json::from_slice(&bytes).map_err(|_| "Settings validation failed.")?;
+    let result: Validated = serde_json::from_slice(&bytes).map_err(|_| {
+        "Outbeat couldn't understand the result of its settings check. Quit and reopen Outbeat."
+    })?;
     if !result.ok {
-        return Err("Settings invalid.");
+        return Err(
+            "Outbeat couldn't use the settings it checked. Open Settings and review your changes.",
+        );
     }
     Ok((result.fields, result.upgrade))
 }
@@ -1476,7 +1496,7 @@ mod tests {
     }
     #[test]
     fn v1_settings_refuse_reads_and_writes_without_enabling_first_run() {
-        let refusal = "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert.";
+        let refusal = "This version of Outbeat can't open your old settings. Your files are unchanged. Open Outbeat 0.2.0 or earlier once to update the settings.";
         for keys in [
             serde_json::json!({}),
             serde_json::json!({"OPENAI_API_KEY":"OPENAI_API_KEY/00000000-0000-4000-8000-000000000001"}),
@@ -1506,7 +1526,7 @@ mod tests {
             assert_eq!(save(&active, request()).err(), Some(refusal));
             assert_eq!(
                 save_new(&active, request()).err(),
-                Some("Existing settings preserved; this is not a blank installation.")
+                Some("Outbeat found saved settings and didn't replace them. Quit and reopen to use them.")
             );
             assert_eq!(private_store::read(&path).unwrap(), bytes);
             assert!(!root.join("settings-v3.json").exists());

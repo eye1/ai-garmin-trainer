@@ -49,7 +49,7 @@
       visible(status) &&
       status.childElementCount === 0 &&
       status.textContent ===
-        "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert." &&
+        "This version of Outbeat can't open your old settings. Your files are unchanged. Open Outbeat 0.2.0 or earlier once to update the settings." &&
       byId("settings")?.hidden === true &&
       byId("save")?.disabled === true &&
       !visible(byId("wizard"))
@@ -132,10 +132,10 @@
       otherValidationBlocked,
       documentVisible: document.visibilityState === "visible",
       formConnected: byId("settings")?.isConnected === true,
-      saveRejected: status.includes("Non-secret draft retained;"),
+      saveRejected: status.includes("Your other edits are still in the form."),
       settingsUnavailable:
         refusedV1() ||
-        status.startsWith("Saved settings are invalid or inaccessible."),
+        status.startsWith("Outbeat couldn't read your saved settings."),
       commandPermissionDenied: status.includes("not allowed"),
       commandArgumentsInvalid: status.startsWith("invalid args"),
       savedForNextLaunch: [

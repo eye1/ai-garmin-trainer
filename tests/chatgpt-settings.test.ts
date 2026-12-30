@@ -744,9 +744,9 @@ it.each([
   },
 );
 it.each([
-  "ChatGPT model discovery failed (network); saved connection preserved.",
-  "ChatGPT model discovery rate limited; retry later. Saved connection preserved.",
-  "ChatGPT models could not load: connection context changed. Reopen Settings.",
+  "Outbeat couldn't reach ChatGPT to load models. Check your internet connection and try again. Your saved connection was kept.",
+  "ChatGPT has received too many requests. Wait a while, then try Refresh models again. Your saved connection was kept.",
+  "The ChatGPT connection changed while loading models. Reopen Settings before trying again.",
 ])(
   "Refresh shows the native refusal without clearing prior models: %s",
   async (reason) => {
@@ -806,11 +806,11 @@ it("keeps sign-in and the catalog when automatic discovery fails and accepts wel
   fireEvent.click(byId("chatgpt-welcome-dismiss"));
   expect(byId<HTMLDialogElement>("chatgpt-welcome").open).toBe(false);
   rejectLoad(
-    "ChatGPT model discovery failed (network); saved connection preserved.",
+    "Outbeat couldn't reach ChatGPT to load models. Check your internet connection and try again. Your saved connection was kept.",
   );
   await waitFor(() =>
     expect(byId("chatgpt-status").textContent).toContain(
-      "Connection saved. ChatGPT model discovery failed (network)",
+      "Connection saved. Outbeat couldn't reach ChatGPT to load models.",
     ),
   );
   expect(byId("chatgpt-connect").hidden).toBe(true);

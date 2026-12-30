@@ -152,7 +152,7 @@ async function setup(
 }
 it("captures only the fixed v1 refusal and restores the mask", async () => {
   const refusal =
-    "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert.";
+    "This version of Outbeat can't open your old settings. Your files are unchanged. Open Outbeat 0.2.0 or earlier once to update the settings.";
   const invoke = await setup(false, "", "unselected", refusal);
   await waitFor(() =>
     expect(invoke).toHaveBeenCalledWith("setup_status", undefined),

@@ -12,6 +12,7 @@ import {
   validateSql,
   classifySqliteError,
 } from "../src/lib/ai/analytics/policy";
+import { describeAnalyticalSchema } from "../src/lib/ai/analytics/schema";
 
 function fixture(rows: Array<Record<string, unknown>> = [{ value: 1 }]) {
   const events: string[] = [];
@@ -208,6 +209,12 @@ describe("pure admission and evidence interpretation", () => {
     [999, 200],
   ])("coerces row cap %s to %i", (input, expected) => {
     expect(clampRows(input)).toBe(expected);
+  });
+  it("admits every published Garmin SQL example", () => {
+    const { examples } = describeAnalyticalSchema({});
+    for (const sql of examples) {
+      expect(validateSql(sql), sql).toMatchObject({ ok: true });
+    }
   });
   it("keeps name cleaning and UTF-8 rather than character SQL limits", () => {
     expect(safeResultName("___")).toBe("sql_result");

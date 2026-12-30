@@ -22,6 +22,23 @@ const explicitProviders = {
   ANTHROPIC_API_KEY: "sk-ant-sentinel",
 };
 
+const subscription = {
+  id: "registration_12345678-0000-4000-8000-000000000001",
+  epoch: 1,
+  label: "Test account",
+  state: "connected",
+  planEnabled: true,
+  disclosed: true,
+  models: [{ slug: "plan-model", displayName: "Plan model" }],
+};
+const chatgpt = {
+  ...bothCloudKeys,
+  AI_PROVIDER: "chatgpt",
+  CHATGPT_REGISTRATION: subscription.id,
+  CHATGPT_CONNECTIONS: JSON.stringify([subscription]),
+  CHATGPT_MODEL: "plan-model",
+};
+
 const modelCases = [
   [
     "defaults to DeepSeek",
@@ -93,6 +110,12 @@ const modelCases = [
     "ollama",
     "qwen3.5:4b",
   ],
+  [
+    "selects the exact admitted ChatGPT model",
+    chatgpt,
+    "chatgpt",
+    "plan-model",
+  ],
 ] as const;
 
 describe("AI provider selection", () => {
@@ -136,6 +159,52 @@ describe("AI provider selection", () => {
     expect(() => selectedModel(config)).toThrow(
       /^(?!.*example\.com).*OLLAMA_BASE_URL.*loopback/,
     );
+  });
+
+  it("refuses explicit Anthropic without a model even when its key is present", () => {
+    const config = env({
+      ...bothCloudKeys,
+      ...explicitProviders,
+      AI_PROVIDER: "anthropic",
+    });
+    expect(() => selectedModel(config)).toThrow(
+      "Anthropic provider key or model is missing.",
+    );
+  });
+
+  it.each([
+    ["no saved connection", { CHATGPT_CONNECTIONS: undefined }],
+    ["a different account", { CHATGPT_REGISTRATION: "other-account" }],
+    ["a different model", { CHATGPT_MODEL: "another-model" }],
+    ["no model", { CHATGPT_MODEL: undefined }],
+    [
+      "no plan permission",
+      {
+        CHATGPT_CONNECTIONS: JSON.stringify([
+          { ...subscription, planEnabled: false },
+        ]),
+      },
+    ],
+    [
+      "a disconnected account",
+      {
+        CHATGPT_CONNECTIONS: JSON.stringify([
+          { ...subscription, state: "disconnected", planEnabled: false },
+        ]),
+      },
+    ],
+  ] as const)(
+    "refuses ChatGPT with %s without falling back to a cloud key",
+    (_reason, overrides) => {
+      expect(() => selectedModel(env({ ...chatgpt, ...overrides }))).toThrow(
+        /Reconnect the selected ChatGPT registration.*No API-key fallback/,
+      );
+    },
+  );
+
+  it("refuses invalid ChatGPT connection metadata rather than falling back", () => {
+    const config = env({ ...chatgpt, CHATGPT_CONNECTIONS: "[{}]" });
+    expect(() => selectedModel(config)).toThrow("chatgpt_metadata_invalid");
   });
 
   it.each(["OPENROUTER_MODEL", "ANTHROPIC_MODEL"])(

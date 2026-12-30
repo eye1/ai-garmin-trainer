@@ -38,10 +38,15 @@ it("renders the closed progress stages and offers only Settings and Quit on fail
   expect(get("stage").textContent).toBe("Opening");
   notify({ payload: { stage: "arbitrary text" } });
   expect(get("stage").textContent).toBe("Opening");
-  notify({ payload: { stage: "error", message: "Local backend exited." } });
+  const message =
+    "Its local service didn't start. Quit Outbeat, then open it again.";
+  notify({ payload: { stage: "error", message } });
   expect(get("progress").hidden).toBe(true);
   expect(get("error").hidden).toBe(false);
-  expect(get("detail").textContent).toBe("Local backend exited.");
+  expect(get("error").querySelector("h1")?.textContent).toBe(
+    "Outbeat couldn't start",
+  );
+  expect(get("detail").textContent).toBe(message);
   fireEvent.click(get("open-settings"));
   fireEvent.click(get("quit"));
   expect(invoke.mock.calls).toEqual([

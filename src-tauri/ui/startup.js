@@ -17,7 +17,11 @@ function render({ stage, message }) {
 }
 
 const unavailable = () =>
-  render({ stage: "error", message: "Startup status isn't available." });
+  render({
+    stage: "error",
+    message:
+      "Outbeat couldn't check its startup progress. Quit and reopen Outbeat.",
+  });
 byId("open-settings").addEventListener("click", () => {
   invoke("startup_open_settings").catch(() => {
     byId("detail").textContent =
