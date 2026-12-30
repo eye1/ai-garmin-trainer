@@ -2918,7 +2918,7 @@ h2 {
 }
 
 .chat-title-bar,
-.memory-paused-notice,
+.memory-update-notice,
 .auto-sync-stopped-notice,
 .data-upgrade-notice {
   display: flex;
@@ -2941,7 +2941,7 @@ h2 {
 }
 
 .chat-title-bar > .chat-title-action,
-.memory-paused-notice > .secondary-button,
+.memory-update-notice > .secondary-button,
 .auto-sync-stopped-notice > .secondary-button {
   padding: 4px 12px;
   font-size: 13px;
@@ -2952,7 +2952,7 @@ h2 {
   font-size: 13px;
 }
 
-.memory-paused-notice,
+.memory-update-notice,
 .auto-sync-stopped-notice {
   padding: 8px 10px 8px 14px;
   border: 1px solid var(--line-strong);
@@ -2979,7 +2979,7 @@ h2 {
   user-select: text;
 }
 
-.memory-paused-notice > span,
+.memory-update-notice > span,
 .auto-sync-stopped-notice > span,
 .data-upgrade-notice > span {
   flex: 1 1 260px;
@@ -2990,7 +2990,7 @@ h2 {
   --line-strong: var(--muted);
 }
 
-.memory-paused-notice > .memory-paused-dismiss,
+.memory-update-notice > .memory-notice-dismiss,
 .auto-sync-stopped-notice > .auto-sync-notice-dismiss,
 .data-upgrade-notice > .data-upgrade-notice-dismiss {
   margin-left: auto;

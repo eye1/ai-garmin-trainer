@@ -2,6 +2,10 @@ import { summarySelection } from "../model-settings/summary-selection";
 import type { TrainerProfile } from "../profile/contracts";
 import type { ProviderFailureDiagnostic } from "../ai/debug-types";
 import { providerFailureMeaning } from "../diagnostics/provider-failure-rules";
+import {
+  summaryProviderTimedOut,
+  type SummaryRetryCause,
+} from "./summary-retry-cause";
 
 export const SUMMARY_MODEL_CONTEXT = 1_050_000;
 const SUMMARY_PRICE_BASIS =
@@ -53,10 +57,7 @@ export function routineSummaryRetryDelay(
 ): number {
   if (reason === "summary_publication_conflict") return 300_000;
   const status = failure?.status;
-  const timeout =
-    status === 408 ||
-    status === 504 ||
-    failure?.category === "deadline_exceeded";
+  const timeout = summaryProviderTimedOut(failure);
   const requestNotSent =
     status === undefined &&
     (failure?.stage === "native_credential" ||
@@ -190,6 +191,7 @@ export type SummaryStatus = {
     state: "inactive" | "running" | "parked" | "delayed" | "eligible";
     retryAt?: number;
     retryCadence?: "hourly" | "daily";
+    retryCause?: SummaryRetryCause;
   };
   providerFailure?: ProviderFailureDiagnostic;
   revision: number;

@@ -29,14 +29,14 @@ function render(title = prompt, noticeText = notice) {
       <section class="trainer-card"><div class="chat-header-notices">
         <div class="chat-title-bar"><span class="chat-title-text"></span>
           <button class="secondary-button chat-title-action">Generate title</button></div>
-        <div class="memory-paused-notice" role="status"><span></span>
+        <div class="memory-update-notice" role="status"><span></span>
           <button class="secondary-button">Retry now</button>
           <button class="secondary-button">Open Memory</button>
-          <button class="memory-paused-dismiss" aria-label="Dismiss memory notice">×</button></div>
+          <button class="memory-notice-dismiss" aria-label="Dismiss memory notice">×</button></div>
       </div><div class="transcript">private copied transcript</div></section>
     </section>`;
   document.querySelector(".chat-title-text")!.textContent = title;
-  document.querySelector(".memory-paused-notice > span")!.textContent =
+  document.querySelector(".memory-update-notice > span")!.textContent =
     noticeText;
   for (const button of document.querySelectorAll("button"))
     button.addEventListener("click", () =>
@@ -124,7 +124,7 @@ it("reveals only the authored header controls and masks the transcript", async (
   ).toBe(true);
   expect(
     document
-      .querySelector(".memory-paused-notice > span")!
+      .querySelector(".memory-update-notice > span")!
       .hasAttribute("data-smoke-reveal"),
   ).toBe(true);
   expect(

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { getDatabase } from "./connection";
 import { getTrainerProfile } from "./profile-repository";
 import { safeFailureDiagnostic } from "../diagnostics/provider-failure";
+import { summaryRetryCause } from "../memory/summary-retry-cause";
 import {
   LocalFailure,
   localException,
@@ -276,7 +277,7 @@ function currentFailure(c: Control, s: State) {
     return undefined;
   const row = getDatabase()
     .prepare(
-      `select outcome,prior_revision,privacy_generation,finished_at,
+      `select outcome,prior_revision,privacy_generation,
     case when length(usage_json)<=8192 then usage_json end as metadata
     from summary_attempt where control_generation=? and policy_identity=? and job_id<>?
     order by started_at desc,rowid desc limit 1`,
@@ -286,7 +287,6 @@ function currentFailure(c: Control, s: State) {
         outcome: string;
         prior_revision: number;
         privacy_generation: number;
-        finished_at: number;
         metadata: string | null;
       }
     | undefined;
@@ -300,7 +300,29 @@ function currentFailure(c: Control, s: State) {
   return row;
 }
 
-function providerFailureFrom(row: ReturnType<typeof currentFailure>) {
+function scheduledWait(c: Control, s: State) {
+  if (!c.retry_at || c.retry_at === Number.MAX_SAFE_INTEGER) return undefined;
+  const row = getDatabase()
+    .prepare(
+      `select outcome,finished_at,
+    case when length(usage_json)<=8192 then usage_json end as metadata
+    from summary_attempt where policy_identity=? and privacy_generation=?
+    and finished_at is not null and outcome glob 'summary_*' and job_id not glob '*:condense'
+    order by started_at desc,rowid desc limit 1`,
+    )
+    .get(summaryPolicyIdentity(c.model), s.privacy_generation) as
+    | { outcome: string; finished_at: number; metadata: string | null }
+    | undefined;
+  const retryCadence = row && summaryRetryCadence(c.retry_at - row.finished_at);
+  return row && retryCadence
+    ? {
+        retryCadence,
+        retryCause: summaryRetryCause(row.outcome, providerFailureFrom(row)),
+      }
+    : undefined;
+}
+
+function providerFailureFrom(row: { metadata: string | null } | undefined) {
   if (!row?.metadata) return undefined;
   try {
     const value: unknown = JSON.parse(row.metadata);
@@ -732,8 +754,10 @@ export const summaryStorage: SummaryStorage = {
       reason = "summary_unsupported_model";
     } else if (reason) result = value.text ? "stale" : "unavailable";
     const failure = reason === c.reason ? currentFailure(c, s) : undefined;
-    const retryCadence =
-      failure && summaryRetryCadence(c.retry_at - failure.finished_at);
+    const wait =
+      c.enabled && summaryModelAvailable(c.model) && !failureDetail
+        ? scheduledWait(c, s)
+        : undefined;
     return {
       version: 1,
       state: result,
@@ -745,15 +769,11 @@ export const summaryStorage: SummaryStorage = {
         !c.enabled || !summaryModelAvailable(c.model) || reason !== c.reason
           ? { state: "inactive" }
           : c.job_id && c.lease_until > now
-            ? { state: "running", ...(retryCadence ? { retryCadence } : {}) }
+            ? { state: "running", ...wait }
             : c.retry_at === Number.MAX_SAFE_INTEGER
               ? { state: "parked" }
-              : c.retry_at > now || retryCadence
-                ? {
-                    state: "delayed",
-                    retryAt: c.retry_at,
-                    ...(retryCadence ? { retryCadence } : {}),
-                  }
+              : c.retry_at > now || wait
+                ? { state: "delayed", retryAt: c.retry_at, ...wait }
                 : { state: "eligible" },
       ...(reason === c.reason
         ? { providerFailure: providerFailureFrom(failure) }
@@ -812,10 +832,9 @@ export const summaryStorage: SummaryStorage = {
         if (summaryRebuildActive()) return null;
         db.prepare("update summary_control set retry_at=0 where id=1").run();
       } else if (c.retry_at > now) {
-        const failure = connectionChanged ? currentFailure(c, s) : undefined;
         if (
-          !failure ||
-          summaryRetryCadence(c.retry_at - failure.finished_at) !== "hourly"
+          !connectionChanged ||
+          scheduledWait(c, s)?.retryCadence !== "hourly"
         )
           return null;
       }
@@ -1117,18 +1136,6 @@ export const summaryStorage: SummaryStorage = {
       )
         throw new Error("summary_not_configured");
       if (action === "retry") {
-        if (
-          c.job_id &&
-          !c.job_id.startsWith("densify_") &&
-          !summaryRebuildActive()
-        ) {
-          db.prepare(
-            "update summary_attempt set outcome='interrupted',finished_at=? where job_id=? and outcome='admitted'",
-          ).run(now, c.job_id);
-          db.prepare(
-            "update summary_control set job_id=null,lease_until=0 where id=1",
-          ).run();
-        }
         db.prepare(
           "update summary_control set reason=null,retry_at=0,failures=0 where id=1",
         ).run();

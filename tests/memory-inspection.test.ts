@@ -83,6 +83,8 @@ it.each([
   { state: "delayed", retryAt: Number.MAX_SAFE_INTEGER },
   { state: "delayed", retryAt: 123, retryCadence: "weekly" },
   { state: "eligible", retryCadence: "daily" },
+  { state: "running", retryCause: "no_connection" },
+  { state: "running", retryCadence: "hourly", retryCause: "private" },
 ])("drops %j processing but keeps the inspection", (processing) => {
   const body = { ...inspection, processing };
   const result = decodeMemoryInspection(body);
@@ -98,7 +100,7 @@ it.each([
   { state: "eligible" },
   { state: "delayed", retryAt: 0 },
   { state: "delayed", retryAt: 123, retryCadence: "daily" },
-  { state: "running", retryCadence: "hourly" },
+  { state: "running", retryCadence: "hourly", retryCause: "no_connection" },
 ])(
   "keeps valid processing %j and unchanged polls compare equal",
   (processing) => {

@@ -9,7 +9,7 @@ type SummaryLifetime = {
   active?: AbortController;
   running: boolean;
   inFlight?: Promise<void>;
-  connection?: { generation: number; chatgpt: string | undefined };
+  connection?: { identity: string | number | undefined };
   connectionChanged?: boolean;
   wake?: () => void;
 };

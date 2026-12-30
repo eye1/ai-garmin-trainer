@@ -215,6 +215,28 @@ it("only toggles and captures exact authored closed failure details; unknown con
   expect(document.querySelector("[data-smoke-reveal]")).toBeNull();
 });
 
+it("observes the temporary save status independently of a persistent retry warning", async () => {
+  const panel = document.querySelector(".memory-root-card")!;
+  panel.insertAdjacentHTML(
+    "afterbegin",
+    '<p class="memory-notice" role="status">Memory is waiting to retry.</p>',
+  );
+  expect(
+    (await command({ type: "memory", action: "observe" })).statusNoticeVisible,
+  ).toBe(false);
+  panel.insertAdjacentHTML(
+    "afterbegin",
+    '<p class="memory-notice" role="status" aria-live="polite">Preference added.</p>',
+  );
+  expect(
+    (await command({ type: "memory", action: "observe" })).statusNoticeVisible,
+  ).toBe(true);
+  panel.querySelector("[aria-live]")!.remove();
+  expect(
+    (await command({ type: "memory", action: "observe" })).statusNoticeVisible,
+  ).toBe(false);
+});
+
 it("returns closed booleans, uses only the fixed run draft and clicks the canonical Clear control", async () => {
   expect(await command({ type: "memory", action: "observe" })).toEqual({
     ok: true,

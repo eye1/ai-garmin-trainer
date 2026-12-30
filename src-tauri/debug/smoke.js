@@ -1257,7 +1257,7 @@
         rows.length === 1 && rows[0].textContent === memoryText(true),
       off: buttons.some((button) => name(button) === "Turn On"),
       statusNoticeVisible: !!panel?.querySelector(
-        ".memory-notice[role='status']",
+        ":scope > .memory-notice[aria-live='polite']",
       ),
       editing: !!panel?.querySelector("textarea"),
       rebuildVisible: visible(
@@ -1721,7 +1721,8 @@
       "Provider failure details",
       "Diagnostic details were not recorded for this attempt.",
       "Closed observations only, not a confirmed cause. No response text or error body is shown.",
-      "On · Memory isn't updating: the provider didn't finish the update. Outbeat tries again about once a day.",
+      "On",
+      "Memory isn't updating: the provider didn't finish the update. Outbeat tries again about once a day.",
       "Retry now",
       "Schedules eligible work; it does not guarantee repair or immediate completion. Processing may use your subscription plan or credits, or incur provider charges.",
       "4 conversation updates pending · not necessarily running",
@@ -3135,7 +3136,7 @@
   function titleMemoryElements() {
     const notices = document.querySelector(".chat-header-notices");
     const bar = notices?.querySelector(":scope > .chat-title-bar");
-    const notice = notices?.querySelector(":scope > .memory-paused-notice");
+    const notice = notices?.querySelector(":scope > .memory-update-notice");
     const action = bar?.querySelector(".chat-title-action");
     const dots = [
       ...document.querySelectorAll(

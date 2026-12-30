@@ -10,6 +10,7 @@ import {
   HistoryProgress,
   HistoryReview,
   memoryStatus,
+  memoryUpdateNotice,
   memoryCoverageNote,
   SummaryFailureDetails,
 } from "./memory-presentation";
@@ -53,6 +54,7 @@ export function MemoryContent({
 }) {
   const isMemoryLoading = isBusy || isMemoryReadUnavailable;
   const summaryEditing = editingMemoryId === "summary";
+  const waitNotice = memoryUpdateNotice(memory);
   const [view, setView] = useState<View>("overview");
   const [reviewedOperationId, setReviewedOperationId] = useState<string | null>(
     null,
@@ -318,8 +320,8 @@ export function MemoryContent({
                 <>
                   <div className="memory-status-row">
                     <p>
-                      <strong>{memory.enabled ? "On" : "Off"}</strong> ·{" "}
-                      {memoryStatus(memory)}
+                      <strong>{memory.enabled ? "On" : "Off"}</strong>
+                      {!waitNotice && <> · {memoryStatus(memory)}</>}
                     </p>
                     <button
                       type="button"
@@ -339,6 +341,11 @@ export function MemoryContent({
                       {memory.enabled ? "Turn Off" : "Turn On"}
                     </button>
                   </div>
+                  {waitNotice && (
+                    <p className="memory-notice" role="status">
+                      {waitNotice.message}
+                    </p>
+                  )}
                   {memory.pending > 0 && (
                     <p className="secondary-copy">
                       {memory.pending} conversation updates pending · not

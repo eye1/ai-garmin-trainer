@@ -53,6 +53,29 @@ def validate_processing(value):
             'daily',
         ):
             raise ValueError('Invalid summary retry cadence')
+    if 'retryCause' in value:
+        keys.add('retryCause')
+        if 'retryCadence' not in value or value['retryCause'] not in (
+            'plan_limit',
+            'quota',
+            'credits',
+            'sign_in',
+            'denied',
+            'no_connection',
+            'model_unavailable',
+            'rate_limit',
+            'unreachable',
+            'service',
+            'rejected',
+            'other_http_error',
+            'timeout',
+            'connection_changed',
+            'interrupted',
+            'unusable_output',
+            'update_interrupted',
+            'unrecognized',
+        ):
+            raise ValueError('Invalid summary retry cause')
     if value['state'] == 'delayed':
         keys.add('retryAt')
         if type(value.get('retryAt')) is not int or not 0 <= value['retryAt'] < 9007199254740991:

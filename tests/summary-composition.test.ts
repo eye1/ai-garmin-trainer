@@ -23,7 +23,6 @@ import {
 } from "@/lib/memory/summary-lifetime";
 import { ensureConversation } from "@/lib/db/conversation-repository";
 import { readSummaryPin } from "@/lib/db/conversation-summary-pin";
-import { SUMMARY_DEADLINE_MS } from "@/lib/memory/summary-policy";
 import { activationEnvironment } from "../scripts/desktop/settings";
 import { encodeSummarySelection } from "@/lib/model-settings/summary-selection";
 import type { AppEnv } from "@/lib/env";
@@ -567,7 +566,7 @@ describe("actual production summary composition and foreground cancellation", ()
     });
     expect(f.generate).toHaveBeenCalledTimes(1);
   });
-  it("passive status never generates; a never-settling provider is bounded by the whole-operation deadline, shutdown stops further work", async () => {
+  it("passive status never generates and shutdown aborts an in-flight catch-up without waiting for its provider", async () => {
     f.generate.mockImplementation(() => new Promise(() => {}));
     await due();
     expect(readCrossChatSummary()).toMatchObject({
@@ -580,15 +579,40 @@ describe("actual production summary composition and foreground cancellation", ()
     expect(f.generate).toHaveBeenCalledTimes(1);
     await tickCrossChatSummary(boot);
     expect(f.generate).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(SUMMARY_DEADLINE_MS);
+    expect(summaryLifetime().active?.signal.aborted).toBe(false);
+    stopSummaryLifetime();
     await running;
     expect(readCrossChatSummary()).toMatchObject({
       frontier: 0,
       reason: "summary_interrupted",
       attemptsToday: 1,
     });
-    stopSummaryLifetime();
     await tickCrossChatSummary(boot);
+    expect(f.generate).toHaveBeenCalledTimes(1);
+  });
+  it("publishes a running routine update once after a Settings save leaves its provider and model unchanged", async () => {
+    let release!: (value: ReturnType<typeof valid>) => void;
+    let prompt = "";
+    f.generate.mockImplementation((_system: string, p: string) => {
+      prompt = p;
+      return new Promise((resolve) => {
+        release = resolve;
+      });
+    });
+    await due();
+    const running = tickCrossChatSummary(boot);
+    await Promise.resolve();
+    activate();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(summaryLifetime().active?.signal.aborted).toBe(false);
+    release(valid("", prompt));
+    await running;
+    expect(readCrossChatSummary()).toMatchObject({
+      frontier: 4,
+      pending: 0,
+      reason: null,
+      attemptsToday: 1,
+    });
     expect(f.generate).toHaveBeenCalledTimes(1);
   });
   it("uses independent admitted native keys and rejects late output after live rotation without changing topology", async () => {
