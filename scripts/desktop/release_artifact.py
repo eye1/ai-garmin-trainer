@@ -428,7 +428,7 @@ def package(repo, bundle, source, verified, inventory, scratch):
                 '/usr/bin/hdiutil',
                 'create',
                 '-format',
-                'UDZO',
+                'ULMO',
                 '-fs',
                 'HFS+',
                 '-volname',
