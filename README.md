@@ -160,7 +160,7 @@ Found a bug? Open an [issue](../../issues). Never paste keys, debug traces or da
 
 ## Build from source
 
-On a Mac, install Git, Node 22 or later with npm, the Xcode Command Line Tools, Rust and Python 3.12 ([pinned versions](docs/validation.md#local-tool-setup)).
+On a Mac, install Git, the Xcode Command Line Tools and the [pinned development tools](docs/validation.md#local-tool-setup).
 
 ```bash
 git clone https://github.com/eye1/ai-garmin-trainer.git

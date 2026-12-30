@@ -23,7 +23,7 @@ Windows 11 x64 is a supported platform. Every regular release ships an unsigned 
 
 Releases are built only by `windows.yml`; a local build is for development.
 
-Install Git, Node 22/npm, Python 3.12 (`python`), Rust 1.98/MSVC with Visual Studio C++ tools, 7-Zip in `Program Files\7-Zip`, and WebView2 Runtime.
+Install Git, the [pinned development tools](validation.md#local-tool-setup), Visual Studio C++ tools, 7-Zip in `Program Files\7-Zip`, and WebView2 Runtime.
 
 ```powershell
 $env:PYTHONUTF8 = "1"
@@ -31,7 +31,7 @@ npm ci
 npm run desktop:build
 ```
 
-Native-host only: pinned Node 22.24.0 archive verification, in-memory Node/SQLite ABI probe and locked app build produce `src-tauri\target\x86_64-pc-windows-msvc\release\bundle\nsis\Outbeat_<version>_x64-setup.exe`. Identity binds platform/source/dependencies/toolchain/inventory, installer and extracted payload. Neither host produces/verifies the other's platform.
+Native-host only: pinned Node archive verification, in-memory Node/SQLite ABI probe and locked app build produce `src-tauri\target\x86_64-pc-windows-msvc\release\bundle\nsis\Outbeat_<version>_x64-setup.exe`. Identity binds platform/source/dependencies/toolchain/inventory, installer and extracted payload. Neither host produces/verifies the other's platform.
 
 ## Unsigned per-user installer
 

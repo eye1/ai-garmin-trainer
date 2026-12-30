@@ -99,7 +99,7 @@ Historical notes/assets remain immutable. Disclosure checks perform no migration
 
 [Desktop](desktop.md#build-and-run) and [Windows](windows.md#build-from-source-windows-x64-host) own toolchains. macOS packaging additionally uses built-in hdiutil/ditto/lipo/codesign inspection/Git; remote work needs operator-managed authenticated `gh`, never credential acquisition/permission bypass.
 
-Downloads bundle Node/Next/SQLite and need no system Node/Rust/checkout or Garmin Python/uv/uvx. Historical0.1.3 prerequisites remain in its notes. Ollama stays operator-managed; the app installs no tools/models. Offline data needs no Garmin; real services need configured access/funding/network. Matching-source DB upgrades remain the exception below.
+Downloads bundle Node/Next/SQLite and need no system Node/Rust/checkout or Garmin Python/uv/uvx. Historical0.1.3 prerequisites remain in its notes. Ollama stays operator-managed; the app installs no tools/models. Offline data needs no Garmin; real services need configured access/funding/network.
 
 ## Local build, package and verify
 
