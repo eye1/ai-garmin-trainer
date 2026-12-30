@@ -142,6 +142,14 @@ describe("economical CI profiles", () => {
     ]);
   });
 
+  it("runs the actual typecheck, unit test and Python lint tools", () => {
+    expect(manifest.scripts["typecheck:tsc"]).toMatch(/^tsc\s+--noEmit\b/);
+    expect(manifest.scripts["test:vitest"]).toMatch(/^vitest\s+run\b/);
+    expect(manifest.scripts["lint:python"]).toMatch(
+      /^python3\s+scripts\/python_quality\.py\s+lint\b/,
+    );
+  });
+
   it("keeps Validate a single, lightweight, required job using the stage runner", () => {
     for (const profile of ["validate:ci", "validate"] as const)
       expect(manifest.scripts[profile]).toBe(
@@ -509,6 +517,7 @@ describe("economical CI profiles", () => {
       expect(upload).toContain(`retention-days: ${days}\n`);
       expect(upload).toContain("if-no-files-found: error");
       expect(upload).not.toMatch(/always\(\)|include-hidden-files: true/);
+      expect(upload).not.toMatch(/[*?[\]]|\.sqlite|\.log/i);
       const paths = upload
         .match(/^ {10}path: \|\n((?: {12}[^\n]+\n?)+)/m)?.[1]
         .trim()

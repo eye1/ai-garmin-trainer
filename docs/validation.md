@@ -12,7 +12,7 @@ The job summary names the PR, run, attempt and tree when reused. Missing, ambigu
 
 ## Local tool setup
 
-Use Node 22.24.0, Python 3.12, requirements-file Ruff/Vulture and rustup with its `rustc` and `cargo` shims first on `PATH`. From the checkout, rustup reads [`rust-toolchain.toml`](../rust-toolchain.toml) and installs the pinned Rust release, rustfmt and Clippy if needed. Put the Python environment outside the checkout (managed disposable scratch). Create it once, then activate it only inside the validation subshell:
+Use Node 24.24.0 with its bundled npm, Python 3.12, requirements-file Ruff/Vulture and rustup with its `rustc` and `cargo` shims first on `PATH`. From the checkout, rustup reads [`rust-toolchain.toml`](../rust-toolchain.toml) and installs the pinned Rust release, rustfmt and Clippy if needed. Put the Python environment outside the checkout (managed disposable scratch). Create it once, then activate it only inside the validation subshell:
 
 ```bash
 python3.12 -m venv '/absolute/outside-checkout/python-quality'

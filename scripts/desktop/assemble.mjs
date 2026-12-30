@@ -126,7 +126,7 @@ await build({
   bundle: true,
   platform: "node",
   format: "cjs",
-  target: "node22",
+  target: `node${inputs.nodeVersion.split(".")[0]}`,
   external: ["next", "better-sqlite3", "@next/env"],
 });
 const system = windows
