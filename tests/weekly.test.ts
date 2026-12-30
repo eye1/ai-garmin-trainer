@@ -230,7 +230,6 @@ it("direct first-turn orchestration saves complete Markdown without a proposal a
       system: TRAINER_SYSTEM_PROMPT,
       userRequest: "Update directly, no need for me to review drafts",
       weeklyTurn: turn,
-      debug: { enabled: true },
     },
     {
       generate: async () => {

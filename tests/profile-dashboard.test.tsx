@@ -442,7 +442,6 @@ describe("TrainerDashboard Profile hydration", () => {
       ],
       contextWindow: 2,
       historyLimit: 40,
-      llmDebugTracesEnabled: true,
     };
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -548,7 +547,7 @@ describe("TrainerDashboard Profile hydration", () => {
     ).toBe(true);
   });
 
-  it("keeps the enabled empty LLM disclosure closed until deliberately opened", async () => {
+  it("keeps the empty LLM disclosure closed until deliberately opened", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -559,7 +558,7 @@ describe("TrainerDashboard Profile hydration", () => {
           url.startsWith("/api/chat") ||
           (url.startsWith("/api/conversations/") && init?.method === "GET")
         ) {
-          return jsonResponse({ ...emptyChat, llmDebugTracesEnabled: true });
+          return jsonResponse(emptyChat);
         }
         if (url === "/api/profile") return jsonResponse(profile([]));
         return jsonResponse({ ok: true });
@@ -583,32 +582,6 @@ describe("TrainerDashboard Profile hydration", () => {
     expect(disclosure.open).toBe(true);
     fireEvent.click(summary);
     expect(disclosure.open).toBe(false);
-  });
-
-  it("keeps the LLM debug section absent for a disabled payload", async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url === "/api/conversations/selection")
-        return selectionResponse(init);
-      if (
-        url.startsWith("/api/chat") ||
-        (url.startsWith("/api/conversations/") && init?.method === "GET")
-      ) {
-        return jsonResponse({ ...emptyChat, llmDebugTracesEnabled: false });
-      }
-      if (url === "/api/profile") return jsonResponse(profile([]));
-      return jsonResponse({ ok: true });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    render(React.createElement(TrainerDashboard));
-    openSettings();
-
-    await waitFor(() =>
-      expect(
-        screen.queryByText("LLM debug traces", { exact: false }),
-      ).toBeNull(),
-    );
   });
 
   it("keeps Diagnostics collapsed until opened", async () => {

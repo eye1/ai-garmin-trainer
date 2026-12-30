@@ -85,24 +85,13 @@ export function safeChatFailureMessage(error: unknown): string {
     : `${operation} failed (${code ?? errorClass}). Check saved conversation state before retrying.`;
 }
 
-function groundingForApi(
-  grounding: ChatGrounding | null,
-  includeDebugTrace: boolean,
-): ChatGrounding | null {
-  if (includeDebugTrace) return grounding;
-  if (!grounding?.debugTrace) return grounding;
-  const visibleGrounding = { ...grounding };
-  delete visibleGrounding.debugTrace;
-  return Object.keys(visibleGrounding).length ? visibleGrounding : null;
-}
-
-function apiMessage(message: StoredChatMessage, includeDebugTrace = false) {
+function apiMessage(message: StoredChatMessage) {
   return {
     id: message.id,
     conversationId: message.conversationId,
     role: message.role,
     content: message.content,
-    grounding: groundingForApi(message.grounding, includeDebugTrace),
+    grounding: message.grounding,
     createdAt: message.createdAt.toISOString(),
   };
 }
@@ -121,7 +110,6 @@ export type ChatStreamEvent =
       contextWindow: number;
       historyLimit: number;
       conversationContext?: ConversationContextObservation;
-      llmDebugTracesEnabled?: boolean;
     }
   | { type: "error"; code: string; message: string; retryable: boolean };
 
@@ -132,7 +120,6 @@ function visibleDeltas(text: string): string[] {
 
 export async function deliverChatEvents(
   input: PreparedChatTurn,
-  debugTraceEnabled: boolean,
   requestSignal: AbortSignal,
   emit: (event: ChatStreamEvent) => void,
   cancelWork?: AbortSignal,
@@ -146,13 +133,12 @@ export async function deliverChatEvents(
     emit({
       type: "start",
       conversationId: input.conversationId,
-      userMessage: apiMessage(input.userRecord, debugTraceEnabled),
+      userMessage: apiMessage(input.userRecord),
     });
     status("Preparing local data, conversation, and trainer context…");
     let latestCounters: TrainerProgressCounters | undefined;
     operation = "Generate chat answer";
     answer = await generateChatTurn(input, {
-      debugTraceEnabled,
       ...(cancelWork ? { signal: cancelWork } : {}),
       onStatus: (message, counters) => {
         latestCounters = counters;
@@ -162,10 +148,13 @@ export async function deliverChatEvents(
     input.assertCurrent?.();
     if (answer.kind === "generated") {
       latestCounters = answer.progressCounters;
-      emit({
-        type: "metadata",
-        grounding: groundingForApi(answer.grounding, false),
-      });
+      let grounding = answer.grounding;
+      if (grounding?.debugTrace) {
+        grounding = { ...grounding };
+        delete grounding.debugTrace;
+        if (!Object.keys(grounding).length) grounding = null;
+      }
+      emit({ type: "metadata", grounding });
     }
     status("Formatting the completed response…", latestCounters);
     for (const textDelta of cancelWork
@@ -182,14 +171,13 @@ export async function deliverChatEvents(
     input.assertCurrent?.();
     emit({
       type: "done",
-      assistantMessage: apiMessage(assistantRecord, debugTraceEnabled),
+      assistantMessage: apiMessage(assistantRecord),
       conversationId: input.conversationId,
       contextWindow: activeTranscriptContext(messages).length,
       historyLimit: CHAT_HISTORY_LIMIT,
       ...(answer.kind === "generated" && answer.conversationContext
         ? { conversationContext: answer.conversationContext }
         : {}),
-      llmDebugTracesEnabled: debugTraceEnabled,
     });
   } catch (error) {
     if (cancelWork?.aborted) return;
@@ -218,22 +206,16 @@ export async function deliverChatEvents(
 export function streamingResponse(
   input: PreparedChatTurn & {
     requestSignal: AbortSignal;
-    debugTraceEnabled: boolean;
   },
 ) {
   let cancelled = false;
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const encoder = new TextEncoder();
-      await deliverChatEvents(
-        input,
-        input.debugTraceEnabled,
-        input.requestSignal,
-        (event) => {
-          if (!cancelled)
-            controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
-        },
-      );
+      await deliverChatEvents(input, input.requestSignal, (event) => {
+        if (!cancelled)
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      });
       if (!cancelled) controller.close();
     },
     cancel() {
@@ -250,13 +232,12 @@ export function streamingResponse(
 
 export async function jsonResponse(
   input: PreparedChatTurn,
-  debugTraceEnabled: boolean,
   requestSignal?: AbortSignal,
 ) {
   let answer: ChatTurnAnswer | undefined;
   let operation = "Generate chat answer";
   try {
-    answer = await generateChatTurn(input, { debugTraceEnabled });
+    answer = await generateChatTurn(input);
     input.assertCurrent?.();
     if (requestSignal?.aborted)
       throw new Error("conversation_delivery_aborted");
@@ -270,10 +251,8 @@ export async function jsonResponse(
     input.assertCurrent?.();
     return NextResponse.json({
       conversationId: input.conversationId,
-      messages: messages.map((message) =>
-        apiMessage(message, debugTraceEnabled),
-      ),
-      assistant: apiMessage(assistantRecord, debugTraceEnabled),
+      messages: messages.map(apiMessage),
+      assistant: apiMessage(assistantRecord),
       contextWindow: activeTranscriptContext(messagesForContext).length,
       historyLimit: CHAT_HISTORY_LIMIT,
       toolSteps:
@@ -292,7 +271,6 @@ export async function jsonResponse(
       ...(answer.kind === "generated" && answer.conversationContext
         ? { conversationContext: answer.conversationContext }
         : {}),
-      llmDebugTracesEnabled: debugTraceEnabled,
     });
   } catch (error) {
     const failure = conversationInterruption(

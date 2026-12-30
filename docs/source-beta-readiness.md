@@ -14,7 +14,7 @@ Follow the [README source build](../README.md#build-from-source) and [native ado
 
 Maintenance CLIs are non-serving, use explicit checkout/process configuration rather than native Settings/Keychain, and give process env precedence. Relative CLI paths use cwd; prefer approved absolute paths. The app [upgrades older data itself](desktop.md#schema-upgrades); test source delivery on a copy, not the primary database ([recovery](release.md#existing-database-upgrades-and-recovery)).
 
-Fresh Create and Finish, commit-aware retry, live catalog/key application versus restart-only settings and startup refusal follow [Settings](settings.md)/desktop. Native owns an ephemeral backend, not port 3000 or unrelated listeners. Doctor reports readiness, not real integration.
+Fresh Create and Finish, commit-aware retry, live catalog/key application versus restart-only settings and startup refusal follow [Settings](settings.md)/desktop. Native owns an ephemeral backend, not port 3000 or unrelated listeners.
 
 ## Local data lifecycle
 
@@ -28,4 +28,4 @@ No one-click export exists. Manual stopped-app SQLite copies may contain private
 
 ## Diagnostics and support artifact rules
 
-Use `npm run doctor` or `npm run doctor -- --json`; review even redacted output. Never publish private env/settings/credentials, raw API/SQLite/SQL/math evidence, unreviewed payloads, GPS, prompts/chat logs, shell history or secret-bearing images. Keep path-bearing maintenance output private.
+Never publish private env/settings/credentials, raw API/SQLite/SQL/math evidence, unreviewed payloads, GPS, prompts/chat logs, shell history or secret-bearing images. Keep path-bearing maintenance output private.

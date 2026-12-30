@@ -108,10 +108,9 @@ export function createChatTurns(ports: ChatTurnPorts) {
   async function generateChatTurn(
     input: PreparedChatTurn,
     options: {
-      debugTraceEnabled: boolean;
       onStatus?: ChatGenerationInput["onStatus"];
       signal?: AbortSignal;
-    },
+    } = {},
   ): Promise<ChatTurnAnswer> {
     const previousFailure = latestFailedAssistantMessage(
       input.previousMessages,
@@ -227,7 +226,6 @@ export function createChatTurns(ports: ChatTurnPorts) {
       turnContext,
       userRequest: input.latestMessage,
       ...(options.onStatus ? { onStatus: options.onStatus } : {}),
-      debugTraceEnabled: options.debugTraceEnabled,
     });
     let result: ChatGenerationResult;
     try {

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { buildLlmDebugTrace } from "@/lib/ai/debug-trace";
 import { testTempDirectory } from "./temp-directory";
 
 beforeEach(() => {
@@ -74,12 +75,30 @@ it("preserves page not-found, malformed rename, invalid-ID and conversation dele
     role: "user",
     content: "Authored history",
   });
+  const debugTrace = buildLlmDebugTrace({
+    provider: "ollama",
+    model: "authored-model",
+    userRequest: "Authored history",
+    finalAnswer: "Authored answer",
+    finalAnswerSource: "direct",
+    providerCalls: [],
+    toolSteps: [],
+  });
+  repository.appendChatMessage({
+    conversationId: "history",
+    role: "assistant",
+    content: "Authored answer",
+    grounding: { debugTrace },
+  });
   const history = { params: { conversationId: "history" } };
   const url = "http://localhost/api/conversations/history";
   const loaded = await route.GET(new Request(url), history);
   expect(loaded.status).toBe(200);
   expect(await loaded.json()).toMatchObject({
-    messages: [{ content: "Authored history" }],
+    messages: [
+      { content: "Authored history" },
+      { content: "Authored answer", grounding: { debugTrace } },
+    ],
   });
   const deleted = await route.DELETE(
     new Request(url, { method: "DELETE" }),

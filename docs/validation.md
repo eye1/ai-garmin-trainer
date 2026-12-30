@@ -94,13 +94,12 @@ Nightly and Windows workflows cache npm downloads by lockfile. Only shared Windo
 Use focused affected tests early. Trainer changes include real locked-SDK serialized wire checks for batching/prefix/counter presence, prior-visible preload/save/freshness regressions and long-turn trace storage/reload pressure. Native authored round/time comparisons remain distinct from separately authorized live subscription latency/cache/answer-quality proof. Real CLI refusal/DOM/byte-preservation tests remain meaningful boundaries. `npm run smoke:test` runs unittest quietly (`-b -q`): a passing suite prints only its label and summary, and a failing test prints its captured output; rerun one suite without `-b -q` to see all output.
 
 ```bash
-npm run doctor -- --json
 npm run db:status -- --json
 npm run validate:ci
 npm run build
 ```
 
-Doctor and database status reports need review before sharing. They report local configuration/version/schema, not remote readiness. Doctor reads no Garmin key and only probes the model for explicitly configured local Ollama chat. Exclude credentials/provider URLs/prompts/GPS/raw data/env values.
+Review database status reports before sharing. They describe the local database and schema, not remote readiness. Exclude credentials, provider URLs, prompts, GPS, raw data and environment values.
 
 #### Vitest timeouts
 
@@ -154,7 +153,7 @@ next-env.d.ts/.next are ignored framework output, never hand-edited/committed. F
 
 [Developer process](developer-process.md) owns same-task data reconciliation/cleanup/deferral. Live checks require separately authorized services/secrets and disposable populated state, not primary mutation authority:
 
-1. Native chat/Profile loads without app sign-in; doctor flags non-loopback exposure.
+1. Native chat/Profile loads without app sign-in.
 2. Native [Garmin setup](garmin-auth.md), Save/reopen/explicit Verify, no secret/raw-error exposure or old connector mutation.
 3. Finite approved live Sync, cancel/settle/restart/explicit Continue and passive no-replay/scope/finality/preservation. Product maxima are not test authority; no checkpoint reset/exhaustive backfill.
 4. Targeted imported detail: normalized coverage or supported failure, archive redacted/in-memory FIT, interruption/repeat idempotence.

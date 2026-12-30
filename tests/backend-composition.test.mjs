@@ -75,7 +75,6 @@ it("constructs every production route/factory without opening DB, reading env, s
   const probes = [
     vi.spyOn(env, "getOptionalEnv").mockImplementation(forbidden),
     vi.spyOn(env, "requireRuntimeEnv").mockImplementation(forbidden),
-    vi.spyOn(env, "isLlmDebugTraceEnabled").mockImplementation(forbidden),
     vi.spyOn(storage, "getDatabase").mockImplementation(forbidden),
     vi.spyOn(storage, "openReadOnlyDatabase").mockImplementation(forbidden),
     vi.spyOn(providers, "selectedModel").mockImplementation(forbidden),
@@ -106,16 +105,4 @@ it("constructs every production route/factory without opening DB, reading env, s
     import("../src/lib/ai/sql-analysis"),
   ]);
   for (const probe of probes) expect(probe).not.toHaveBeenCalled();
-});
-
-it("keeps HTTP debug configuration request-time through the conversation application port", async () => {
-  const env = await import("../src/lib/env");
-  const debug = vi.spyOn(env, "isLlmDebugTraceEnabled").mockReturnValue(false);
-  const { conversations } =
-    await import("../src/lib/chat/conversation-composition");
-  expect(debug).not.toHaveBeenCalled();
-  expect(conversations.isDebugTraceEnabled()).toBe(false);
-  debug.mockReturnValue(true);
-  expect(conversations.isDebugTraceEnabled()).toBe(true);
-  expect(debug).toHaveBeenCalledTimes(2);
 });

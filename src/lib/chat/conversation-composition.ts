@@ -10,7 +10,6 @@ import {
   getAppMetadata,
   setAppMetadata,
 } from "@/lib/db/app-metadata-repository";
-import { isLlmDebugTraceEnabled } from "@/lib/env";
 
 const selectionKey = "chat.active_conversation.v1";
 import { createConversationUseCases } from "./conversations";
@@ -41,7 +40,6 @@ export const conversations = createConversationUseCases({
   renameConversation: (id, title) => renameConversation(id, title),
   listChatMessagePage: (input) => listChatMessagePage(input),
   deleteConversation: (id) => deleteConversation(id),
-  isDebugTraceEnabled: () => isLlmDebugTraceEnabled(),
   getSelection: () => getAppMetadata(selectionKey),
   setSelection: (id) => setAppMetadata(selectionKey, id ?? ""),
 });

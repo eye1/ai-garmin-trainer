@@ -523,7 +523,6 @@ it.each([false, true])(
       {
         system: "Authored",
         userRequest: "show chart",
-        debug: { enabled: true },
         assertCurrent: () => {
           if (invalidated && bytes)
             throw new Error("conversation_context_invalidated");

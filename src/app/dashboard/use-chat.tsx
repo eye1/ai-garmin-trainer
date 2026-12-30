@@ -229,8 +229,6 @@ export function useChatFeature({
     [historyMessages, selectedAnswer?.messages],
   );
 
-  const [llmDebugTracesEnabled, setLlmDebugTracesEnabled] = useState(false);
-
   const chatHistoryRequestRef = useRef(0);
   const skipInitialHistoryRef = useRef<string | null>(null);
 
@@ -385,7 +383,6 @@ export function useChatFeature({
       const nextMessages = payload.messages ?? [];
       rememberTranscriptFollowIntent();
       setChatMessages((items) => includeMessages(nextMessages, items));
-      setLlmDebugTracesEnabled(payload.llmDebugTracesEnabled === true);
       setHistoryCursor(payload.nextCursor ?? null);
       forceNextScrollRef.current = true;
     } catch (error) {
@@ -412,8 +409,6 @@ export function useChatFeature({
       if (!mountedRef.current || requestId !== chatHistoryRequestRef.current)
         return;
       const olderMessages = payload.messages ?? [];
-      if (typeof payload.llmDebugTracesEnabled === "boolean")
-        setLlmDebugTracesEnabled(payload.llmDebugTracesEnabled);
       setChatMessages((items) => [...olderMessages, ...items]);
       setHistoryCursor(payload.nextCursor ?? null);
       requestAnimationFrame(() => {
@@ -820,8 +815,6 @@ export function useChatFeature({
           case "done": {
             if (event.conversationId !== id) return;
             finish(event.assistantMessage);
-            if (selectedIdRef.current === id)
-              setLlmDebugTracesEnabled(event.llmDebugTracesEnabled === true);
             const grounding = event.assistantMessage.grounding;
             runInBackground(loadMemories(false));
             if (savedTrainingPlan(grounding))
@@ -916,7 +909,6 @@ export function useChatFeature({
     lastFailedMessage: selectedAnswer?.failure?.text ?? "",
     submitChat,
     cancelChat,
-    llmDebugTracesEnabled,
     debugTraceMessages,
   };
 }

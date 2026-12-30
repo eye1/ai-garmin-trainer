@@ -69,7 +69,6 @@ function scripted(
         system: "system",
         userRequest: "Explain evidence",
         turnContext: { currentDate },
-        debug: { enabled: true },
       },
       {
         generate: (request) => {

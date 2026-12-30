@@ -113,29 +113,19 @@ it("runs eight turns on one channel and routes completion, cancellation and fail
     for (const [index, abandon] of releases.entries()) {
       const conversationId = `c-${index}`;
       expect(
-        startChannelTurn(
-          channel.channelId,
-          `t-${index}`,
-          () => ({
-            ...turn,
-            conversationId,
-            abandon,
-            userRecord: { ...userRecord, conversationId, id: `u-${index}` },
-          }),
-          false,
-        ),
+        startChannelTurn(channel.channelId, `t-${index}`, () => ({
+          ...turn,
+          conversationId,
+          abandon,
+          userRecord: { ...userRecord, conversationId, id: `u-${index}` },
+        })),
       ).toBeDefined();
     }
     expect(pending.size).toBe(8);
     expect(
-      startChannelTurn(
-        channel.channelId,
-        "t-0",
-        () => {
-          throw new Error("must not prepare twice");
-        },
-        false,
-      ),
+      startChannelTurn(channel.channelId, "t-0", () => {
+        throw new Error("must not prepare twice");
+      }),
     ).toBeUndefined();
     cancelChannelTurn("not-the-owner", "t-0");
     expect(pending.get("c-0")!.signal.aborted).toBe(false);
@@ -172,12 +162,8 @@ it("runs eight turns on one channel and routes completion, cancellation and fail
       ["c-4", "Answer c-4"],
     ]);
     const replay = vi.fn(() => turn);
-    expect(
-      startChannelTurn(channel.channelId, "t-0", replay, false),
-    ).toBeUndefined();
-    expect(
-      startChannelTurn(channel.channelId, "t-7", replay, false),
-    ).toBeUndefined();
+    expect(startChannelTurn(channel.channelId, "t-0", replay)).toBeUndefined();
+    expect(startChannelTurn(channel.channelId, "t-7", replay)).toBeUndefined();
     expect(replay).not.toHaveBeenCalled();
     expect(f.complete).toHaveBeenCalledTimes(6);
   } finally {
@@ -204,18 +190,14 @@ it.each(["read-cancel", "request-abort"])(
         );
       },
     );
-    startChannelTurn(
-      lost.channelId,
-      "first",
-      () => ({ ...turn, abandon: abandonLost }),
-      false,
-    );
-    startChannelTurn(
-      live.channelId,
-      "second",
-      () => ({ ...turn, abandon: abandonLive }),
-      false,
-    );
+    startChannelTurn(lost.channelId, "first", () => ({
+      ...turn,
+      abandon: abandonLost,
+    }));
+    startChannelTurn(live.channelId, "second", () => ({
+      ...turn,
+      abandon: abandonLive,
+    }));
     try {
       if (mode === "request-abort") abort.abort();
       else await lost.close();
@@ -223,14 +205,9 @@ it.each(["read-cancel", "request-abort"])(
       expect(abandonLive).not.toHaveBeenCalled();
       expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
       expect(
-        startChannelTurn(
-          lost.channelId,
-          "late",
-          () => {
-            throw new Error("must not prepare while disconnected");
-          },
-          false,
-        ),
+        startChannelTurn(lost.channelId, "late", () => {
+          throw new Error("must not prepare while disconnected");
+        }),
       ).toBeUndefined();
       expect(f.complete).not.toHaveBeenCalled();
     } finally {
@@ -278,7 +255,6 @@ it("emits all final deltas before requesting completion and done after completio
   try {
     const response = streamingResponse({
       ...turn,
-      debugTraceEnabled: true,
       requestSignal: new AbortController().signal,
     });
     await response.text();
@@ -304,7 +280,7 @@ it("emits all final deltas before requesting completion and done after completio
 });
 
 it("JSON preserves saved grounding and counts normal pre-answer context", async () => {
-  const response = await jsonResponse(turn, true);
+  const response = await jsonResponse(turn);
   expect(await response.json()).toMatchObject({
     contextWindow: 1,
     assistant: { id: "a", grounding: answer.grounding },
@@ -325,7 +301,6 @@ it("does not complete when enqueue/encoding fails during delta delivery", async 
   try {
     const response = streamingResponse({
       ...turn,
-      debugTraceEnabled: false,
       requestSignal: new AbortController().signal,
     });
     const body = await response.text();
@@ -359,7 +334,6 @@ it("suppresses invalidated undelivered prose while reporting only actual complet
       if (++checks > 1) throw new Error("conversation_context_invalidated");
     },
     abandon,
-    debugTraceEnabled: false,
     requestSignal: new AbortController().signal,
   });
   const text = await response.text();
@@ -377,7 +351,7 @@ it("does not commit an aborted JSON request and releases only its own admission"
   controller.abort();
   const abandon = vi.fn();
   await expect(
-    jsonResponse({ ...turn, abandon }, false, controller.signal),
+    jsonResponse({ ...turn, abandon }, controller.signal),
   ).rejects.toThrow("conversation_delivery_aborted");
   expect(f.complete).not.toHaveBeenCalled();
   expect(abandon).toHaveBeenCalledOnce();

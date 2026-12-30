@@ -172,7 +172,7 @@ open 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Outbeat.app'
 
 On Windows, build on a Windows 11 x64 PC: see [Windows build](docs/windows.md#build-from-source-windows-x64-host).
 
-The app is configured only in its Settings; `.env.example` documents variables for maintenance scripts, not for the app. [Desktop](docs/desktop.md) covers the build, private storage and recovery, and how to [use an existing database](docs/desktop.md#explicit-private-state-adoption).
+Configure the app in Settings. [Desktop](docs/desktop.md) covers the build, private storage and recovery, and how to [use an existing database](docs/desktop.md#explicit-private-state-adoption).
 
 `npm run validate` runs the quality checks, tests and build after the pinned tool setup. A passing build does not show that Garmin or a model provider works; [validation](docs/validation.md) explains what each check proves.
 

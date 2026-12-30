@@ -1,11 +1,30 @@
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { buildLlmDebugTrace } from "@/lib/ai/debug-trace";
 import { testTempDirectory } from "./temp-directory";
 let databaseUsed = false;
 function databaseDirectory(prefix: string) {
   databaseUsed = true;
   return testTempDirectory(prefix);
 }
+const turnResult = {
+  text: "answer",
+  grounding: null,
+  toolSteps: [],
+  providerCalls: 1,
+  progressCounters: {
+    modelCalls: 1,
+    toolsSucceeded: 0,
+    toolsUnsuccessful: 0,
+  },
+  debugTrace: buildLlmDebugTrace({
+    userRequest: "coaching",
+    finalAnswer: "answer",
+    finalAnswerSource: "direct",
+    providerCalls: [],
+    toolSteps: [],
+  }),
+};
 const f = vi.hoisted(() => ({ context: vi.fn<() => Promise<string>>() }));
 vi.mock("@/lib/chat/context", () => ({ createChatContext: () => f.context }));
 vi.mock("@/lib/weekly/composition", () => ({
@@ -59,17 +78,9 @@ it.each([
       }),
     );
     const ai = await import("@/lib/ai/composition");
-    const generate = vi.spyOn(ai, "orchestrateTrainerChat").mockResolvedValue({
-      text: "answer",
-      grounding: null,
-      toolSteps: [],
-      providerCalls: 1,
-      progressCounters: {
-        modelCalls: 1,
-        toolsSucceeded: 0,
-        toolsUnsuccessful: 0,
-      },
-    });
+    const generate = vi
+      .spyOn(ai, "orchestrateTrainerChat")
+      .mockResolvedValue(turnResult);
     const { modelSettings } = await import("@/lib/model-settings/composition");
     const chat = await import("@/lib/chat/composition");
     let release!: (value: string) => void;
@@ -84,13 +95,10 @@ it.each([
     modelSettings.save({ modelId: "entry_first" });
     const first = chat.generateChatTurn(
       chat.prepareChatTurn("first", "coaching"),
-      { debugTraceEnabled: true },
     );
     expect(f.context).toHaveBeenCalledOnce();
     modelSettings.save({ modelId: "entry_second" });
-    await chat.generateChatTurn(chat.prepareChatTurn("second", "coaching"), {
-      debugTraceEnabled: true,
-    });
+    await chat.generateChatTurn(chat.prepareChatTurn("second", "coaching"));
     expect(generate.mock.calls[0][0]).toMatchObject({
       debug: { provider: secondProvider, model: secondModel },
       model: { modelId: secondModel },
@@ -187,17 +195,7 @@ it("retains the admitted live revision for generation and delayed titles", async
         provider: "openai",
         model: "Old/Exact",
       });
-      return {
-        text: "answer",
-        grounding: null,
-        toolSteps: [],
-        providerCalls: 1,
-        progressCounters: {
-          modelCalls: 1,
-          toolsSucceeded: 0,
-          toolsUnsuccessful: 0,
-        },
-      };
+      return turnResult;
     });
   const chat = await import("@/lib/chat/composition");
   let release!: (value: string) => void;
@@ -208,7 +206,7 @@ it("retains the admitted live revision for generation and delayed titles", async
     });
   });
   const prepared = chat.prepareChatTurn("live-parent", "coaching");
-  const running = chat.generateChatTurn(prepared, { debugTraceEnabled: true });
+  const running = chat.generateChatTurn(prepared);
   env.applyLiveConfiguration({
     version: 1,
     boot,

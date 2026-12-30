@@ -139,7 +139,7 @@ function ProfileMaskFixture() {
       athleteBaseline={null}
       bodyMetricsMessage="private body metrics"
       bodyMetrics={null}
-      llmDebugTracesEnabled={true}
+
       debugTraceMessages={[]}
       diagnosticsOpen={false}
       setDiagnosticsOpen={() => {}}

@@ -80,10 +80,9 @@ it.each(["JSON", "NDJSON"])(
     const turn = app.prepareChatTurn("next-turn", "What still matters?");
     const response =
       mode === "JSON"
-        ? await jsonResponse(turn, false)
+        ? await jsonResponse(turn)
         : streamingResponse({
             ...turn,
-            debugTraceEnabled: false,
             requestSignal: new AbortController().signal,
           });
     const body = await response.text();
@@ -145,10 +144,9 @@ it.each(["JSON", "NDJSON"])(
     );
     const response =
       mode === "JSON"
-        ? await jsonResponse(turn, false)
+        ? await jsonResponse(turn)
         : streamingResponse({
             ...turn,
-            debugTraceEnabled: false,
             requestSignal: new AbortController().signal,
           });
     const body = await response.text();

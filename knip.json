@@ -17,7 +17,6 @@
     "scripts/desktop/smoke_recipe.ts!",
     "scripts/desktop/summary_seed.ts!",
     "scripts/desktop/windows_smoke_seed.ts!",
-    "scripts/doctor.ts!",
     "scripts/eslint-async.mjs!",
     "scripts/migrate.ts!",
     "scripts/prepare-git-hooks.mjs!",

@@ -103,7 +103,7 @@ async function run(passes: TrainerToolCall[][]) {
       system: TRAINER_SYSTEM_PROMPT,
       userRequest: "Rescore last week",
       weeklyTurn: turn,
-      debug: { enabled: true, provider: "ollama", model: "authored" },
+      debug: { provider: "ollama", model: "authored" },
     },
     {
       generate: async ({ system }) => {
@@ -322,7 +322,7 @@ it("never retries after an unexpected failure, and keeps its detail", async () =
       system: TRAINER_SYSTEM_PROMPT,
       userRequest: "Save",
       weeklyTurn: turn,
-      debug: { enabled: true, provider: "ollama", model: "authored" },
+      debug: { provider: "ollama", model: "authored" },
     },
     {
       generate: async () => {

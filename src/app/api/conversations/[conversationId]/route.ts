@@ -17,22 +17,13 @@ async function paramsFrom(context: RouteContext) {
   return await context.params;
 }
 
-function apiMessage(message: StoredChatMessage, includeDebugTrace = false) {
-  const grounding = includeDebugTrace
-    ? message.grounding
-    : message.grounding?.debugTrace
-      ? (() => {
-          const visibleGrounding = { ...message.grounding! };
-          delete visibleGrounding.debugTrace;
-          return Object.keys(visibleGrounding).length ? visibleGrounding : null;
-        })()
-      : message.grounding;
+function apiMessage(message: StoredChatMessage) {
   return {
     id: message.id,
     conversationId: message.conversationId,
     role: message.role,
     content: message.content,
-    grounding,
+    grounding: message.grounding,
     createdAt: message.createdAt.toISOString(),
   };
 }
@@ -62,15 +53,12 @@ export async function GET(request: Request, context: RouteContext) {
         { status: 404 },
       );
     }
-    const { conversation, page, debugTraceEnabled } = loaded;
+    const { conversation, page } = loaded;
     return NextResponse.json({
       conversation: conversationSummary(conversation),
       conversationId,
-      messages: page.messages.map((message) =>
-        apiMessage(message, debugTraceEnabled),
-      ),
+      messages: page.messages.map(apiMessage),
       nextCursor: page.nextCursor,
-      llmDebugTracesEnabled: debugTraceEnabled,
     });
   } catch (error) {
     return localFailureResponse("Read conversation", error, 500);

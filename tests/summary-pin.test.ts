@@ -83,9 +83,7 @@ it("production turn includes the real unmeasured SQLite pin without compaction a
   expect(readSummaryPin("non-luna")?.tokens).toBeNull();
   expect(conversationSummaryStatus("non-luna")?.usedByChat).toBe(false);
   publish(2, "A newer memory that must not replace this pin.");
-  const result = await turns.generateChatTurn(turn, {
-    debugTraceEnabled: false,
-  });
+  const result = await turns.generateChatTurn(turn);
   expect(observed[0].conversation).toMatchObject({ memoryOnly: true });
   const content = observed[0].conversation!.history[0].content;
   expect(content).toContain("long weekdays rejected");

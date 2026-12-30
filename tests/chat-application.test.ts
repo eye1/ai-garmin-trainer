@@ -70,7 +70,6 @@ describe("chat turn factories with supplied ports, no infrastructure mocks", () 
     expect(ports.listRecentChatMessages).toHaveBeenCalledWith("c", 40);
     const progress = vi.fn();
     const answer = await app.generateChatTurn(turn, {
-      debugTraceEnabled: false,
       onStatus: progress,
     });
     expect(progress).toHaveBeenCalledWith("working");
@@ -111,9 +110,7 @@ describe("chat turn factories with supplied ports, no infrastructure mocks", () 
       },
     });
     const turn = app.prepareChatTurn("c", "why?");
-    const answer = await app.generateChatTurn(turn, {
-      debugTraceEnabled: true,
-    });
+    const answer = await app.generateChatTurn(turn);
     expect(answer).toMatchObject({
       kind: "generated",
       text: "answer",
@@ -154,17 +151,13 @@ describe("chat turn factories with supplied ports, no infrastructure mocks", () 
           new Error("failure"),
         );
       if (stage === "save") {
-        const answer = await app.generateChatTurn(turn, {
-          debugTraceEnabled: false,
-        });
+        const answer = await app.generateChatTurn(turn);
         vi.mocked(ports.appendChatMessage).mockImplementationOnce(fail);
         await expect(app.completeChatTurn(turn, answer)).rejects.toThrow(
           "failure",
         );
       } else {
-        await expect(
-          app.generateChatTurn(turn, { debugTraceEnabled: false }),
-        ).rejects.toMatchObject({
+        await expect(app.generateChatTurn(turn)).rejects.toMatchObject({
           operation:
             stage === "select"
               ? "Select chat model"
@@ -320,10 +313,6 @@ function conversationFixture() {
       order.push("delete-atomic");
       return false;
     }),
-    isDebugTraceEnabled: () => {
-      order.push("debug");
-      return true;
-    },
   };
   return { ports, order, app: createConversationUseCases(ports) };
 }
@@ -358,7 +347,7 @@ describe("conversation use cases", () => {
     expect(ports.listConversations).not.toHaveBeenCalled();
     expect(ports.createConversation).not.toHaveBeenCalled();
   });
-  it("keeps missing-page early return, debug/page ordering and validation", () => {
+  it("keeps missing-page early return, paging and validation", () => {
     const { app, ports, order } = conversationFixture();
     vi.mocked(ports.getConversation).mockImplementationOnce(() => {
       order.push("get");
@@ -372,8 +361,11 @@ describe("conversation use cases", () => {
         cursor: "cursor",
         limit: 7,
       }),
-    ).toMatchObject({ debugTraceEnabled: true });
-    expect(order).toEqual(["get", "get", "debug", "page"]);
+    ).toEqual({
+      conversation,
+      page: { conversationId: "c", messages: [], nextCursor: null },
+    });
+    expect(order).toEqual(["get", "get", "page"]);
     expect(ports.listChatMessagePage).toHaveBeenCalledWith({
       conversationId: "c",
       cursor: "cursor",

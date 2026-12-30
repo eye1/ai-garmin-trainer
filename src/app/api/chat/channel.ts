@@ -64,7 +64,6 @@ export function startChannelTurn(
   channelId: string,
   turnId: string,
   prepare: () => PreparedChatTurn,
-  debugTraceEnabled: boolean,
 ): PreparedChatTurn | undefined {
   const channel = channels.get(channelId);
   if (!channel || channel.started.has(turnId)) return;
@@ -104,7 +103,6 @@ export function startChannelTurn(
   channel.turns.set(turnId, owned);
   deliverChatEvents(
     turn,
-    debugTraceEnabled,
     controller.signal,
     (event) => {
       if (channel.turns.get(turnId) !== owned) return;

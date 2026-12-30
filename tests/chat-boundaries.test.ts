@@ -7,7 +7,6 @@ import { buildLlmDebugTrace, debugProviderCall } from "@/lib/ai/debug-trace";
 const f = vi.hoisted(() => ({
   messages: [] as StoredChatMessage[],
   order: [] as string[],
-  debug: true,
   titleClaim: vi.fn(),
   titleGenerate: vi.fn(),
   titleFinish: vi.fn(),
@@ -49,10 +48,6 @@ vi.mock("@/lib/weekly/composition", () => ({
     read: f.weeklyRead,
     readKpis: f.weeklyKpis,
   },
-}));
-vi.mock("@/lib/env", async (original) => ({
-  ...(await original<typeof import("@/lib/env")>()),
-  isLlmDebugTraceEnabled: () => f.debug,
 }));
 vi.mock("@/lib/model-settings/composition", () => ({
   selectedTrainerModel: f.selected,
@@ -261,7 +256,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   f.messages = [];
   f.order = [];
-  f.debug = true;
   f.titleClaim.mockReturnValue(false);
   f.titleGenerate.mockResolvedValue(null);
   f.afterCallbacks = [];
@@ -357,7 +351,6 @@ describe("chat application production wiring", () => {
     const turn = prepareChatTurn("default", "hello");
     const progress = vi.fn();
     const answer = await generateChatTurn(turn, {
-      debugTraceEnabled: true,
       onStatus: progress,
     });
     expect(answer).toMatchObject({
@@ -371,7 +364,7 @@ describe("chat application production wiring", () => {
     expect(f.orchestrate).toHaveBeenCalledWith(
       expect.objectContaining({
         userRequest: "hello",
-        debug: { enabled: true, provider: "deepseek", model: "deepseek-chat" },
+        debug: { provider: "deepseek", model: "deepseek-chat" },
         system: expect.objectContaining({
           context: expect.stringContaining(
             "Imported data counts: 3 activities, 4 daily health records",
@@ -404,7 +397,7 @@ describe("chat application production wiring", () => {
       seedFailure();
       const previous = f.messages[0].grounding;
       const turn = prepareChatTurn("default", message);
-      const answer = await generateChatTurn(turn, { debugTraceEnabled: true });
+      const answer = await generateChatTurn(turn);
       expect(answer.kind).toBe("generated");
       expect(f.selected).toHaveBeenCalledOnce();
       expect(f.counts).toHaveBeenCalledOnce();
@@ -435,9 +428,7 @@ describe("chat application production wiring", () => {
       await import("@/lib/chat/composition");
     const turn = prepareChatTurn("default", "hello");
     f.orchestrate.mockRejectedValueOnce(new Error("generation failed"));
-    await expect(
-      generateChatTurn(turn, { debugTraceEnabled: false }),
-    ).rejects.toThrow("generation failed");
+    await expect(generateChatTurn(turn)).rejects.toThrow("generation failed");
     expect(f.messages).toHaveLength(1);
   });
 });
@@ -590,28 +581,6 @@ describe("chat delivery compatibility (real route/application wiring)", () => {
           assistant: { grounding: { ...result().grounding, debugTrace } },
           toolSteps: [],
         });
-      }
-    },
-  );
-
-  it.each([false, true])(
-    "hides serialized traces when disabled without changing tool evidence: stream=%s",
-    async (stream) => {
-      f.debug = false;
-      seedFailure();
-      const response = await post({ message: "why?", stream });
-      const payload = stream ? await events(response) : await response.json();
-      if (stream) {
-        expect(JSON.stringify(payload)).not.toContain("debugTrace");
-      } else {
-        expect(payload.assistant.grounding).not.toHaveProperty("debugTrace");
-        expect(
-          payload.messages.every(
-            (m: { grounding: ChatGrounding | null }) =>
-              !m.grounding?.debugTrace,
-          ),
-        ).toBe(true);
-        expect(payload.assistant.grounding).toEqual(result().grounding);
       }
     },
   );

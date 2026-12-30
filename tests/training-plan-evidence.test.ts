@@ -80,7 +80,6 @@ const run = (
     model: "mock",
     system,
     userRequest,
-    debug: { enabled: true },
   });
 
 beforeEach(() => {

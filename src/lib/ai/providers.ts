@@ -18,25 +18,13 @@ import {
 
 type AiProviderName =
   "deepseek" | "openai" | "ollama" | "openrouter" | "anthropic" | "chatgpt";
-type AiProviderSelectionMode = "default" | "fallback" | "explicit";
-
-export type AiProviderStatus = {
-  requested: AppEnv["AI_PROVIDER"];
+type AiProviderStatus = {
   selected: AiProviderName | null;
-  selectionMode: AiProviderSelectionMode | null;
-  modelName: string | null;
-  deepseekKeyConfigured: boolean;
-  openaiKeyConfigured: boolean;
-  openrouterKeyConfigured: boolean;
-  anthropicKeyConfigured: boolean;
-  ollamaBaseUrlLoopback: boolean | null;
-  failureClass: string | null;
   remediation?: string;
 };
 
 export type SelectedAiModel = {
   provider: AiProviderName;
-  selectionMode: AiProviderSelectionMode | null;
   modelName: string;
   model: unknown;
   assertCurrent?: () => void;
@@ -63,36 +51,15 @@ export function isLoopbackAiBaseUrl(rawUrl: string): boolean {
   }
 }
 
-function cloudProviderStatus(
-  env: AppEnv,
-): Omit<
-  AiProviderStatus,
-  "openrouterKeyConfigured" | "anthropicKeyConfigured"
-> {
+function cloudProviderStatus(env: AppEnv): AiProviderStatus {
   const deepseekKeyConfigured = hasConfiguredSecret(env.DEEPSEEK_API_KEY);
   const openaiKeyConfigured = hasConfiguredSecret(env.OPENAI_API_KEY);
 
   if (env.AI_PROVIDER === "deepseek") {
     return deepseekKeyConfigured
-      ? {
-          requested: env.AI_PROVIDER,
-          selected: "deepseek",
-          selectionMode: "explicit",
-          modelName: env.DEEPSEEK_MODEL,
-          deepseekKeyConfigured,
-          openaiKeyConfigured,
-          ollamaBaseUrlLoopback: null,
-          failureClass: null,
-        }
+      ? { selected: "deepseek" }
       : {
-          requested: env.AI_PROVIDER,
           selected: null,
-          selectionMode: null,
-          modelName: null,
-          deepseekKeyConfigured,
-          openaiKeyConfigured,
-          ollamaBaseUrlLoopback: null,
-          failureClass: "provider.missing_deepseek_key",
           remediation:
             "Set a valid DEEPSEEK_API_KEY or remove AI_PROVIDER=deepseek to allow automatic OpenAI fallback.",
         };
@@ -100,187 +67,73 @@ function cloudProviderStatus(
 
   if (env.AI_PROVIDER === "openai") {
     return openaiKeyConfigured
-      ? {
-          requested: env.AI_PROVIDER,
-          selected: "openai",
-          selectionMode: "explicit",
-          modelName: env.AI_MODEL,
-          deepseekKeyConfigured,
-          openaiKeyConfigured,
-          ollamaBaseUrlLoopback: null,
-          failureClass: null,
-        }
+      ? { selected: "openai" }
       : {
-          requested: env.AI_PROVIDER,
           selected: null,
-          selectionMode: null,
-          modelName: null,
-          deepseekKeyConfigured,
-          openaiKeyConfigured,
-          ollamaBaseUrlLoopback: null,
-          failureClass: "provider.missing_openai_key",
           remediation:
             "Set a valid OPENAI_API_KEY or remove AI_PROVIDER=openai to allow automatic DeepSeek-first selection.",
         };
   }
 
-  if (deepseekKeyConfigured) {
-    return {
-      requested: env.AI_PROVIDER,
-      selected: "deepseek",
-      selectionMode: "default",
-      modelName: env.DEEPSEEK_MODEL,
-      deepseekKeyConfigured,
-      openaiKeyConfigured,
-      ollamaBaseUrlLoopback: null,
-      failureClass: null,
-    };
-  }
-
-  if (openaiKeyConfigured) {
-    return {
-      requested: env.AI_PROVIDER,
-      selected: "openai",
-      selectionMode: "fallback",
-      modelName: env.AI_MODEL,
-      deepseekKeyConfigured,
-      openaiKeyConfigured,
-      ollamaBaseUrlLoopback: null,
-      failureClass: null,
-    };
-  }
+  if (deepseekKeyConfigured) return { selected: "deepseek" };
+  if (openaiKeyConfigured) return { selected: "openai" };
 
   return {
-    requested: env.AI_PROVIDER,
     selected: null,
-    selectionMode: null,
-    modelName: null,
-    deepseekKeyConfigured,
-    openaiKeyConfigured,
-    ollamaBaseUrlLoopback: null,
-    failureClass: "provider.no_configured_key",
     remediation:
       "Set a valid DEEPSEEK_API_KEY for the default provider or OPENAI_API_KEY for fallback; placeholder example values are ignored.",
   };
 }
 
-export function aiProviderStatus(
-  env: AppEnv = getOptionalEnv(),
-): AiProviderStatus {
-  const openrouterKeyConfigured = hasConfiguredSecret(env.OPENROUTER_API_KEY);
-  const anthropicKeyConfigured = hasConfiguredSecret(env.ANTHROPIC_API_KEY);
+function aiProviderStatus(env: AppEnv): AiProviderStatus {
   if (env.AI_PROVIDER === "chatgpt") {
     const connection = chatgptConnection(
       env.CHATGPT_CONNECTIONS,
       env.CHATGPT_REGISTRATION,
       env.CHATGPT_MODEL ?? "",
     );
-    return {
-      requested: "chatgpt",
-      selected: connection ? "chatgpt" : null,
-      selectionMode: connection ? "explicit" : null,
-      modelName: connection ? (env.CHATGPT_MODEL ?? null) : null,
-      deepseekKeyConfigured: hasConfiguredSecret(env.DEEPSEEK_API_KEY),
-      openaiKeyConfigured: hasConfiguredSecret(env.OPENAI_API_KEY),
-      openrouterKeyConfigured,
-      anthropicKeyConfigured,
-      ollamaBaseUrlLoopback: null,
-      failureClass: connection ? null : "provider.chatgpt_unavailable",
-      ...(!connection
-        ? {
-            remediation:
-              "Reconnect the selected ChatGPT registration, enable plan permission and refresh models in native Settings. No API-key fallback.",
-          }
-        : {}),
-    };
+    return connection
+      ? { selected: "chatgpt" }
+      : {
+          selected: null,
+          remediation:
+            "Reconnect the selected ChatGPT registration, enable plan permission and refresh models in native Settings. No API-key fallback.",
+        };
   }
   if (env.AI_PROVIDER === "openrouter") {
-    return {
-      requested: "openrouter",
-      selected: openrouterKeyConfigured ? "openrouter" : null,
-      selectionMode: openrouterKeyConfigured ? "explicit" : null,
-      modelName: openrouterKeyConfigured ? env.OPENROUTER_MODEL : null,
-      deepseekKeyConfigured: hasConfiguredSecret(env.DEEPSEEK_API_KEY),
-      openaiKeyConfigured: hasConfiguredSecret(env.OPENAI_API_KEY),
-      openrouterKeyConfigured,
-      anthropicKeyConfigured,
-      ollamaBaseUrlLoopback: null,
-      failureClass: openrouterKeyConfigured
-        ? null
-        : "provider.missing_openrouter_key",
-      ...(!openrouterKeyConfigured
-        ? {
-            remediation:
-              "Set a valid OPENROUTER_API_KEY for explicit OpenRouter chat; placeholder keys are ignored. No other provider will be substituted.",
-          }
-        : {}),
-    };
+    return hasConfiguredSecret(env.OPENROUTER_API_KEY)
+      ? { selected: "openrouter" }
+      : {
+          selected: null,
+          remediation:
+            "Set a valid OPENROUTER_API_KEY for explicit OpenRouter chat; placeholder keys are ignored. No other provider will be substituted.",
+        };
   }
   if (env.AI_PROVIDER === "anthropic") {
-    return {
-      requested: "anthropic",
-      selected: anthropicKeyConfigured ? "anthropic" : null,
-      selectionMode: anthropicKeyConfigured ? "explicit" : null,
-      modelName: anthropicKeyConfigured ? (env.ANTHROPIC_MODEL ?? null) : null,
-      deepseekKeyConfigured: hasConfiguredSecret(env.DEEPSEEK_API_KEY),
-      openaiKeyConfigured: hasConfiguredSecret(env.OPENAI_API_KEY),
-      openrouterKeyConfigured,
-      anthropicKeyConfigured,
-      ollamaBaseUrlLoopback: null,
-      failureClass: anthropicKeyConfigured
-        ? null
-        : "provider.missing_anthropic_key",
-      ...(!anthropicKeyConfigured
-        ? {
-            remediation:
-              "Set a valid ANTHROPIC_API_KEY (Claude Console key) for explicit Anthropic chat; placeholder keys are ignored. No other provider will be substituted.",
-          }
-        : {}),
-    };
+    return hasConfiguredSecret(env.ANTHROPIC_API_KEY)
+      ? { selected: "anthropic" }
+      : {
+          selected: null,
+          remediation:
+            "Set a valid ANTHROPIC_API_KEY (Claude Console key) for explicit Anthropic chat; placeholder keys are ignored. No other provider will be substituted.",
+        };
   }
   if (env.AI_PROVIDER === "ollama") {
-    const deepseekKeyConfigured = hasConfiguredSecret(env.DEEPSEEK_API_KEY);
-    const openaiKeyConfigured = hasConfiguredSecret(env.OPENAI_API_KEY);
-    const ollamaBaseUrlLoopback = isLoopbackAiBaseUrl(env.OLLAMA_BASE_URL);
-    return ollamaBaseUrlLoopback
-      ? {
-          requested: env.AI_PROVIDER,
-          selected: "ollama",
-          selectionMode: "explicit",
-          modelName: env.OLLAMA_MODEL,
-          openrouterKeyConfigured,
-          anthropicKeyConfigured,
-          deepseekKeyConfigured,
-          openaiKeyConfigured,
-          ollamaBaseUrlLoopback,
-          failureClass: null,
-        }
+    return isLoopbackAiBaseUrl(env.OLLAMA_BASE_URL)
+      ? { selected: "ollama" }
       : {
-          requested: env.AI_PROVIDER,
           selected: null,
-          selectionMode: null,
-          modelName: null,
-          deepseekKeyConfigured,
-          openaiKeyConfigured,
-          ollamaBaseUrlLoopback,
-          openrouterKeyConfigured,
-          anthropicKeyConfigured,
-          failureClass: "provider.ollama_non_loopback",
           remediation:
             "Set OLLAMA_BASE_URL to a loopback OpenAI-compatible endpoint such as http://127.0.0.1:11434/v1; LAN and public Ollama endpoints are unsupported.",
         };
   }
 
-  return {
-    ...cloudProviderStatus(env),
-    openrouterKeyConfigured,
-    anthropicKeyConfigured,
-  };
+  return cloudProviderStatus(env);
 }
 
 function selectedCloudModel(
   env: AppEnv,
-  status: Pick<AiProviderStatus, "selected" | "selectionMode" | "remediation">,
+  status: AiProviderStatus,
   assertCurrent?: () => void,
   transport?: typeof fetch,
 ): SelectedAiModel {
@@ -296,7 +149,6 @@ function selectedCloudModel(
     });
     return {
       provider: "deepseek",
-      selectionMode: status.selectionMode,
       modelName: env.DEEPSEEK_MODEL,
       model: deepseek(env.DEEPSEEK_MODEL),
     };
@@ -316,7 +168,6 @@ function selectedCloudModel(
     });
     return {
       provider: "openai",
-      selectionMode: status.selectionMode,
       modelName: env.AI_MODEL,
       model: openai(env.AI_MODEL),
       ...(conversation
@@ -331,7 +182,7 @@ function selectedCloudModel(
     };
   }
 
-  throw new Error("Memory extraction requires a DeepSeek or OpenAI provider.");
+  throw new Error("Expected a DeepSeek or OpenAI provider.");
 }
 
 export function selectedModel(
@@ -374,7 +225,6 @@ export function selectedModel(
     return {
       provider: "chatgpt",
       assertCurrent: current,
-      selectionMode: "explicit",
       modelName: env.CHATGPT_MODEL,
       model: chatgptModel(
         {
@@ -397,7 +247,6 @@ export function selectedModel(
     });
     return {
       provider: "openrouter",
-      selectionMode: status.selectionMode,
       modelName: env.OPENROUTER_MODEL,
       model: openrouter.chat(env.OPENROUTER_MODEL),
     };
@@ -414,7 +263,6 @@ export function selectedModel(
     });
     return {
       provider: "anthropic",
-      selectionMode: status.selectionMode,
       modelName,
       model: anthropic(modelName),
     };
@@ -429,7 +277,6 @@ export function selectedModel(
     });
     return {
       provider: "ollama",
-      selectionMode: status.selectionMode,
       modelName: env.OLLAMA_MODEL,
       model: ollama.chat(env.OLLAMA_MODEL),
     };
