@@ -35,10 +35,10 @@ class TitleMemorySmokeTests(unittest.TestCase):
     def test_fixed_failure_budget_then_success(self):
         self.assertEqual([smoke.provider_reply('title', n)[0] for n in range(3)], [503, 503, 200])
         self.assertEqual(
-            [smoke.provider_reply('summary', n)[0] for n in range(5)], [503] * 4 + [200]
+            [smoke.provider_reply('summary', n)[0] for n in range(6)], [503] * 5 + [200]
         )
         self.assertEqual(
-            json.loads(smoke.provider_reply('summary', 4)[1]['content']),
+            json.loads(smoke.provider_reply('summary', 5)[1]['content']),
             {'summary': smoke.SUMMARY, 'exclude': []},
         )
 
@@ -99,14 +99,13 @@ class TitleMemorySmokeTests(unittest.TestCase):
         return [
             self.record('title', 1, 'retry_scheduled'),
             self.record('title', 2, 'excerpt_kept'),
-            *[self.record('summary', n, 'retry_scheduled') for n in (1, 2, 3)],
-            self.record('summary', 4, 'parked'),
+            *[self.record('summary', n, 'retry_scheduled') for n in (1, 2, 3, 4, 5)],
         ]
 
     def test_failure_records_require_exact_private_allowlisted_lines(self):
         self.assertEqual(
             smoke.failure_records(self.write(self.expected()))['records'][-1],
-            ('summary', 4, 'parked'),
+            ('summary', 5, 'retry_scheduled'),
         )
         with self.assertRaisesRegex(ValueError, 'owner-private'):
             smoke.failure_records(self.write(self.expected(), 0o644))
@@ -123,7 +122,11 @@ class TitleMemorySmokeTests(unittest.TestCase):
         interleaved = self.expected()
         interleaved.insert(2, interleaved.pop(1))
         interleaved.insert(1, interleaved.pop(2))
-        self.assertEqual(len(smoke.failure_records(self.write(interleaved))['records']), 6)
+        self.assertEqual(len(smoke.failure_records(self.write(interleaved))['records']), 7)
+        parked = self.expected()
+        parked[-1]['outcome'] = 'parked'
+        with self.assertRaisesRegex(ValueError, 'do not match'):
+            smoke.failure_records(self.write(parked))
         swapped = self.expected()
         swapped[2], swapped[3] = swapped[3], swapped[2]
         with self.assertRaisesRegex(ValueError, 'do not match'):
