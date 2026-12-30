@@ -688,6 +688,28 @@ def build_ordinary(repo, platform_id=None):
         print('Full ordinary build complete; stable v2 identity and complete inventory stamped.')
 
 
+def check_node_version(repo):
+    required = json.loads(platform_target.INPUTS.read_text(encoding='utf-8'))['nodeVersion']
+    major = required.split('.')[0]
+    try:
+        output = subprocess.check_output(
+            ['node', '--version'], cwd=repo, timeout=10, stderr=subprocess.STDOUT
+        ).decode(errors='replace')
+        found = output.strip()
+    except (OSError, subprocess.SubprocessError):
+        found = 'unavailable'
+    if not found.startswith(f'v{major}.') or '-' in found:
+        raise SystemExit(
+            f'desktop:build requires Node {major}.x (use v{required}); found {found}.\n'
+            'Install the recommended version if needed and select it in this build shell.\n'
+            'With nvm, run:\n'
+            f'  nvm install {required}\n'
+            f'  nvm use {required}\n'
+            '  npm ci\n'
+            '  npm run desktop:build'
+        )
+
+
 def check_rust_version(repo):
     with (repo / 'rust-toolchain.toml').open('rb') as pin:
         required = tomllib.load(pin)['toolchain']['channel']
@@ -714,6 +736,7 @@ if __name__ == '__main__':
     from release_metadata import check
 
     root = Path(__file__).resolve().parents[2]
+    check_node_version(root)
     check_rust_version(root)
     check(root)
     from release_timing import recording
