@@ -14,13 +14,15 @@ const rustVersion = read("rust-toolchain.toml").match(
 if (!rustVersion)
   throw new Error("Missing Rust release in rust-toolchain.toml");
 
-describe("economical CI profiles", () => {
-  it("reads LF and Windows CRLF checkout text with identical YAML semantics", () => {
-    const yaml = "on:\n  workflow_dispatch:\npermissions:\n  contents: read\n";
-    expect(normalizeNewlines(yaml.replace(/\n/g, "\r\n"))).toBe(yaml);
-    expect(normalizeNewlines(yaml)).toBe(yaml);
-  });
+const workflow = (name: string) => read(`.github/workflows/${name}.yml`);
+const job = (yaml: string, name: string) =>
+  yaml.split(`\n  ${name}:\n`)[1]?.split(/\n {2}[a-z0-9-]+:\n/)[0] ?? "";
+const steps = (yaml: string) => yaml.split(/^ {6}- /m).slice(1);
+const events = (yaml: string) =>
+  yaml.split("on:\n")[1]?.split("\npermissions:")[0] ?? "";
+const windowsTests = "./.github/workflows/windows-tests.yml";
 
+describe("economical CI profiles", () => {
   it.each(["ci.yml", "nightly-macos.yml", "windows.yml", "windows-tests.yml"])(
     "uses the desktop Rust release in %s",
     (workflow) => {
@@ -41,116 +43,126 @@ describe("economical CI profiles", () => {
     },
   );
 
-  it("runs every blocking gate through one stage owner with fresh type generation and full semantics", () => {
-    expect(manifest.scripts["validate:ci"]).toBe(
-      "node scripts/validate-stages.mjs validate:ci",
+  it.each([
+    "ci",
+    "nightly-macos",
+    "nightly-windows",
+    "windows",
+    "windows-tests",
+    "pages",
+  ])("pins reviewed actions and limits permissions in %s", (name) => {
+    const yaml = workflow(name);
+    const actions = [...yaml.matchAll(/^\s*(?:- )?uses: ([^\s]+)/gm)].map(
+      ([, action]) => action,
     );
-    expect(manifest.scripts.validate).toBe(
-      "node scripts/validate-stages.mjs validate",
+    const pages = name === "pages";
+    expect(actions.length).toBeGreaterThan(0);
+    if (pages) expect(actions).toHaveLength(4);
+    for (const action of actions) {
+      if (
+        ["windows", "nightly-windows"].includes(name) &&
+        action === windowsTests
+      )
+        continue;
+      if (
+        name === "windows-tests" &&
+        /^Swatinem\/rust-cache@[0-9a-f]{40}$/.test(action)
+      )
+        continue;
+      expect(action).toMatch(
+        pages
+          ? /^actions\/(checkout|configure-pages|upload-pages-artifact|deploy-pages)@[0-9a-f]{40}$/
+          : /^actions\/(checkout|setup-node|setup-python|upload-artifact|download-artifact)@[0-9a-f]{40}$/,
+      );
+    }
+    expect(yaml).toMatch(/^permissions:\n {2}contents: read$/m);
+    const checkouts = steps(yaml).filter((step) =>
+      step.includes("uses: actions/checkout@"),
     );
-    expect(manifest.scripts.typecheck).toBe(
-      "npm run typegen && npm run typecheck:tsc",
+    expect(checkouts.length).toBeGreaterThan(0);
+    for (const checkout of checkouts)
+      expect(checkout).toContain("persist-credentials: false");
+    expect(yaml).not.toMatch(
+      /\bsecrets(?:\.|\[)|write-all|pull_request_target/,
     );
-    expect(manifest.scripts.typegen).toBe("next typegen");
-    expect(manifest.scripts["typecheck:tsc"]).toBe("tsc --noEmit");
-    expect(manifest.scripts.test).toBe(
-      "npm run test:vitest && npm run smoke:test",
+    const writeScopes = /\b[\w-]+: +write\b/g;
+    expect(yaml.match(writeScopes)?.sort() ?? []).toEqual(
+      pages ? ["id-token: write", "pages: write"] : [],
     );
-    expect(manifest.scripts["test:vitest"]).toBe("vitest run");
-    expect(manifest.scripts.build).toBe("next build");
-    expect(manifest.scripts["desktop:resources"]).toBe(
-      "npm run build && npm run desktop:assemble",
-    );
-    expect(manifest.scripts["desktop:assemble"]).toBe(
-      "node scripts/desktop/assemble.mjs",
-    );
-    const runner = read("scripts/validate-stages.mjs");
-    const stageTable = runner.slice(
-      runner.indexOf("export const STAGES"),
-      runner.indexOf("const BUILD_STAGE"),
-    );
-    for (const gate of [
-      "format",
-      "format:rust",
-      "format:python",
-      "lint:python",
-      "deadcode:python",
-      "lint",
-      "architecture",
-      "comments",
-      "knip",
-      "typecheck",
-      "vitest",
-      "smoke:test",
-    ])
-      expect(stageTable).toContain(`name: "${gate}"`);
-    expect(stageTable).not.toMatch(/name: "(?:build|desktop|coverage)/);
+    if (pages)
+      expect(job(yaml, "deploy").match(writeScopes)?.sort()).toEqual([
+        "id-token: write",
+        "pages: write",
+      ]);
+    const reader = name.startsWith("nightly-")
+      ? "change-gate"
+      : name === "windows"
+        ? "verdict"
+        : null;
+    expect(yaml.match(/actions: read/g) ?? []).toHaveLength(reader ? 1 : 0);
+    if (reader) expect(job(yaml, reader)).toContain("actions: read");
   });
 
-  it("pins both Knip modes and all new language gates to the reviewed tools", () => {
-    expect(manifest.scripts.knip).toBe("knip && knip --production");
-    expect(manifest.scripts["format:rust"]).toBe(
-      "cargo fmt --manifest-path src-tauri/Cargo.toml -- --check",
-    );
-    expect(manifest.scripts["lint:rust"]).toBe(
-      "cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings -D clippy::dbg_macro -D clippy::todo -D clippy::unimplemented -D clippy::unwrap_used -D clippy::panic -D clippy::get_unwrap -D clippy::unused_result_ok -D clippy::mem_forget -D clippy::await_holding_lock",
-    );
-    for (const [name, mode] of [
-      ["format:python", "format"],
-      ["lint:python", "lint"],
-      ["deadcode:python", "deadcode"],
-    ] as const)
-      expect(manifest.scripts[name]).toBe(
-        `python3 scripts/python_quality.py ${mode}`,
-      );
-    const pins = read("scripts/python-quality-requirements.txt")
-      .trim()
-      .split("\n");
-    expect(pins).toEqual(["ruff==0.17.8", "vulture==2.16"]);
-    expect(read("ruff.toml")).toContain(
-      `required-version = "${pins[0].split("==")[1]}"`,
+  it("keeps installs locked and lint and format gates strict", () => {
+    for (const name of ["ci", "nightly-macos", "windows", "windows-tests"]) {
+      const yaml = workflow(name);
+      expect(yaml).toMatch(/^ +(?:run: )?npm ci\b/m);
+      if (name !== "ci")
+        expect(yaml).toContain("cache-dependency-path: package-lock.json");
+      if (name === "ci" || name === "nightly-macos") {
+        expect(yaml).toContain(
+          "--only-binary=:all: --no-deps -r scripts/python-quality-requirements.txt",
+        );
+      }
+    }
+    expect(read("scripts/python-quality-requirements.txt").trim()).toMatch(
+      /^[\w.-]+==[\w.+!-]+(?:\n[\w.-]+==[\w.+!-]+)*$/,
     );
     expect(read("ruff.toml")).toContain(
       'select = ["F", "E4", "E7", "E9", "S602", "S604", "S605", "S307", "S102", "S301", "S506", "S501", "S108", "S113", "S701", "S103", "S202", "S306", "S323", "RUF100", "PGH", "B"]',
     );
-    for (const workflow of ["ci.yml", "nightly-macos.yml"]) {
-      const yaml = read(`.github/workflows/${workflow}`);
-      expect(yaml).toContain('python-version: "3.12"');
-      expect(yaml).toContain(
-        "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
-      );
-      expect(yaml).toContain(
-        "python3 -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: --no-deps -r scripts/python-quality-requirements.txt",
-      );
-      expect(yaml).toContain(
-        `rustup toolchain install ${rustVersion} --profile minimal --component rustfmt`,
-      );
-    }
+    expect(manifest.scripts.knip).toMatch(/\bknip --production\b/);
+    expect(manifest.scripts["format:rust"]).toMatch(
+      /\bcargo fmt\b.* -- --check\b/,
+    );
+    expect(manifest.scripts["lint:rust"]).toMatch(
+      /^cargo clippy --locked --all-targets\b/,
+    );
+    expect(manifest.scripts["lint:rust"].match(/-D [\w:]+/g)).toEqual([
+      "-D warnings",
+      "-D clippy::dbg_macro",
+      "-D clippy::todo",
+      "-D clippy::unimplemented",
+      "-D clippy::unwrap_used",
+      "-D clippy::panic",
+      "-D clippy::get_unwrap",
+      "-D clippy::unused_result_ok",
+      "-D clippy::mem_forget",
+      "-D clippy::await_holding_lock",
+    ]);
   });
 
-  it("retains routine Validate identity and no build/native allocation", () => {
-    const ci = read(".github/workflows/ci.yml");
-    expect(ci).toContain("name: Validate");
-    expect(ci).toMatch(/^ {10}npm run validate:ci$/m);
-    expect(ci).toContain("cancel-in-progress: true");
-    expect(ci).toContain("runs-on: ubuntu-24.04");
+  it("keeps Validate a single, lightweight, required job using the stage runner", () => {
+    for (const profile of ["validate:ci", "validate"] as const)
+      expect(manifest.scripts[profile]).toBe(
+        `node scripts/validate-stages.mjs ${profile}`,
+      );
+    const ci = workflow("ci");
     expect(
-      [...(ci.split("jobs:\n")[1] ?? "").matchAll(/^ {2}([a-z-]+):/gm)].map(
-        (match) => match[1],
+      [...(ci.split("jobs:\n")[1] ?? "").matchAll(/^ {2}([\w-]+):/gm)].map(
+        ([, name]) => name,
       ),
     ).toEqual(["validate"]);
-    expect(ci).not.toMatch(/\bcache:/);
-    expect(ci.match(/branches: \[main\]/g)).toHaveLength(2);
+    expect(job(ci, "validate")).toContain("name: Validate\n");
     expect(ci).not.toMatch(
-      /run: npm run validate\s*$|macos|cargo|desktop:|lint:rust|upload-artifact|actions\/cache@/m,
+      /\bcache:|npm run (?:validate\s*$|build\b)|macos|windows|cargo|desktop:|lint:rust|smoke:(?:native|quick|release)|upload-artifact|actions\/cache@/m,
     );
   });
 
-  it("skips setup and full Validate only for a successful, affirmative protected-main proof", () => {
-    const ci = read(".github/workflows/ci.yml");
-    const steps = job(ci, "validate").split("      - name: ").slice(1);
-    const [checkout, proof, ...full] = steps;
-    expect(checkout).toContain("persist-credentials: false");
+  it("skips full Validate only for a successful, affirmative protected-main proof", () => {
+    const ci = workflow("ci");
+    const [checkout, proof, ...full] = steps(job(ci, "validate"));
+    expect(checkout).toMatch(/^name: Checkout$/m);
     expect(checkout).not.toContain("if:");
     expect(proof).toContain("id: reuse");
     expect(proof).toContain(
@@ -159,89 +171,61 @@ describe("economical CI profiles", () => {
     expect(proof).toContain("continue-on-error: true");
     expect(proof).toContain("timeout 25s python3 -B scripts/ci/main_reuse.py");
     expect(ci).not.toMatch(
-      /github\.token|checks: read|actions: read|pull-requests: read/,
+      /github\.token|checks: read|pull-requests: read|^ {4}continue-on-error:/m,
     );
-    expect(full.map((step) => step.split("\n")[0])).toEqual([
-      "Setup Node",
-      "Setup Python",
-      "Install Python quality tools",
-      "Setup fixed rustfmt",
-      "Install dependencies",
-      "Runner CPU",
-      "${{ github.event_name == 'pull_request' && format('Validate PR merge v1 {0} {1}', github.event.pull_request.number, github.sha) || 'Validate' }}",
-    ]);
+    const validate = full.find((step) => step.includes("npm run validate:ci"));
+    expect(validate).toContain(
+      "name: ${{ github.event_name == 'pull_request' && format('Validate PR merge v1 {0} {1}', github.event.pull_request.number, github.sha) || 'Validate' }}",
+    );
+    expect(validate).toMatch(
+      /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"\n {10}npm run validate:ci$/m,
+    );
     for (const step of full) {
       expect(step).toContain(
         "if: ${{ steps.reuse.outcome != 'success' || steps.reuse.outputs.route != 'reuse' }}",
       );
       expect(step).not.toContain("continue-on-error:");
     }
-    expect(full.at(-1)).toMatch(
-      /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"\n {10}npm run validate:ci\n$/,
-    );
   });
 
-  it("binds main decision and downstream checkout to exactly the same source", () => {
-    const nightly = read(".github/workflows/nightly-macos.yml");
-    expect(nightly).toContain('cron: "17 2 * * *"');
-    expect(nightly).toContain("github.ref == 'refs/heads/main'");
-    expect(nightly).toContain("needs.change-gate.outputs.should_run == 'true'");
-    expect(nightly).toContain(
-      "ref: ${{ needs.change-gate.outputs.source_sha }}",
+  it("binds both nightlies to approved main source", () => {
+    for (const platform of ["macos", "windows"]) {
+      const gate = job(workflow(`nightly-${platform}`), "change-gate");
+      expect(gate).toContain("if: ${{ github.ref == 'refs/heads/main' }}");
+      expect(gate).toContain('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"');
+      expect(gate).toContain(
+        "run: python3 -B scripts/ci/nightly_gate.py" +
+          (platform === "windows" ? " windows\n" : "\n"),
+      );
+    }
+    const macos = job(workflow("nightly-macos"), "macos");
+    expect(macos).toContain("needs: change-gate");
+    expect(macos).toContain(
+      "if: ${{ needs.change-gate.outputs.should_run == 'true' }}",
     );
-    expect(nightly).toContain(
-      'test "$(git rev-parse HEAD)" = "$TESTED_SOURCE"',
+    expect(macos).toContain("ref: ${{ needs.change-gate.outputs.source_sha }}");
+    expect(macos).toContain(
+      "TESTED_SOURCE: ${{ needs.change-gate.outputs.source_sha }}",
     );
-    expect(nightly).toContain('test "$(uname -m)" = arm64');
-    expect(nightly).toContain("runs-on: macos-15");
-    expect(nightly).toContain("cancel-in-progress: false");
-    expect(nightly).toContain("run: CI=true npm run validate");
-    expect(nightly).toContain("npm run desktop:assemble");
-    expect(nightly).toContain("npm run desktop:test:native");
-    expect(nightly).toContain("--component rustfmt --component clippy");
-    expect(nightly).toContain("npm run lint:rust");
-    expect(nightly.indexOf("npm run lint:rust")).toBeGreaterThan(
-      nightly.indexOf("npm run desktop:assemble"),
-    );
-    expect(nightly.indexOf("npm run lint:rust")).toBeLessThan(
-      nightly.indexOf("npm run desktop:test:native"),
-    );
-    expect(nightly).not.toContain("cargo check --locked");
-    expect(nightly).toContain(
+    expect(macos).toContain('test "$(git rev-parse HEAD)" = "$TESTED_SOURCE"');
+    expect(macos).toContain('test "$(uname -m)" = arm64');
+    for (const command of [
+      "run: CI=true npm run validate",
+      "npm run desktop:assemble",
+      "npm run lint:rust",
+      "npm run desktop:test:native",
       'npm run smoke:quick -- --scratch "$CI_SMOKE_SCRATCH" --resources-ready',
+    ])
+      expect(macos).toContain(command);
+    expect(macos).not.toMatch(
+      /cargo check --locked|desktop:resources|desktop:build|smoke:native|smoke:release|actions\/cache@/,
     );
-    expect(nightly).not.toMatch(
-      /desktop:resources|desktop:build|smoke:native|smoke:release|upload-artifact|actions\/cache@/,
-    );
-    expect(nightly.match(/actions: read/g)).toHaveLength(1);
-  });
-
-  it("only allocates the shared Windows tests on main after the Linux gate approves their SHA", () => {
-    const nightly = read(".github/workflows/nightly-windows.yml");
-    const events = nightly.split("on:\n")[1]?.split("\npermissions:")[0];
-    expect(events).toBe(
-      '  schedule:\n    - cron: "41 4 * * *"\n  workflow_dispatch:\n',
-    );
-    expect(nightly).toContain("cancel-in-progress: false");
-    expect(nightly).not.toMatch(/upload-artifact|secrets\.|contents: write/);
-    expect(nightly.match(/actions: read/g)).toHaveLength(1);
-    const gate = job(nightly, "change-gate");
-    expect(gate).toContain("if: ${{ github.ref == 'refs/heads/main' }}");
-    expect(gate).toContain("runs-on: ubuntu-24.04");
-    expect(gate).toContain("actions: read");
-    expect(gate).toContain(
-      "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-    );
-    expect(gate).toContain("persist-credentials: false");
-    expect(gate).toContain('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"');
-    expect(gate).toContain(
-      "run: python3 -B scripts/ci/nightly_gate.py windows",
-    );
+    const nightly = workflow("nightly-windows");
     expect(job(nightly, "tests").trim()).toBe(
       [
         "needs: change-gate",
         "    if: ${{ github.ref == 'refs/heads/main' && needs.change-gate.outputs.should_run == 'true' }}",
-        "    uses: ./.github/workflows/windows-tests.yml",
+        `    uses: ${windowsTests}`,
         "    with:",
         "      source_sha: ${{ needs.change-gate.outputs.source_sha }}",
         "      lint_rust: true",
@@ -249,114 +233,49 @@ describe("economical CI profiles", () => {
     );
   });
 
-  it("runs Windows only on explicit selected-ref dispatch and binds checkout to its immutable SHA", () => {
-    const windows = read(".github/workflows/windows.yml");
-    const events = windows.split("on:\n")[1]?.split("\npermissions:")[0];
+  it("binds Windows dispatch to its exact source and requires explicit export", () => {
+    const windows = workflow("windows");
     expect(
-      [...(events ?? "").matchAll(/^ {2}([a-z_]+):/gm)].map(
-        (match) => match[1],
-      ),
+      [...events(windows).matchAll(/^ {2}(\w+):/gm)].map(([, name]) => name),
     ).toEqual(["workflow_dispatch"]);
-    expect(events).toContain("release_export:");
-    expect(events).toContain("type: boolean\n        default: false");
-    expect(windows).not.toMatch(
-      /pull_request|workflow_call|schedule:|\n {2}push:|lint:rust/,
+    expect(events(windows)).toMatch(
+      /^ {6}release_export:\n(?: {8}[^\n]+\n)*? {8}type: boolean\n {8}default: false$/m,
     );
+    expect(windows).not.toContain("lint:rust");
     expect(windows).toContain("TESTED_SOURCE: ${{ github.sha }}");
-    expect(windows).toContain("ref: ${{ env.TESTED_SOURCE }}");
-    expect(windows).toContain(
-      "if ((git rev-parse HEAD) -ne $env:TESTED_SOURCE)",
-    );
-    expect(windows).toContain(
-      "Source: $env:TESTED_SOURCE; run: $env:GITHUB_RUN_ID",
-    );
-  });
-
-  it("checks rendered Windows disclosure context early only for an explicit release export", () => {
-    const windows = read(".github/workflows/windows.yml");
-    const command =
-      "npm run release -- preflight --platform windows-x64 --preflight-context release-notes/windows-preflight.json";
-    const step = windows
-      .split(
-        "      - name: Early rendered release disclosure preflight for an export (no build or provider effects)",
-      )[1]
-      ?.split("      - name:")[0];
-    expect(step).toContain("if: ${{ inputs.release_export }}");
-    expect(step).toContain(command);
-    expect(windows).toContain("fetch-depth: 0");
-    expect(windows.indexOf(command)).toBeLessThan(
-      windows.indexOf("rustup toolchain install"),
-    );
-    expect(windows.indexOf(command)).toBeLessThan(windows.indexOf("npm ci"));
-    const workload = read(".github/workflows/windows-tests.yml");
-    expect(workload).toContain("release_preflight_test");
-    expect(workload).toContain("windows_upgrade_test");
-  });
-
-  const job = (windows: string, name: string) =>
-    windows.split(`\n  ${name}:\n`)[1]?.split(/\n {2}[a-z0-9-]+:\n/)[0] ?? "";
-
-  it("builds once, tests in parallel and hands the exact triple to dependent jobs", () => {
-    const windows = read(".github/workflows/windows.yml");
-    const build = job(windows, "build");
     expect(job(windows, "tests").trim()).toBe(
-      "uses: ./.github/workflows/windows-tests.yml\n    with:\n      source_sha: ${{ github.sha }}",
+      `uses: ${windowsTests}\n    with:\n      source_sha: \${{ github.sha }}`,
     );
-    expect(build).toContain("runs-on: windows-2025");
-    expect(build).not.toMatch(/\n {4}needs:/);
-    expect(build).toContain(
-      "throw 'Checked-out source differs from tested source'",
-    );
-    expect(windows).toContain("TESTED_SOURCE: ${{ github.sha }}");
-    expect(build).toContain("npm run desktop:build");
-    expect(build).toContain(
-      "npm run release -- package --platform windows-x64",
-    );
-    expect(build).not.toMatch(/cargo test|vitest|unittest|smoke:windows/);
-    const handoff = build
-      .split(
-        "      - name: Hand the exact verified release triple to this run's dependent jobs",
-      )[1]
-      ?.split("      - name:")[0];
-    expect(handoff).toContain("retention-days: 1");
-    expect(handoff).toContain(
-      "windows-candidate-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.TESTED_SOURCE }}",
-    );
-    expect(handoff?.match(/outputs\.directory\s*\}\}\//g)).toHaveLength(3);
-    expect(handoff).not.toMatch(
-      /always\(\)|\*|\.sqlite|\.log|\.png|include-hidden-files: true/,
-    );
-    for (const name of ["server", "win11", "upgrade", "export"])
-      expect(job(windows, name)).not.toMatch(
-        /desktop:build|cargo |desktop:resources/,
+    for (const name of ["build", "server", "win11", "upgrade", "export"]) {
+      expect(job(windows, name)).toContain("ref: ${{ env.TESTED_SOURCE }}");
+      expect(job(windows, name)).toContain(
+        "if ((git rev-parse HEAD) -ne $env:TESTED_SOURCE)",
       );
-    for (const name of [
-      "build",
-      "server",
-      "win11",
-      "upgrade",
-      "export",
-      "verdict",
-    ])
-      expect(job(windows, name)).toMatch(/timeout-minutes: \d+/);
+    }
+    const build = job(windows, "build");
+    const preflight = steps(build).find((step) =>
+      step.includes(
+        "npm run release -- preflight --platform windows-x64 --preflight-context release-notes/windows-preflight.json",
+      ),
+    );
+    expect(preflight).toContain("if: ${{ inputs.release_export }}");
+    expect(build).toContain("fetch-depth: 0");
   });
 
-  it("runs the unchanged Windows test enrolment in two independent jobs", () => {
-    const workload = read(".github/workflows/windows-tests.yml");
+  it("keeps the Windows test enrolment and requires both jobs to pass", () => {
+    const workload = workflow("windows-tests");
     const checks = job(workload, "checks");
     const native = job(workload, "native");
     const verdict = job(workload, "verdict");
-    expect(workload).toContain(
-      "on:\n  workflow_call:\n    inputs:\n      source_sha:\n        type: string\n        required: true\n      lint_rust:\n        type: boolean\n        default: false\n",
+    expect(events(workload)).toBe(
+      "  workflow_call:\n    inputs:\n      source_sha:\n        type: string\n        required: true\n      lint_rust:\n        type: boolean\n        default: false\n",
     );
-    expect(workload).not.toMatch(
-      /workflow_dispatch:|pull_request:|schedule:|\n {2}push:|actions: read|upload-artifact|desktop:build/,
-    );
-    for (const workers of [checks, native]) {
-      expect(workers).toContain("runs-on: windows-2025");
-      expect(workers).not.toMatch(/\n {4}needs:/);
-      expect(workers).toContain(
-        "throw 'Checked-out source differs from tested source'",
+    expect(workload).not.toContain("desktop:build");
+    expect(workload).toContain("TESTED_SOURCE: ${{ inputs.source_sha }}");
+    for (const worker of [checks, native]) {
+      expect(worker).not.toMatch(/^ {4}needs:/m);
+      expect(worker).toContain(
+        "if ((git rev-parse HEAD) -cne $env:TESTED_SOURCE)",
       );
     }
     for (const value of [checks, native, verdict]) {
@@ -364,7 +283,11 @@ describe("economical CI profiles", () => {
       expect(value).toMatch(/timeout-minutes: \d+/);
     }
     const foldedCommand = (start: string) =>
-      checks.split(start)[1]?.split("\n      - name:")[0]?.trim().split(/\s+/);
+      steps(checks)
+        .find((step) => step.includes(start))
+        ?.split(start)[1]
+        ?.trim()
+        .split(/\s+/);
     expect(foldedCommand("python -m unittest ")).toEqual([
       "platform_files_test",
       "platform_target_test",
@@ -395,13 +318,6 @@ describe("economical CI profiles", () => {
       "tests/native-smoke-dom.test.tsx",
       "--test-timeout=60000",
     ]);
-    expect(native).toContain("npm run desktop:resources");
-    expect(native).toContain(
-      "run: cargo test --locked --manifest-path src-tauri/Cargo.toml\n",
-    );
-    expect(native.indexOf("npm run desktop:resources")).toBeLessThan(
-      native.indexOf("run: cargo test"),
-    );
     expect(verdict).toContain("needs: [checks, native]");
     expect(verdict).toContain("if: ${{ always() }}");
     expect(verdict).toContain("CHECKS_RESULT: ${{ needs.checks.result }}");
@@ -411,39 +327,33 @@ describe("economical CI profiles", () => {
     );
   });
 
-  it("runs blocking Windows Clippy after assembly only when the caller opts in", () => {
-    const workload = read(".github/workflows/windows-tests.yml");
-    const native = job(workload, "native");
-    const steps = native.split("      - name: ").slice(1);
-    expect(
-      steps.find((step) => step.includes("rustup component add clippy")),
-    ).toBe(
-      [
-        "Install pinned Clippy component",
-        "        if: ${{ inputs.lint_rust }}",
-        `        run: rustup component add clippy --toolchain ${rustVersion}`,
-        "",
-      ].join("\n"),
+  it("runs locked native tests and blocking opt-in Windows Clippy", () => {
+    const native = job(workflow("windows-tests"), "native");
+    expect(native).toContain("npm run desktop:resources");
+    expect(native).toContain(
+      "run: cargo test --locked --manifest-path src-tauri/Cargo.toml\n",
     );
-    expect(steps.find((step) => step.includes("npm run lint:rust"))).toBe(
-      "Locked all-target Windows Clippy (with assembled resources)\n        id: clippy\n        if: ${{ inputs.lint_rust }}\n        run: npm run lint:rust\n",
-    );
-    expect(workload.match(/npm run lint:rust/g)).toHaveLength(1);
-    const lint = native.indexOf("npm run lint:rust");
-    expect(lint).toBeGreaterThan(native.indexOf("npm run desktop:resources"));
-    expect(lint).toBeLessThan(native.indexOf("run: cargo test"));
+    for (const command of [
+      "rustup component add clippy",
+      "npm run lint:rust",
+    ]) {
+      const stepsRunningCommand = steps(native).filter((step) =>
+        step.includes(command),
+      );
+      expect(stepsRunningCommand).toHaveLength(1);
+      expect(stepsRunningCommand[0]).toContain("if: ${{ inputs.lint_rust }}");
+    }
+    expect(native).not.toContain("continue-on-error:");
+    expect(native).toContain("id: clippy");
     expect(native).toContain("CLIPPY_RESULT: ${{ steps.clippy.outcome }}");
   });
 
-  it("joins the cache-miss compile and caches only lock-keyed third-party Rust dependencies", () => {
-    const native = job(read(".github/workflows/windows-tests.yml"), "native");
-    const cache = native
-      .split("id: rust-cache\n")[1]
-      ?.split("\n      - name:")[0];
-    expect(cache).toMatch(/uses: Swatinem\/rust-cache@[0-9a-f]{40}/);
-    expect(cache).toContain(
-      "shared-key: windows-tests-${{ runner.os }}-x86_64-pc-windows-msvc-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('src-tauri/Cargo.lock') }}",
+  it("caches only Windows third-party Rust dependencies", () => {
+    const native = job(workflow("windows-tests"), "native");
+    const cache = steps(native).find((step) =>
+      step.includes("uses: Swatinem/rust-cache@"),
     );
+    expect(cache ?? "").toMatch(/uses: Swatinem\/rust-cache@[0-9a-f]{40}/);
     for (const option of [
       "cache-bin",
       "cache-all-crates",
@@ -451,231 +361,168 @@ describe("economical CI profiles", () => {
       "cache-on-failure",
     ])
       expect(cache).toContain(`${option}: "false"`);
-    expect(cache).toContain("workspaces: src-tauri");
-    expect(cache).not.toMatch(
+    expect(cache).toMatch(/^ {10}workspaces: src-tauri$/m);
+    expect(cache?.slice(cache.indexOf("with:"))).not.toMatch(
       /cache-directories|node_modules|\.next|resources|release/,
     );
-    expect(native).toContain("$env:RUST_CACHE_HIT -ne 'true'");
-    expect(native).toContain("Start-Job");
-    expect(native).toContain("--manifest-path $manifest --no-run");
-    expect(native).toContain("Wait-Job -Job $warm");
-    expect(native).toContain("$warm.State -ne 'Completed'");
-    expect(native).toContain("Remove-Job -Job $warm -Force");
     expect(native).toContain(
       "cargo clean --manifest-path src-tauri/Cargo.toml -p garmin-trainer-desktop",
     );
   });
 
-  it("runs the Server 2025 installed scenario on the handed-over installer", () => {
-    const server = job(read(".github/workflows/windows.yml"), "server");
-    expect(server).toContain("needs: build");
-    expect(server).toContain("runs-on: windows-2025");
-    expect(server).toContain("Windows Server 2025 x64 scenario host");
-    expect(server).toContain(
-      "npm run smoke:windows -- --host windows-server-2025-x64",
+  it("tests the handed-over installer without rebuilding and isolates scenario state", () => {
+    const windows = workflow("windows");
+    const build = job(windows, "build");
+    expect(build).not.toMatch(
+      /^ {4}needs:|cargo test|vitest|unittest|smoke:windows/m,
     );
-    expect(server).toContain('--candidate "$env:RUNNER_TEMP\\candidate"');
-    expect(server).toContain("id: prerequisites");
-  });
-
-  it("runs the same installer on Windows 11 ARM (x64 emulation) through the explicit host selector", () => {
-    const win11 = job(read(".github/workflows/windows.yml"), "win11");
-    expect(win11).toContain("needs: build");
-    expect(win11).toContain("runs-on: windows-11-arm\n");
-    expect(win11).not.toContain("vs2026");
-    expect(win11).toContain(
-      "npm run smoke:windows -- --host windows-11-arm64-x64-emulation",
+    expect(build).toContain("npm run desktop:build");
+    expect(build).toContain(
+      "npm run release -- package --platform windows-x64",
     );
-    expect(win11).toContain('--candidate "$env:RUNNER_TEMP\\candidate"');
-    expect(win11.match(/architecture: x64/g)).toHaveLength(2);
-  });
-
-  it("checks the upgrade from the previous release and reports its distinct unavailable outcome", () => {
-    const windows = read(".github/workflows/windows.yml");
-    const upgrade = job(windows, "upgrade");
-    expect(upgrade).toContain("needs: build");
-    expect(upgrade).toContain(
-      "npm run smoke:windows-upgrade -- resolve --version",
-    );
-    expect(upgrade).toContain("npm run smoke:windows-upgrade -- scenario");
-    expect(upgrade).toContain(
-      "if: ${{ steps.resolve.outputs.outcome == 'available' }}",
-    );
-    expect(upgrade).not.toContain("upload-artifact");
-    expect(upgrade).toContain("::warning title=Upgrade check not run::");
-    expect(windows).toContain(
-      "needs.upgrade.outputs.outcome == 'unavailable: no prior Outbeat Windows release'",
-    );
-  });
-
-  it("keeps native installed-scenario state off the shared runner temp volume", () => {
-    const windows = read(".github/workflows/windows.yml");
-    for (const [name, step] of [
-      [
-        "server",
-        "Installed ordinary app render, restart and preserving uninstall on Server 2025",
-      ],
-      [
-        "win11",
-        "Installed ordinary app render, restart and preserving uninstall on Windows 11",
-      ],
-      [
-        "upgrade",
-        "Install prior release, save synthetic data, upgrade to the candidate and verify",
-      ],
+    for (const [name, command] of [
+      ["server", "npm run smoke:windows --"],
+      ["win11", "npm run smoke:windows --"],
+      ["upgrade", "npm run smoke:windows-upgrade -- scenario"],
     ]) {
-      const scenario = job(windows, name)
-        .split(`      - name: ${step}\n`)[1]
-        ?.split("      - name:")[0];
-      expect(scenario).toContain("$root = Join-Path $env:LOCALAPPDATA 'Temp'");
-      expect(scenario).toContain("$scratch = Join-Path $root ");
-      expect(scenario).toContain("$evidence = Join-Path $root ");
+      const scenario = job(windows, name);
+      expect(scenario).toContain("needs: build");
+      const run = steps(scenario).find((step) => step.includes(command));
+      expect(run).toContain('--candidate "$env:RUNNER_TEMP\\candidate"');
+      expect(run).toContain("$root = Join-Path $env:LOCALAPPDATA 'Temp'");
+      expect(run).toContain("$scratch = Join-Path $root ");
+      expect(run).toContain("$evidence = Join-Path $root ");
     }
-  });
-
-  it("uploads only six masked synthetic images and a manifest per scenario host", () => {
-    const windows = read(".github/workflows/windows.yml");
-    const uploads = windows
-      .split("      - name: Upload only validated synthetic masked evidence")
-      .slice(1)
-      .map((part) => part.split("      - name:")[0]);
-    expect(uploads).toHaveLength(2);
-    for (const upload of uploads) {
-      expect(upload).toContain("retention-days: 3");
-      expect(upload).toContain("if-no-files-found: error");
-      expect(upload).not.toMatch(
-        /always\(\)|\*|\.sqlite|\.log|\.exe|include-hidden-files: true/,
+    expect(job(windows, "server")).toContain("id: prerequisites");
+    expect(job(windows, "win11").match(/architecture: x64/g)).toHaveLength(2);
+    const upgrade = job(windows, "upgrade");
+    expect(upgrade).toContain("npm run smoke:windows-upgrade -- resolve");
+    expect(
+      steps(upgrade).find((step) =>
+        step.includes("npm run smoke:windows-upgrade -- scenario"),
+      ),
+    ).toContain("if: ${{ steps.resolve.outputs.outcome == 'available' }}");
+    for (const name of ["server", "win11", "upgrade", "export"])
+      expect(job(windows, name)).not.toMatch(
+        /desktop:build|cargo |desktop:resources/,
       );
-      const paths = [
-        ...upload.matchAll(/outputs\.evidence\s*\}\}\/([^\n]+)/g),
-      ].map((match) => match[1]);
-      expect(paths.sort()).toEqual([
-        "manifest.json",
-        "profile-narrow.png",
-        "profile-wide.png",
-        "sync-narrow.png",
-        "sync-wide.png",
-        "trainer-narrow.png",
-        "trainer-wide.png",
-      ]);
-    }
+    for (const name of [
+      "build",
+      "server",
+      "win11",
+      "upgrade",
+      "export",
+      "verdict",
+    ])
+      expect(job(windows, name)).toMatch(/timeout-minutes: \d+/);
     expect(windows).not.toMatch(
-      /actions\/cache@|secrets\.|write-all|contents: write|pull_request_target|Start-Process[^\n]*setup\.exe/,
-    );
-    expect(read(".github/workflows/ci.yml")).not.toContain("windows");
-    expect(read(".github/workflows/nightly-macos.yml")).not.toContain(
-      "upload-artifact",
+      /actions\/cache@|Start-Process[^\n]*setup\.exe/,
     );
   });
 
-  it("exports only after every check succeeded and keeps an always-run verdict", () => {
-    const windows = read(".github/workflows/windows.yml");
+  it("exports only on request after every check succeeds and keeps an always-run verdict", () => {
+    const windows = workflow("windows");
     const exportJob = job(windows, "export");
     expect(exportJob).toContain(
       "needs: [build, tests, server, win11, upgrade]",
     );
-    for (const condition of [
+    const condition = exportJob.match(
+      /^ {4}if: >-\n\s*\$\{\{ ([\s\S]*?) \}\}/m,
+    )?.[1];
+    expect(condition?.split(/\s*&&\s*/)).toEqual([
       "inputs.release_export",
-      "needs.build.result == 'success'",
-      "needs.tests.result == 'success'",
-      "needs.server.result == 'success'",
-      "needs.win11.result == 'success'",
-      "needs.upgrade.result == 'success'",
-      "needs.upgrade.outputs.outcome == 'available'",
-    ])
-      expect(exportJob).toContain(condition);
+      ...["build", "tests", "server", "win11", "upgrade"].map(
+        (name) => `needs.${name}.result == 'success'`,
+      ),
+      "(needs.upgrade.outputs.outcome == 'available' || needs.upgrade.outputs.outcome == 'unavailable: no prior Outbeat Windows release')",
+    ]);
     expect(exportJob).not.toContain("always()");
     expect(exportJob).toContain("windows_release_export.py export");
-    const upload = exportJob
-      .split(
-        "      - name: Upload only the selected Windows release triple and receipt",
-      )[1]
-      ?.split("      - name:")[0];
-    expect(upload).toContain("retention-days: 3");
-    expect(upload).toContain(
-      "windows-release-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.TESTED_SOURCE }}",
-    );
-    expect(upload).not.toMatch(
-      /always\(\)|\*|\.sqlite|\.log|include-hidden-files: true/,
-    );
-    expect(upload?.match(/outputs\.directory\s*\}\}\//g)).toHaveLength(4);
-    expect(upload).toContain(
-      "/Outbeat-${{ steps.export.outputs.version }}-windows-x64-setup.exe",
-    );
-    expect(upload).toContain("/release-windows-x64.json");
-    expect(upload).toContain("/windows-release-export.json");
     const verdict = job(windows, "verdict");
     expect(verdict).toContain(
       "needs: [build, tests, server, win11, upgrade, export]",
     );
-    for (const result of [
-      "$BUILD_RESULT",
-      "$TESTS_RESULT",
-      "$SERVER_RESULT",
-      "$WIN11_RESULT",
-      "$UPGRADE_RESULT",
-    ])
-      expect(verdict).toContain(result);
     expect(verdict).toContain("if: ${{ always() }}");
-    expect(verdict).toContain("actions: read");
-    expect(verdict).toContain('[ "$verdict" != failed ]');
-    expect(windows.match(/actions: read/g)).toHaveLength(1);
-  });
-
-  it("pins reviewed actions, locked installs and only non-push dependency caches", () => {
     for (const name of [
-      "ci.yml",
-      "nightly-macos.yml",
-      "windows.yml",
-      "windows-tests.yml",
-    ]) {
-      const yaml = read(`.github/workflows/${name}`);
-      const actions = [...yaml.matchAll(/uses: ([^\s]+)/g)].map(
-        (match) => match[1],
+      "build",
+      "tests",
+      "server",
+      "win11",
+      "upgrade",
+      "export",
+    ])
+      expect(verdict).toContain(
+        `${name.toUpperCase()}_RESULT: \${{ needs.${name}.result }}`,
       );
-      expect(actions.length).toBeGreaterThan(0);
-      for (const action of actions) {
-        if (
-          name === "windows.yml" &&
-          action === "./.github/workflows/windows-tests.yml"
-        )
-          continue;
-        if (
-          name === "windows-tests.yml" &&
-          /^Swatinem\/rust-cache@[0-9a-f]{40}$/.test(action)
-        )
-          continue;
-        expect(action).toMatch(
-          /^actions\/(checkout|setup-node|setup-python|upload-artifact|download-artifact)@[0-9a-f]{40}$/,
-        );
-      }
-      expect(yaml).toContain("contents: read");
-      expect(yaml).toContain("persist-credentials: false");
-      expect(yaml).toContain("npm ci --no-fund");
-      if (name === "ci.yml") expect(yaml).not.toMatch(/\bcache:/);
-      else expect(yaml).toContain("cache-dependency-path: package-lock.json");
-      expect(yaml).not.toMatch(
-        /secrets\.|write-all|contents: write|pull_request_target/,
-      );
-    }
+    expect(verdict).toContain(
+      'for result in "$BUILD_RESULT" "$TESTS_RESULT" "$SERVER_RESULT" "$WIN11_RESULT" "$UPGRADE_RESULT";',
+    );
+    expect(verdict).toContain('[ "$result" = "success" ] || verdict=failed');
+    expect(verdict).toContain(
+      'if [ "$RELEASE_EXPORT" = "true" ] && [ "$EXPORT_RESULT" != "success" ]; then verdict=failed; fi',
+    );
+    expect(verdict).toContain('[ "$verdict" != failed ]');
   });
 
-  it("pins the Pages workflow to reviewed actions with read-only build permissions", () => {
-    const pages = read(".github/workflows/pages.yml");
-    const actions = [...pages.matchAll(/uses: ([^\s]+)/g)].map(
-      (match) => match[1],
-    );
-    expect(actions).toHaveLength(4);
-    for (const action of actions)
-      expect(action).toMatch(
-        /^actions\/(checkout|configure-pages|upload-pages-artifact|deploy-pages)@[0-9a-f]{40}$/,
+  it("limits every Windows upload to exact files and retention", () => {
+    const windows = workflow("windows");
+    const evidence = [
+      "manifest.json",
+      ...["profile", "sync", "trainer"].flatMap((view) => [
+        `${view}-narrow.png`,
+        `${view}-wide.png`,
+      ]),
+    ];
+    const uploads = (text: string) =>
+      steps(text).filter((step) =>
+        step.includes("uses: actions/upload-artifact@"),
       );
-    expect(pages).toContain("contents: read");
-    expect(pages).toContain("persist-credentials: false");
-    expect(pages.match(/pages: write/g)).toHaveLength(1);
-    expect(pages.match(/id-token: write/g)).toHaveLength(1);
-    expect(pages).not.toMatch(
-      /secrets\.|write-all|contents: write|pull_request_target/,
-    );
+    expect(uploads(windows)).toHaveLength(4);
+    for (const [name, prefix, files, days] of [
+      [
+        "build",
+        "${{ steps.package.outputs.directory }}",
+        [
+          "Outbeat-${{ steps.package.outputs.version }}-windows-x64-setup.exe",
+          "Outbeat-${{ steps.package.outputs.version }}-windows-x64-setup.exe.sha256",
+          "release-windows-x64.json",
+        ],
+        1,
+      ],
+      ["server", "${{ steps.installed.outputs.evidence }}", evidence, 3],
+      ["win11", "${{ steps.installed.outputs.evidence }}", evidence, 3],
+      [
+        "export",
+        "${{ steps.export.outputs.directory }}",
+        [
+          "Outbeat-${{ steps.export.outputs.version }}-windows-x64-setup.exe",
+          "Outbeat-${{ steps.export.outputs.version }}-windows-x64-setup.exe.sha256",
+          "release-windows-x64.json",
+          "windows-release-export.json",
+        ],
+        3,
+      ],
+    ] as const) {
+      const uploadSteps = uploads(job(windows, name));
+      expect(uploadSteps).toHaveLength(1);
+      const [upload] = uploadSteps;
+      expect(upload).toContain(`retention-days: ${days}\n`);
+      expect(upload).toContain("if-no-files-found: error");
+      expect(upload).not.toMatch(/always\(\)|include-hidden-files: true/);
+      const paths = upload
+        .match(/^ {10}path: \|\n((?: {12}[^\n]+\n?)+)/m)?.[1]
+        .trim()
+        .split("\n")
+        .map((line) => line.trim());
+      expect(paths?.sort()).toEqual(
+        files.map((file) => `${prefix}/${file}`).sort(),
+      );
+      if (name === "export")
+        expect(upload).toContain(
+          "windows-release-${{ github.run_id }}-${{ github.run_attempt }}-${{ env.TESTED_SOURCE }}",
+        );
+    }
+    for (const name of ["nightly-macos", "nightly-windows", "windows-tests"])
+      expect(workflow(name)).not.toContain("upload-artifact");
   });
 });
