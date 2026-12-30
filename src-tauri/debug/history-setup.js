@@ -132,10 +132,10 @@
       otherValidationBlocked,
       documentVisible: document.visibilityState === "visible",
       formConnected: byId("settings")?.isConnected === true,
-      saveRejected: status.includes("Non-secret draft retained;"),
+      saveRejected: status.includes("Your other edits are still in the form."),
       settingsUnavailable:
         refusedV1() ||
-        status.startsWith("Saved settings are invalid or inaccessible."),
+        status.startsWith("Outbeat couldn't read your saved settings."),
       commandPermissionDenied: status.includes("not allowed"),
       commandArgumentsInvalid: status.startsWith("invalid args"),
       savedForNextLaunch: [

@@ -1529,7 +1529,7 @@ mod tests {
         assert!(owner
             .sign_in(None, false, epoch, None)
             .unwrap_err()
-            .contains("outcome unknown"));
+            .contains("couldn't confirm whether sign-in created a connected app"));
         let before = crate::private_store::read(&owner.path).unwrap();
         stop_and_drop_owner(owner);
         let reopened = Owner::start(&fixture.0, &fixture.0).unwrap();
@@ -1542,7 +1542,7 @@ mod tests {
         assert!(reopened
             .sign_in(None, false, epoch, None)
             .unwrap_err()
-            .contains("unknown remote effects"));
+            .contains("couldn't confirm whether an earlier attempt created a connected app"));
         assert_eq!(crate::private_store::read(&reopened.path).unwrap(), before);
         fake_helper(
             &fixture,
@@ -2222,10 +2222,7 @@ mod tests {
             if reason == "authored-private-access" {
                 assert_eq!(error, ERROR);
             } else {
-                assert!(
-                    error.contains("saved connection preserved")
-                        || error.contains("Saved connection preserved")
-                );
+                assert!(error.ends_with("Your saved connection was kept."));
             }
             assert!(!error.contains("authored-private"));
             assert!(errors.insert(error));

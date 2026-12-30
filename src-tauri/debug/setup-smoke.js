@@ -331,9 +331,16 @@
       value.saved &&
       feedback.includes("Live fields applied for subsequent operations");
     value.liveUnknown =
-      value.saved && feedback.includes("live outcome unknown");
+      value.saved &&
+      (feedback.includes("couldn't tell which changes took effect") ||
+        feedback.includes("couldn't confirm which saved changes took effect"));
     value.savedUnapplied =
-      value.saved && feedback.includes("live fields not applied");
+      value.saved &&
+      (feedback.includes("Settings were saved but didn't take effect.") ||
+        feedback.includes(
+          "changes didn't take effect because Outbeat is quitting.",
+        ) ||
+        feedback.includes("its local service wasn't running."));
     value.pendingRestart =
       value.saved && feedback.includes("pending explicit quit/reopen");
     value.restartVisible = byId("restart-required")?.open === true;

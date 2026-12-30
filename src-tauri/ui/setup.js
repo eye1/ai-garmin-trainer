@@ -775,7 +775,7 @@ byId("chatgpt-cancel").addEventListener("click", () => {
   }).catch(() => {
     if (epoch === settingsEpoch)
       byId("chatgpt-status").textContent =
-        "Cancellation outcome unknown; wait for connection settlement.";
+        "Outbeat couldn't tell whether ChatGPT sign-in was cancelled. Wait for sign-in to finish before trying again.";
   });
 });
 function catalogLocked() {
