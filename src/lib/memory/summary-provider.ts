@@ -3,6 +3,9 @@ import { z } from "zod";
 import { selectedModel } from "../ai/providers";
 import { chatgptText } from "../ai/chatgpt-generation";
 import { providerFailureDiagnostic } from "../ai/provider-errors";
+import { ChatgptRequestError } from "../ai/chatgpt-transport";
+import { connectPhaseFailed } from "../diagnostics/provider-failure";
+import type { ProviderFailureDiagnostic } from "../ai/debug-types";
 import { getOptionalEnv, type AppEnv } from "../env";
 import {
   summaryConfiguration,
@@ -44,11 +47,28 @@ export function titleRequestPolicy(entry: {
   };
 }
 
+class SummaryPreSendFailure extends Error {
+  constructor(readonly diagnostic: ProviderFailureDiagnostic) {
+    super(diagnostic.category);
+  }
+}
+
+function summaryPreSendDiagnostic(error: unknown) {
+  for (
+    let depth = 0;
+    depth < 5 && error instanceof Error;
+    depth++, error = error.cause
+  ) {
+    if (error instanceof SummaryPreSendFailure) return error.diagnostic;
+  }
+  return undefined;
+}
+
 export function createSummaryGeneration(
   configuration: string | AppEnv,
   transport: typeof fetch = fetch,
   current: () => boolean = () => true,
-  purpose: "summary" | "title" | "densify" = "summary",
+  purpose: "summary" | "rebuild" | "title" | "densify" = "summary",
   cap?: number,
 ): SummaryGeneration {
   const env =
@@ -64,8 +84,23 @@ export function createSummaryGeneration(
   current = () => applicationCurrent() && summaryConnectionCurrent(env);
   summaryCap(cap ?? Number(env.SUMMARY_CHAR_LIMIT));
   const guardedFetch: typeof fetch = async (url, init) => {
-    if (!current() || init?.signal?.aborted)
-      throw new Error("summary_configuration_changed");
+    if (init?.signal?.aborted) throw new Error("summary_configuration_changed");
+    if (!current()) {
+      if (purpose !== "summary")
+        throw new Error("summary_configuration_changed");
+      const failure = {
+        category: "admission_invalidated",
+        stage: "local_admission",
+      } as const;
+      if (selected.entry.provider === "chatgpt")
+        throw new ChatgptRequestError(
+          failure.category,
+          undefined,
+          undefined,
+          failure,
+        );
+      throw new SummaryPreSendFailure(failure);
+    }
     if (typeof init?.body !== "string")
       throw new Error("summary_transport_unsupported");
     const body = JSON.parse(init.body) as Record<string, unknown>;
@@ -79,7 +114,19 @@ export function createSummaryGeneration(
       body.service_tier
     )
       throw new Error("summary_transport_unsupported");
-    return transport(url, init);
+    if (purpose !== "summary" || selected.entry.provider === "chatgpt")
+      return transport(url, init);
+    try {
+      return await transport(url, { ...init, redirect: "error" });
+    } catch (error) {
+      if (!init.signal?.aborted && connectPhaseFailed(error))
+        throw new SummaryPreSendFailure({
+          category: "request_interrupted",
+          stage: "upstream_request",
+          connectFailed: true,
+        });
+      throw error;
+    }
   };
   const model = selectedModel(selected.env, undefined, guardedFetch)
     .model as Parameters<typeof generateText>[0]["model"];
@@ -91,7 +138,10 @@ export function createSummaryGeneration(
     failure: (error) =>
       purpose === "densify" && NoObjectGeneratedError.isInstance(error)
         ? { category: "response_decoding_failed", stage: "sdk_decode" }
-        : providerFailureDiagnostic(selected.entry.provider, error),
+        : ((purpose === "summary"
+            ? summaryPreSendDiagnostic(error)
+            : undefined) ??
+          providerFailureDiagnostic(selected.entry.provider, error)),
     async generate(system, prompt, signal, format = "replacement") {
       const schema =
         purpose === "title"

@@ -288,6 +288,42 @@ it.each([
     expect(network).toHaveBeenCalledTimes(1);
   },
 );
+it.each([
+  ["EAI_AGAIN", true],
+  ["ENETUNREACH", true],
+  ["ECONNRESET", false],
+] as const)(
+  "keeps only ChatGPT connect-phase proof for %s",
+  async (code, expected) => {
+    const network = vi.fn<typeof fetch>().mockRejectedValue(
+      new TypeError("Private failure", {
+        cause: Object.assign(new Error("Private connection details"), {
+          code,
+        }),
+      }),
+    );
+    const model = chatgptModel(admission, undefined, network, async () => ({
+      accessToken: "authored-private-token",
+    }));
+    const error = await chatgptText({
+      model,
+      system: "Policy",
+      prompt: "Sources",
+      abortSignal: new AbortController().signal,
+      output: Output.object({
+        schema: z.strictObject({ summary: z.string() }),
+      }),
+    }).catch((failure: unknown) => failure);
+    expect(providerFailureDiagnostic("chatgpt", error)).toMatchObject({
+      stage: "upstream_request",
+    });
+    expect(
+      providerFailureDiagnostic("chatgpt", error)?.connectFailed ?? false,
+    ).toBe(expected);
+    expect(network).toHaveBeenCalledOnce();
+  },
+);
+
 it("presents the connected-app plan limit from an HTTP 200 error stream without echoing private text", async () => {
   const { model, network } = setup(events(answer, false, "response.failed"));
   const error = await chatgptText({

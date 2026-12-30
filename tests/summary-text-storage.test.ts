@@ -16,6 +16,7 @@ import { summaryPinInput } from "@/lib/chat/summary-pin";
 import { createSummaryEngine } from "@/lib/memory/summary-application";
 import { safeFailureDiagnostic } from "@/lib/ai/provider-errors";
 import { createSummaryGeneration } from "@/lib/memory/summary-provider";
+import { encodeSummarySelection } from "@/lib/model-settings/summary-selection";
 import {
   emptySummary,
   minimizeSummarySource,
@@ -185,7 +186,11 @@ describe("complete-text real SQLite lifecycle", () => {
       providerFailure: diagnostic,
     });
     expect(storage.status(now)).toMatchObject({
-      processing: { state: "parked" },
+      processing: {
+        state: "delayed",
+        retryCadence: "daily",
+        retryAt: now + 86_400_000,
+      },
       providerFailure: diagnostic,
       frontier: before.frontier,
       pending: 1,
@@ -232,7 +237,15 @@ describe("complete-text real SQLite lifecycle", () => {
     const next = storage.admit(now, "expired");
     expect(next).not.toBeNull();
     expect(storage.status(now).processing?.state).toBe("running");
-    expect(storage.status(now + 30001).processing?.state).toBe("parked");
+    expect(storage.admit(now + 30_001, "settle-expired")).toBeNull();
+    expect(storage.status(now + 30_001)).toMatchObject({
+      reason: "summary_interrupted",
+      processing: {
+        state: "delayed",
+        retryCadence: "daily",
+        retryAt: now + 30_001 + 86_400_000,
+      },
+    });
   });
   it.each([
     null,
@@ -246,7 +259,10 @@ describe("complete-text real SQLite lifecycle", () => {
     storage.fail(job, "summary_provider_failure", now);
     db.prepare("update summary_attempt set usage_json=?").run(metadata);
     expect(storage.status(now).providerFailure).toBeUndefined();
-    expect(storage.status(now).processing).toEqual({ state: "parked" });
+    expect(storage.status(now).processing).toEqual({
+      state: "delayed",
+      retryAt: now + 60_000,
+    });
     const before = db.serialize();
     storage.status(now);
     storage.status(now + 1000);
@@ -300,7 +316,7 @@ describe("complete-text real SQLite lifecycle", () => {
       ),
     ).not.toContain("private-provider-message");
   });
-  it("retries transient provider failures at about 1, 5 and 30 minutes, then parks until Retry grants a fresh budget", async () => {
+  it("retries potentially charged transport failures at 1, 5, 30 minutes and then daily without a restart or connection reset", async () => {
     complete();
     noteSummaryActivity(now);
     now += 3000;
@@ -339,7 +355,11 @@ describe("complete-text real SQLite lifecycle", () => {
     expect(generate).toHaveBeenCalledTimes(4);
     expect(storage.status(now)).toMatchObject({
       reason: "summary_provider_failure",
-      processing: { state: "parked" },
+      processing: {
+        state: "delayed",
+        retryCadence: "daily",
+        retryAt: now + 86_400_000 + 7000,
+      },
       pending: 1,
       attemptsToday: 4,
     });
@@ -347,14 +367,25 @@ describe("complete-text real SQLite lifecycle", () => {
       expect.objectContaining({ attempt: 1, outcome: "retry_scheduled" }),
       expect.objectContaining({ attempt: 2, outcome: "retry_scheduled" }),
       expect.objectContaining({ attempt: 3, outcome: "retry_scheduled" }),
-      expect.objectContaining({ attempt: 4, outcome: "parked" }),
+      expect.objectContaining({ attempt: 4, outcome: "retry_scheduled" }),
     ]);
+    const persisted = db.serialize();
+    db.close();
+    db = new Database(persisted);
+    storage.configure(true, "gpt-6-luna", 1000);
     now += 86_400_000;
+    expect(storage.admit(now, "connection-changed", true)).toBeNull();
     await engine.tick(new AbortController().signal);
     expect(generate).toHaveBeenCalledTimes(4);
-    storage.control("retry", now);
+    now += 100_000;
+    await engine.tick(new AbortController().signal);
     await engine.tick(new AbortController().signal);
     expect(generate).toHaveBeenCalledTimes(5);
+    expect(storage.status(now).processing?.retryCadence).toBe("daily");
+    storage.control("retry", now);
+    now += 3000;
+    await engine.tick(new AbortController().signal);
+    expect(generate).toHaveBeenCalledTimes(6);
     expect(storage.status(now).processing).toEqual({
       state: "delayed",
       retryAt: now + 60_000 + 7000,
@@ -417,7 +448,7 @@ describe("complete-text real SQLite lifecycle", () => {
     });
   });
 
-  it("parks immediately after the provider reports exhausted API quota", async () => {
+  it("uses the hourly wait immediately when the SDK provider reports exhausted API quota", async () => {
     complete();
     noteSummaryActivity(now);
     now += 3000;
@@ -445,15 +476,100 @@ describe("complete-text real SQLite lifecycle", () => {
     });
     await engine.tick(new AbortController().signal);
     const status = storage.status(now);
-    expect(status.processing).toEqual({ state: "parked" });
+    expect(status.processing).toEqual({
+      state: "delayed",
+      retryCadence: "hourly",
+      retryAt: now + 3_600_000,
+    });
     expect(status.providerFailure).toMatchObject({
       category: "insufficient_quota",
       status: 429,
     });
     expect(records).toEqual([
-      expect.objectContaining({ attempt: 1, outcome: "parked" }),
+      expect.objectContaining({ attempt: 1, outcome: "retry_scheduled" }),
     ]);
     expect(transport).toHaveBeenCalledOnce();
+  });
+
+  it("advances only hourly waits on connection changes and resets mixed failures on a model change", () => {
+    complete();
+    const job = ready("missing");
+    storage.fail(job, "summary_missing_key", now);
+    const due = now + 3_600_000;
+    expect(storage.status(now).processing).toEqual({
+      state: "delayed",
+      retryCadence: "hourly",
+      retryAt: due,
+    });
+    for (let attempt = 2; attempt <= 4; attempt++) {
+      now += 3000;
+      expect(storage.admit(now, `not-due-${attempt}`)).toBeNull();
+      const retry = storage.admit(now, `connection-${attempt}`, true)!;
+      expect(retry).not.toBeNull();
+      expect(storage.status(now).processing).toEqual({
+        state: "running",
+        retryCadence: "hourly",
+      });
+      storage.fail(
+        retry,
+        attempt === 4 ? "summary_provider_failure" : "summary_missing_key",
+        now,
+      );
+    }
+    expect(storage.status(now).processing?.retryCadence).toBe("daily");
+    now += 3000;
+    expect(storage.admit(now, "still-waiting", true)).toBeNull();
+    storage.configure(
+      true,
+      encodeSummarySelection({
+        id: "entry_new",
+        provider: "openai",
+        modelId: "gpt-6.1-terra",
+      }),
+      1000,
+    );
+    const reset = storage.admit(now, "new-model")!;
+    expect(reset).not.toBeNull();
+    expect(storage.fail(reset, "summary_provider_failure", now)).toBe(1);
+    expect(storage.status(now).processing).toEqual({
+      state: "delayed",
+      retryAt: now + 60_000,
+    });
+  });
+
+  it("unparks legacy catch-up only after a failed rebuild settles, without replay or a second legacy reset", () => {
+    originals(1);
+    complete();
+    begin();
+    const job = ready("old-rebuild");
+    expect(job.rebuild?.id).toBe("rebuild");
+    const park = db.prepare(
+      "update summary_control set retry_at=?,reason=null where id=1",
+    );
+    park.run(Number.MAX_SAFE_INTEGER);
+    expect(storage.admit(now + 500, "held")).toBeNull();
+    expect(storage.status(now + 500).processing?.state).toBe("running");
+    storage.fail(job, "summary_invalid_output", now);
+    const interrupted = summaryRebuildStatus();
+    expect(interrupted).toMatchObject({
+      id: "rebuild",
+      state: "interrupted",
+      processed: 0,
+    });
+    expect(storage.status(now).processing?.state).toBe("eligible");
+    park.run(Number.MAX_SAFE_INTEGER);
+    storage.control("disable", now);
+    expect(storage.admit(now + 3000, "off")).toBeNull();
+    storage.control("enable", now);
+    now += 3000;
+    const routine = storage.admit(now, "ordinary-catchup")!;
+    expect(routine.sources).toHaveLength(1);
+    expect(routine.rebuild).toBeUndefined();
+    expect(readSummaryRebuildBatch()).toBeNull();
+    expect(summaryRebuildStatus()).toEqual(interrupted);
+    storage.fail(routine, "summary_invalid_output", now);
+    expect(storage.admit(now + 3000, "not-replayed")).toBeNull();
+    expect(storage.status(now).processing?.retryCadence).toBe("daily");
   });
 
   it("requests one advisory target without hidden word/percentage ceilings", async () => {

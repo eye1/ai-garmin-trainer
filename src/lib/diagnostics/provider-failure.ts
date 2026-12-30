@@ -3,6 +3,37 @@ import type {
   ReceiptMismatchDiagnostic,
 } from "../ai/debug-types";
 
+const CONNECT_FAILURES = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ENETDOWN",
+  "ENETUNREACH",
+  "EHOSTUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+export function connectPhaseFailed(error: unknown, depth = 0): boolean {
+  if (!(error instanceof Error) || depth >= 5) return false;
+  if (error instanceof AggregateError)
+    return (
+      error.errors.length > 0 &&
+      error.errors.length <= 8 &&
+      error.errors.every((cause: unknown) =>
+        connectPhaseFailed(cause, depth + 1),
+      )
+    );
+  const { code, syscall } = error as Error & {
+    code?: string;
+    syscall?: string;
+  };
+  return (
+    (typeof code === "string" && CONNECT_FAILURES.has(code)) ||
+    (code === "ETIMEDOUT" && syscall === "connect") ||
+    connectPhaseFailed(error.cause, depth + 1)
+  );
+}
+
 const categories = new Set([
   "request_failed",
   "unsupported_request",
@@ -213,6 +244,11 @@ export function safeFailureDiagnostic(
     ...(responseCorrelation ? { responseCorrelation } : {}),
     category: safeFailureCategory(v.category),
     stage: v.stage,
+    ...(v.stage === "upstream_request" &&
+    v.status === undefined &&
+    v.connectFailed === true
+      ? { connectFailed: true }
+      : {}),
     ...(Number.isSafeInteger(v.elapsedMs) &&
     v.elapsedMs! >= 0 &&
     v.elapsedMs! <= 86400000

@@ -29,7 +29,7 @@ import { useChatFeature } from "./dashboard/use-chat";
 import { useDataControlsFeature } from "./dashboard/use-data-controls";
 import { useHealthFeature } from "./dashboard/use-health";
 import { useMemoryFeature } from "./dashboard/use-memory";
-import { memoryPausedAfterProviderFailure } from "./dashboard/memory-presentation";
+import { memoryUpdateNotice } from "./dashboard/memory-presentation";
 import { useProfileFeature } from "./dashboard/use-profile";
 import { useSyncFeature } from "./dashboard/use-sync";
 import { useTrainingPlanFeature } from "./dashboard/use-training-plan";
@@ -411,10 +411,14 @@ export function TrainerDashboard() {
     conversationSelectorToggleRef.current?.focus();
   }
 
-  const memoryPaused = memoryPausedAfterProviderFailure(memoryFeature.memory);
-  const [memoryNoticeDismissed, setMemoryNoticeDismissed] = useState(false);
-  if (!memoryPaused && memoryNoticeDismissed) setMemoryNoticeDismissed(false);
-  const memoryAttention = memoryPaused
+  const memoryNotice = memoryUpdateNotice(memoryFeature.memory);
+  const memoryNoticeKey = memoryNotice
+    ? `${memoryFeature.memory?.publishedAt ?? ""}:${memoryNotice.cause}`
+    : null;
+  const [dismissedMemoryNotice, setDismissedMemoryNotice] = useState<
+    string | null
+  >(null);
+  const memoryAttention = memoryNotice
     ? { "aria-describedby": "memory-attention-description" }
     : {};
   const dataUpgradeNotice = useDataUpgradeNotice();
@@ -568,9 +572,9 @@ export function TrainerDashboard() {
     >
       {!fullScreenView ? (
         <header className="app-topbar">
-          {memoryPaused ? (
+          {memoryNotice ? (
             <span id="memory-attention-description" hidden>
-              Memory updates are paused after a provider failure.
+              {memoryNotice.message}
             </span>
           ) : null}
           <div className="app-brand">
@@ -629,7 +633,7 @@ export function TrainerDashboard() {
               aria-expanded={activeView === "memory"}
             >
               Memory
-              {memoryPaused ? (
+              {memoryNotice ? (
                 <span className="attention-dot" aria-hidden="true" />
               ) : null}
             </button>
@@ -655,7 +659,7 @@ export function TrainerDashboard() {
               {...memoryAttention}
             >
               Menu
-              {memoryPaused ? (
+              {memoryNotice ? (
                 <span className="attention-dot" aria-hidden="true" />
               ) : null}
             </button>
@@ -706,7 +710,7 @@ export function TrainerDashboard() {
                 {...memoryAttention}
               >
                 Memory
-                {memoryPaused ? (
+                {memoryNotice ? (
                   <span className="attention-dot" aria-hidden="true" />
                 ) : null}
               </button>
@@ -944,19 +948,21 @@ export function TrainerDashboard() {
               : null
           }
           memoryNotice={
-            memoryPaused && !memoryNoticeDismissed
+            memoryNotice && memoryNoticeKey !== dismissedMemoryNotice
               ? {
-                  message:
-                    "Memory updates are paused after a provider failure.",
-                  retry: () =>
+                  message: memoryNotice.message,
+                  retry: () => {
+                    setDismissedMemoryNotice(null);
                     runInBackground(
                       memoryFeature.changeMemory({ action: "retry" }),
-                    ),
+                    );
+                  },
                   openMemory: () => openView("memory"),
-                  dismiss: () => setMemoryNoticeDismissed(true),
+                  dismiss: () => setDismissedMemoryNotice(memoryNoticeKey),
                   disabled:
                     memoryFeature.isMemoryLoading ||
-                    memoryFeature.isMemoryReadUnavailable,
+                    memoryFeature.isMemoryReadUnavailable ||
+                    memoryFeature.memory?.processing?.state === "running",
                 }
               : null
           }

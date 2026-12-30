@@ -1,4 +1,4 @@
-"""Finite authored title retry, memory backoff/park/Retry and failure-record proof.
+"""Finite authored title retry, automatic memory recovery and failure-record proof.
 
 An owned loopback Ollama-compatible provider answers ordinary chat, fails title and
 summary requests with HTTP 503 a fixed number of times, then succeeds. No private
@@ -31,7 +31,7 @@ ANSWER = 'Authored recovery-week answer; not live-provider validation.'
 TITLE = 'Authored generated title'
 SUMMARY = 'Authored preference: short weekday sessions during recovery weeks.'
 TITLE_FAILURES = 2
-SUMMARY_FAILURES = 4
+SUMMARY_FAILURES = 5
 BACKOFF_MS = [60_000, 300_000, 1_800_000]
 JITTER_MS = 15_000
 PARKED = 9007199254740991
@@ -207,7 +207,7 @@ def wait_for(label, predicate, timeout):
 
 
 def expect_failure(run, provider, ordinal):
-    """Wait for summary failure N and verify its scheduled delay or park."""
+    """Wait for summary failure N and verify its short or hourly delay."""
     wait_for(
         'summary failure %d' % ordinal,
         lambda: (
@@ -220,14 +220,11 @@ def expect_failure(run, provider, ordinal):
     if provider.count('summary') != ordinal:
         raise ValueError('Extra summary request before scheduled retry')
     value = control(run)
-    if ordinal <= len(BACKOFF_MS):
-        delay = value['retryAt'] - value['finished']
-        if not BACKOFF_MS[ordinal - 1] <= delay <= BACKOFF_MS[ordinal - 1] + JITTER_MS:
-            raise ValueError('Unexpected backoff for failure %d: %d ms' % (ordinal, delay))
-        return {'failure': ordinal, 'delayMs': delay}
-    if value['retryAt'] != PARKED:
-        raise ValueError('Fourth consecutive transient failure did not park')
-    return {'failure': ordinal, 'parked': True}
+    expected = BACKOFF_MS[ordinal - 1] if ordinal <= len(BACKOFF_MS) else 3_600_000
+    delay = value['retryAt'] - value['finished']
+    if not expected <= delay <= expected + JITTER_MS:
+        raise ValueError('Unexpected backoff for failure %d: %d ms' % (ordinal, delay))
+    return {'failure': ordinal, 'delayMs': delay, 'retryAt': value['retryAt']}
 
 
 def fast_forward(run):
@@ -278,7 +275,8 @@ def failure_records(run):
         ('summary', 1, 'retry_scheduled'),
         ('summary', 2, 'retry_scheduled'),
         ('summary', 3, 'retry_scheduled'),
-        ('summary', 4, 'parked'),
+        ('summary', 4, 'retry_scheduled'),
+        ('summary', 5, 'retry_scheduled'),
     ]
     if summary != expected or any(
         (r['category'], r.get('status'), r['provider'], r['modelId'])
@@ -327,9 +325,9 @@ def scenario(run, provider):
     run.stop()
     run.start(run.binary)
     run.command({'type': 'setViewport', 'preset': 'wide'})
-    parked = wait_header(
+    waiting = wait_header(
         run,
-        'paused notice and title action',
+        'hourly notice and title action',
         lambda v: (
             v['noticeVisible'] and v['attention'] and v['titleAction'] and v['authoredExcerpt']
         ),
@@ -350,8 +348,16 @@ def scenario(run, provider):
         )
     run.command({'type': 'setViewport', 'preset': 'wide'})
     time.sleep(3)
-    if provider.count('summary') != SUMMARY_FAILURES or control(run)['retryAt'] != PARKED:
-        raise ValueError('Restart or passive surface started provider work')
+    if (
+        provider.count('summary') != 4
+        or control(run)['retryAt'] != evidence['backoff'][-1]['retryAt']
+    ):
+        raise ValueError('Restart or passive surface advanced the hourly wait')
+    run.stop()
+    fast_forward(run)
+    run.start(run.binary)
+    evidence['backoff'].append(expect_failure(run, provider, SUMMARY_FAILURES))
+    wait_header(run, 'hourly notice after automatic retry', lambda v: v['noticeRetryEnabled'])
     header(run, 'generate-title')
     wait_for('generated title', lambda: provider.count('title') == TITLE_FAILURES + 1, 20)
     wait_header(
@@ -377,11 +383,11 @@ def scenario(run, provider):
             'conversation': conversation,
             'titleCalls': [c['status'] for c in provider.calls['title']],
             'summaryCalls': [c['status'] for c in provider.calls['summary']],
-            'parkedObservation': parked,
+            'hourlyObservation': waiting,
             'afterRetryObservation': cleared,
             'captures': captures,
             'diagnostics': failure_records(run),
-            'fastForward': 'Retries 2 and 3 were made due by setting retry_at on the stopped run copy after verifying the scheduled 5/30-minute delay; retry 1 ran on the real schedule. No clock or scheduler patch.',
+            'fastForward': 'The 5/30-minute and first hourly waits were made due on the stopped run copy after verifying each delay. The 1-minute wait ran on the real schedule. No clock or scheduler patch.',
         }
     )
     return evidence
@@ -402,7 +408,7 @@ def main():
     bundle = canonical(args.bundle)
     source = source_identity()
     receipt = {
-        'scenario': 'T0435 authored title retry and memory backoff/park/Retry',
+        'scenario': 'T0567 authored title retry and automatic hourly memory recovery',
         'passed': False,
         'privateInputs': 'none',
         'realServices': 'not exercised; owned loopback provider',

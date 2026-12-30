@@ -1629,7 +1629,7 @@
           clear: "Clear saved memory",
           disable: "Turn Off",
           enable: "Turn On",
-          retry: "Retry summary processing",
+          retry: "Retry now",
         };
         const label = labels[command.action];
         memoryStage = "canonical-control-lookup";
@@ -1719,8 +1719,8 @@
       "Provider failure details",
       "Diagnostic details were not recorded for this attempt.",
       "Closed observations only, not a confirmed cause. No response text or error body is shown.",
-      "On · Memory updates are paused after a provider failure. Retry summary processing when ready.",
-      "Retry summary processing",
+      "On · Memory isn't updating: the provider didn't finish the update. Outbeat tries again about once a day.",
+      "Retry now",
       "Schedules eligible work; it does not guarantee repair or immediate completion. Processing may use your subscription plan or credits, or incur provider charges.",
       "4 conversation updates pending · not necessarily running",
       ...authoredFailurePairs.flat(),
@@ -1893,7 +1893,7 @@
                   "On · Recent conversation updates pending",
                   "On · The provider could not finish a memory update.",
                   "On · An update was interrupted. Its cost may be unknown.",
-                  "Retry summary processing",
+                  "Retry now",
                 ]
               : []),
             ...Array.from(
@@ -3129,7 +3129,7 @@
   const titleMemoryPrompt = "T0435 authored recovery week question";
   const titleMemoryGenerated = "Authored generated title";
   const memoryNoticeCopy =
-    "Memory updates are paused after a provider failure.";
+    "Memory isn't updating: the provider's service is having problems. Outbeat tries again about every hour.";
   function titleMemoryElements() {
     const notices = document.querySelector(".chat-header-notices");
     const bar = notices?.querySelector(":scope > .chat-title-bar");
@@ -3146,7 +3146,7 @@
     const state = titleMemoryElements();
     const retry = state.notice
       ? [...state.notice.querySelectorAll("button")].find(
-          (el) => name(el) === "Retry memory updates",
+          (el) => name(el) === "Retry now",
         )
       : null;
     return {
@@ -3187,8 +3187,8 @@
       titleMemoryElements().action.click();
     } else if (command.action === "memory-retry") {
       if (!before.noticeVisible || !before.noticeRetryEnabled)
-        throw Error("Paused memory notice required");
-      target("Retry memory updates").click();
+        throw Error("Authored memory retry notice required");
+      target("Retry now").click();
     }
     await new Promise((resolve) => setTimeout(resolve, 120));
     return titleMemoryObservation(command.action);

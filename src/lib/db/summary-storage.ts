@@ -17,6 +17,7 @@ import {
   readSummaryRebuildBatch,
   stageSummaryRebuild,
   interruptSummaryRebuild,
+  summaryRebuildActive,
 } from "./summary-rebuild";
 import {
   characters,
@@ -28,6 +29,8 @@ import {
   summaryPolicyIdentity,
   summaryModelAvailable,
   summaryPriceBasis,
+  routineSummaryRetryDelay,
+  summaryRetryCadence,
   SUMMARY_PATCH_REJECTIONS,
   SUMMARY_DEBOUNCE_MS,
   type SummaryBatch,
@@ -268,21 +271,22 @@ function spend(now: number) {
   };
 }
 
-function currentProviderFailure(c: Control, s: State) {
-  if (!c.reason || c.job_id || !c.enabled || !summaryModelAvailable(c.model))
+function currentFailure(c: Control, s: State) {
+  if (!c.reason || !c.enabled || !summaryModelAvailable(c.model))
     return undefined;
   const row = getDatabase()
     .prepare(
-      `select outcome,prior_revision,privacy_generation,
+      `select outcome,prior_revision,privacy_generation,finished_at,
     case when length(usage_json)<=8192 then usage_json end as metadata
-    from summary_attempt where control_generation=? and policy_identity=?
+    from summary_attempt where control_generation=? and policy_identity=? and job_id<>?
     order by started_at desc,rowid desc limit 1`,
     )
-    .get(c.generation, summaryPolicyIdentity(c.model)) as
+    .get(c.generation, summaryPolicyIdentity(c.model), c.job_id ?? "") as
     | {
         outcome: string;
         prior_revision: number;
         privacy_generation: number;
+        finished_at: number;
         metadata: string | null;
       }
     | undefined;
@@ -290,10 +294,14 @@ function currentProviderFailure(c: Control, s: State) {
     !row ||
     row.outcome !== c.reason ||
     row.prior_revision !== s.revision ||
-    row.privacy_generation !== s.privacy_generation ||
-    !row.metadata
+    row.privacy_generation !== s.privacy_generation
   )
     return undefined;
+  return row;
+}
+
+function providerFailureFrom(row: ReturnType<typeof currentFailure>) {
+  if (!row?.metadata) return undefined;
   try {
     const value: unknown = JSON.parse(row.metadata);
     return value && typeof value === "object" && !Array.isArray(value)
@@ -680,6 +688,10 @@ export const summaryStorage: SummaryStorage = {
       db.prepare(
         "update summary_control set enabled=?,configured_enabled=?,model=?,cap=?,generation=generation+1,job_id=null,lease_until=0 where id=1",
       ).run(Number(enabled), Number(enabled), model, cap);
+      if (c.model !== model)
+        db.prepare(
+          "update summary_control set failures=0,reason=null,retry_at=case when retry_at=? then retry_at else 0 end where id=1",
+        ).run(Number.MAX_SAFE_INTEGER);
       db.prepare(
         "update summary_attempt set outcome='interrupted' where outcome='admitted'",
       ).run();
@@ -719,6 +731,9 @@ export const summaryStorage: SummaryStorage = {
       result = "unavailable";
       reason = "summary_unsupported_model";
     } else if (reason) result = value.text ? "stale" : "unavailable";
+    const failure = reason === c.reason ? currentFailure(c, s) : undefined;
+    const retryCadence =
+      failure && summaryRetryCadence(c.retry_at - failure.finished_at);
     return {
       version: 1,
       state: result,
@@ -729,15 +744,19 @@ export const summaryStorage: SummaryStorage = {
       processing:
         !c.enabled || !summaryModelAvailable(c.model) || reason !== c.reason
           ? { state: "inactive" }
-          : c.job_id
-            ? { state: c.lease_until > now ? "running" : "parked" }
+          : c.job_id && c.lease_until > now
+            ? { state: "running", ...(retryCadence ? { retryCadence } : {}) }
             : c.retry_at === Number.MAX_SAFE_INTEGER
               ? { state: "parked" }
-              : c.retry_at > now
-                ? { state: "delayed", retryAt: c.retry_at }
+              : c.retry_at > now || retryCadence
+                ? {
+                    state: "delayed",
+                    retryAt: c.retry_at,
+                    ...(retryCadence ? { retryCadence } : {}),
+                  }
                 : { state: "eligible" },
       ...(reason === c.reason
-        ? { providerFailure: currentProviderFailure(c, s) }
+        ? { providerFailure: providerFailureFrom(failure) }
         : {}),
       revision: s.revision,
       frontier: s.frontier,
@@ -753,13 +772,12 @@ export const summaryStorage: SummaryStorage = {
       attemptsToday: budget.attempts,
     };
   },
-  admit(now, jobId) {
+  admit(now, jobId, connectionChanged) {
     const db = getDatabase();
     return db.transaction(() => {
       const c = control(),
         s = state();
-      if (!c.enabled || !summaryModelAvailable(c.model) || c.retry_at > now)
-        return null;
+      if (!c.enabled || !summaryModelAvailable(c.model)) return null;
       const previous = currentValue(s, c.cap);
       if (c.job_id) {
         if (c.lease_until > now) return null;
@@ -772,17 +790,34 @@ export const summaryStorage: SummaryStorage = {
           ).run();
           return null;
         }
-        const attempt = db
-          .prepare("select reserved from summary_attempt where job_id=?")
-          .get(c.job_id) as { reserved: number } | undefined;
+        const failures = c.failures + 1;
         db.prepare(
-          "update summary_attempt set outcome='interrupted' where job_id=? and outcome='admitted'",
-        ).run(c.job_id);
+          "update summary_attempt set outcome='summary_interrupted',finished_at=? where job_id=? and outcome='admitted'",
+        ).run(now, c.job_id);
         interruptSummaryRebuild("summary_interrupted");
         db.prepare(
-          "update summary_control set job_id=null,lease_until=0,reason='summary_interrupted',retry_at=? where id=1",
-        ).run(attempt?.reserved ? Number.MAX_SAFE_INTEGER : now + 300000);
+          "update summary_control set job_id=null,lease_until=0,reason='summary_interrupted',failures=?,retry_at=? where id=1",
+        ).run(
+          failures,
+          now +
+            routineSummaryRetryDelay(
+              "summary_interrupted",
+              undefined,
+              failures,
+            ),
+        );
         return null;
+      }
+      if (c.retry_at === Number.MAX_SAFE_INTEGER) {
+        if (summaryRebuildActive()) return null;
+        db.prepare("update summary_control set retry_at=0 where id=1").run();
+      } else if (c.retry_at > now) {
+        const failure = connectionChanged ? currentFailure(c, s) : undefined;
+        if (
+          !failure ||
+          summaryRetryCadence(c.retry_at - failure.finished_at) !== "hourly"
+        )
+          return null;
       }
       let rebuilt: ReturnType<typeof readSummaryRebuildBatch>;
       try {
@@ -1059,17 +1094,15 @@ export const summaryStorage: SummaryStorage = {
         typeof retryDelay === "function"
           ? retryDelay(attempt)
           : retryDelay === undefined
-            ? undefined
+            ? batch.rebuild || batch.manualRewrite
+              ? 0
+              : routineSummaryRetryDelay(reason, safe, attempt)
             : c.failures === 0
               ? retryDelay
               : 300000;
       db.prepare(
         "update summary_control set job_id=null,lease_until=0,failures=?,reason=?,retry_at=? where id=1",
-      ).run(
-        attempt,
-        reason,
-        delay === undefined ? Number.MAX_SAFE_INTEGER : now + delay,
-      );
+      ).run(attempt, reason, delay ? now + delay : 0);
       return attempt;
     })();
   },
@@ -1084,6 +1117,18 @@ export const summaryStorage: SummaryStorage = {
       )
         throw new Error("summary_not_configured");
       if (action === "retry") {
+        if (
+          c.job_id &&
+          !c.job_id.startsWith("densify_") &&
+          !summaryRebuildActive()
+        ) {
+          db.prepare(
+            "update summary_attempt set outcome='interrupted',finished_at=? where job_id=? and outcome='admitted'",
+          ).run(now, c.job_id);
+          db.prepare(
+            "update summary_control set job_id=null,lease_until=0 where id=1",
+          ).run();
+        }
         db.prepare(
           "update summary_control set reason=null,retry_at=0,failures=0 where id=1",
         ).run();

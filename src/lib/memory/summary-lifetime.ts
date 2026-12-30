@@ -9,6 +9,8 @@ type SummaryLifetime = {
   active?: AbortController;
   running: boolean;
   inFlight?: Promise<void>;
+  connection?: { generation: number; chatgpt: string | undefined };
+  connectionChanged?: boolean;
   wake?: () => void;
 };
 export function summaryLifetime(): SummaryLifetime {

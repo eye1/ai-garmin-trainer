@@ -2,6 +2,7 @@ import {
   minimizeSummarySource,
   SUMMARY_SYSTEM,
   validateSummaryReplacement,
+  routineSummaryRetryDelay,
   type SummaryStorage,
   type SummaryCandidate,
   type MinimizedSource,
@@ -11,9 +12,6 @@ import {
 
 import type { ProviderFailureDiagnostic } from "../ai/debug-types";
 import { noteLocalFailure } from "../diagnostics/local-failure";
-import { providerFailureMeaning } from "../diagnostics/provider-failure-rules";
-
-const SUMMARY_TRANSIENT_BACKOFF_MS = [60_000, 300_000, 1_800_000];
 
 export type SummaryGeneration = {
   failure?(error: unknown): ProviderFailureDiagnostic | undefined;
@@ -54,6 +52,7 @@ function boundedGeneration<T>(
 const ENGINE_FAILURES = new Set([
   "summary_interrupted",
   "summary_configuration_changed",
+  "summary_admission_changed",
   "summary_missing_key",
   "summary_budget_unavailable",
   "summary_invalid_output",
@@ -72,6 +71,7 @@ export function createSummaryEngine(ports: {
   identity(): string;
   current(): boolean;
   jitter(): number;
+  connectionChanged?: boolean;
   recordFailure?(record: {
     failure: ProviderFailureDiagnostic | undefined;
     attempt: number;
@@ -92,11 +92,18 @@ export function createSummaryEngine(ports: {
       let releaseLease: (() => void) | undefined;
       let operation = "Admit summary maintenance";
       try {
-        job = storage.admit(ports.now(), ports.identity());
+        job = storage.admit(
+          ports.now(),
+          ports.identity(),
+          ports.connectionChanged,
+        );
         if (!job) return;
         releaseLease = ports.holdLease?.(job, signal);
-        if (signal.aborted || !ports.current())
-          throw new Error("summary_interrupted");
+        signal.throwIfAborted();
+        if (!ports.current())
+          throw new Error(
+            job.rebuild ? "summary_interrupted" : "summary_admission_changed",
+          );
         const inputs: MinimizedSource[] = job.sources.flatMap((source) => {
           const safe = minimizeSummarySource(source);
           return safe ? [safe] : [];
@@ -208,34 +215,32 @@ export function createSummaryEngine(ports: {
           const providerFailure = ports.generation?.failure?.(error);
           const jitter = Math.min(15000, Math.max(0, ports.jitter()));
           const routine = !job.rebuild && !job.manualRewrite;
-          const transient =
-            !signal.aborted &&
+          const transientRebuild =
+            !routine &&
             reason === "summary_provider_failure" &&
-            (routine
-              ? providerFailureMeaning(providerFailure).retryable
-              : typeof error === "object" &&
-                error !== null &&
-                "statusCode" in error &&
-                [500, 502, 503, 504].includes(Number(error.statusCode)));
-          let scheduled = false;
+            typeof error === "object" &&
+            error !== null &&
+            "statusCode" in error &&
+            [500, 502, 503, 504].includes(Number(error.statusCode));
           const attempt = storage.fail(
             job,
             reason,
             ports.now(),
-            transient && routine
-              ? (ordinal) => {
-                  const backoff = SUMMARY_TRANSIENT_BACKOFF_MS[ordinal - 1];
-                  scheduled = backoff !== undefined;
-                  return scheduled ? backoff + jitter : undefined;
-                }
-              : transient
+            routine
+              ? (ordinal) =>
+                  routineSummaryRetryDelay(
+                    reason,
+                    providerFailure,
+                    ordinal,
+                    jitter,
+                  )
+              : transientRebuild
                 ? 60000 + jitter
                 : reason === "summary_publication_conflict"
                   ? 300000
                   : undefined,
             providerFailure,
           );
-          if (transient && !routine) scheduled = true;
           if (
             attempt > 0 &&
             reason === "summary_provider_failure" &&
@@ -244,7 +249,8 @@ export function createSummaryEngine(ports: {
             ports.recordFailure?.({
               failure: providerFailure,
               attempt,
-              outcome: scheduled ? "retry_scheduled" : "parked",
+              outcome:
+                routine || transientRebuild ? "retry_scheduled" : "parked",
             });
         }
       } finally {

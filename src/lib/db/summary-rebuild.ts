@@ -504,6 +504,9 @@ function live(): Operation | undefined {
     .prepare("select * from summary_rebuild where state='active'")
     .get() as Operation | undefined;
 }
+export function summaryRebuildActive(): boolean {
+  return live() !== undefined;
+}
 export function startSummaryRebuild(
   id: string,
   snapshot: string,
