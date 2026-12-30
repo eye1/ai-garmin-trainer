@@ -26,9 +26,9 @@ Resources are immutable: no ISR disk flush/image optimization, bounded memory ca
 
 Settings replaces env loading. No cwd/home/adjacent discovery, old pointer import or generic env editor. Re-enter supported values; preserve originals.
 
-**Create new database** requires genuine blank installation and unused destination outside source/bundle under existing private parent. Migrate in memory, then native stages/fsyncs/readonly-verifies/exclusively publishes under pinned parent/target lease. Never replace files/sidecars/aliases/unknown leases or migrate a selected existing file writable.
+**Create new database** requires genuine blank installation and unused destination outside source/bundle under existing private parent. Migrate in memory, then native stages/fsyncs/readonly-verifies/exclusively publishes under pinned parent/target lease. Never replace files/sidecars/aliases/unknown leases. Create never migrates a selected existing file.
 
-**Use existing data** requires canonical absolute compatible DB, no alias/expansion/URL/relative path. It becomes writable: **first quit other owners**, **evaluate on a disposable populated backup**, then obtain separate primary-cutover approval. Existing selection/startup checks schema/integrity readonly; missing/corrupt/old/unsupported refuses, never initializes/migrates.
+**Use existing data** requires canonical absolute compatible DB, no alias/expansion/URL/relative path. It becomes writable: **first quit other owners**, **evaluate on a disposable populated backup**, then obtain separate primary-cutover approval. Selection checks schema/integrity read-only and accepts supported older data; [startup upgrades it](#schema-upgrades). Missing, corrupt or unsupported data is refused.
 
 Source tools and the desktop backend share one writer lock: an exclusive SQLite lock held on `<database>.trainer-lock` for the writer's lifetime. The operating system releases it when that process ends, including a crash, kill or power loss, so a leftover file never blocks the next start. A live holder refuses the second writer; macOS also rejects other open-file owners. Never kill listeners to force admission. A `<database>.trainer-writer` file from older builds is ignored.
 

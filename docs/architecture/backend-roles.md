@@ -20,7 +20,7 @@ There is no DI container, ambient setter or eager initialization. `backend-compo
 
 ## Model configuration
 
-`model-settings` owns strict versioned catalog/preferences and supplied-port application policy; [local runtime](../local-runtime.md) owns exact choice compatibility and [desktop](../desktop.md) owns activation/live apply. Chat captures one selection/config snapshot before context awaits. Shared launcher/Next state is a narrowly named validated catalog/key cell, not a mutable whole-config env overlay. Live POST/GET checks boot/generation/revision; native lock order is service-before-settings with nonblocking startup acquisition and bounded transport. No provider probing or DB migration is implicit.
+`model-settings` owns strict versioned catalog/preferences and supplied-port application policy; [local runtime](../local-runtime.md) owns exact choice compatibility and [desktop](../desktop.md) owns activation/live apply. Chat captures one selection/config snapshot before context awaits. Shared launcher/Next state is a narrowly named validated catalog/key cell, not a mutable whole-config env overlay. Live POST/GET checks boot/generation/revision; native lock order is service-before-settings with nonblocking startup acquisition and bounded transport. Live settings activation does not probe providers or migrate the DB.
 
 [ChatGPT](../chatgpt.md) owns native registration/token/broker access and epoch invalidation. Pure public metadata enters model selection; credentials/capabilities never enter renderer, argv or inherited connector environment. API-key adapters and inactive legacy stores remain separate.
 

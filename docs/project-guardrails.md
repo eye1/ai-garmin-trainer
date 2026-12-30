@@ -1,6 +1,6 @@
 # Blocking project guardrails
 
-[Validation](validation.md) owns setup and execution profiles. After pinned setup, `npm ci && CI=true npm run validate` is comprehensive local validation; push `validate:ci` omits the production build. Both run the stage list in `scripts/validate-stages.mjs`, which generates Next types once before the static checks and runs the test suites side by side. Checks do not rewrite source. Fix formatting explicitly with Prettier, pinned rustfmt or Ruff; type generation/build create ignored output.
+[Validation](validation.md) owns setup and execution profiles. Checks do not rewrite source. Fix formatting explicitly with Prettier, pinned rustfmt or Ruff; type generation/build create ignored output.
 
 The [local pre-push hook](validation.md#local-tool-setup) refuses pushes that fail the comment or Prettier check. Required hosted checks still run independently.
 

@@ -82,10 +82,6 @@ A legacy item-level pool with exactly one numeric track belongs to that track. M
 
 Schema26 adds `weekly_kpi` week JSON and unique concept/track signatures in `weekly_kpi_track`; schema28 adds immutable `weekly_kpi_recipe` and week-bound `weekly_kpi_measurement`. Existing rows remain unchanged. Older native versions refuse newer schemas; [startup upgrades](desktop.md#schema-upgrades) older data. Fresh initialization includes these tables. The weekly application validates internal references, SQLite commits atomically through the shared lazy connection. No eager resource, startup semantic extraction, extra SQL access or deletion authority is added. KPI-only data counts for user-data/backup detection and survives chat/Profile/Garmin deletion.
 
-For an approved stopped target, genuine recoverable pre-upgrade backup and compatible activation plan:
-
-Explicit process-env `DATABASE_PATH` with `npm run db:migrate` performs writer admission and schema DDL. It requires canonical target/parent, refuses fresh sidecar collisions and preserves explicit fresh creation. Populated/upgrade backups are exclusive siblings in `backups`, under the [upgrade folder rule](desktop.md#schema-upgrades); SQLite online backup includes WAL, becomes standalone DELETE-journal and passes integrity/FK/version checks before DDL. Partial output remains; no automatic restore/downgrade/lease theft.
-
-Reverify the target before separately approved activation. Restoring backups needs reconciliation and separate authority. A source change or rehearsal does not authorize installation or primary mutation.
+See [startup upgrades](desktop.md#schema-upgrades) and [release rehearsal and recovery](release.md#existing-database-upgrades-and-recovery). A source change or rehearsal does not authorize installation or primary mutation.
 
 Tests `weekly-kpi-achievement`, `weekly-kpi-progress-ui`, `weekly-kpis`, `weekly-kpi-tools`, `weekly-kpi-ui` and adjacent weekly/calendar/plan/chat/persistence cover SQLite/orchestration/UI/backup seams. [Native KPI scenarios](smoke/features.md#finite-authored-weekly-kpis) use authored replies, not real-provider reasoning or primary-migration proof.
