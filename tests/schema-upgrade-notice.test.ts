@@ -29,7 +29,7 @@ it("reports the upgrade's backup path until the dismissal is saved", async () =>
     backupPath: join(
       root,
       "backups",
-      "trainer.sqlite.schema-30-to-31.backup.sqlite",
+      "trainer.sqlite.schema-30-to-32.backup.sqlite",
     ),
   });
   first.dismissDataUpgradeNotice();

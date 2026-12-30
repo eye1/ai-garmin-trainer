@@ -5,7 +5,7 @@ Each file records one decision as Context, Decision and Consequences. A rule tha
 | ADR                                                       | Decision                                                         |
 | --------------------------------------------------------- | ---------------------------------------------------------------- |
 | [0001](0001-process-owned-cells-across-bundles.md)        | Process-owned cells shared across the launcher and Next bundles  |
-| [0002](0002-source-clock-text-and-split-heart-rate.md)    | Source clock text is never read in the host time zone            |
+| [0002](0002-source-clock-text-and-split-heart-rate.md)    | Source clock text stays local to its source                      |
 | [0003](0003-weigh-in-decides-current-weight.md)           | A weigh-in decides current weight                                |
 | [0004](0004-ordinary-deletion-keeps-published-memory.md)  | Ordinary deletion keeps published generated memory               |
 | [0005](0005-canonical-local-path-spellings.md)            | Canonical local path spellings                                   |

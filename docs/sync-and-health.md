@@ -56,7 +56,7 @@ Latest has no artificial pacing; serial cancellation/budgets/fatal auth-rate han
 
 ## Health views
 
-**Daily** compares seven consecutive calendar dates, not an aggregate. Previous/Next moves seven dates including gaps; Latest selects the newest imported date at/before today. The range survives tabs, navigation and overlapping post-sync refreshes. Missing fields/records and outside-loaded history are explicit; today is in progress on the UTC sync calendar. Charts keep all seven slots, with exact values on pointer/focus/tap date buttons.
+**Daily** compares seven consecutive calendar dates, not an aggregate. Previous/Next moves seven dates including gaps; Latest selects the newest imported date at/before today. The range survives tabs, navigation and overlapping post-sync refreshes. Missing fields/records and outside-loaded history are explicit; today is the computer's local date and is in progress. Charts keep all seven slots, with exact values on pointer/focus/tap date buttons.
 
 - Calories stacks resting below active, with shared exact breakdown and independent recorded total. Incomplete components omit the stack but retain known values; differing sums stay explicit.
 - Sleep stacks REM, Deep, Light bottom-to-top in Daily/Weekly/Monthly. Order is presentation, not quality. Shared readout keeps independent recorded sleep duration; period stages average over their own available days. Incomplete stacks are omitted without hiding known values or reconciling sums. Awake, Nap and score remain separate.

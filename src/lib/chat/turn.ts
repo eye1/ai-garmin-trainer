@@ -116,7 +116,6 @@ export function createChatTurns(ports: ChatTurnPorts) {
       input.previousMessages,
     );
     const turnContext = {
-      currentDate: ports.currentDate?.(),
       previousFailures: previousFailure?.grounding?.toolSteps
         ?.filter((step) => step.status !== "succeeded")
         .map(({ tool, status, reason, summary }) => ({

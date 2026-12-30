@@ -22,6 +22,7 @@ async function seedActivities() {
       name: "Hill run",
       sport: "running",
       startedAt: new Date("2026-07-01T07:00:00Z"),
+      localDate: "2026-07-01",
       durationSec: 3600,
       distanceMeters: 9000,
       calories: 600,
@@ -37,6 +38,7 @@ async function seedActivities() {
       name: "Long ride",
       sport: "cycling",
       startedAt: new Date("2026-07-02T07:00:00Z"),
+      localDate: "2026-07-02",
       durationSec: 7200,
       distanceMeters: 75000,
       calories: 1200,
@@ -58,6 +60,7 @@ async function seedActivities() {
       name: "January run",
       sport: "running",
       startedAt: new Date("2026-01-15T07:00:00Z"),
+      localDate: "2026-01-15",
       durationSec: 1800,
       distanceMeters: 5000,
       calories: 300,
@@ -73,6 +76,7 @@ async function seedActivities() {
       name: "August ride",
       sport: "cycling",
       startedAt: new Date("2026-08-05T07:00:00Z"),
+      localDate: "2026-08-05",
       durationSec: 5400,
       distanceMeters: 42000,
       calories: 900,
@@ -262,12 +266,14 @@ describe("read-only Garmin SQL analysis", () => {
     expect(JSON.stringify(description)).toContain("heart_rate_zones_json");
     expect(JSON.stringify(description)).toContain("session_json");
     expect(description.examples.join(" ")).toContain(
-      "unixepoch('now', '-365 days') * 1000",
+      "local_date >= date('now', 'localtime', '-365 days')",
     );
     expect(description.examples.join(" ")).toContain("activity_calories_kcal");
     expect(description.examples.join(" ")).toContain("active_calories_kcal");
     expect(description.examples.join(" ")).toContain("activity_hr_zone_time");
-    expect(description.examples.join(" ")).toContain("strftime('%Y-%m'");
+    expect(description.examples.join(" ")).toContain(
+      "substr(local_date, 1, 7)",
+    );
     expect(description.examples.join(" ")).toContain("model-selected formula");
     expect(description.examples.join(" ")).not.toContain(
       "sportNormalizedDemand",
@@ -298,7 +304,7 @@ describe("read-only Garmin SQL analysis", () => {
       sql: `
         select a.garmin_id, a.name, a.duration_sec, h.sleep_minutes
         from activity a
-        left join daily_health h on h.date = date(a.started_at / 1000, 'unixepoch')
+        left join daily_health h on h.date = a.local_date
         order by a.duration_sec desc
       `,
     });
@@ -370,9 +376,9 @@ describe("read-only Garmin SQL analysis", () => {
       maxRows: 200,
       sql: `
         select garmin_id,
-               coalesce(name, sport || ' on ' || date(started_at / 1000, 'unixepoch')) as label,
+               coalesce(name, sport || ' on ' || local_date) as label,
                sport,
-               date(started_at / 1000, 'unixepoch') as date,
+               local_date as date,
                duration_sec,
                distance_meters,
                calories,
@@ -387,7 +393,7 @@ describe("read-only Garmin SQL analysis", () => {
                vigorous_intensity_minutes,
                total_intensity_minutes
         from activity
-        where started_at >= unixepoch('2026-07-22', '-365 days') * 1000
+        where local_date >= date('2026-07-22', '-365 days')
         order by started_at desc
         limit 200
       `,
@@ -614,7 +620,7 @@ describe("read-only Garmin SQL analysis", () => {
     expect(wrongPlural.correctionAllowed).toBe(true);
     expect(wrongPlural.message).toContain("Allowed analytical tables");
     expect(wrongPlural.message).toContain("Allowed activity columns");
-    expect(wrongPlural.correctionHint).toContain("activity.started_at");
+    expect(wrongPlural.correctionHint).toContain("activity.local_date");
     expect(JSON.stringify(wrongPlural)).not.toContain(
       process.env.DATABASE_PATH,
     );

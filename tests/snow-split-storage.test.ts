@@ -33,13 +33,19 @@ describe("snow split additive storage", () => {
       create table coverage29 (data_group text not null check(data_group in ('sleep','hrv','vo2_max','body_battery','stress','activity_body_battery','running_dynamics','snowboard_splits','lap_hr_zones')), subject_type text not null check(subject_type in ('date','activity')), subject_id text not null, status text not null check(status in ('populated','empty','unavailable','failed')), reason text, updated_at integer not null, primary key(data_group,subject_type,subject_id));
       insert into coverage29 select * from garmin_data_coverage;
       drop table garmin_data_coverage; alter table coverage29 rename to garmin_data_coverage;
+      alter table activity drop column local_date;
       update app_metadata set value='29' where key='schema_version'`);
     const before = db.prepare("select * from activity").all();
     const coverage = db.prepare("select * from garmin_data_coverage").all();
     const checkpoints = db.prepare("select * from sync_checkpoint").all();
     migrateDatabase(db);
-    expect(currentSchemaVersion(db)).toBe(31);
-    expect(db.prepare("select * from activity").all()).toEqual(before);
+    expect(currentSchemaVersion(db)).toBe(32);
+    expect(db.prepare("select * from activity").all()).toEqual(
+      before.map((row) => ({
+        ...(row as object),
+        local_date: expect.any(String),
+      })),
+    );
     expect(db.prepare("select * from garmin_data_coverage").all()).toEqual(
       coverage,
     );

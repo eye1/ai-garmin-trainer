@@ -36,10 +36,13 @@ import {
 } from "./older-database-fixture";
 
 const posix = process.platform !== "win32";
+const timezone = process.env.TZ;
 const roots: string[] = [];
 const children: ChildProcess[] = [];
 
 afterEach(async () => {
+  if (timezone === undefined) delete process.env.TZ;
+  else process.env.TZ = timezone;
   releaseDatabaseWritersForProcessExit();
   for (const child of children.splice(0)) await kill(child);
   for (const root of roots.splice(0))
@@ -129,7 +132,7 @@ async function kill(spawned: ChildProcess) {
 }
 
 describe("startup schema upgrade", () => {
-  it.each([26, 27, 28, 29, 30])(
+  it.each([26, 27, 28, 29, 30, 31])(
     "upgrades schema %i, keeping its rows and a verified backup",
     async (from) => {
       const { path, backups, backup } = fixture(from);
@@ -157,6 +160,52 @@ describe("startup schema upgrade", () => {
         expect(statSync(backups).mode & 0o777).toBe(0o700);
         expect(statSync(backup).mode & 0o777).toBe(0o600);
       }
+    },
+  );
+
+  it.each(
+    ["Europe/Zagreb", "America/New_York", "Asia/Tokyo"].flatMap((zone) =>
+      [30, 31].map((from) => ({ zone, from })),
+    ),
+  )(
+    "dates each schema $from activity as the $zone import read it",
+    async ({ zone, from }) => {
+      process.env.TZ = zone;
+      const { path } = fixture(from);
+      const starts = [
+        "2026-03-07T23:30:00",
+        "2026-03-08T00:30:00",
+        "2026-03-28T23:30:00",
+        "2026-03-29T00:30:00",
+        "2026-10-24T23:30:00",
+        "2026-10-25T00:30:00",
+        "2026-10-31T23:30:00",
+        "2026-11-01T00:30:00",
+      ];
+      const db = new Database(path);
+      const insert = db.prepare(
+        "insert into activity(id,garmin_id,sport,started_at) values(?,?,'running',?)",
+      );
+      for (const [index, start] of starts.entries())
+        insert.run(
+          `night-${index}`,
+          `night-${index}`,
+          new Date(start).getTime(),
+        );
+      db.close();
+      const before = readRows(path);
+
+      await upgrade(path);
+
+      const after = readRows(path);
+      expect(comparable(before, after)).toEqual(before);
+      const days = Object.fromEntries(
+        after.activity!.map((row) => [row.id, row.local_date]),
+      );
+      expect(starts.map((_, index) => days[`night-${index}`])).toEqual(
+        starts.map((start) => start.slice(0, 10)),
+      );
+      expect(days["garmin-1"]).toMatch(/^1970-01-\d{2}$/);
     },
   );
 
@@ -372,7 +421,10 @@ describe("startup schema upgrade", () => {
       writeFileSync(join(backups, name), "x");
     await upgrade(path);
     expect(readdirSync(backups).sort()).toEqual(
-      [...kept, "trainer.sqlite.schema-30-to-31.backup.sqlite"].sort(),
+      [
+        ...kept,
+        `trainer.sqlite.schema-30-to-${LATEST_SCHEMA_VERSION}.backup.sqlite`,
+      ].sort(),
     );
   });
 

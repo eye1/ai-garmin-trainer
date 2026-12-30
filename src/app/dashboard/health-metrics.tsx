@@ -1,5 +1,6 @@
 "use client";
 import { finiteNumberLabel } from "./formatting";
+import { localDate } from "@/lib/local-date";
 import { useState } from "react";
 import { HealthRollupChart } from "../health-rollup-chart";
 import { DailyCaloriesChart } from "../daily-calories-chart";
@@ -115,16 +116,12 @@ function DailyComparison({
   onSelectRange: (end: string) => void;
   notice: string;
 }) {
-  const range = dailyHealthRange(
-    days,
-    rangeEnd,
-    new Date().toISOString().slice(0, 10),
-  );
+  const range = dailyHealthRange(days, rangeEnd, localDate(new Date()));
   if (!range)
     return (
       <p className="health-empty-state">
-        No eligible Daily records at or before today (UTC). Weekly and Monthly
-        retain their imported rows.
+        No eligible Daily records at or before today. Weekly and Monthly retain
+        their imported rows.
       </p>
     );
   const label = (date: string) =>
@@ -191,7 +188,7 @@ function DailyComparison({
         not zero. Point to or focus a date below each chart for exact values.
         Recorded coverage does not imply full metric availability or finality.
         {slots.some((slot) => slot.isCurrentDay)
-          ? " Today · in progress, not final (UTC)."
+          ? " Today · in progress, not final."
           : ""}
       </p>
       <div

@@ -79,7 +79,7 @@ function fabricate(path: string) {
   const db = new Database(path);
   migrateDatabase(db);
   const activity = db.prepare(
-    "insert into activity (id, garmin_id, name, sport, started_at, duration_sec, distance_meters, avg_heart_rate, max_heart_rate, training_effect_label) values (?,?,?,?,?,?,?,?,?,?)",
+    "insert into activity (id, garmin_id, name, sport, started_at, local_date, duration_sec, distance_meters, avg_heart_rate, max_heart_rate, training_effect_label) values (?,?,?,?,?,?,?,?,?,?,?)",
   );
   const point = db.prepare(
     "insert into activity_stream_point (garmin_id, elapsed_sec, timestamp, distance_meters, heart_rate, speed_mps, altitude_meters, lat, lon) values (?,?,?,?,?,?,?,?,?)",
@@ -91,6 +91,7 @@ function fabricate(path: string) {
       `Real name for ${fake.id} near Home Street 12`,
       fake.sport ?? "hiking",
       T0 + fake.day * DAY + 8 * 3_600_000,
+      new Date(T0 + fake.day * DAY).toISOString().slice(0, 10),
       3600,
       5000,
       0,
@@ -168,10 +169,12 @@ describe("real-data import helper (fabricated database)", () => {
 
   const ref = (id: string) => {
     const list = listCandidates(backup.db, HOME);
-    return list.candidates.find((c) => c.startedAt === startOf(id))!.ref;
+    return list.candidates.find((c) => c.date === dateOf(id))!.ref;
   };
-  const startOf = (id: string) =>
-    T0 + FAKES.find((f) => f.id === id)!.day * DAY + 8 * 3_600_000;
+  const dateOf = (id: string) =>
+    new Date(T0 + FAKES.find((f) => f.id === id)!.day * DAY)
+      .toISOString()
+      .slice(0, 10);
 
   it("backs up read-only and leaves the original identical", async () => {
     expect(backup.original).toEqual(before);

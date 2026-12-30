@@ -38,7 +38,18 @@ export const ANALYTICAL_SCHEMA: Record<
       },
       { name: "name", type: "text", nullable: true },
       { name: "sport", type: "text" },
-      { name: "started_at", type: "integer", unit: "Unix epoch ms" },
+      {
+        name: "local_date",
+        type: "text",
+        unit: "YYYY-MM-DD",
+        note: "The activity's calendar day where it was recorded. Use it for days, months, date windows and daily_health joins.",
+      },
+      {
+        name: "started_at",
+        type: "integer",
+        unit: "Unix epoch ms",
+        note: "Start instant, for ordering and the KPI :week_start_ms/:week_end_ms parameters; not a calendar day.",
+      },
       {
         name: "duration_sec",
         type: "integer",
@@ -221,9 +232,7 @@ export const ANALYTICAL_SCHEMA: Record<
       { name: "body_battery_evening", type: "integer", nullable: true },
       { name: "availability", type: "text" },
     ],
-    joins: [
-      "date(activity.started_at / 1000, 'unixepoch') = daily_health.date",
-    ],
+    joins: ["activity.local_date = daily_health.date"],
   },
   activity_detail_availability: {
     name: "activity_detail_availability",
@@ -584,11 +593,11 @@ export function describeAnalyticalSchema(
     examples: [
       "select grade_method, target_window_sec, count(*) as total_sections, count(calculated_grade_pct) as valid_sections, min(calculated_grade_pct) as min_section_grade_pct, max(calculated_grade_pct) as max_section_grade_pct, sum(source_grade_sample_count) as source_grade_samples from activity_calculated_grade('verified-id') group by grade_method, target_window_sec",
       "with selected as (select garmin_id from activity order by started_at desc limit 5) select a.garmin_id, g.grade_method, g.target_window_sec, count(*) as total_sections, count(g.calculated_grade_pct) as valid_sections, min(g.calculated_grade_pct) as min_section_grade_pct, max(g.calculated_grade_pct) as max_section_grade_pct from selected a join activity_calculated_grade(a.garmin_id) g group by a.garmin_id, g.grade_method, g.target_window_sec limit 5",
-      "select garmin_id, name, sport, date(started_at / 1000, 'unixepoch') as date, duration_sec from activity order by duration_sec desc limit 10",
-      "select strftime('%Y-%m', started_at / 1000, 'unixepoch') as month, count(*) as activities, coalesce(sum(calories), 0) as activity_calories_kcal from activity where strftime('%Y', started_at / 1000, 'unixepoch') = strftime('%Y', 'now') group by month order by month",
+      "select garmin_id, name, sport, local_date as date, duration_sec from activity order by duration_sec desc limit 10",
+      "select substr(local_date, 1, 7) as month, count(*) as activities, coalesce(sum(calories), 0) as activity_calories_kcal from activity where substr(local_date, 1, 4) = strftime('%Y', 'now', 'localtime') group by month order by month",
       "select substr(date, 1, 7) as month, sum(steps) as steps, sum(active_calories) as active_calories_kcal, sum(resting_calories) as resting_calories_kcal, sum(total_calories) as total_calories_kcal from daily_health group by month order by month",
-      "select strftime('%Y-%m', a.started_at / 1000, 'unixepoch') as month, z.zone, sum(z.seconds) as hr_zone_seconds from activity a join activity_hr_zone_time z on z.garmin_id = a.garmin_id where z.status = 'available' group by month, z.zone order by month, z.zone",
-      "select garmin_id, coalesce(name, sport || ' on ' || date(started_at / 1000, 'unixepoch')) as label, name, sport, date(started_at / 1000, 'unixepoch') as date, duration_sec, distance_meters, calories, avg_heart_rate, max_heart_rate, elevation_gain_meters, elevation_loss_meters, training_effect from activity where started_at >= unixepoch('now', '-365 days') * 1000 order by started_at desc limit 200 -- then use runMathAnalysis score/normalize with a transparent model-selected formula over these columns, e.g. duration_sec + distance_meters + elevation_gain_meters + calories + avg_heart_rate + max_heart_rate + training_effect",
+      "select substr(a.local_date, 1, 7) as month, z.zone, sum(z.seconds) as hr_zone_seconds from activity a join activity_hr_zone_time z on z.garmin_id = a.garmin_id where z.status = 'available' group by month, z.zone order by month, z.zone",
+      "select garmin_id, coalesce(name, sport || ' on ' || local_date) as label, name, sport, local_date as date, duration_sec, distance_meters, calories, avg_heart_rate, max_heart_rate, elevation_gain_meters, elevation_loss_meters, training_effect from activity where local_date >= date('now', 'localtime', '-365 days') order by started_at desc limit 200 -- then use runMathAnalysis score/normalize with a transparent model-selected formula over these columns, e.g. duration_sec + distance_meters + elevation_gain_meters + calories + avg_heart_rate + max_heart_rate + training_effect",
       "select sport, count(*) as activities, avg(duration_sec) as avg_duration_sec from activity group by sport order by activities desc",
       "select a.garmin_id, a.name, d.status, d.record_count from activity a join activity_detail_availability d on d.garmin_id = a.garmin_id limit 20",
       ...EXTRA_EXAMPLES,

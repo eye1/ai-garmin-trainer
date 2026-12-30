@@ -35,6 +35,7 @@ const pinnedSql: Partial<Record<number, string>> = {
   29: "87708a2876a80612053cdd3eb28102c28011c4e94b04cebece0bd955890e11ec",
   30: "ad2423bd49da4c99d93b661d4887e91b7ffae32bfb96d5094df3b6319146cc32",
   31: "f27f4c5a336624aa345003227ab9f55583173d8f59c32340998a0c1f427bd62a",
+  32: "e9a947d335d6cd65fe85af9b2a89edfb4918f4e73af3bb0220e1c9b4f41c3fd7",
 };
 
 const sqlToken =

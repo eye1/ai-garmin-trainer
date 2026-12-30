@@ -144,7 +144,7 @@ function systemWithTurnContext(
   const preload = currentPlanningPreload(input.planningPreload, steps);
   return appendTrainerContext(
     input.system,
-    `Explicit server turn context (date basis and recorded prior failures, not current-turn evidence):\n${JSON.stringify(input.turnContext ?? {})}${preload ? `\n\n${renderPlanningPreload(preload)}` : ""}`,
+    `Explicit server turn context (recorded prior failures, not current-turn evidence):\n${JSON.stringify(input.turnContext ?? {})}${preload ? `\n\n${renderPlanningPreload(preload)}` : ""}`,
   );
 }
 

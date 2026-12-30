@@ -1,7 +1,8 @@
 import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
+import { localDate } from "../local-date";
 
-export const LATEST_SCHEMA_VERSION = 31;
+export const LATEST_SCHEMA_VERSION = 32;
 const SCHEMA_VERSION_KEY = "schema_version";
 
 const LEGACY_ATHLETE_BASELINE_TABLE_SQL = `create table if not exists garmin_athlete_baseline (id text primary key default 'default', fetched_at integer not null, source text not null, availability text not null, running_lactate_threshold_heart_rate_bpm integer, cycling_lactate_threshold_heart_rate_bpm integer, rowing_lactate_threshold_heart_rate_bpm integer, cycling_ftp_watts integer, cycling_ftp_measured_on text, cycling_ftp_source_stale integer, vo2_max_running real, vo2_max_cycling real, available_training_days_json text not null default '[]', preferred_long_training_days_json text not null default '[]')`;
@@ -520,6 +521,11 @@ const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
        end`,
     ],
   },
+  {
+    version: 32,
+    name: "activity_local_date",
+    statements: [`alter table activity add column local_date text`],
+  },
 ];
 
 function legacySummary(db: Database.Database) {
@@ -888,6 +894,15 @@ function transitionWholeSummary(db: Database.Database): void {
   ).run();
 }
 
+function fillActivityLocalDates(db: Database.Database): void {
+  const update = db.prepare("update activity set local_date=? where id=?");
+  const rows = db
+    .prepare("select id, started_at as startedAt from activity")
+    .all() as { id: string; startedAt: number }[];
+  for (const row of rows)
+    update.run(localDate(new Date(row.startedAt)), row.id);
+}
+
 function hasTable(db: Database.Database, table: string): boolean {
   const row = db
     .prepare("select name from sqlite_master where type = 'table' and name = ?")
@@ -1014,6 +1029,7 @@ export function migrateDatabase(
       if (migration.version === 24) validateLegacySummary(db);
       for (const statement of migration.statements) db.exec(statement);
       if (migration.version === 24) transitionWholeSummary(db);
+      if (migration.version === 32) fillActivityLocalDates(db);
       setSchemaVersion(db, migration.version);
       applied.push(`${migration.version}:${migration.name}`);
       hooks.onMigration?.();

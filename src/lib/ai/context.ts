@@ -1,4 +1,5 @@
 import { displayActivityLabel } from "../analytics/activity-label";
+import { localDate } from "../local-date";
 import type {
   GarminAthleteBaselineDto,
   GarminBodyMetricsDto,
@@ -76,12 +77,8 @@ function formatUtcOffset(date: Date): string {
   return `${sign}${padDatePart(hours)}:${padDatePart(minutes)}`;
 }
 
-function formatServerLocalDate(date: Date): string {
-  return `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
-}
-
 function formatCurrentDateContext(currentDate: Date): string {
-  return `Server current date basis: ${formatServerLocalDate(currentDate)} (server-local date; ISO date-time ${currentDate.toISOString()}; UTC offset ${formatUtcOffset(currentDate)}). Use this server-owned date for relative terms like "today" and derive "yesterday" from it; Garmin import freshness and newest activity/health rows are separate evidence.`;
+  return `Server current date basis: ${localDate(currentDate)} (server-local date; ISO date-time ${currentDate.toISOString()}; UTC offset ${formatUtcOffset(currentDate)}). Use this server-owned date for relative terms like "today" and derive "yesterday" from it; Garmin import freshness and newest activity/health rows are separate evidence.`;
 }
 
 function formatTrainingPlan(
@@ -202,7 +199,7 @@ export function buildTrainerContext(input: {
     const display = displayActivityLabel(a);
     const labelTag =
       display.labelSource === "garmin" ? "Garmin name" : "fallback label";
-    return `${a.startedAt.toISOString().slice(0, 10)} ${display.label} [${labelTag}] ${a.sport}: ${distance}, ${duration}, ${pace}, avg HR ${a.avgHeartRate ?? "n/a"}, max HR ${a.maxHeartRate ?? "n/a"}, steps ${a.steps ?? "n/a"}, ${climb}, calories ${a.calories ?? "n/a"}`;
+    return `${a.localDate} ${display.label} [${labelTag}] ${a.sport}: ${distance}, ${duration}, ${pace}, avg HR ${a.avgHeartRate ?? "n/a"}, max HR ${a.maxHeartRate ?? "n/a"}, steps ${a.steps ?? "n/a"}, ${climb}, calories ${a.calories ?? "n/a"}`;
   });
   const health = input.health.slice(0, 10).map((h) => {
     const r = h.recovery;

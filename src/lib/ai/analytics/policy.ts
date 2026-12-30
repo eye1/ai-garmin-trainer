@@ -230,7 +230,7 @@ function disallowedTableDetails(
   return {
     correctionAllowed: true,
     correctionHint:
-      "Correct the SQL using exact allowlisted normalized Garmin analytical table/column names from describeGarminDatabase; for activity dates use activity.started_at, for daily totals use daily_health.date, and for HR-zone totals join activity_hr_zone_time to activity by garmin_id.",
+      "Correct the SQL using exact allowlisted normalized Garmin analytical table/column names from describeGarminDatabase; for activity dates use activity.local_date, for daily totals use daily_health.date, and for HR-zone totals join activity_hr_zone_time to activity by garmin_id.",
     message: [
       sanitizedMessage("disallowed_table"),
       referencedTable ? `Referenced table: ${referencedTable}.` : "",
@@ -357,7 +357,7 @@ export function classifySqliteError(
     message: detailParts.join(" "),
     correctionAllowed: true,
     correctionHint:
-      "Correct the SQL using exact allowlisted normalized Garmin analytical table/column names from describeGarminDatabase; for activity windows use activity.started_at, daily-health windows use daily_health.date, and HR-zone totals use activity_hr_zone_time joined to activity by garmin_id.",
+      "Correct the SQL using exact allowlisted normalized Garmin analytical table/column names from describeGarminDatabase; for activity dates use activity.local_date (KPI week windows use activity.started_at with :week_start_ms and :week_end_ms), daily-health windows use daily_health.date, and HR-zone totals use activity_hr_zone_time joined to activity by garmin_id.",
     sqliteMessage,
     missingIdentifier,
     schemaHints,

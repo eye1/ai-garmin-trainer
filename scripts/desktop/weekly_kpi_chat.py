@@ -98,13 +98,14 @@ def seed_auto_measurements(run, week):
         )
         for index in [1, 2]:
             db.execute(
-                'insert into activity(id,garmin_id,name,sport,started_at,duration_sec) values (?,?,?,?,?,?)',
+                'insert into activity(id,garmin_id,name,sport,started_at,local_date,duration_sec) values (?,?,?,?,?,?,?)',
                 (
                     'T0336-' + str(index),
                     'T0336-' + str(index),
                     'Authored point measurement',
                     'hiking',
                     start + index * 60000,
+                    week,
                     4500,
                 ),
             )
@@ -179,13 +180,14 @@ def seed_previous_week(run, week):
         )
         for index, (sport, seconds) in enumerate([('hiking', 4500), ('walking', 1500)]):
             db.execute(
-                'insert into activity(id,garmin_id,name,sport,started_at,duration_sec) values (?,?,?,?,?,?)',
+                'insert into activity(id,garmin_id,name,sport,started_at,local_date,duration_sec) values (?,?,?,?,?,?,?)',
                 (
                     'T0407-' + str(index),
                     'T0407-' + str(index),
                     'Authored previous-week outing',
                     sport,
                     start + (index + 1) * 60000,
+                    previous,
                     seconds,
                 ),
             )

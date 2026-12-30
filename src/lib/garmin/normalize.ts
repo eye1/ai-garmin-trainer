@@ -53,6 +53,15 @@ export function dailyHealthAvailability(
   return present === 0 ? "missing" : present >= 6 ? "complete" : "partial";
 }
 
+function sourceDay(text: string): string | null {
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(text)?.[0];
+  const parsed = day ? Date.parse(`${day}T00:00:00Z`) : Number.NaN;
+  return Number.isFinite(parsed) &&
+    new Date(parsed).toISOString().slice(0, 10) === day
+    ? day
+    : null;
+}
+
 export function normalizeActivity(
   payload: Partial<GarminActivityPayload> & Record<string, unknown>,
 ): NormalizedActivity {
@@ -67,7 +76,14 @@ export function normalizeActivity(
     payload.startTimeLocal ?? payload.start_time ?? payload.start_time_local;
   const startedAt =
     typeof startedRaw === "string" ? new Date(startedRaw) : null;
-  if (!garminId || !type || !startedAt || Number.isNaN(startedAt.getTime()))
+  const day = typeof startedRaw === "string" ? sourceDay(startedRaw) : null;
+  if (
+    !garminId ||
+    !type ||
+    !startedAt ||
+    Number.isNaN(startedAt.getTime()) ||
+    !day
+  )
     throw new Error("Malformed Garmin activity payload");
   const moderateIntensityMinutes = nonNegativeNumberOrNull(
     payload.moderate_intensity_minutes ?? payload.moderateIntensityMinutes,
@@ -89,6 +105,7 @@ export function normalizeActivity(
       sourceNameOrNull(payload.activityName) ?? sourceNameOrNull(payload.name),
     sport: type,
     startedAt,
+    localDate: day,
     durationSec: numberOrNull(payload.duration ?? payload.duration_seconds),
     distanceMeters: numberOrNull(payload.distance ?? payload.distance_meters),
     calories: numberOrNull(payload.calories),

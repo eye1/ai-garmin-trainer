@@ -412,6 +412,6 @@ export const EXTRA_EXAMPLES = [
   "select date, low_seconds, medium_seconds, high_seconds, rest_seconds, activity_seconds, uncategorized_seconds from daily_stress order by date desc limit 14",
   "select a.garmin_id, a.name, z.zone, sum(z.seconds) as lap_zone_seconds, min(z.lower_bpm) as file_lower_bpm from activity a join activity_lap_hr_zone_time z on z.garmin_id = a.garmin_id where z.bucket_kind = 'zone' group by a.garmin_id, z.zone order by a.started_at desc, z.zone limit 50",
   "select a.sport, avg(m.avg_run_cadence_spm) as avg_cadence_spm, avg(m.avg_stride_length_cm) as avg_stride_cm, count(m.avg_ground_contact_time_ms) as activities_with_gct from activity a join activity_extra_metrics m on m.garmin_id = a.garmin_id group by a.sport",
-  "select a.garmin_id, date(a.started_at / 1000, 'unixepoch') as day, s.split_type, s.split_count, s.distance_meters, s.max_speed_mps from activity a join activity_split_summary s on s.garmin_id = a.garmin_id where s.split_type = 'SKI_RUN_SPLIT' order by a.started_at desc limit 20",
+  "select a.garmin_id, a.local_date as day, s.split_type, s.split_count, s.distance_meters, s.max_speed_mps from activity a join activity_split_summary s on s.garmin_id = a.garmin_id where s.split_type = 'SKI_RUN_SPLIT' order by a.started_at desc limit 20",
   "select data_group, status, count(*) as subjects from garmin_data_coverage group by data_group, status order by data_group, status",
 ];

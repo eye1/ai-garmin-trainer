@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   latestFreshness,
   latestHealthDates,
-  localDate,
   transitionToCoverage,
 } from "../src/lib/garmin/latest-policy";
+import { localDate } from "../src/lib/local-date";
 
 const timezone = process.env.TZ;
 afterEach(() => {

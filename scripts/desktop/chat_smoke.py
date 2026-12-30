@@ -524,13 +524,14 @@ def seed_run(run, provider):
         raise ValueError('Stopped exclusive run copy required')
     with contextlib.closing(sqlite3.connect(run.database)) as db:
         db.execute(
-            'insert into activity(id,garmin_id,name,sport,started_at,duration_sec,distance_meters,elevation_gain_meters,avg_heart_rate) values (?,?,?,?,?,?,?,?,?)',
+            'insert into activity(id,garmin_id,name,sport,started_at,local_date,duration_sec,distance_meters,elevation_gain_meters,avg_heart_rate) values (?,?,?,?,?,?,?,?,?,?)',
             (
                 't0296-authored',
                 'weekdayHike',
                 'Authored weekday hike',
                 'hiking',
                 1793520000,
+                '2026-11-01',
                 4321,
                 6543,
                 321,

@@ -87,6 +87,37 @@ it("admits only parameterized, unquoted, unqualified saved recipe SQL", () => {
   ).toEqual({ ok: true });
 });
 
+it("gives a KPI week the same values before and after the activity-day upgrade", async () => {
+  const insert = await load();
+  const { migrateDatabase } = await import("../src/lib/db/migrations");
+  const { createKpiRecipeExecution } =
+    await import("../src/lib/ai/analytics/recipe-execution");
+  insert.run("a", "a", "Walk", "walking", at(9, 0), 3600, 120);
+  insert.run("b", "b", "Hike", "hiking", at(11), 7200, 500);
+  insert.run("c", "c", "Prior week", "hiking", at(8), 30000, 2000);
+  const recipe = {
+    conceptId: "hike",
+    sql: HIKING_SQL,
+    tracks: ["long_time", "long_ascent", "others"].map((key) => ({
+      key,
+      signature: "s",
+    })),
+  };
+  const measure = async () =>
+    (await createKpiRecipeExecution().run([recipe], window)).outcomes;
+  const before = await measure();
+  expect(before[0]).toMatchObject({
+    status: "measured",
+    values: { long_time: 7200, long_ascent: 500, others: 1 },
+  });
+
+  db.exec(
+    "alter table activity drop column local_date; update app_metadata set value='31' where key='schema_version'",
+  );
+  migrateDatabase(db);
+  expect(await measure()).toEqual(before);
+});
+
 it("measures the approved hiking definition with timer Time, replacement, ties and exclusions", async () => {
   const insert = await load();
   const { createKpiRecipeExecution } =
