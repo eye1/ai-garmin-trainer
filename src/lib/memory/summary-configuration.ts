@@ -115,8 +115,14 @@ export function routineSummaryConnection(env: AppEnv) {
       default:
         return undefined;
     }
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message === "summary_provider_configuration_unavailable" ||
+        error.message === "summary_selected_entry_changed_choose_explicitly")
+    )
+      return undefined;
+    throw error;
   }
 }
 
