@@ -10,7 +10,7 @@ import {
   clearGarminData,
 } from "@/lib/db/local-data-lifecycle";
 import { summaryStorage } from "@/lib/db/summary-storage";
-import { SCHEMA_MIGRATIONS } from "./historical-schema-fixture";
+import { migrationSql } from "./migration-sql-fixture";
 import { compactConversation } from "@/lib/chat/conversation-compaction";
 import { createChatTurns } from "@/lib/chat/turn";
 import type { ChatGenerationInput, ChatGenerator } from "@/lib/chat/ports";
@@ -232,9 +232,7 @@ describe("actual SQLite completion journal, segments and privacy", () => {
   });
 
   it("upgrades prior deletion triggers without removing surviving history, compacts or pins", async () => {
-    const prior = SCHEMA_MIGRATIONS.find(
-      (migration) => migration.version === 27,
-    )!;
+    const prior = migrationSql().find((migration) => migration.version === 27)!;
     for (const name of [
       "conversation_message_delete",
       "conversation_memory_edit",
