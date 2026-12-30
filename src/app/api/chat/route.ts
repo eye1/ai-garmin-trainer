@@ -5,7 +5,6 @@ import {
   prepareChatTurn,
   completeConversationTitle,
 } from "@/lib/chat/composition";
-import { conversations } from "@/lib/chat/conversation-composition";
 import { safeConversationId } from "@/lib/chat/conversation-policy";
 import {
   jsonResponse,
@@ -56,7 +55,6 @@ export async function POST(request: Request) {
       turnId?: unknown;
     };
     const conversationId = safeConversationId(body.conversationId);
-    const debugTraceEnabled = conversations.isDebugTraceEnabled();
     const latestMessage =
       typeof body.message === "string" ? body.message.trim() : "";
     if (!latestMessage) {
@@ -78,12 +76,7 @@ export async function POST(request: Request) {
           { error: "Invalid chat turn" },
           { status: 400 },
         );
-      turn = startChannelTurn(
-        body.channelId,
-        body.turnId,
-        prepare,
-        debugTraceEnabled,
-      );
+      turn = startChannelTurn(body.channelId, body.turnId, prepare);
       if (!turn)
         return NextResponse.json(
           {
@@ -113,10 +106,9 @@ export async function POST(request: Request) {
       response = streamingResponse({
         ...turn,
         requestSignal: request.signal,
-        debugTraceEnabled,
       });
     } else {
-      response = await jsonResponse(turn, debugTraceEnabled, request.signal);
+      response = await jsonResponse(turn, request.signal);
     }
     if (turn.titleAdmitted)
       response.headers.set("x-chat-title-pending", "true");

@@ -15,7 +15,6 @@ export type ConversationPorts = {
   renameConversation(id: string, title: string): StoredConversation | null;
   listChatMessagePage(input: ChatPageRequest): ChatMessagePage;
   deleteConversation(id: string): boolean;
-  isDebugTraceEnabled(): boolean;
   getSelection(): string | null;
   setSelection(id: string | null): void;
 };
@@ -46,7 +45,6 @@ export function createConversationUseCases(ports: ConversationPorts) {
       ports.setSelection(id);
       return { conversationId: id };
     },
-    isDebugTraceEnabled: () => ports.isDebugTraceEnabled(),
     listConversations(limit?: number) {
       return ports.listConversations(limit);
     },
@@ -60,9 +58,8 @@ export function createConversationUseCases(ports: ConversationPorts) {
       const conversationId = safeConversationId(input.conversationId);
       const conversation = ports.getConversation(conversationId);
       if (!conversation) return null;
-      const debugTraceEnabled = ports.isDebugTraceEnabled();
       const page = ports.listChatMessagePage({ ...input, conversationId });
-      return { conversation, page, debugTraceEnabled };
+      return { conversation, page };
     },
     renameConversation(id: string, title: string) {
       return ports.renameConversation(safeConversationId(id), title);

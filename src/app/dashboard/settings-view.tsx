@@ -50,7 +50,6 @@ export function SettingsView({
   athleteBaseline,
   bodyMetricsMessage,
   bodyMetrics,
-  llmDebugTracesEnabled,
   debugTraceMessages,
   diagnosticsOpen,
   setDiagnosticsOpen,
@@ -73,7 +72,6 @@ export function SettingsView({
   athleteBaseline: AthleteBaselinePayload | null;
   bodyMetricsMessage: string;
   bodyMetrics: BodyMetricsPayload | null;
-  llmDebugTracesEnabled: boolean;
   debugTraceMessages: ChatMessage[];
   diagnosticsOpen: boolean;
   setDiagnosticsOpen: Dispatch<SetStateAction<boolean>>;
@@ -257,41 +255,37 @@ export function SettingsView({
             )}
           </details>
 
-          {llmDebugTracesEnabled ? (
-            <details className="settings-card llm-debug-card">
-              <summary>
-                LLM debug traces{" "}
-                <span className="pill">
-                  {debugTraceMessages.length} assistant turns
-                </span>
-              </summary>
-              <p>
-                Local developer diagnostics are enabled by application policy.
-                Traces may include private normalized Garmin/chat/tool context;
-                keep them local and out of screenshots or support artifacts.
-              </p>
-              <div className="debug-trace-list" aria-label="LLM debug traces">
-                {debugTraceMessages.length ? (
-                  debugTraceMessages.map((item) => (
-                    <details className="debug-trace-item" key={item.id}>
-                      <summary>{debugMessageSummary(item)}</summary>
-                      {item.grounding?.debugTrace ? (
-                        <pre>
-                          {JSON.stringify(item.grounding.debugTrace, null, 2)}
-                        </pre>
-                      ) : (
-                        <p>
-                          No debug trace captured for this assistant message.
-                        </p>
-                      )}
-                    </details>
-                  ))
-                ) : (
-                  <p>No assistant messages in the active conversation yet.</p>
-                )}
-              </div>
-            </details>
-          ) : null}
+          <details className="settings-card llm-debug-card">
+            <summary>
+              LLM debug traces{" "}
+              <span className="pill">
+                {debugTraceMessages.length} assistant turns
+              </span>
+            </summary>
+            <p>
+              Local developer diagnostics are enabled by application policy.
+              Traces may include private normalized Garmin/chat/tool context;
+              keep them local and out of screenshots or support artifacts.
+            </p>
+            <div className="debug-trace-list" aria-label="LLM debug traces">
+              {debugTraceMessages.length ? (
+                debugTraceMessages.map((item) => (
+                  <details className="debug-trace-item" key={item.id}>
+                    <summary>{debugMessageSummary(item)}</summary>
+                    {item.grounding?.debugTrace ? (
+                      <pre>
+                        {JSON.stringify(item.grounding.debugTrace, null, 2)}
+                      </pre>
+                    ) : (
+                      <p>No debug trace captured for this assistant message.</p>
+                    )}
+                  </details>
+                ))
+              ) : (
+                <p>No assistant messages in the active conversation yet.</p>
+              )}
+            </div>
+          </details>
 
           <details
             className="settings-card diagnostics-card"

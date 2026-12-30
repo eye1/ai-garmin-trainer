@@ -822,7 +822,6 @@ async function postChat(message: string, conversationId?: string) {
     contextWindow: number;
     historyLimit: number;
     toolSteps?: Array<{ tool: string; status: string; reason?: string }>;
-    llmDebugTracesEnabled?: boolean;
   }>;
 }
 
@@ -986,7 +985,6 @@ describe("chat route LLM tool orchestration", () => {
       "What is my sync status and detail coverage?",
     );
 
-    expect(payload.llmDebugTracesEnabled).toBe(true);
     expect(payload.assistant.grounding?.debugTrace).toMatchObject({
       schemaVersion: 1,
       provider: "deepseek",

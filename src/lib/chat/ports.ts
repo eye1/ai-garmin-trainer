@@ -24,7 +24,6 @@ export type ChatGenerationInput = {
   weeklyTurn?: WeeklyTurn;
   planningPreload?: PlanningPreload;
   turnContext?: ChatTurnContext;
-  debugTraceEnabled: boolean;
   onStatus?: (message: string, counters?: TrainerProgressCounters) => void;
 };
 

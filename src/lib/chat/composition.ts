@@ -91,7 +91,6 @@ const turns = createChatTurns({
       planningPreload,
       turnContext,
       onStatus,
-      debugTraceEnabled,
     }) =>
       orchestrateTrainerChat({
         model,
@@ -104,7 +103,7 @@ const turns = createChatTurns({
         planningPreload,
         turnContext,
         ...(onStatus ? { onStatus } : {}),
-        debug: { enabled: debugTraceEnabled, provider, model: modelName },
+        debug: { provider, model: modelName },
       });
     generate.assertCurrent = providerCurrent;
     if (provider === "chatgpt") generate.replayReason = "subscription-replay";

@@ -547,9 +547,7 @@ describe("actual SQLite completion journal, segments and privacy", () => {
       "Why did we choose that one?",
     );
     expect(prepared.previousMessages).toHaveLength(40);
-    const answer = await app.generateChatTurn(prepared, {
-      debugTraceEnabled: false,
-    });
+    const answer = await app.generateChatTurn(prepared);
     expect(calls).toHaveLength(2);
     expect(calls[0]!.conversation!.history).toHaveLength(101);
     expect(calls[1]!.conversation!.history).toHaveLength(61);

@@ -300,7 +300,7 @@ describe("trainer orchestrator fail-closed policy", async () => {
     });
   });
 
-  it("captures bounded debug traces only when requested", async () => {
+  it("captures bounded debug traces", async () => {
     generateText
       .mockResolvedValueOnce({
         toolCalls: [
@@ -314,54 +314,31 @@ describe("trainer orchestrator fail-closed policy", async () => {
           },
         ],
       })
-      .mockResolvedValueOnce({ text: "The debug-enabled final answer." });
+      .mockResolvedValueOnce({ text: "The final answer." });
 
-    const disabled = await orchestrateTrainerChat({
+    const result = await orchestrateTrainerChat({
       model: "mock",
       system: "system",
       userRequest: "most demanding activities",
-    });
-    expect(disabled.debugTrace).toBeUndefined();
-
-    generateText.mockReset();
-    generateText
-      .mockResolvedValueOnce({
-        toolCalls: [
-          {
-            toolName: "runReadOnlySql",
-            input: {
-              sql: `select garmin_id, name from activity where name like '${"x".repeat(3000)}'`,
-              resultName: "activity_rows",
-              maxRows: 20,
-            },
-          },
-        ],
-      })
-      .mockResolvedValueOnce({ text: "The debug-enabled final answer." });
-
-    const enabled = await orchestrateTrainerChat({
-      model: "mock",
-      system: "system",
-      userRequest: "most demanding activities",
-      debug: { enabled: true, provider: "deepseek", model: "deepseek-chat" },
+      debug: { provider: "deepseek", model: "deepseek-chat" },
     });
 
-    expect(enabled.debugTrace).toMatchObject({
+    expect(result.debugTrace).toMatchObject({
       schemaVersion: 1,
       provider: "deepseek",
       model: "deepseek-chat",
-      finalAnswer: "The debug-enabled final answer.",
+      finalAnswer: "The final answer.",
     });
-    expect(enabled.debugTrace?.providerCalls[0]).toMatchObject({
+    expect(result.debugTrace?.providerCalls[0]).toMatchObject({
       purpose: "planner",
       toolCalls: [{ toolName: "runReadOnlySql", truncated: true }],
     });
-    expect(enabled.debugTrace?.toolSteps[0]).toMatchObject({
+    expect(result.debugTrace?.toolSteps[0]).toMatchObject({
       tool: "runReadOnlySql",
       status: "succeeded",
       result: expect.objectContaining({ resultName: "activity_rows" }),
     });
-    expect(JSON.stringify(enabled.debugTrace)).not.toContain("Tool step");
+    expect(JSON.stringify(result.debugTrace)).not.toContain("Tool step");
   });
 
   it("does not classify or repair ordinary no-tool text even if it promises later work", async () => {
@@ -417,7 +394,7 @@ describe("trainer orchestrator fail-closed policy", async () => {
       system: "system",
       userRequest:
         "I need totals for July and August: km done in activities, ascent in activities, calories burned in activities, steps, and times in each HRZ",
-      debug: { enabled: true, provider: "ollama", model: "qwen3.5:4b" },
+      debug: { provider: "ollama", model: "qwen3.5:4b" },
     });
 
     expect(result.text).toContain("3 activities");
@@ -505,7 +482,7 @@ describe("trainer orchestrator fail-closed policy", async () => {
       system: "system",
       userRequest:
         "Please compare my July and August activity count, km, ascent, calories, steps, and HRZ totals.",
-      debug: { enabled: true, provider: "deepseek", model: "deepseek-chat" },
+      debug: { provider: "deepseek", model: "deepseek-chat" },
     });
 
     expect(runReadOnlySql).toHaveBeenCalledTimes(2);
@@ -1614,7 +1591,6 @@ describe("trainer orchestrator fail-closed policy", async () => {
         model: "mock",
         system: "system",
         userRequest: "check my Garmin activity",
-        debug: { enabled: true },
       });
       expect(dataCounts).toHaveBeenCalledTimes(28);
       expect(generateText).toHaveBeenCalledTimes(2);
@@ -1804,7 +1780,7 @@ describe("trainer orchestrator fail-closed policy", async () => {
         model: "mock",
         system: "system",
         userRequest: "Save this Training Plan and check status",
-        debug: { provider: "chatgpt", enabled: true },
+        debug: { provider: "chatgpt" },
         onStatus: (message, counters) => progress.push({ message, counters }),
       });
       expect(

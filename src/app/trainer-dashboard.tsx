@@ -199,7 +199,6 @@ export function TrainerDashboard() {
     lastFailedMessage,
     submitChat,
     cancelChat,
-    llmDebugTracesEnabled,
     debugTraceMessages,
   } = useChatFeature({
     setStatus,
@@ -983,7 +982,6 @@ export function TrainerDashboard() {
           athleteBaseline={athleteBaseline}
           bodyMetricsMessage={bodyMetricsMessage}
           bodyMetrics={bodyMetrics}
-          llmDebugTracesEnabled={llmDebugTracesEnabled}
           debugTraceMessages={debugTraceMessages}
           diagnosticsOpen={diagnosticsOpen}
           setDiagnosticsOpen={setDiagnosticsOpen}

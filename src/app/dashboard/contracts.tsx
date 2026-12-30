@@ -73,7 +73,6 @@ export type ChatPayload = {
   contextWindow?: number;
   historyLimit?: number;
   nextCursor?: string | null;
-  llmDebugTracesEnabled?: boolean;
 };
 
 export type ConversationSummary = {
@@ -114,7 +113,6 @@ export type ChatStreamEvent =
       conversationId: string;
       contextWindow: number;
       historyLimit: number;
-      llmDebugTracesEnabled?: boolean;
     }
   | { type: "error"; code: string; message: string; retryable: boolean };
 

@@ -88,7 +88,6 @@ export type OrchestrateTrainerChatInput = {
   planningPreload?: PlanningPreload;
   onStatus?: OrchestrateTrainerStatus;
   debug?: {
-    enabled: boolean;
     provider?: string;
     model?: string | null;
   };
@@ -100,7 +99,7 @@ export type OrchestrateTrainerChatResult = {
   toolSteps: TrainerToolStep[];
   providerCalls: number;
   progressCounters: TrainerProgressCounters;
-  debugTrace?: LlmDebugTrace;
+  debugTrace: LlmDebugTrace;
 };
 
 function extractToolCall(
@@ -353,10 +352,8 @@ async function orchestrateTurn(
       toolsUnsuccessful,
     });
   const budget = () => trainerExecutionBudget(providerCalls, toolAttempts);
-  const debugEnabled = input.debug?.enabled === true;
   const debugProviderCalls: LlmDebugProviderCall[] = [];
   const recordProviderCall = (call: LlmDebugProviderCall) => {
-    if (!debugEnabled) return;
     debugProviderCalls.push({ ...call, index: debugProviderCalls.length + 1 });
   };
   const finish = (
@@ -377,7 +374,6 @@ async function orchestrateTurn(
         toolsUnsuccessful,
       },
     };
-    if (!debugEnabled) return completed;
     return {
       ...completed,
       debugTrace: buildLlmDebugTrace({

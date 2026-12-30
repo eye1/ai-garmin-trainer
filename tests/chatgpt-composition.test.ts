@@ -239,10 +239,7 @@ it.each([false, true])(
       "subscription-chat",
       "Check local sync status without contacting Garmin.",
     );
-    const answer = await generateChatTurn(
-      { ...turn },
-      { debugTraceEnabled: true },
-    );
+    const answer = await generateChatTurn({ ...turn });
     expect(answer.kind).toBe("generated");
     if (answer.kind !== "generated")
       throw new Error("Expected generated answer");
@@ -266,9 +263,7 @@ it.each([false, true])(
       "subscription-chat",
       "Continue from the prior answer.",
     );
-    const continued = await generateChatTurn(next, {
-      debugTraceEnabled: false,
-    });
+    const continued = await generateChatTurn(next);
     expect(JSON.stringify(requests.at(-1)!.input)).toContain(answer.text);
     await completeChatTurn(next, continued);
     for (const body of requests) {
@@ -670,7 +665,7 @@ it.each([false, true])(
       }),
     );
     const turn = prepareChatTurn("safe-failure-chat", "Check local status.");
-    const result = await generateChatTurn(turn, { debugTraceEnabled: true });
+    const result = await generateChatTurn(turn);
     expect(upstream).toBe(1);
     expect(result.kind).toBe("generated");
     if (result.kind !== "generated")
@@ -711,10 +706,7 @@ it("native disconnect invalidates captured generation before tools and copied-tu
   initializeLiveConfiguration(boot);
   modelSettings.save({ modelId: entry.id });
   const turn = prepareChatTurn("disconnect-chat", "Check local status.");
-  const answer = await generateChatTurn(
-    { ...turn },
-    { debugTraceEnabled: false },
-  );
+  const answer = await generateChatTurn({ ...turn });
   applyChatgptConnections([
     {
       ...connections[0],
@@ -883,7 +875,7 @@ it("production weekly lookup recovers canonical evidence without a cooperative c
     "What are my saved KPIs this week?",
     "UTC",
   );
-  const result = await generateChatTurn(turn, { debugTraceEnabled: true });
+  const result = await generateChatTurn(turn);
   if (result.kind !== "generated") throw Error("Expected generated response");
   await completeChatTurn(turn, result);
   expect(result.text).toContain(fixture.sets[0].items[0].label);
@@ -905,7 +897,7 @@ it("production weekly lookup recovers canonical evidence without a cooperative c
 
 async function persistedTurn(conversationId: string) {
   const turn = prepareChatTurn(conversationId, "Compare my recent sync state.");
-  const result = await generateChatTurn(turn, { debugTraceEnabled: true });
+  const result = await generateChatTurn(turn);
   if (result.kind !== "generated") throw Error("Expected generated response");
   await completeChatTurn(turn, result);
   const stored = listRecentChatMessages(conversationId);

@@ -77,7 +77,6 @@ function run(
       userRequest: "Authored request",
       weeklyTurn,
       planningPreload: preload,
-      debug: { enabled: true },
     },
     { generate, executeTool },
   );

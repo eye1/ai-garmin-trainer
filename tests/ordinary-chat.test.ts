@@ -71,7 +71,6 @@ it("preserves ordinary lookup/terrain coaching without a certificate, repair or 
     {
       system: "Coach",
       userRequest: "Feedback on my weekday hike",
-      debug: { enabled: true },
     },
     { generate, executeTool },
   );
@@ -161,7 +160,6 @@ it.each([{}, { text: " " }, { text: "no", toolCalls: [null] }])(
       {
         system: "Coach",
         userRequest: "Save the plan",
-        debug: { enabled: true },
       },
       { generate, executeTool },
     );

@@ -105,10 +105,6 @@ export function hasConfiguredSecret(value: string | undefined): boolean {
   return Boolean(configuredSecret(value));
 }
 
-export function isLlmDebugTraceEnabled(): boolean {
-  return true;
-}
-
 export function getOptionalEnv(
   input: Record<string, string | undefined> = process.env,
 ): AppEnv {
