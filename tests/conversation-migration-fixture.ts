@@ -1,4 +1,4 @@
-import { SCHEMA_MIGRATIONS } from "./historical-schema-fixture";
+import { migrationSql } from "./migration-sql-fixture";
 import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 
@@ -60,9 +60,11 @@ export function removeDeletionContinuityFixtureSchema(
   )
     return;
   const earlier = (version: number, trigger: string) =>
-    SCHEMA_MIGRATIONS.find((m) => m.version === version)!.statements.find(
-      (statement) => statement.startsWith(`create trigger ${trigger} `),
-    )!;
+    migrationSql()
+      .find((m) => m.version === version)!
+      .statements.find((statement) =>
+        statement.startsWith(`create trigger ${trigger} `),
+      )!;
   db.transaction(() => {
     for (const name of [
       "conversation_message_delete",
@@ -105,7 +107,7 @@ function removeWholeSummaryFixtureSchema(db: Database.Database): void {
   )
     return;
   db.transaction(() => {
-    for (const statement of SCHEMA_MIGRATIONS.find((m) => m.version === 18)!
+    for (const statement of migrationSql().find((m) => m.version === 18)!
       .statements)
       if (statement.startsWith("create trigger conversation_profile_"))
         db.exec(statement);
@@ -178,7 +180,7 @@ function removeWholeSummaryFixtureSchema(db: Database.Database): void {
       "update conversation_summary_pin set format_version=1,payload='null',seal='',reason='authored-fixture'",
     ).run();
     db.exec("drop table summary_preference");
-    for (const migration of SCHEMA_MIGRATIONS.filter((m) => m.version < 24))
+    for (const migration of migrationSql().filter((m) => m.version < 24))
       for (const statement of migration.statements)
         if (
           [
