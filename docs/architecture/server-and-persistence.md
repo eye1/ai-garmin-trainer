@@ -28,6 +28,8 @@ Storage adapters use the shared lazy SQLite connection in `db/connection.ts`, wh
 
 Storage may depend on plain feature contracts/policy, never AI runtime. Conversation lifecycle depends on pure ID validation, not the reverse. [Bulk deletion](analytics-and-local-data.md#local-data-application-and-adapters) has different scopes from single-conversation deletion. Schema changes require explicit copy rehearsal and must upgrade from every supported schema, since [startup runs them](../desktop.md#schema-upgrades) on users' data. `persistence-ownership.test.ts` covers shared visibility, deletion/rollback and route fallback; history/memory/plan/migration suites cover integration.
 
+Never edit migration SQL already on `main`; add a new schema version and pin it in [`migration-sql.test.ts`](../../tests/migration-sql.test.ts).
+
 ## Raw payload and evidence boundary
 
 Normalized facts coexist with a local `garmin_raw_payload` archive. `raw-payload-repository` calls `redactGarminRawPayload` **before** persistence, removing credential/token/auth/cookie/command/environment/path-like fields. The archive is not general model/SQL-tool/renderer/public-artifact input. Bounded analysis bundles have their own redaction/evidence limits. Never put raw FIT, credentials, precise streams or private chat into task/PR evidence.

@@ -1,4 +1,4 @@
-import { SCHEMA_MIGRATIONS } from "./historical-schema-fixture";
+import { migrationSql } from "./migration-sql-fixture";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { migrateDatabase } from "@/lib/db/migrations";
@@ -81,7 +81,7 @@ it("preserves every populated authored schema24 table through25, changes effecti
     insert into training_plan values('default','Authored plan','Example /Users/example/plan.md',1,1);
     insert into conversation_title_spend values('historical','2026-11-01',0.25,'{"input":10}');`);
   removeDeletionContinuityFixtureSchema(db);
-  for (const migration of SCHEMA_MIGRATIONS.filter(
+  for (const migration of migrationSql().filter(
     (m) => m.version === 18 || m.version === 24,
   ))
     for (const statement of migration.statements)

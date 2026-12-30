@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { SCHEMA_MIGRATIONS } from "./historical-schema-fixture";
+import { migrationSql } from "./migration-sql-fixture";
 
 const ROWS: [number, string][] = [
   [
@@ -35,7 +35,7 @@ export function createOlderDatabase(path: string, version: number): void {
   const db = new Database(path);
   try {
     db.transaction(() => {
-      for (const migration of SCHEMA_MIGRATIONS)
+      for (const migration of migrationSql())
         if (migration.version <= version)
           for (const statement of migration.statements) db.exec(statement);
       db.exec(

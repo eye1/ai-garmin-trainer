@@ -1,4 +1,4 @@
-import { SCHEMA_MIGRATIONS } from "./historical-schema-fixture";
+import { migrationSql } from "./migration-sql-fixture";
 import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
@@ -878,7 +878,7 @@ function schema23() {
   db.close();
   if (!schema23Snapshot) {
     const legacy = new Database(":memory:");
-    for (const migration of SCHEMA_MIGRATIONS.filter((m) => m.version <= 23))
+    for (const migration of migrationSql().filter((m) => m.version <= 23))
       for (const statement of migration.statements) legacy.exec(statement);
     legacy
       .prepare(
