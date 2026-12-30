@@ -4,6 +4,7 @@ import { nativeChatgptCredential } from "./chatgpt-connection";
 import { cancelWithoutMaskingOutcome } from "../stream-cleanup";
 import { trainerToolContracts } from "./tool-contracts";
 import { safeFailureCategory, safeFailureDiagnostic } from "./provider-errors";
+import { connectPhaseFailed } from "../diagnostics/provider-failure";
 import type { ProviderFailureDiagnostic } from "./debug-types";
 
 export const CHATGPT_NAMESPACE = "trainer";
@@ -953,7 +954,20 @@ function chatgptFetch(
             invalidation ?? new ChatgptRequestError("request_aborted"),
             "aborted",
           )
-        : failure(error, "upstream_request");
+        : failure(
+            responseStatus === undefined && connectPhaseFailed(error)
+              ? new ChatgptRequestError(
+                  "request_interrupted",
+                  undefined,
+                  undefined,
+                  {
+                    stage: "upstream_request",
+                    connectFailed: true,
+                  },
+                )
+              : error,
+            "upstream_request",
+          );
     }
   };
 }

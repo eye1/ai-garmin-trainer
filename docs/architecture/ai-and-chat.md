@@ -16,7 +16,7 @@ The provider adapter enables multi-call planner output for applicable selected p
 
 ### Provider failures
 
-`provider-errors.ts` reads closed codes, stages and HTTP status; `provider-failure-rules.ts` interprets those facts for chat, Densify and automatic memory/title retry. Each surface owns its wording. Rate limiting, exhausted API quota, depleted credits and ChatGPT plan usage limits are distinct; a provider can report a failure inside a successful HTTP stream. Provider message text is not classified or included in user-facing failures or failure records.
+`provider-errors.ts` reads closed codes, stages and HTTP status; `provider-failure-rules.ts` interprets those facts for chat, Densify and title retry. Routine memory also uses a closed pre-send connection failure fact and owns its [retry cadence](../cross-chat-summary.md#scheduling-and-publication) separately. Each surface owns its wording. Rate limiting, exhausted API quota, depleted credits and ChatGPT plan usage limits are distinct; a provider can report a failure inside a successful HTTP stream. Provider message text is not classified or included in user-facing failures or failure records.
 
 ### Ordinary chat answers and evidence
 

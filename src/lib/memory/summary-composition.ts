@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   summaryRebuildInventory,
   summaryRebuildStatus,
+  summaryRebuildActive,
   startSummaryRebuild,
   cancelSummaryRebuild,
   reconcileSummaryRebuild,
@@ -330,12 +331,24 @@ export async function tickCrossChatSummary(identity: string): Promise<void> {
   if (lifetime.stopping) return;
   if (lifetime.running) return;
   const env = getOptionalEnv();
+  const connection = {
+    generation: live.generation,
+    chatgpt: env.CHATGPT_CONNECTIONS,
+  };
+  if (
+    lifetime.connection &&
+    (lifetime.connection.generation !== connection.generation ||
+      lifetime.connection.chatgpt !== connection.chatgpt)
+  )
+    lifetime.connectionChanged = true;
+  lifetime.connection = connection;
   summaryStorage.configure(
     env.SUMMARY_ENABLED === "true",
     env.SUMMARY_MODEL === "unselected" ? "" : env.SUMMARY_MODEL,
     summaryCap(Number(env.SUMMARY_CHAR_LIMIT)),
   );
   reconcileSummaryRebuild(`${identity}:${live.generation}`, Date.now());
+  const rebuilding = summaryRebuildActive();
   const authority = summaryStorage.version();
   lifetime.running = true;
   const abort = new AbortController();
@@ -345,7 +358,7 @@ export async function tickCrossChatSummary(identity: string): Promise<void> {
     !lifetime.stopping &&
     !abort.signal.aborted &&
     liveConfigurationStatus().generation === live.generation &&
-    summaryConnectionCurrent(env);
+    (!rebuilding || summaryConnectionCurrent(env));
   const generationCurrent = () => {
     if (!current()) return false;
     const latest = summaryStorage.version();
@@ -365,7 +378,7 @@ export async function tickCrossChatSummary(identity: string): Promise<void> {
         env,
         fetch,
         generationCurrent,
-        "summary",
+        rebuilding ? "rebuild" : "summary",
         Number(env.SUMMARY_CHAR_LIMIT),
       );
   } catch {
@@ -378,6 +391,7 @@ export async function tickCrossChatSummary(identity: string): Promise<void> {
     now: Date.now,
     current: generationCurrent,
     jitter: () => Math.floor(Math.random() * 15001),
+    connectionChanged: lifetime.connectionChanged,
     recordFailure: ({ failure, attempt, outcome }) =>
       recordProviderFailure({
         purpose: "summary",
@@ -388,8 +402,13 @@ export async function tickCrossChatSummary(identity: string): Promise<void> {
         outcome,
       }),
     holdLease(job) {
+      lifetime.connectionChanged = false;
       const heartbeat = setInterval(() => {
-        if (!current() || !summaryStorage.heartbeat(job, Date.now()))
+        if (
+          !current() ||
+          !summaryConnectionCurrent(env) ||
+          !summaryStorage.heartbeat(job, Date.now())
+        )
           abort.abort();
       }, 5000);
       return () => clearInterval(heartbeat);

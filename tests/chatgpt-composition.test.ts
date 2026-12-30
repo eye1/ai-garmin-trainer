@@ -444,7 +444,7 @@ it.each(["plan limit", "transport error"] as const)(
     );
   },
 );
-it("production failed summary persists the same closed SDK diagnostic and explicit Retry alone re-admits work", async () => {
+it("production failed summary retains the malformed-stream diagnostic during a daily wait; Retry can advance it", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-17T12:00:00Z"));
   vi.stubEnv("SUMMARY_ENABLED", "true");
@@ -490,7 +490,7 @@ it("production failed summary persists the same closed SDK diagnostic and explic
   const failed = readCrossChatSummary(true);
   expect(failed).toMatchObject({
     reason: "summary_provider_failure",
-    processing: { state: "parked" },
+    processing: { state: "delayed", retryCadence: "daily" },
     pending: 1,
     frontier: 0,
     providerFailure: {
@@ -536,6 +536,94 @@ it("production failed summary persists the same closed SDK diagnostic and explic
     processing: { state: "eligible" },
     pending: 0,
     frontier: 1,
+  });
+});
+
+it("production routine memory retries the ChatGPT plan limit once when overdue, without Retry or a model switch", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-23T12:00:00Z"));
+  vi.stubEnv("SUMMARY_ENABLED", "true");
+  initializeLiveConfiguration(boot);
+  await tickCrossChatSummary(boot);
+  const source = conversationHistory.admit(
+    "plan-limit",
+    "Short weekday sessions suit recovery.",
+  );
+  conversationHistory.complete(source.admission, {
+    content: "Acknowledged",
+    grounding: null,
+  });
+  await tickCrossChatSummary(boot);
+  vi.setSystemTime(Date.now() + 10_001);
+  const original = fetch;
+  const refuse = vi.fn(
+    async () =>
+      new Response(
+        `data: ${JSON.stringify({ type: "error", code: "subscription_sharing_usage_limit_exceeded", message: "private response" })}\n\n`,
+        { headers: { "content-type": "text/event-stream" } },
+      ),
+  );
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    String(url).startsWith("http://127.0.0.1:")
+      ? original(url, init)
+      : refuse(),
+  );
+  await tickCrossChatSummary(boot);
+  const failed = readCrossChatSummary(true);
+  expect(failed).toMatchObject({
+    processing: { state: "delayed", retryCadence: "hourly" },
+    providerFailure: {
+      category: "subscription_sharing_usage_limit_exceeded",
+      status: 200,
+    },
+  });
+  const due = failed.processing!.retryAt!;
+  expect(due - Date.now()).toBeGreaterThanOrEqual(3_600_000);
+  expect(due - Date.now()).toBeLessThanOrEqual(3_615_000);
+  vi.setSystemTime(due - 1);
+  await tickCrossChatSummary(boot);
+  expect(refuse).toHaveBeenCalledOnce();
+  vi.setSystemTime(due + 7_200_000);
+  vi.stubGlobal("fetch", original);
+  await tickCrossChatSummary(boot);
+  await tickCrossChatSummary(boot);
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({ model: entry.modelId });
+  expect(readCrossChatSummary(true)).toMatchObject({
+    reason: null,
+    pending: 0,
+  });
+});
+
+it("a missing ChatGPT connection records an hourly wait and live sign-in makes it due", async () => {
+  vi.useFakeTimers();
+  vi.stubEnv("SUMMARY_ENABLED", "true");
+  vi.stubEnv("CHATGPT_CONNECTIONS", "[]");
+  initializeLiveConfiguration(boot);
+  await tickCrossChatSummary(boot);
+  const source = conversationHistory.admit(
+    "missing-registration",
+    "Weekday recovery runs stay short.",
+  );
+  conversationHistory.complete(source.admission, {
+    content: "Acknowledged",
+    grounding: null,
+  });
+  await tickCrossChatSummary(boot);
+  vi.setSystemTime(Date.now() + 10_001);
+  await tickCrossChatSummary(boot);
+  expect(requests).toHaveLength(0);
+  expect(readCrossChatSummary(true)).toMatchObject({
+    reason: "summary_missing_key",
+    processing: { retryCadence: "hourly" },
+  });
+  applyChatgptConnections(connections);
+  vi.setSystemTime(Date.now() + 3000);
+  await tickCrossChatSummary(boot);
+  expect(requests).toHaveLength(1);
+  expect(readCrossChatSummary(true)).toMatchObject({
+    reason: null,
+    pending: 0,
   });
 });
 

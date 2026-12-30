@@ -173,6 +173,8 @@ class SummarySmokeTests(unittest.TestCase):
             {'state': 'inactive'},
             {'state': 'eligible'},
             {'state': 'delayed', 'retryAt': 123},
+            {'state': 'delayed', 'retryAt': 123, 'retryCadence': 'daily'},
+            {'state': 'running', 'retryCadence': 'hourly'},
         ):
             smoke.validate_processing(candidate)
         for candidate in (
@@ -183,6 +185,8 @@ class SummarySmokeTests(unittest.TestCase):
             {'state': 'delayed', 'retryAt': True},
             {'state': 'delayed', 'retryAt': 9007199254740991},
             {'state': 'delayed', 'retryAt': -1},
+            {'state': 'delayed', 'retryAt': 123, 'retryCadence': 'weekly'},
+            {'state': 'eligible', 'retryCadence': 'daily'},
         ):
             with self.assertRaises(ValueError):
                 smoke.validate_processing(candidate)
@@ -214,7 +218,7 @@ class SummarySmokeTests(unittest.TestCase):
             )
             status = {
                 'reason': 'summary_missing_key',
-                'processing': {'state': 'parked'},
+                'processing': {'state': 'delayed', 'retryAt': 123, 'retryCadence': 'hourly'},
                 'pending': 4,
                 'frontier': 0,
                 'attemptsToday': 0,
@@ -602,7 +606,7 @@ class SummarySmokeTests(unittest.TestCase):
             missing = {
                 'reason': 'summary_provider_failure',
                 'providerFailure': smoke.AUTHORED_FAILURE,
-                'processing': {'state': 'parked'},
+                'processing': {'state': 'delayed', 'retryAt': 123, 'retryCadence': 'daily'},
                 'frontier': 0,
                 'pending': 4,
                 'model': 'gpt-6-luna',

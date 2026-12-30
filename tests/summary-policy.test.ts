@@ -7,11 +7,128 @@ import {
   validSummaryValue,
   validateSummaryReplacement,
   emptySummary,
+  routineSummaryRetryDelay,
   SUMMARY_SYSTEM,
   type SummaryBatch,
   type SummarySource,
   type SummaryPatchRejection,
 } from "@/lib/memory/summary-policy";
+import type { ProviderFailureDiagnostic } from "@/lib/ai/debug-types";
+
+it.each<[string, ProviderFailureDiagnostic | undefined, number, number]>([
+  ["summary_missing_key", undefined, 1, 3_600_000],
+  ["summary_admission_changed", undefined, 1, 3_600_000],
+  ["summary_configuration_changed", undefined, 1, 86_400_000],
+  ["summary_interrupted", undefined, 1, 86_400_000],
+  ["summary_invalid_output", undefined, 1, 86_400_000],
+  ["summary_publication_conflict", undefined, 8, 300_000],
+  ["summary_provider_failure", undefined, 1, 60_000],
+  ["summary_provider_failure", undefined, 4, 86_400_000],
+  [
+    "summary_provider_failure",
+    { category: "connection_unavailable", stage: "native_credential" },
+    1,
+    3_600_000,
+  ],
+  [
+    "summary_provider_failure",
+    { category: "admission_invalidated", stage: "local_admission" },
+    1,
+    3_600_000,
+  ],
+  [
+    "summary_provider_failure",
+    { category: "connection_invalidated", stage: "native_poll" },
+    1,
+    86_400_000,
+  ],
+  [
+    "summary_provider_failure",
+    {
+      category: "connection_invalidated",
+      stage: "native_final_current",
+      status: 200,
+    },
+    1,
+    86_400_000,
+  ],
+  [
+    "summary_provider_failure",
+    {
+      category: "request_interrupted",
+      stage: "upstream_request",
+      connectFailed: true,
+    },
+    4,
+    3_600_000,
+  ],
+  [
+    "summary_provider_failure",
+    { category: "request_interrupted", stage: "upstream_request" },
+    4,
+    86_400_000,
+  ],
+  [
+    "summary_provider_failure",
+    { category: "http_503", stage: "upstream_request", status: 503 },
+    3,
+    1_800_000,
+  ],
+  [
+    "summary_provider_failure",
+    { category: "http_503", stage: "upstream_request", status: 503 },
+    4,
+    3_600_000,
+  ],
+  ...[400, 401, 402, 403, 404, 429, 500, 502].map(
+    (status): [string, ProviderFailureDiagnostic, number, number] => [
+      "summary_provider_failure",
+      { category: `http_${status}`, stage: "upstream_request", status },
+      4,
+      3_600_000,
+    ],
+  ),
+  ...[408, 504].map(
+    (status): [string, ProviderFailureDiagnostic, number, number] => [
+      "summary_provider_failure",
+      { category: `http_${status}`, stage: "upstream_request", status },
+      4,
+      86_400_000,
+    ],
+  ),
+  ...[
+    "subscription_sharing_usage_limit_exceeded",
+    "rate_limit_exceeded",
+    "insufficient_quota",
+    "billing_error",
+    "credit_balance_error",
+    "model_not_found",
+  ].map((category): [string, ProviderFailureDiagnostic, number, number] => [
+    "summary_provider_failure",
+    { category, stage: "stream_validation", status: 200 },
+    4,
+    3_600_000,
+  ]),
+  ...[
+    "request_failed",
+    "malformed_stream",
+    "events_after_completion",
+    "response_incomplete",
+    "response_decoding_failed",
+    "deadline_exceeded",
+  ].map((category): [string, ProviderFailureDiagnostic, number, number] => [
+    "summary_provider_failure",
+    { category, stage: "stream_validation", status: 200 },
+    4,
+    86_400_000,
+  ]),
+])(
+  "schedules %s %j on attempt %d with delay %d",
+  (reason, failure, ordinal, delay) => {
+    expect(routineSummaryRetryDelay(reason, failure, ordinal)).toBe(delay);
+  },
+);
+
 const source = (
   user: string,
   referent: string | null = null,

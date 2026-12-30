@@ -164,11 +164,15 @@ export function useMemoryFeature({
     },
     [setStatus, setMemoryMessage, applyDensifyReview],
   );
+  const processing = memory?.processing?.state;
   const observeOrdinary =
     !!memory?.enabled &&
     memory.pending > 0 &&
-    memory.reason === null &&
-    ["never-produced", "stale", "fresh"].includes(memory.state);
+    (processing === "eligible" ||
+      processing === "running" ||
+      processing === "delayed" ||
+      (memory.reason === null &&
+        ["never-produced", "stale", "fresh"].includes(memory.state)));
   useEffect(() => {
     if (
       !observeOrdinary &&
@@ -176,12 +180,16 @@ export function useMemoryFeature({
       !isMemoryReadUnavailable
     )
       return;
-    const timer = setInterval(() => {
-      loadMemories(false).catch(() => setIsMemoryReadUnavailable(true));
-    }, 2000);
+    const timer = setInterval(
+      () => {
+        loadMemories(false).catch(() => setIsMemoryReadUnavailable(true));
+      },
+      processing === "delayed" && !isMemoryReadUnavailable ? 30_000 : 2000,
+    );
     return () => clearInterval(timer);
   }, [
     observeOrdinary,
+    processing,
     memory?.rebuild?.operation?.state,
     isMemoryReadUnavailable,
     loadMemories,

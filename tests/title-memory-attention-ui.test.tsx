@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import React from "react";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -16,6 +17,7 @@ afterEach(() => {
   cleanup();
   window.localStorage.clear();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 const date = "2026-10-26T12:00:00.000Z";
 const json = (body: unknown, status = 200) =>
@@ -23,12 +25,17 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { "content-type": "application/json" },
   });
-function memory(parked: boolean) {
+function memory(waiting: boolean) {
   return {
     version: 1,
     state: "stale",
-    reason: parked ? "summary_provider_failure" : null,
-    processing: parked ? { state: "parked" } : { state: "eligible" },
+    reason: waiting ? "summary_provider_failure" : null,
+    processing: waiting
+      ? { state: "delayed", retryAt: 3_600_001, retryCadence: "hourly" }
+      : { state: "eligible" },
+    providerFailure: waiting
+      ? { category: "http_503", stage: "upstream_request", status: 503 }
+      : undefined,
     revision: 3,
     frontier: 4,
     pending: 2,
@@ -48,12 +55,13 @@ function memory(parked: boolean) {
   };
 }
 function setup(options: {
-  parked?: boolean;
+  waiting?: boolean;
+  memoryResponse?: () => Response;
   titleExcerpt?: boolean;
   titleResponse?: () => Response;
 }) {
   stubNativeDialog();
-  let parked = options.parked ?? false;
+  let waiting = options.waiting ?? false;
   let title = "Plan a trail run";
   let excerpt = options.titleExcerpt ?? true;
   const fetchMock = vi.fn(
@@ -87,10 +95,10 @@ function setup(options: {
         return json({ messages: [] });
       if (url.startsWith("/api/cross-chat-summary")) {
         if (init?.method === "POST") {
-          parked = false;
+          waiting = false;
           return json({ ok: true });
         }
-        return json(memory(parked));
+        return options.memoryResponse?.() ?? json(memory(waiting));
       }
       if (url === "/api/profile")
         return json({
@@ -173,14 +181,14 @@ it("offers Generate title in the conversation menu and hides it for titled chats
   expect(screen.queryByRole("button", { name: "Generate title" })).toBeNull();
 });
 
-it("parked memory shows the chat notice and navigation dot without provider work; Retry posts once and clears both", async () => {
-  const fetchMock = setup({ parked: true, titleExcerpt: false });
-  const notice = await screen.findByRole("status", {
-    name: "Memory updates paused",
-  });
-  expect(notice.textContent).toContain(
-    "Memory updates are paused after a provider failure.",
-  );
+const noticeName = "Memory updates need attention";
+const hourlyNotice =
+  "Memory isn't updating: the provider's service is having problems. Outbeat tries again about every hour.";
+
+it("the hourly wait shows the chat notice and navigation dot; Retry now posts once and clears both", async () => {
+  const fetchMock = setup({ waiting: true, titleExcerpt: false });
+  const notice = await screen.findByRole("status", { name: noticeName });
+  expect(notice.textContent).toContain(hourlyNotice);
   const nav = screen.getAllByRole("button", { name: "Memory" });
   expect(nav.length).toBeGreaterThan(0);
   for (const button of nav) {
@@ -191,41 +199,83 @@ it("parked memory shows the chat notice and navigation dot without provider work
   }
   expect(
     document.getElementById("memory-attention-description")?.textContent,
-  ).toBe("Memory updates are paused after a provider failure.");
+  ).toBe(hourlyNotice);
   expect(posts(fetchMock, "/api/cross-chat-summary")).toHaveLength(0);
-  fireEvent.click(
-    within(notice).getByRole("button", { name: "Retry memory updates" }),
-  );
+  fireEvent.click(within(notice).getByRole("button", { name: "Retry now" }));
   await waitFor(() =>
-    expect(
-      screen.queryByRole("status", { name: "Memory updates paused" }),
-    ).toBeNull(),
+    expect(screen.queryByRole("status", { name: noticeName })).toBeNull(),
   );
   expect(posts(fetchMock, "/api/cross-chat-summary")).toHaveLength(1);
   expect(document.querySelector(".attention-dot")).toBeNull();
 });
 
-it("dismisses the notice for the session but keeps the navigation dot; Open Memory opens the sheet", async () => {
-  setup({ parked: true, titleExcerpt: false });
-  const notice = await screen.findByRole("status", {
-    name: "Memory updates paused",
-  });
-  fireEvent.click(
-    within(notice).getByRole("button", { name: "Dismiss memory notice" }),
-  );
-  expect(
-    screen.queryByRole("status", { name: "Memory updates paused" }),
-  ).toBeNull();
+it("dismissal survives a running retry and a failed read, but not a changed cause or a success", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  let response = () => json(memory(true));
+  setup({ titleExcerpt: false, memoryResponse: () => response() });
+  const findNotice = () => screen.findByRole("status", { name: noticeName });
+  const visibleNotice = () =>
+    screen.queryByRole("status", { name: noticeName });
+  const dismiss = async () =>
+    fireEvent.click(
+      within(await findNotice()).getByRole("button", {
+        name: "Dismiss memory notice",
+      }),
+    );
+  const observe = async (ms: number) => {
+    await act(async () => vi.advanceTimersByTimeAsync(ms));
+  };
+  await dismiss();
   expect(document.querySelector(".attention-dot")).toBeTruthy();
-  fireEvent.click(screen.getAllByRole("button", { name: "Memory" })[0]);
+  response = () =>
+    json({
+      ...memory(true),
+      processing: { state: "running", retryCadence: "hourly" },
+    });
+  await observe(30_000);
+  expect(visibleNotice()).toBeNull();
+  response = () => json({}, 503);
+  await observe(2000);
+  expect(visibleNotice()).toBeNull();
+  response = () => json(memory(true));
+  await observe(2000);
+  expect(visibleNotice()).toBeNull();
+  response = () =>
+    json({
+      ...memory(true),
+      reason: "summary_missing_key",
+      providerFailure: undefined,
+    });
+  await observe(30_000);
+  expect((await findNotice()).textContent).toMatch(/connection isn't set up/);
+  await dismiss();
+  response = () => json({ ...memory(false), publishedAt: 2 });
+  await observe(30_000);
+  expect(document.querySelector(".attention-dot")).toBeNull();
+  response = () =>
+    json({
+      ...memory(true),
+      publishedAt: 2,
+      reason: "summary_missing_key",
+      providerFailure: undefined,
+    });
+  await observe(2000);
+  fireEvent.click(
+    within(await findNotice()).getByRole("button", { name: "Open Memory" }),
+  );
   await screen.findByRole("dialog", { name: "Memory" });
 });
 
-it("timed backoff or a healthy memory shows no notice or dot", async () => {
-  setup({ parked: false, titleExcerpt: false });
+it("short backoff shows no notice or dot", async () => {
+  setup({
+    titleExcerpt: false,
+    memoryResponse: () =>
+      json({
+        ...memory(true),
+        processing: { state: "delayed", retryAt: 61_000 },
+      }),
+  });
   await screen.findAllByRole("button", { name: "Memory" });
-  expect(
-    screen.queryByRole("status", { name: "Memory updates paused" }),
-  ).toBeNull();
+  expect(screen.queryByRole("status", { name: noticeName })).toBeNull();
   expect(document.querySelector(".attention-dot")).toBeNull();
 });

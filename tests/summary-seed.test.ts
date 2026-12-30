@@ -94,15 +94,24 @@ function expectSeededRun(
       n: run.originalMessages + completed * 2 + 1,
     });
     if (diagnostics) {
-      expect(
-        seeded.prepare("select reason,retry_at from summary_control").get(),
-      ).toEqual({
-        reason: "summary_provider_failure",
-        retry_at: Number.MAX_SAFE_INTEGER,
-      });
+      const control = seeded
+        .prepare("select reason,retry_at from summary_control")
+        .get() as {
+        reason: string;
+        retry_at: number;
+      };
       const row = seeded
-        .prepare("select outcome,reserved,usage_json from summary_attempt")
-        .get() as { outcome: string; reserved: number; usage_json: string };
+        .prepare(
+          "select outcome,reserved,usage_json,finished_at from summary_attempt",
+        )
+        .get() as {
+        outcome: string;
+        reserved: number;
+        usage_json: string;
+        finished_at: number;
+      };
+      expect(control.reason).toBe("summary_provider_failure");
+      expect(control.retry_at - row.finished_at).toBe(86_400_000);
       expect(row.outcome).toBe("summary_provider_failure");
       expect(row.reserved).toBe(0);
       expect(JSON.parse(row.usage_json)).toMatchObject({

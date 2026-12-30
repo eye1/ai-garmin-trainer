@@ -5,6 +5,36 @@ import { validSummaryValue } from "@/lib/memory/summary-policy";
 import { encodeSummarySelection } from "@/lib/model-settings/summary-selection";
 import type { ChatProvider } from "@/lib/model-settings/contracts";
 
+it.each([
+  ["ENOTFOUND", true],
+  ["ECONNREFUSED", true],
+  ["ENETDOWN", true],
+  ["UND_ERR_CONNECT_TIMEOUT", true],
+  ["ECONNRESET", false],
+  ["EPIPE", false],
+  ["ETIMEDOUT", false],
+] as const)(
+  "keeps only SDK connect-phase proof for %s",
+  async (code, expected) => {
+    const transport = vi.fn<typeof fetch>().mockRejectedValue(
+      new TypeError("Private failure", {
+        cause: Object.assign(new Error("Private connection details"), {
+          code,
+        }),
+      }),
+    );
+    const generation = createSummaryGeneration("synthetic-key", transport);
+    const error = await generation
+      .generate("policy", "sources", new AbortController().signal)
+      .catch((failure: unknown) => failure);
+    const diagnostic = generation.failure?.(error);
+    expect(diagnostic?.connectFailed ?? false).toBe(expected);
+    expect(JSON.stringify(diagnostic ?? {})).not.toContain("Private");
+    expect(transport).toHaveBeenCalledOnce();
+    expect(transport.mock.calls[0]?.[1]?.redirect).toBe("error");
+  },
+);
+
 const prompt = JSON.stringify({
   previous: "Previous complete draft",
   targetCharacters: 6000,

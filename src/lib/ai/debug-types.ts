@@ -28,6 +28,7 @@ export type ProviderFailureDiagnostic = {
     | "aborted"
     | "generation";
   elapsedMs?: number;
+  connectFailed?: true;
   status?: number;
   requestId?: string;
   receipt?: ReceiptMismatchDiagnostic;

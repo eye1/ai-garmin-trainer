@@ -6,7 +6,8 @@ const source = readFileSync("src-tauri/debug/smoke.js", "utf8");
 const invoke = vi.fn(async (_name: string, _args: unknown) => {});
 const smoke = window;
 const prompt = "T0435 authored recovery week question";
-const notice = "Memory updates are paused after a provider failure.";
+const notice =
+  "Memory isn't updating: the provider's service is having problems. Outbeat tries again about every hour.";
 let clicks: string[];
 
 async function command(command: unknown) {
@@ -29,7 +30,7 @@ function render(title = prompt, noticeText = notice) {
         <div class="chat-title-bar"><span class="chat-title-text"></span>
           <button class="secondary-button chat-title-action">Generate title</button></div>
         <div class="memory-paused-notice" role="status"><span></span>
-          <button class="secondary-button" aria-label="Retry memory updates">Retry</button>
+          <button class="secondary-button">Retry now</button>
           <button class="secondary-button">Open Memory</button>
           <button class="memory-paused-dismiss" aria-label="Dismiss memory notice">×</button></div>
       </div><div class="transcript">private copied transcript</div></section>
@@ -86,8 +87,14 @@ it("observes only closed booleans and clicks only the fixed controls", async () 
   });
   expect(JSON.stringify(observed)).not.toContain("private");
   await command({ type: "titleMemory", action: "generate-title" });
+  const otherRetry = document.createElement("button");
+  otherRetry.textContent = "Retry now";
+  const otherClick = vi.fn();
+  otherRetry.addEventListener("click", otherClick);
+  document.body.append(otherRetry);
   await command({ type: "titleMemory", action: "memory-retry" });
-  expect(clicks).toEqual(["Generate title", "Retry memory updates"]);
+  expect(clicks).toEqual(["Generate title", "Retry now"]);
+  expect(otherClick).not.toHaveBeenCalled();
 });
 
 it("refuses extra fields, unknown actions and non-authored titles", async () => {

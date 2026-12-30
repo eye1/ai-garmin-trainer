@@ -554,7 +554,7 @@ export function ChatView({
             <div
               className="memory-paused-notice"
               role="status"
-              aria-label="Memory updates paused"
+              aria-label="Memory updates need attention"
             >
               <span>{memoryNotice.message}</span>
               <button
@@ -562,9 +562,8 @@ export function ChatView({
                 className="secondary-button"
                 onClick={memoryNotice.retry}
                 disabled={memoryNotice.disabled}
-                aria-label="Retry memory updates"
               >
-                Retry
+                Retry now
               </button>
               <button
                 type="button"

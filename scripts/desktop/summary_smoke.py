@@ -45,14 +45,19 @@ def validate_processing(value):
         'eligible',
     ):
         raise ValueError('Unknown summary scheduling observation')
-    if value['state'] == 'delayed':
-        if (
-            set(value) != {'state', 'retryAt'}
-            or type(value['retryAt']) is not int
-            or not 0 <= value['retryAt'] < 9007199254740991
+    keys = {'state'}
+    if 'retryCadence' in value:
+        keys.add('retryCadence')
+        if value['state'] not in ('running', 'delayed') or value['retryCadence'] not in (
+            'hourly',
+            'daily',
         ):
+            raise ValueError('Invalid summary retry cadence')
+    if value['state'] == 'delayed':
+        keys.add('retryAt')
+        if type(value.get('retryAt')) is not int or not 0 <= value['retryAt'] < 9007199254740991:
             raise ValueError('Invalid finite summary delay')
-    elif set(value) != {'state'}:
+    if set(value) != keys:
         raise ValueError('Unknown summary scheduling fields')
 
 
@@ -639,7 +644,7 @@ def diagnostic_recovery(run, attempts_before):
     """Actual storage/restart/Retry lifecycle; authored failure, never real inference."""
     run.command({'type': 'setViewport', 'preset': 'wide'})
     run.command({'type': 'memory', 'action': 'open'})
-    memory_wait(run, lambda value: value['loaded'], 'parked inspection loaded')
+    memory_wait(run, lambda value: value['loaded'], 'delayed inspection loaded')
     captures = []
     for label, action in [('failure-collapsed', None), ('failure-expanded', 'failure-show')]:
         if action:
@@ -664,7 +669,7 @@ def diagnostic_recovery(run, attempts_before):
     if (
         after['reason'] != 'summary_missing_key'
         or 'providerFailure' in after
-        or after['processing'] != {'state': 'parked'}
+        or after['processing'].get('retryCadence') != 'hourly'
         or after['pending'] != 4
         or after['frontier'] != 0
         or after['attemptsToday'] != 0
@@ -702,13 +707,13 @@ def scenario(run, presentation_families=None, *, native_copy=False):
     if (
         observed['reason'] != 'summary_provider_failure'
         or observed['providerFailure'] != AUTHORED_FAILURE
-        or observed['processing'] != {'state': 'parked'}
+        or observed['processing'].get('retryCadence') != 'daily'
         or observed['frontier'] != 0
         or observed['pending'] != 4
         or observed['model'] != 'gpt-6-luna'
         or observed['attemptsToday'] != 0
     ):
-        raise ValueError('Authored parked diagnostic/coverage contract failed')
+        raise ValueError('Authored daily diagnostic/coverage contract failed')
     with contextlib.closing(readonly(run.database)) as db:
         attempts_before = db.execute('select count(*) from summary_attempt').fetchone()[0]
         messages_before = db.execute('select count(*) from message').fetchone()[0]

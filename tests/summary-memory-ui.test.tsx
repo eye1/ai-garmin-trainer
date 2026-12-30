@@ -168,14 +168,18 @@ function populated() {
   return value;
 }
 
-describe("paused summary recovery", () => {
-  function paused() {
+describe("scheduled summary recovery", () => {
+  function waiting() {
     return {
       ...populated(),
       pending: 4,
       state: "stale" as const,
       reason: "summary_provider_failure",
-      processing: { state: "parked" as const },
+      processing: {
+        state: "delayed" as const,
+        retryCadence: "daily" as const,
+        retryAt: Date.now() + 86_400_000,
+      },
       providerFailure: {
         category: "sdk_text_lifecycle_failed",
         stage: "sdk_decode" as const,
@@ -198,10 +202,12 @@ describe("paused summary recovery", () => {
       },
     };
   }
-  it("leads with paused state/action; closed disclosure and passive refresh preserve focus, scroll and drafts without POST", async () => {
-    const value = paused();
+  it("leads with the daily wait; passive refresh preserves focus, scroll and drafts without POST", async () => {
+    const value = waiting();
     const fetcher = await mountMemory(value);
-    expect(screen.getByText(/Memory updates are paused/)).toBeTruthy();
+    expect(
+      screen.getByText(/Outbeat tries again about once a day/),
+    ).toBeTruthy();
     expect(screen.getByText(/4 conversation updates pending/)).toBeTruthy();
     const summary = screen.getByText("Provider failure details");
     const details = summary.closest("details")!;
@@ -227,14 +233,21 @@ describe("paused summary recovery", () => {
     expect((editor as HTMLTextAreaElement).value).toBe("Unsaved draft");
     expect(fetcher.mock.calls.every(([, init]) => !init?.method)).toBe(true);
   });
-  it("explains the plan limit in the paused notice while retaining the HTTP status in details", async () => {
-    const value = paused();
-    value.providerFailure = {
-      ...value.providerFailure,
-      category: "subscription_sharing_usage_limit_exceeded",
+  it("explains the plan limit in the hourly notice while retaining HTTP status in details", async () => {
+    const value: SummaryInspection = {
+      ...waiting(),
+      processing: {
+        state: "delayed",
+        retryCadence: "hourly",
+        retryAt: Date.now() + 3_600_000,
+      },
+      providerFailure: {
+        ...waiting().providerFailure,
+        category: "subscription_sharing_usage_limit_exceeded",
+      },
     };
     await mountMemory(value);
-    const notice = screen.getByText(/Memory updates are paused/);
+    const notice = screen.getByText(/Outbeat tries again about every hour/);
     expect(notice.textContent).toMatch(
       /ChatGPT plan's usage limit for connected apps/,
     );
@@ -246,16 +259,14 @@ describe("paused summary recovery", () => {
     expect(within(details).getByText("200")).toBeTruthy();
   });
   it("only the existing deliberate Retry posts once and clears current failure after reread", async () => {
-    const value: SummaryInspection = paused();
+    const value: SummaryInspection = waiting();
     const fetcher = await mountMemory(value, () => {
       value.reason = null;
       delete (value as Partial<SummaryInspection>).providerFailure;
       value.processing = { state: "eligible" };
       return response({ ok: true });
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Retry summary processing" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry now" }));
     await waitFor(() =>
       expect(
         fetcher.mock.calls.filter(([, init]) => init?.method === "POST"),
@@ -274,7 +285,7 @@ describe("paused summary recovery", () => {
     ).toEqual({ version: 2, expected: value.expected, action: "retry" });
   });
   it("keeps historical absence honest and finite delay, running, Off and rebuild precedence distinct", async () => {
-    const value: SummaryInspection = paused();
+    const value: SummaryInspection = waiting();
     delete value.providerFailure;
     await mountMemory(value);
     fireEvent.click(screen.getByText("Provider failure details"));
@@ -299,7 +310,7 @@ describe("paused summary recovery", () => {
           >["operation"],
         },
       }),
-    ).not.toMatch(/Retry summary processing/);
+    ).toMatch(/Outbeat tries again about once a day/);
     expect(
       memoryStatus({
         ...value,

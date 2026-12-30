@@ -74,8 +74,11 @@ export function decodeMemoryInspection(body: unknown): SummaryInspection {
       processing.state,
     ) ||
       Object.keys(processing).some(
-        (key) => !["state", "retryAt"].includes(key),
+        (key) => !["state", "retryAt", "retryCadence"].includes(key),
       ) ||
+      (processing.retryCadence !== undefined &&
+        (!["hourly", "daily"].includes(processing.retryCadence) ||
+          !["delayed", "running"].includes(processing.state))) ||
       (processing.state === "delayed"
         ? !Number.isSafeInteger(processing.retryAt) ||
           processing.retryAt! < 0 ||

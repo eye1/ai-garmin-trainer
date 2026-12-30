@@ -1,6 +1,7 @@
 import { summarySelection } from "../model-settings/summary-selection";
 import type { TrainerProfile } from "../profile/contracts";
 import type { ProviderFailureDiagnostic } from "../ai/debug-types";
+import { providerFailureMeaning } from "../diagnostics/provider-failure-rules";
 
 export const SUMMARY_MODEL_CONTEXT = 1_050_000;
 const SUMMARY_PRICE_BASIS =
@@ -31,6 +32,77 @@ export function summaryPolicyIdentity(raw: string): string {
 export const SUMMARY_DEADLINE_MS = 300_000;
 export const SUMMARY_DEBOUNCE_MS = 2000;
 export const SUMMARY_CATCHUP_MS = 8000;
+const SUMMARY_TRANSIENT_BACKOFF_MS = [60_000, 300_000, 1_800_000];
+const SUMMARY_HOUR_MS = 3_600_000;
+const SUMMARY_DAY_MS = 24 * SUMMARY_HOUR_MS;
+const SUMMARY_RETRY_JITTER_MS = 15_000;
+const UNCHARGED_REFUSALS = new Set([
+  "subscription_sharing_usage_limit_exceeded",
+  "rate_limit_exceeded",
+  "insufficient_quota",
+  "billing_error",
+  "credit_balance_error",
+  "model_not_found",
+]);
+
+export function routineSummaryRetryDelay(
+  reason: string,
+  failure: ProviderFailureDiagnostic | undefined,
+  ordinal: number,
+  jitter = 0,
+): number {
+  if (reason === "summary_publication_conflict") return 300_000;
+  const status = failure?.status;
+  const timeout =
+    status === 408 ||
+    status === 504 ||
+    failure?.category === "deadline_exceeded";
+  const requestNotSent =
+    status === undefined &&
+    (failure?.stage === "native_credential" ||
+      failure?.stage === "local_admission" ||
+      (failure?.stage === "upstream_request" &&
+        failure.connectFailed === true));
+  const refusal =
+    failure &&
+    !timeout &&
+    ((failure.stage === "upstream_request" &&
+      status !== undefined &&
+      status >= 400) ||
+      (["upstream_request", "upstream_read", "stream_validation"].includes(
+        failure.stage,
+      ) &&
+        UNCHARGED_REFUSALS.has(failure.category)));
+  const uncharged =
+    reason === "summary_missing_key" ||
+    reason === "summary_admission_changed" ||
+    (reason === "summary_provider_failure" && (requestNotSent || refusal));
+  const short =
+    reason === "summary_provider_failure" &&
+    providerFailureMeaning(failure).retryable
+      ? SUMMARY_TRANSIENT_BACKOFF_MS[ordinal - 1]
+      : undefined;
+  return (
+    (short ?? (uncharged ? SUMMARY_HOUR_MS : SUMMARY_DAY_MS)) +
+    Math.min(SUMMARY_RETRY_JITTER_MS, Math.max(0, jitter))
+  );
+}
+
+export function summaryRetryCadence(
+  delay: number,
+): "hourly" | "daily" | undefined {
+  if (
+    delay >= SUMMARY_HOUR_MS &&
+    delay <= SUMMARY_HOUR_MS + SUMMARY_RETRY_JITTER_MS
+  )
+    return "hourly";
+  if (
+    delay >= SUMMARY_DAY_MS &&
+    delay <= SUMMARY_DAY_MS + SUMMARY_RETRY_JITTER_MS
+  )
+    return "daily";
+  return undefined;
+}
 export type SummarySource = {
   eventSeq: number;
   sourceId: string;
@@ -117,6 +189,7 @@ export type SummaryStatus = {
   processing?: {
     state: "inactive" | "running" | "parked" | "delayed" | "eligible";
     retryAt?: number;
+    retryCadence?: "hourly" | "daily";
   };
   providerFailure?: ProviderFailureDiagnostic;
   revision: number;
@@ -167,7 +240,11 @@ export type SummaryStorage = {
   configure(enabled: boolean, model: string, cap: number): void;
   status(now: number): SummaryStatus;
   read(): SummaryValue;
-  admit(now: number, jobId: string): SummaryBatch | null;
+  admit(
+    now: number,
+    jobId: string,
+    connectionChanged?: boolean,
+  ): SummaryBatch | null;
   reserve(job: SummaryBatch, now: number): boolean;
   heartbeat(job: SummaryBatch, now: number): boolean;
   publish(job: SummaryBatch, candidate: SummaryCandidate, now: number): boolean;

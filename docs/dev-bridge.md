@@ -74,7 +74,7 @@ Deep links route below. Read relevant sections only for changes, diagnosis or ex
 **[Protocol, guarded compositions and before-use extension](smoke/protocol.md)**
 
 <a id="keyless-summary-producer-lifecycle"></a>
-<a id="authored-paused-summary-diagnostic-recovery-t0343"></a>
+<a id="authored-daily-summary-diagnostic-recovery"></a>
 <a id="integrated-keyless-memory-controls"></a>
 <a id="manual-densify-presentation-evidence-t0287"></a>
 <a id="fixed-memory-presentation-evidence-t0279"></a>

@@ -349,12 +349,15 @@ export function MemoryContent({
                     <div>
                       <button
                         type="button"
-                        disabled={isMemoryLoading}
+                        disabled={
+                          isMemoryLoading ||
+                          memory.processing?.state === "running"
+                        }
                         onClick={() =>
                           runInBackground(changeMemory({ action: "retry" }))
                         }
                       >
-                        Retry summary processing
+                        Retry now
                       </button>
                       <p className="secondary-copy">
                         Schedules eligible work; it does not guarantee repair or
