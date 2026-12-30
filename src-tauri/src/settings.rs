@@ -812,7 +812,7 @@ pub fn validate(
                     if let Some(code) = exit.code() {
                         eprintln!("Desktop settings child exit: {code}");
                     }
-                    return Err("Outbeat couldn't use these settings. Check the database location, dates, service addresses and any advanced settings you changed.");
+                    return Err("Some settings couldn't be used. Check the database location, dates, service addresses and advanced settings.");
                 }
                 break;
             }

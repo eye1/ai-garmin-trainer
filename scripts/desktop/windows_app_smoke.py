@@ -79,7 +79,7 @@ def startup_diagnostic(root, launch, exit_code):
         b"Outbeat couldn't read the saved settings. Keep the original file and try the Outbeat version that last saved it.": 'private-settings',
         b"Outbeat couldn't check which settings were saved. Reopen Settings before saving again.": 'settings-revision',
         b"Outbeat couldn't run a file it needs to check settings. Reinstall Outbeat.": 'settings-validator-spawn',
-        b"Outbeat couldn't use these settings. Check the database location, dates, service addresses and any advanced settings you changed.": 'settings-validator-rejected',
+        b"Some settings couldn't be used. Check the database location, dates, service addresses and advanced settings.": 'settings-validator-rejected',
         b'Checking settings took too long. Your settings are unchanged. Quit and reopen Outbeat before trying again.': 'settings-validator-timeout',
         b"Outbeat couldn't understand the result of its settings check. Quit and reopen Outbeat.": 'settings-validator-protocol',
         b"Outbeat couldn't use the settings it checked. Open Settings and review your changes.": 'settings-validator-invalid',
