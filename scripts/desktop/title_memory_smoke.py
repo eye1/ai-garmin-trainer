@@ -236,7 +236,7 @@ def expect_failure(run, provider, ordinal):
 
 
 def fast_forward(run):
-    """Make an already-verified scheduled retry due on the stopped copy; no clock patch."""
+    """Make an already-verified retry due on the stopped copy and let debounce elapse."""
     if run.child is not None or run.database.parent != run.root:
         raise ValueError('Stopped exclusive run copy required')
     with contextlib.closing(sqlite3.connect(run.database)) as db:
@@ -247,6 +247,7 @@ def fast_forward(run):
             raise ValueError('Only a scheduled retry may be fast-forwarded')
         db.execute('update summary_control set retry_at=1 where id=1')
         db.commit()
+    time.sleep(2)
 
 
 def header(run, action='observe'):
