@@ -5,10 +5,9 @@ import { listActivitiesForDashboard } from "@/lib/local-data/composition";
 function activityLabel(activity: {
   name: string | null;
   sport: string;
-  startedAt: Date;
+  localDate: string;
 }) {
-  const date = activity.startedAt.toISOString().slice(0, 10);
-  return activity.name?.trim() || `${activity.sport} on ${date}`;
+  return activity.name?.trim() || `${activity.sport} on ${activity.localDate}`;
 }
 
 export async function GET(request: Request) {
@@ -25,7 +24,7 @@ export async function GET(request: Request) {
         name: activity.name,
         label: activityLabel(activity),
         sport: activity.sport,
-        date: activity.startedAt.toISOString().slice(0, 10),
+        date: activity.localDate,
         startedAt: activity.startedAt.toISOString(),
         durationSec: activity.durationSec,
         calories: activity.calories,

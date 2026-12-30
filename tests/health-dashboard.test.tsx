@@ -17,6 +17,7 @@ import { TrainerDashboard } from "../src/app/trainer-dashboard";
 import { HealthDashboardView } from "../src/app/dashboard/health-metrics";
 import { HealthView } from "../src/app/dashboard/health-view";
 import { healthDay as day } from "./health-day-fixture";
+import { localDate } from "../src/lib/local-date";
 
 const emptyChat = {
   conversationId: "default",
@@ -331,8 +332,37 @@ describe("TrainerDashboard Health dashboard", () => {
     expect(screen.queryByText("Complete daily health record")).toBeNull();
   });
 
+  it.each([
+    ["Europe/Zagreb", "2026-07-20T22:30:00Z"],
+    ["America/New_York", "2026-07-22T00:30:00Z"],
+  ])(
+    "shows and marks the local today's row in %s when the UTC date differs",
+    (zone, instant) => {
+      const timezone = process.env.TZ;
+      process.env.TZ = zone;
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(instant));
+      try {
+        render(
+          <HealthDashboardView
+            days={[day("2026-07-21")]}
+            rangeEnd={null}
+            onSelectRange={vi.fn()}
+            notice=""
+          />,
+        );
+        expect(screen.getByText("Today · in progress, not final")).toBeTruthy();
+        expect(screen.getByText(/in progress, not final\.$/)).toBeTruthy();
+      } finally {
+        vi.useRealTimers();
+        if (timezone === undefined) delete process.env.TZ;
+        else process.env.TZ = timezone;
+      }
+    },
+  );
+
   it("marks today's values not final even with complete source coverage and supports roving keyboard tabs", () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDate(new Date());
     render(
       <HealthDashboardView
         days={[day(today)]}

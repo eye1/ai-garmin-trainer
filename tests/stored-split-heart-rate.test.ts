@@ -13,6 +13,22 @@ const at = (seconds: number) => new Date(start + seconds * 1000).toISOString();
 const stored = (seconds: number) =>
   at(seconds).replace("T", " ").replace(".000Z", "");
 const lowers = [100, 120, 140, 160, 180];
+const snowRun = {
+  garminId: "a",
+  name: "Authored stored snow",
+  sport: "resort_snowboarding",
+  startedAt: new Date(start),
+  localDate: new Date(start).toISOString().slice(0, 10),
+  durationSec: 160,
+  distanceMeters: 0,
+  calories: 0,
+  avgHeartRate: null,
+  maxHeartRate: null,
+  steps: null,
+  elevationGainMeters: null,
+  elevationLossMeters: null,
+  trainingEffect: null,
+};
 afterEach(() => {
   state.db?.close();
   state.db = null;
@@ -22,23 +38,7 @@ function seed() {
   const db = new Database(":memory:");
   state.db = db;
   migrateDatabase(db);
-  upsertActivities([
-    {
-      garminId: "a",
-      name: "Authored stored snow",
-      sport: "resort_snowboarding",
-      startedAt: new Date(start),
-      durationSec: 160,
-      distanceMeters: 0,
-      calories: 0,
-      avgHeartRate: null,
-      maxHeartRate: null,
-      steps: null,
-      elevationGainMeters: null,
-      elevationLossMeters: null,
-      trainingEffect: null,
-    },
-  ]);
+  upsertActivities([snowRun]);
   expect(
     db.prepare("select started_at from activity where garmin_id='a'").get(),
   ).toEqual({ started_at: start });
@@ -111,6 +111,24 @@ describe("schema-30 stored snow history", () => {
     expect(() => db.prepare("update activity set started_at=1").run()).toThrow(
       /readonly/,
     );
+  });
+
+  it("keeps a zone-less snow run's heart rate through the upgrade and a re-import", () => {
+    const db = seed();
+    db.exec(
+      "alter table activity drop column local_date; update app_metadata set value='31' where key='schema_version'",
+    );
+    const before = deriveActivitySplitHeartRates(db, "a");
+    expect(before.map((s) => s.heartRate.avgHeartRate)).toEqual([
+      100,
+      170,
+      null,
+    ]);
+
+    migrateDatabase(db);
+    expect(deriveActivitySplitHeartRates(db, "a")).toEqual(before);
+    upsertActivities([snowRun]);
+    expect(deriveActivitySplitHeartRates(db, "a")).toEqual(before);
   });
 
   it("admits exact 80% stored run and lift support with stationary samples and no writes", () => {

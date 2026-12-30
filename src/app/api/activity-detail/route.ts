@@ -11,7 +11,7 @@ export async function GET() {
         garminId: activity.garminId,
         name: activity.name,
         sport: activity.sport,
-        date: activity.startedAt.toISOString().slice(0, 10),
+        date: activity.localDate,
       })),
     });
   } catch (error) {

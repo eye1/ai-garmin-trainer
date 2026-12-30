@@ -318,6 +318,7 @@ const groups = [
   ["training-plan", "application", "lib/training-plan", ["application"]],
   ["training-plan", "composition", "lib/training-plan", ["composition"]],
   ["training-plan", "domain", "lib", ["training-plan-limits"]],
+  ["local-data", "domain", "lib", ["local-date"]],
   ["configuration", "adapter", "lib", ["env"]],
   ["map-access", "composition", "lib/map-access", ["composition"]],
   [

@@ -262,8 +262,12 @@ describe("explicit non-serving source setup", () => {
         "activity",
         "daily_health",
       ]) {
+        const added = table === "activity" ? { local_date: "1970-01-01" } : {};
         expect(upgraded.prepare(`select * from ${table}`).all()).toEqual(
-          saved.prepare(`select * from ${table}`).all(),
+          saved
+            .prepare(`select * from ${table}`)
+            .all()
+            .map((row) => ({ ...(row as object), ...added })),
         );
       }
       expect(

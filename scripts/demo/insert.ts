@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
+import { civilDate } from "../../src/lib/weekly/calendar";
 import type { LoadedDataset, Refuse } from "./load";
 import { garminIdFor } from "./ids";
 import type { ActivityFixture, StreamFixture } from "./schema";
@@ -27,20 +28,22 @@ function insertActivity(
   db: Database.Database,
   a: ActivityFixture,
   time: number,
+  timeZone: string,
 ) {
   const garminId = garminIdFor(a.id);
   db.prepare(
-    `insert into activity (id, garmin_id, name, sport, started_at, duration_sec, distance_meters, calories,
+    `insert into activity (id, garmin_id, name, sport, started_at, local_date, duration_sec, distance_meters, calories,
        avg_heart_rate, max_heart_rate, steps, elevation_gain_meters, elevation_loss_meters, training_effect,
        anaerobic_training_effect, training_effect_label, training_load, moderate_intensity_minutes,
        vigorous_intensity_minutes, total_intensity_minutes, source_updated_at)
-     values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+     values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
     `garmin-${garminId}`,
     garminId,
     a.name,
     a.sport,
     a.startedAt,
+    civilDate(new Date(a.startedAt), timeZone),
     a.durationSec ?? null,
     a.distanceMeters ?? null,
     a.calories ?? null,
@@ -273,7 +276,12 @@ export function insertDataset(
       if (ids.has(activity.id))
         loaded.refuse("activities", activity.id, "id", "duplicate activity id");
       ids.add(activity.id);
-      const garminId = insertActivity(db, activity, time);
+      const garminId = insertActivity(
+        db,
+        activity,
+        time,
+        loaded.dataset.timeZone,
+      );
       if (activity.stream)
         insertStream(loaded.refuse, db, garminId, activity, activity.stream);
       insertLaps(loaded.refuse, db, garminId, activity, time);

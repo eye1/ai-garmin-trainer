@@ -10,7 +10,7 @@ export function validTimeZone(value: unknown): value is string {
     return false;
   }
 }
-function civilDate(now: Date, timeZone: string): string {
+export function civilDate(now: Date, timeZone: string): string {
   if (!validTimeZone(timeZone))
     throw new WeeklyValidationError(
       "invalid_time_zone",

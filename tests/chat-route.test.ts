@@ -352,7 +352,6 @@ const generateText = vi.fn(
       };
     }
     if (prompt.includes("today's date")) {
-      expect(options.system).toContain('"currentDate":"2026-08-14"');
       return {
         text: "The server-provided current date basis: 2026-08-14 is separate from Garmin data freshness.",
       };
@@ -1206,33 +1205,44 @@ describe("chat route LLM tool orchestration", () => {
     expect(messages.at(-1)?.content).toBe(streamedText);
   });
 
-  it("passes request-time server current-date grounding into the planner context", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 7, 14, 9, 30, 0));
-    try {
-      const payload = await postChat(
-        "Are you aware of today's date?",
-        "date-grounding-test",
-      );
+  it.each([
+    ["Europe/Zagreb", "2026-08-13T22:30:00Z", "2026-08-14"],
+    ["America/New_York", "2026-08-15T00:30:00Z", "2026-08-14"],
+  ])(
+    "gives the planner one current date, the local one, in %s",
+    async (zone, instant, today) => {
+      const timezone = process.env.TZ;
+      process.env.TZ = zone;
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(instant));
+      try {
+        const payload = await postChat(
+          "Are you aware of today's date?",
+          "date-grounding-test",
+        );
 
-      expect(payload.assistant.content).toContain(
-        "server-provided current date basis: 2026-08-14",
-      );
-      expect(payload.assistant.content).not.toContain(
-        "independent real-time clock",
-      );
-      const firstCall = generateText.mock.calls[0][0] as { system: string };
-      expect(firstCall.system).toContain(
-        "Server current date basis: 2026-08-14",
-      );
-      expect(firstCall.system).toContain("Use this server-owned date");
-      expect(firstCall.system).toContain('derive "yesterday"');
-      expect(firstCall.system).toContain("Garmin import freshness");
-      expect(firstCall.system).not.toContain(".env.local");
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+        expect(payload.assistant.content).toContain(
+          "server-provided current date basis: 2026-08-14",
+        );
+        expect(payload.assistant.content).not.toContain(
+          "independent real-time clock",
+        );
+        const firstCall = generateText.mock.calls[0][0] as { system: string };
+        expect(firstCall.system.match(/current date basis: \S+/gi)).toEqual([
+          `current date basis: ${today}`,
+        ]);
+        expect(firstCall.system).not.toContain('currentDate":');
+        expect(firstCall.system).toContain("Use this server-owned date");
+        expect(firstCall.system).toContain('derive "yesterday"');
+        expect(firstCall.system).toContain("Garmin import freshness");
+        expect(firstCall.system).not.toContain(".env.local");
+      } finally {
+        vi.useRealTimers();
+        if (timezone === undefined) delete process.env.TZ;
+        else process.env.TZ = timezone;
+      }
+    },
+  );
 
   it("persists ordinary recovery text without manufacturing a verified-evidence label", async () => {
     const payload = await postChat(

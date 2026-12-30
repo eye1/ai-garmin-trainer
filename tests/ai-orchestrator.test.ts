@@ -498,7 +498,10 @@ describe("trainer orchestrator fail-closed policy", async () => {
 
   it("supplies typed current-date context without replacing the model answer", async () => {
     generateText.mockImplementationOnce(async (options) => {
-      expect(options.system).toContain('"currentDate":"2026-08-14"');
+      expect(options.system.match(/current date basis: \S+/gi)).toEqual([
+        "current date basis: 2026-08-14",
+      ]);
+      expect(options.system).not.toContain('"currentDate"');
       return {
         text: "The server-provided current date basis: 2026-08-14. Garmin activity or daily-health row dates are separate freshness evidence.",
       };
@@ -509,7 +512,6 @@ describe("trainer orchestrator fail-closed policy", async () => {
       system:
         'system\nServer current date basis: 2026-08-14 (server-local date; ISO date-time 2026-08-14T09:30:00.000Z; UTC offset +00:00). Use this server-owned date for relative terms like "today" and derive "yesterday" from it; Garmin import freshness and newest activity/health rows are separate evidence.',
       userRequest: "Are you aware of today's date?",
-      turnContext: { currentDate: "2026-08-14" },
     });
 
     expect(result.text).toContain(

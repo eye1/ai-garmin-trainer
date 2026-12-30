@@ -244,6 +244,7 @@ describe("actual SQLite completion journal, segments and privacy", () => {
         )!,
       );
     }
+    db.exec("alter table activity drop column local_date");
     db.prepare(
       "update app_metadata set value='30' where key='schema_version'",
     ).run();
@@ -265,7 +266,7 @@ describe("actual SQLite completion journal, segments and privacy", () => {
     ).run();
     expect(migrateDatabase(db)).toMatchObject({
       fromVersion: 30,
-      toVersion: 31,
+      toVersion: 32,
       integrity: "ok",
     });
     expect(migrateDatabase(db).applied).toEqual([]);

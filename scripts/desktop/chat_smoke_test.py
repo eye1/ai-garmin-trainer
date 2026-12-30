@@ -516,7 +516,7 @@ class ChatSmokeTests(unittest.TestCase):
             database = root / 'trainer.sqlite'
             with contextlib.closing(sqlite3.connect(database)) as db:
                 db.execute(
-                    'create table activity(id,garmin_id,name,sport,started_at,duration_sec,distance_meters,elevation_gain_meters,avg_heart_rate)'
+                    'create table activity(id,garmin_id,name,sport,started_at,local_date,duration_sec,distance_meters,elevation_gain_meters,avg_heart_rate)'
                 )
                 db.execute(
                     'create table activity_stream_point(garmin_id,elapsed_sec,timestamp,distance_meters,altitude_meters,heart_rate)'

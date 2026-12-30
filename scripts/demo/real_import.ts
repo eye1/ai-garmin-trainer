@@ -63,7 +63,7 @@ const label = (value: Cell, limit: number) =>
 
 export type Candidate = {
   ref: string;
-  startedAt: number;
+  date: string;
   sport: string;
   durationSec: number | null;
   distanceMeters: number | null;
@@ -81,6 +81,7 @@ type ActivityRow = {
   garmin_id: string;
   sport: string;
   started_at: number;
+  local_date: string;
   duration_sec: number | null;
   distance_meters: number | null;
 };
@@ -113,15 +114,16 @@ const area = (point: RoutePoint) =>
 export type DateRange = { from?: string; to?: string };
 
 function activitiesIn(db: Database.Database, range: DateRange) {
-  const from = range.from ? Date.parse(`${range.from}T00:00:00Z`) : -Infinity;
-  const to = range.to ? Date.parse(`${range.to}T00:00:00Z`) + DAY_MS : Infinity;
+  const { from, to } = range;
   return (
     db
       .prepare(
-        "select garmin_id, sport, started_at, duration_sec, distance_meters from activity order by started_at, garmin_id",
+        "select garmin_id, sport, started_at, local_date, duration_sec, distance_meters from activity order by started_at, garmin_id",
       )
       .all() as ActivityRow[]
-  ).filter((row) => row.started_at >= from && row.started_at < to);
+  ).filter(
+    (row) => (!from || row.local_date >= from) && (!to || row.local_date <= to),
+  );
 }
 
 export function listCandidates(
@@ -142,7 +144,7 @@ export function listCandidates(
       : undefined;
     candidates.push({
       ref: refOf(row.garmin_id),
-      startedAt: row.started_at,
+      date: row.local_date,
       sport: row.sport,
       durationSec: row.duration_sec,
       distanceMeters: row.distance_meters,
@@ -506,7 +508,7 @@ export function buildFixtures(
   }
   chosen.sort((x, y) => x.row.started_at - y.row.started_at);
 
-  const days = chosen.map((c) => isoDay(c.row.started_at));
+  const days = chosen.map((c) => c.row.local_date).sort();
   const healthFrom = selection.health?.from ?? days[0]!;
   const healthTo = selection.health?.to ?? days[days.length - 1]!;
   const span = (dayStart(healthTo) - dayStart(healthFrom)) / DAY_MS + 1;
@@ -660,11 +662,7 @@ export async function main(argv: string[]) {
     console.log(
       JSON.stringify({
         ...out,
-        candidates: out.candidates.map((c) => ({
-          ...c,
-          date: isoDay(c.startedAt),
-          startedAt: undefined,
-        })),
+        candidates: out.candidates,
         homeCheck: `home check passed: ${out.excludedNearHome} excluded`,
       }),
     );

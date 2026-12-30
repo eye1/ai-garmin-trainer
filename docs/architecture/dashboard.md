@@ -20,7 +20,7 @@ Navigation triggers search/plan reload, never saves or remounts owners. Reopenin
 
 ### Health and Activity
 
-The persistent Health hook owns civil range-end date. Tabs/away-back preserve it; refresh retains overlapping eligible dates. Only initial load, Latest or a lost window reanchors. Display seven ascending calendar dates—not newest rows—with missing fields/dates, outside-loaded history and today's UTC in-progress data distinct. No interpolation/date compression. Exact-value keyboard/pointer controls and roving tabs preserve accessibility without a wide table.
+The persistent Health hook owns civil range-end date. Tabs/away-back preserve it; refresh retains overlapping eligible dates. Only initial load, Latest or a lost window reanchors. Display seven ascending calendar dates—not newest rows—with missing fields/dates, outside-loaded history and today's in-progress data (the computer's local date) distinct. No interpolation/date compression. Exact-value keyboard/pointer controls and roving tabs preserve accessibility without a wide table.
 
 Shared rollups exclude separate Calories and REM/Deep/Light stacks with independently recorded sleep duration. Additional evidence uses bounded real-key supplements in existing payloads, not per-row detail or automatic Sync. Resort skiing/snowboarding card distance alone uses stored `SKI_RUN_SPLIT`; missing/invalid is a dash, while duration/other sports stay session-based.
 

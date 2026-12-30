@@ -155,7 +155,7 @@ export function createSqliteAnalyticalExecution(): AnalyticalExecution {
             if (descriptor.name === "activity") {
               dateRange = db
                 .prepare(
-                  "select date(min(started_at) / 1000, 'unixepoch') as min, date(max(started_at) / 1000, 'unixepoch') as max from activity",
+                  "select min(local_date) as min, max(local_date) as max from activity",
                 )
                 .get() as { min: string | null; max: string | null };
             } else if (

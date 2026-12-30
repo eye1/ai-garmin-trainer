@@ -239,7 +239,7 @@ export const COACHING_SCENARIOS: CoachingScenario[] = [
     userPrompt:
       "Compare last week's hill sessions; I stopped for foraging on steep terrain.",
     providedEvidence: [
-      "server currentDate 2026-10-19; prior week 2026-10-12 through 2026-10-18",
+      "server current date 2026-10-19; prior week 2026-10-12 through 2026-10-18",
       "summary duration, distance, ascent and HR; no measured pause or moving-time fields",
       "user-reported stops and steep terrain",
       "correctable math column rejection followed by successful current-turn calculation",

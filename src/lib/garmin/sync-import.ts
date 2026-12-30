@@ -37,10 +37,10 @@ import {
   coveredHealth,
   latestFreshness,
   latestHealthDates,
-  localDate,
   transitionToCoverage,
   type LatestFreshness,
 } from "./latest-policy";
+import { localDate } from "../local-date";
 import { dayCoverage } from "./coverage-policy";
 import { createBaselineImports } from "./baseline-import";
 import { createDetailImports } from "./detail-import";

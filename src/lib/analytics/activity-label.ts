@@ -7,21 +7,16 @@ export type ActivityDisplayLabel = {
   labelSource: ActivityLabelSource;
 };
 
-function activityDate(activity: Pick<NormalizedActivity, "startedAt">): string {
-  return activity.startedAt.toISOString().slice(0, 10);
-}
-
 export function displayActivityLabel(
   activity: Pick<
     NormalizedActivity,
-    "garminId" | "name" | "sport" | "startedAt"
+    "garminId" | "name" | "sport" | "localDate"
   >,
 ): ActivityDisplayLabel {
   const sourceName = activity.name?.trim();
   if (sourceName) return { label: sourceName, labelSource: "garmin" };
-  const date = activityDate(activity);
   return {
-    label: `Imported ${activity.sport} on ${date} (Garmin ID ${activity.garminId})`,
+    label: `Imported ${activity.sport} on ${activity.localDate} (Garmin ID ${activity.garminId})`,
     labelSource: "fallback",
   };
 }

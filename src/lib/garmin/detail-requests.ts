@@ -12,7 +12,7 @@ type RecentActivity = {
   garminId: string;
   name: string | null;
   sport: string;
-  startedAt: Date;
+  localDate: string;
 };
 
 type DetailRequestPorts = {

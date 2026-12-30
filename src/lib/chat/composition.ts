@@ -57,7 +57,6 @@ const turns = createChatTurns({
   finishConversationTitle,
   generateConversationTitle,
   conversationTitlePending,
-  currentDate: () => new Date().toISOString().slice(0, 10),
   weeklyContext: weekly.context,
   planningPreload: (turn) =>
     readPlanningPreload(

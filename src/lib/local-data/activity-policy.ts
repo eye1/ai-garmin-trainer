@@ -31,10 +31,9 @@ export function interpretActivityReference(
     ? normalizeActivityReference(suppliedName)
     : null;
   const candidates = activities.filter((activity) => {
-    const date = activity.startedAt.toISOString().slice(0, 10);
     if (reference.garminId && activity.garminId !== reference.garminId)
       return false;
-    if (reference.date && date !== reference.date) return false;
+    if (reference.date && activity.localDate !== reference.date) return false;
     if (normalizedName) {
       const storedName = activity.name
         ? normalizeActivityReference(activity.name)
@@ -44,7 +43,7 @@ export function interpretActivityReference(
     return true;
   });
   const boundedMatches = candidates.slice(0, matchLimit).map((activity) => {
-    const date = activity.startedAt.toISOString().slice(0, 10);
+    const date = activity.localDate;
     const sourceName = activity.name?.trim();
     return {
       garminId: activity.garminId,
@@ -60,7 +59,7 @@ export function interpretActivityReference(
       avgHeartRate: activity.avgHeartRate,
     };
   });
-  const times = activities.map((activity) => activity.startedAt.getTime());
+  const days = activities.map((activity) => activity.localDate).sort();
   return {
     tool: "activityVerification",
     reference: {
@@ -77,12 +76,8 @@ export function interpretActivityReference(
     matches: boundedMatches,
     importedCoverage: {
       activityCount: activities.length,
-      earliestDate: times.length
-        ? new Date(Math.min(...times)).toISOString().slice(0, 10)
-        : null,
-      latestDate: times.length
-        ? new Date(Math.max(...times)).toISOString().slice(0, 10)
-        : null,
+      earliestDate: days[0] ?? null,
+      latestDate: days.at(-1) ?? null,
     },
     privacy:
       "Verified against local normalized SQLite activity summaries only; raw FIT, GPS streams, connector payloads, and credentials were not sent to the model.",

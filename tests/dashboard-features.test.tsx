@@ -68,6 +68,34 @@ describe("independent dashboard feature ownership", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["Europe/Zagreb", "2026-09-18T22:30:00Z"],
+    ["America/New_York", "2026-09-20T00:30:00Z"],
+  ])(
+    "opens Health on the local today in %s when the UTC date differs",
+    async (zone, instant) => {
+      const timezone = process.env.TZ;
+      process.env.TZ = zone;
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(instant));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          response({ days: [{ date: "2026-09-19" }, { date: "2026-09-18" }] }),
+        ),
+      );
+      try {
+        const { result } = renderHook(useHealthFeature);
+        await act(() => result.current.loadHealthDashboard());
+        expect(result.current.healthRangeEnd).toBe("2026-09-19");
+      } finally {
+        vi.useRealTimers();
+        if (timezone === undefined) delete process.env.TZ;
+        else process.env.TZ = timezone;
+      }
+    },
+  );
+
   it("preserves the selected Health date when refreshed rows shift", async () => {
     const fetch = vi
       .fn()

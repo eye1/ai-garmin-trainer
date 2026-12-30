@@ -5,6 +5,14 @@ import { createHash } from "node:crypto";
 export function removeGarminExtraFixtureSchema(db: Database.Database): void {
   db.exec("drop table if exists activity_snow_split");
   if (
+    db
+      .prepare(
+        "select 1 from pragma_table_info('activity') where name='local_date'",
+      )
+      .get()
+  )
+    db.exec("alter table activity drop column local_date");
+  if (
     !db
       .prepare("select 1 from sqlite_master where name='garmin_data_coverage'")
       .get()
