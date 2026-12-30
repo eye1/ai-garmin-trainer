@@ -270,7 +270,7 @@ it("distinguishes saved membership from new and removed drafts through actual Sa
   fireEvent.submit(byId("settings"));
   await waitFor(() =>
     expect(choices()[0].closest("label")?.textContent).toContain(
-      "Saved in catalog",
+      "Already in your list",
     ),
   );
   const saved = structuredClone(savedEntries);
@@ -284,7 +284,7 @@ it("distinguishes saved membership from new and removed drafts through actual Sa
   expect(choices()[1].closest("label")?.hidden).toBe(false);
   expect(byId("chatgpt-model-picker").hidden).toBe(false);
   expect(choices()[0].closest("label")?.textContent).toContain(
-    "Saved in catalog",
+    "Already in your list",
   );
   choose("second-model");
   expect(byId("chatgpt-model-selection").textContent).toBe(
@@ -303,7 +303,7 @@ it("distinguishes saved membership from new and removed drafts through actual Sa
   expect(savedEntries).toEqual(saved);
   expect(rows().map((input) => input.value)).toEqual(["exact-model"]);
   expect(choices()[0].closest("label")?.textContent).toContain(
-    "Saved in catalog",
+    "Already in your list",
   );
   expect(choices()[1].closest("label")?.textContent).toBe("Second model");
   fireEvent.click(document.querySelector("#catalog-chatgpt-rows button")!);
@@ -460,7 +460,7 @@ it("over-capacity selection adds nothing rather than partially filling the catal
   fireEvent.click(byId("chatgpt-select-all"));
   expect(byId<HTMLButtonElement>("catalog-chatgpt-add").disabled).toBe(true);
   expect(byId("chatgpt-model-selection").textContent).toContain(
-    "only 1 catalog slots",
+    "only 1 more fit",
   );
   add();
   expect(rows()).toHaveLength(0);
@@ -643,7 +643,7 @@ it("failed switch-choice discovery cannot fall back to fresh registration", asyn
   fireEvent.click(byId("chatgpt-switch"));
   await waitFor(() =>
     expect(byId("chatgpt-status").textContent).toContain(
-      "no new registration was started",
+      "No new sign-in was started",
     ),
   );
   expect(byId("chatgpt-switch-continue").hidden).toBe(true);
@@ -706,12 +706,12 @@ it.each([
     count: 2,
     alreadyAdded: true,
     outcome:
-      "ChatGPT listed 2 models; all are already in your catalog. Model list unchanged.",
+      "ChatGPT listed 2 models; all are already in your model list. Model list unchanged.",
   },
   {
     count: 0,
     alreadyAdded: false,
-    outcome: "ChatGPT returned no listable models. Model list updated.",
+    outcome: "ChatGPT has no models to add. Model list updated.",
   },
 ])(
   "distinguishes Refresh outcomes: $outcome",
@@ -855,9 +855,7 @@ it("identity-only state cannot add models and asks for plan consent only by expl
     { ...connection, state: "identity-only", planEnabled: false, models: [] },
   ];
   await reload();
-  expect(byId("chatgpt-status").textContent).toContain(
-    "plan permission required",
-  );
+  expect(byId("chatgpt-status").textContent).toContain("click Enable plan use");
   expect(byId("chatgpt-model-picker").hidden).toBe(true);
   expect(byId<HTMLButtonElement>("catalog-chatgpt-add").disabled).toBe(true);
   expect(byId("chatgpt-consent").hidden).toBe(false);
@@ -884,7 +882,7 @@ it("does not load models after sign-in without plan permission", async () => {
   fireEvent.click(byId("chatgpt-connect"));
   await waitFor(() =>
     expect(byId("chatgpt-status").textContent).toBe(
-      "Connection saved. Models not loaded. Enable plan permission first.",
+      "Connection saved. Models not loaded. Click Enable plan use first.",
     ),
   );
   expect(invoke.mock.calls.map(([command]) => command)).toEqual([

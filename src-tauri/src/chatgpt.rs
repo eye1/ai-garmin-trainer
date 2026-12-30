@@ -552,13 +552,13 @@ impl Owner {
             if value["ok"] != true {
                 if auth_epoch.is_some() && value["code"] == "reconnect-required" {
                     if value["pendingClientId"].is_string() {
-                        return Err("ChatGPT authorization code expired. Sign in again; the issued registration is retained across restart.");
+                        return Err("The ChatGPT sign-in took too long. Sign in again; the new connection is kept.");
                     }
-                    return Err("ChatGPT authorization code expired. Sign in again using the selected saved registration.");
+                    return Err("The ChatGPT sign-in took too long. Sign in again with your saved connection.");
                 }
                 return Err(match value["code"].as_str() {
                     Some("reconnect-required") => "reconnect-required",
-                    Some("denied") => "ChatGPT permission declined; previous connection preserved.",
+                    Some("denied") => "You declined ChatGPT permission. Your previous connection was kept.",
                     Some("identity") => match value["reason"].as_str() {
                         Some("format") => "The ChatGPT sign-in reply had an unexpected format. Your previous connection was kept. Sign in again.",
                         Some("header") => "The ChatGPT sign-in reply used unexpected signing information. Your previous connection was kept. Sign in again.",
@@ -583,8 +583,8 @@ impl Owner {
                         Some("duplicate") => "ChatGPT sent duplicate model entries. Try Refresh models later. Your saved connection was kept.",
                         _ => ERROR,
                     },
-                    Some("consent-required") => "ChatGPT plan permission required.",
-                    Some("ineligible") => "ChatGPT plan access unavailable for this registration.",
+                    Some("consent-required") => "Enable plan use for ChatGPT in Settings first.",
+                    Some("ineligible") => "ChatGPT plan use isn't available for this account.",
                     _ => ERROR,
                 });
             }
@@ -639,7 +639,7 @@ impl Owner {
             return Err(ERROR);
         }
         if self.authorizing.swap(true, Ordering::SeqCst) {
-            return Err("ChatGPT sign-in is already active.");
+            return Err("A ChatGPT sign-in is already in progress.");
         }
         Ok(self.attempt.fetch_add(1, Ordering::SeqCst) + 1)
     }
@@ -680,7 +680,7 @@ impl Owner {
                 .transpose()?;
             let pending_client = if registration.is_none() {
                 if store.document.registrations.len() >= 16 {
-                    return Err("Maximum 16 saved ChatGPT registrations.");
+                    return Err("Outbeat keeps at most 16 ChatGPT connections.");
                 }
                 match &store.document.pending_authorization {
                     Some(PendingAuthorization { client_id: Some(client) }) => Some(client.clone()),
@@ -718,7 +718,7 @@ impl Owner {
             || self.attempt.load(Ordering::SeqCst) != epoch
             || self.stopped.load(Ordering::SeqCst)
         {
-            return Err("Cancelled ChatGPT sign-in cannot replace credentials.");
+            return Err("That ChatGPT sign-in was cancelled, so nothing was replaced.");
         }
         self.verify_store(&store)?;
         let id = registration
@@ -798,7 +798,7 @@ impl Owner {
     ) -> Result<Registration, &'static str> {
         self.verify_store(store)?;
         if active_id(&store.document) != Some(id) {
-            return Err("Archived ChatGPT connection is not active.");
+            return Err("That ChatGPT connection isn't in use. Choose it in Settings first.");
         }
         let position = store
             .document
@@ -808,7 +808,7 @@ impl Owner {
             .ok_or(ERROR)?;
         let mut registration = store.document.registrations[position].clone();
         if !plan(&registration) {
-            return Err("ChatGPT plan permission or reconnection required.");
+            return Err("Reconnect ChatGPT or enable plan use in Settings.");
         }
         if now() + 60 >= registration.expires_at && now() >= registration.earliest_refresh_at {
             if registration.refresh_token.is_none() {
@@ -827,7 +827,7 @@ impl Owner {
                 r.epoch += 1;
                 r.state = "reconnect-required".into();
                 self.publish(store)?;
-                return Err("ChatGPT session expired without renewable permission; reconnect the saved registration.");
+                return Err("Your ChatGPT sign-in expired. Reconnect in Settings.");
             }
             if scope.is_some() {
                 self.models_context(scope)?;
@@ -882,13 +882,13 @@ impl Owner {
                     r.epoch += 1;
                     r.state = "reconnect-required".into();
                     self.publish(store)?;
-                    return Err("ChatGPT session ended; reconnect the saved registration.");
+                    return Err("Your ChatGPT sign-in ended. Reconnect in Settings.");
                 }
                 Err(error) => return Err(error),
             }
         }
         if registration.expires_at <= now() || !plan(&registration) {
-            return Err("ChatGPT plan session unavailable; reconnect or retry later.");
+            return Err("Outbeat couldn't use your ChatGPT sign-in. Reconnect or try again later.");
         }
         Ok(registration)
     }
@@ -910,7 +910,7 @@ impl Owner {
             .registrations
             .iter()
             .find(|r| r.id == id)
-            .ok_or("Saved ChatGPT registration unavailable. Reopen Settings.")?
+            .ok_or("That saved ChatGPT connection isn't available. Reopen Settings.")?
             .epoch;
         let registration = self.renewable(&mut store, id, epoch, scope)?;
         let result = self.helper(
@@ -1469,11 +1469,11 @@ mod tests {
         let epoch = owner.reserve_sign_in().unwrap();
         assert_eq!(
             owner.reserve_sign_in(),
-            Err("ChatGPT sign-in is already active.")
+            Err("A ChatGPT sign-in is already in progress.")
         );
         assert_eq!(
             owner.sign_in(None, false, epoch, None),
-            Err("Maximum 16 saved ChatGPT registrations.")
+            Err("Outbeat keeps at most 16 ChatGPT connections.")
         );
         assert_eq!(crate::private_store::read(&owner.path).unwrap(), before);
         fake_helper(&fixture, json!({"ok":true,"result":prior}), "assert.equal(request.registration.clientId, 'oaiapp_authored'); assert.equal(request.pendingClientId, null);");
@@ -2233,10 +2233,10 @@ mod tests {
                 "reconnect-required",
                 "ChatGPT needs you to sign in again before it can list models. Reconnect the saved connection.",
             ),
-            ("consent-required", "ChatGPT plan permission required."),
+            ("consent-required", "Enable plan use for ChatGPT in Settings first."),
             (
                 "ineligible",
-                "ChatGPT plan access unavailable for this registration.",
+                "ChatGPT plan use isn't available for this account.",
             ),
         ] {
             fake_helper(&fixture, json!({"ok":false,"code":code}), "");

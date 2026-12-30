@@ -32,28 +32,26 @@
         <fieldset id="data-step">
           <legend>Local data</legend>
           <label id="database-choice" hidden
-            >Database operation
+            >Database
             <select id="database-selection">
-              <option value="create-new">
-                Create new database — unused destination only
-              </option>
+              <option value="create-new">Create a new database</option>
               <option value="use-existing">
-                Use existing data — older data is upgraded
+                Use existing data (older data is upgraded)
               </option>
             </select>
           </label>
           <div id="data-fields"></div>
         </fieldset>
         <fieldset id="normal">
-          <legend>Chat model catalog</legend>
+          <legend>Chat models</legend>
           <p>
             Add up to 32 models. ChatGPT plan access is separate from API keys
-            and local Ollama. No automatic provider or paid fallback.
+            and local Ollama. Outbeat never switches providers by itself.
           </p>
           <p id="catalog-migration" hidden>
-            Legacy models are shown for explicit compatibility on Save. Original
-            settings are retained. Missing keys never choose another provider.
-            Existing chat preferences map only to an exact provider/model match.
+            These models come from an older version of Outbeat. Save to keep
+            them; your earlier settings file is kept. A chat keeps its model
+            only if the same provider and model are in this list.
           </p>
           <p id="catalog-limit" class="helper" role="status"></p>
           <div id="catalog-entries">
@@ -123,8 +121,8 @@
               <fieldset id="chatgpt-model-picker" hidden>
                 <legend>Models to add</legend>
                 <p class="helper">
-                  Saved models stay in the catalog below. Check only new models
-                  to add, then Save settings. Cancel discards catalog edits.
+                  Saved models stay in the list below. Check only new models to
+                  add, then Save settings. Cancel discards your changes.
                 </p>
                 <div id="chatgpt-model" class="chatgpt-model-choices"></div>
                 <button type="button" id="chatgpt-select-all">
@@ -148,11 +146,11 @@
               <details>
                 <summary>Connection and storage</summary>
                 <p class="helper">
-                  Sign in privately in your system browser. Native owner-private
-                  plaintext storage keeps credentials out of Trainer; it is not
-                  encryption. Connection changes are saved separately. Add
-                  models and Save to apply the catalog; memory model changes
-                  need quit/reopen.
+                  Sign in through your browser. Your sign-in is saved on this
+                  computer in a file only your account can read; it isn't
+                  encrypted. Connecting or disconnecting saves right away. Save
+                  settings to keep model changes. Memory model changes apply
+                  after you quit and reopen Outbeat.
                 </p>
               </details>
             </section>
@@ -224,8 +222,8 @@
                 <div id="catalog-ollama-config"></div>
               </details>
               <p class="helper">
-                Optional: Ollama chat needs a separately managed local daemon
-                and model. Cloud chat does not require Ollama.
+                Optional. Install and run Ollama and download a model yourself.
+                Cloud chat doesn't need it.
               </p>
             </section>
             <section
@@ -246,9 +244,7 @@
               </header>
               <div id="catalog-openrouter-rows"></div>
               <div id="catalog-openrouter-config"></div>
-              <p class="helper">
-                Optional cloud routing; no automatic fallback.
-              </p>
+              <p class="helper">Optional cloud service.</p>
             </section>
             <section
               class="catalog-provider"
@@ -269,8 +265,7 @@
               <div id="catalog-anthropic-rows"></div>
               <div id="catalog-anthropic-config"></div>
               <p class="helper">
-                Claude Console API key, including plan API credits; no automatic
-                fallback.
+                Use a Claude Console API key; plan API credits work too.
               </p>
             </section>
           </div>
@@ -328,9 +323,9 @@
               rejected key needs a new one, not a password.
             </p>
             <p>
-              The key is saved in owner-private plaintext app settings, not
-              encryption, and is never shown again, logged or sent to AI. Do not
-              enter it in chat.
+              The key is saved on this computer in a settings file only your
+              account can read; it isn't encrypted. It is never shown again,
+              logged or sent to AI. Don't enter it in chat.
             </p>
           </details>
         </fieldset>
@@ -349,12 +344,11 @@
             any configured chat model; provider support is not guaranteed.
           </p>
           <button id="memory-bind-catalog" type="button" hidden>
-            Use this catalog entry on Save
+            Use this model on Save
           </button>
           <p id="memory-size-help" class="helper">
-            Aim for 1,000–20,000 Unicode characters of generated text, not a
-            maximum. Separately saved preferences do not count toward this
-            target.
+            Aim for 1,000–20,000 characters of generated text, not a maximum.
+            Separately saved preferences do not count toward this target.
           </p>
           <p id="memory-off-help" class="helper">
             Automatic processing may incur charges and has no daily spending
@@ -378,9 +372,9 @@
             to import</label
           >
           <p id="history-help" class="helper">
-            Limits older exploration, not latest sync. Off allows automatic
-            discovery; a limit does not prove remote coverage. Save, then quit
-            and reopen to apply.
+            Limits only how far back older history is imported, not the latest
+            sync. Off lets Outbeat find how far back to go. Save, then quit and
+            reopen to apply.
           </p>
         </fieldset>
         <fieldset id="map-section" aria-describedby="mapbox-help">
@@ -407,9 +401,9 @@
         <fieldset id="diagnostics-section" aria-describedby="diagnostics-help">
           <legend>Diagnostics</legend>
           <p id="diagnostics-help" class="helper">
-            A small private record of title and memory provider failures:
-            category, timing and request IDs only, never prompts, replies or
-            keys. Kept for 30 days.
+            A small private record of failed chat titles and memory updates:
+            error type, time and request ID only, never your messages or keys.
+            Kept for 30 days.
           </p>
           <button type="button" id="reveal-diagnostics">
             Show diagnostics folder
@@ -425,10 +419,7 @@
             Finish checks your Garmin key and local setup. It doesn't call your
             model provider or start a manual sync.
           </p>
-          <p>
-            Cancellation retains any database or settings already committed.
-            Retry uses the exact committed setup.
-          </p>
+          <p>If you cancel, anything already saved is kept.</p>
         </section>
         <div class="actions">
           <button type="button" id="back" hidden>Back</button>

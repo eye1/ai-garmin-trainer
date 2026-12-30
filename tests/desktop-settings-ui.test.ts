@@ -45,7 +45,7 @@ beforeEach(async () => {
           defaultEntryId: "entry_existing",
         },
         revision: "revision-one",
-        activation: "Saved live revision is active for subsequent operations.",
+        activation: "Your saved settings are in use.",
         fields: {
           DATABASE_PATH: "/private/test-only.sqlite",
           AI_PROVIDER: "openai",
@@ -64,7 +64,7 @@ beforeEach(async () => {
     if (command === "save_settings")
       return {
         message:
-          "Settings committed. Live fields applied for subsequent operations; captured work is unchanged. Other saved settings are pending explicit quit/reopen.",
+          "Settings saved. Changes that don't need a restart apply to new work. Quit and reopen Outbeat to apply your other changes.",
         restartRequired: false,
       };
     return null;
@@ -443,11 +443,11 @@ describe("trusted local desktop settings UI", () => {
     fireEvent.submit(document.getElementById("settings")!);
     await waitFor(() =>
       expect(document.getElementById("status")?.textContent).toContain(
-        "Live fields applied for subsequent operations",
+        "Changes that don't need a restart apply to new work",
       ),
     );
     expect(document.getElementById("status")?.textContent).toContain(
-      "pending explicit quit/reopen",
+      "Quit and reopen Outbeat to apply your other changes.",
     );
     fireEvent.click(document.getElementById("cancel")!);
     await waitFor(() =>
@@ -734,7 +734,7 @@ describe("trusted local desktop settings UI", () => {
     expect(sent.fields.AI_MODEL).toBe("gpt-6-luna");
     await waitFor(() =>
       expect(document.getElementById("status")?.textContent).toContain(
-        "Live fields applied for subsequent operations",
+        "Changes that don't need a restart apply to new work",
       ),
     );
     fireEvent.click(
@@ -928,7 +928,7 @@ describe("trusted local desktop settings UI", () => {
     fireEvent.submit(document.getElementById("settings")!);
     await waitFor(() =>
       expect(document.getElementById("status")?.textContent).toContain(
-        "backend unchanged",
+        "Changes that don't need a restart apply to new work.",
       ),
     );
     expect(saved).toEqual({
@@ -1004,7 +1004,7 @@ describe("trusted local desktop settings UI", () => {
     await waitFor(() => expect(input("OPENAI_API_KEY").value).toBe(""));
     await waitFor(() =>
       expect(document.getElementById("status")?.textContent).toContain(
-        "Live fields applied for subsequent operations",
+        "Changes that don't need a restart apply to new work",
       ),
     );
     expect(invoke).not.toHaveBeenCalledWith("start_auth", expect.anything());
@@ -1111,7 +1111,7 @@ describe("trusted local desktop settings UI", () => {
       "External uv/uvx, Python",
     );
     expect(document.getElementById("catalog-ollama")?.textContent).toContain(
-      "Cloud chat does not require Ollama",
+      "Cloud chat doesn't need it",
     );
     const reviewCopy = document
       .getElementById("review")
@@ -1152,7 +1152,7 @@ describe("trusted local desktop settings UI", () => {
     invoke.mockImplementation(async (command, args) => {
       if (command === "finish_onboarding")
         return {
-          message: "First-run settings committed.",
+          message: "Setup saved.",
           warning:
             "Garmin couldn't check the key. It was saved; use Sync → Verify connection later.",
         };
@@ -1353,7 +1353,7 @@ describe("trusted local desktop settings UI", () => {
     fireEvent.submit(document.getElementById("settings")!);
     await waitFor(() =>
       expect(document.getElementById("status")?.textContent).toContain(
-        "Your other edits are still in the form.",
+        "Your changes are still here",
       ),
     );
     expect(input("AI_MODEL").value).toBe("draft-custom");
@@ -1371,7 +1371,7 @@ describe("trusted local desktop settings UI", () => {
     const draft = document.getElementById("memory-draft")!;
     fireEvent.change(input("SUMMARY_ENABLED"), { target: { value: "true" } });
     expect(draft.textContent).toContain(
-      "Draft: On. Saved startup setting: Off. Unsaved changes.",
+      "Selected: On. Saved: Off. Unsaved changes.",
     );
     expect(draft.textContent).toContain("Save, then quit and reopen");
     expect(
@@ -1559,11 +1559,11 @@ describe("trusted local desktop settings UI", () => {
     reject("Startup cancelled after settings commit; retained.");
     await waitFor(() =>
       expect(document.getElementById("save")?.textContent).toBe(
-        "Retry opening saved Trainer",
+        "Try opening Trainer again",
       ),
     );
     expect(document.getElementById("review-summary")?.textContent).toContain(
-      "Settings committed: true",
+      "Already saved: database and settings.",
     );
     await waitFor(() => expect(input("save").disabled).toBe(false));
     expect(input("DATABASE_PATH").disabled).toBe(true);
@@ -1601,7 +1601,7 @@ describe("trusted local desktop settings UI", () => {
     }
     it("closes on a clean Save without a modal", async () => {
       saveReturns({
-        message: "Settings committed. Live fields applied.",
+        message: "Settings saved. Live fields applied.",
         restartRequired: false,
         warning: null,
       });
@@ -1609,14 +1609,14 @@ describe("trusted local desktop settings UI", () => {
       await waitFor(() => expect(closes()).toBe(1));
       expect(dialog().open).toBe(false);
       expect(document.getElementById("status")?.textContent).toBe(
-        "Settings committed. Live fields applied.",
+        "Settings saved. Live fields applied.",
       );
     });
     it.each(["OK", "Escape"])(
       "shows the restart notice and closes when dismissed with %s",
       async (how) => {
         saveReturns({
-          message: "Settings committed.",
+          message: "Settings saved.",
           restartRequired: true,
           warning: null,
         });
@@ -1644,7 +1644,7 @@ describe("trusted local desktop settings UI", () => {
       const warning =
         "Settings were saved but didn't take effect. Reopen Settings to check, or quit and reopen Outbeat to apply them.";
       saveReturns({
-        message: `Settings committed. ${warning}`,
+        message: `Settings saved. ${warning}`,
         restartRequired: false,
         warning,
       });
@@ -1673,7 +1673,7 @@ describe("trusted local desktop settings UI", () => {
     it("combines restart and warning in one modal and resets copy for the next notice", async () => {
       const warning = "ChatGPT availability was not confirmed.";
       saveReturns({
-        message: `Settings committed. ${warning}`,
+        message: `Settings saved. ${warning}`,
         restartRequired: true,
         warning,
       });
@@ -1693,7 +1693,7 @@ describe("trusted local desktop settings UI", () => {
       fireEvent.click(input("restart-dismiss"));
       await waitFor(() => expect(closes()).toBe(1));
       saveReturns({
-        message: "Settings committed.",
+        message: "Settings saved.",
         restartRequired: true,
         warning: null,
       });
@@ -1724,7 +1724,7 @@ describe("trusted local desktop settings UI", () => {
       fireEvent.click(input("cancel"));
       await waitFor(() =>
         expect(document.getElementById("status")?.textContent).toBe(
-          "Edits cancelled. Saved settings and current backend unchanged; any independently committed database is retained. Settings could not close. Use the window close button.",
+          "Edits cancelled. Your saved settings are unchanged. Settings could not close. Use the window close button.",
         ),
       );
       expect(input("save").disabled).toBe(false);
@@ -1757,7 +1757,7 @@ describe("trusted local desktop settings UI", () => {
       let failRead = false;
       invoke.mockImplementation(async (command, args) => {
         if (command === "save_settings")
-          return { message: "Settings committed.", restartRequired: false };
+          return { message: "Settings saved.", restartRequired: false };
         if (command === "read_settings" && failRead)
           throw "metadata unavailable";
         return original(command, args);
@@ -1821,7 +1821,7 @@ describe("trusted local desktop settings UI", () => {
         ),
       );
       expect(closes()).toBe(0);
-      release({ message: "Settings committed.", restartRequired: false });
+      release({ message: "Settings saved.", restartRequired: false });
       await waitFor(() => expect(closes()).toBe(1));
     });
     it("never closes in first-run setup, on Cancel or Finish", async () => {

@@ -6,7 +6,7 @@
 
 `smoke:summary:settings --scratch … --bundle …` uses **ordinary** keyless Settings/history admission, not the debug controller. No sources/attempts/provider calls; paid presets cannot combine.
 
-A fixed catalog tests legacy scalar binding while Off: **Use this catalog entry on Save** changes only draft, Cancel restores scalar, Save binds exact identity and restart preserves Off. Then actual local On/Off/Save/restart verifies shared summary/title choice and advisory 6000 target. Unknown labels/options/keys/paths refuse; capture requires exactly four options including Unselected and expected recommendation/missing-key copy.
+A fixed catalog tests legacy scalar binding while Off: **Use this model on Save** changes only draft, Cancel restores scalar, Save binds exact identity and restart preserves Off. Then actual local On/Off/Save/restart verifies shared summary/title choice and advisory 6000 target. Unknown labels/options/keys/paths refuse; capture requires exactly four options including Unselected and expected recommendation/missing-key copy.
 
 History tests Automatic, enabled-but-empty required date, and fixed 2024-01-01. Empty date blocks Save; valid limit survives restart; Off-and-Save clears only limit. Save does not activate startup-only fields before owned restart. Preserve legacy custom values/five executable overrides; removed technical controls must be absent or hidden/inert, not merely masked.
 

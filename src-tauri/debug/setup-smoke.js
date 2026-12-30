@@ -326,10 +326,10 @@
       byId("connection-status")?.textContent === "Not connected.";
     const feedback = byId("status")?.textContent ?? "";
     value.editsCancelled = feedback.startsWith("Edits cancelled.");
-    value.saved = feedback.startsWith("Settings committed.");
+    value.saved = feedback.startsWith("Settings saved.");
     value.liveApplied =
       value.saved &&
-      feedback.includes("Live fields applied for subsequent operations");
+      feedback.includes("Changes that don't need a restart apply to new work.");
     value.liveUnknown =
       value.saved &&
       (feedback.includes("couldn't tell which changes took effect") ||
@@ -342,7 +342,8 @@
         ) ||
         feedback.includes("its local service wasn't running."));
     value.pendingRestart =
-      value.saved && feedback.includes("pending explicit quit/reopen");
+      value.saved &&
+      feedback.includes("Quit and reopen Outbeat to apply your other changes.");
     value.restartVisible = byId("restart-required")?.open === true;
     value.restartCopyVisible =
       value.restartVisible && byId("restart-description")?.hidden === false;
@@ -445,13 +446,13 @@
         config.firstElementChild !== label ||
         label?.tagName !== "LABEL" ||
         label.childElementCount !== 1 ||
-        label.textContent !== "Local Ollama chat endpoint" ||
+        label.textContent !== "Ollama address" ||
         endpoint.type !== "text" ||
         endpoint.value !== "http://127.0.0.1:11434/v1" ||
         !helper ||
         helper.childElementCount !== 0 ||
         helper.textContent.replace(/\s+/g, " ").trim() !==
-          "Optional: Ollama chat needs a separately managed local daemon and model. Cloud chat does not require Ollama."
+          "Optional. Install and run Ollama and download a model yourself. Cloud chat doesn't need it."
       )
         throw Error("Unexpected chat connection content");
       connectionDisclosure = { element: details, open: details.open };
@@ -539,8 +540,8 @@
       switching
         ? byId("chatgpt-account").value === "new-account"
           ? "This creates a connected app. To reconnect, choose a saved connection instead. Existing access stays active until sign-in succeeds."
-          : "Continue privately in your browser to reuse this saved connection. Local labels do not identify remote app entries."
-        : "synthetic@example.invalid · 1 — plan permission enabled.",
+          : "Continue in your browser to sign in to this saved connection."
+        : "synthetic@example.invalid · 1 — plan use enabled.",
     );
     for (const [id, text] of Object.entries({
       "chatgpt-switch": "Switch account",
@@ -593,7 +594,7 @@
     verifyText(picker.querySelector("legend"), "Models to add");
     verifyText(
       picker.querySelector("p.helper"),
-      "Saved models stay in the catalog below. Check only new models to add, then Save settings. Cancel discards catalog edits.",
+      "Saved models stay in the list below. Check only new models to add, then Save settings. Cancel discards your changes.",
     );
     verifyText(byId("chatgpt-select-all"), "Select all");
     verifyText(
@@ -880,23 +881,15 @@
         restore();
         const feedback = byId("status");
         const outcome = observe();
-        const allowed = [
-          "Settings committed. Live fields applied for subsequent operations; captured work is unchanged.",
-          "Settings committed. Live fields applied for subsequent operations; captured work is unchanged. Other saved settings are pending explicit quit/reopen.",
-          "Settings committed. Live fields applied for subsequent operations; captured work is unchanged. Catalog migration committed; original v2 retained unchanged.",
-        ];
-        const message = feedback.textContent;
+        const applied = " Changes that don't need a restart apply to new work.";
+        const pending = " Quit and reopen Outbeat to apply your other changes.";
         const migrated =
-          "Settings committed. Catalog migration committed; original v2 retained unchanged. Live fields applied for subsequent operations; captured work is unchanged.";
-        if (
-          !outcome.liveApplied ||
-          ![
-            ...allowed,
-            migrated,
-            migrated +
-              " Other saved settings are pending explicit quit/reopen.",
-          ].includes(message)
-        )
+          "Settings saved. Your model list was moved to the new format. Your earlier settings file is kept." +
+          applied;
+        const allowed = ["Settings saved." + applied, migrated].flatMap(
+          (message) => [message, message + pending],
+        );
+        if (!outcome.liveApplied || !allowed.includes(feedback.textContent))
           throw Error("Unreviewed live feedback");
         if (document.activeElement === byId("save")) byId("save").blur();
         scrollPosition = [window.scrollX, window.scrollY];
@@ -1159,7 +1152,7 @@
           );
           approved.set(
             paragraphs[1],
-            "The key is saved in owner-private plaintext app settings, not encryption, and is never shown again, logged or sent to AI. Do not enter it in chat.",
+            "The key is saved on this computer in a settings file only your account can read; it isn't encrypted. It is never shown again, logged or sent to AI. Don't enter it in chat.",
           );
           privacyOpen = disclosure.open;
           disclosure.open = true;

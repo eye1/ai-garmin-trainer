@@ -122,7 +122,7 @@ async function setup(
           args?.input?.settings?.fields ?? args?.input?.fields ?? {};
         saved = true;
         const message =
-          "Settings committed. Live fields applied for subsequent operations; captured work is unchanged. Other saved settings are pending explicit quit/reopen.";
+          "Settings saved. Changes that don't need a restart apply to new work. Quit and reopen Outbeat to apply your other changes.";
         return command === "save_settings"
           ? { message, restartRequired: true }
           : { message, warning: null };
@@ -261,7 +261,7 @@ it("keeps exact shared identity unavailable after a catalog edit, without select
   const choice = document.getElementById("SUMMARY_MODEL") as HTMLSelectElement;
   expect(choice.value).toBe(summaryChoice);
   expect(choice.selectedOptions[0].textContent).toBe(
-    "Ollama / synthetic-memory:small — unavailable; reselect explicitly",
+    "Ollama / synthetic-memory:small — unavailable; choose another",
   );
   expect(window.__trainerHistorySetup("captureSummaryWide").ok).toBe(false);
 });
@@ -574,10 +574,10 @@ it("never confuses live-only, unknown, unapplied or arbitrary Save feedback with
   await setup(false);
   const status = document.getElementById("status")!;
   for (const message of [
-    "Settings committed. Live fields applied for subsequent operations; captured work is unchanged.",
-    "Settings committed. Live outcome unknown. Other saved settings are pending explicit quit/reopen.",
-    "Settings committed. Live fields not applied. Other saved settings are pending explicit quit/reopen.",
-    "Settings committed. Arbitrary private text pending explicit quit/reopen.",
+    "Settings saved. Changes that don't need a restart apply to new work.",
+    "Settings saved. Live outcome unknown. Quit and reopen Outbeat to apply your other changes.",
+    "Settings saved. Live fields not applied. Quit and reopen Outbeat to apply your other changes.",
+    "Settings saved. Arbitrary private text pending explicit quit/reopen.",
   ]) {
     status.textContent = message;
     expect(window.__trainerHistorySetup("observe").savedForNextLaunch).toBe(
@@ -585,7 +585,7 @@ it("never confuses live-only, unknown, unapplied or arbitrary Save feedback with
     );
   }
   status.textContent =
-    "Settings committed. Quit and reopen to apply; the running backend is unchanged.";
+    "Settings saved. Quit and reopen Outbeat to apply your other changes.";
   expect(window.__trainerHistorySetup("observe").savedForNextLaunch).toBe(true);
 });
 it("supports only fixed optional-limit/automatic actions, next-launch Save and reversible private capture", async () => {

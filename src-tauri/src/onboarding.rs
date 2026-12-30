@@ -285,15 +285,15 @@ fn refusal(bytes: &[u8]) -> &'static str {
         return message;
     }
     match code {
-        "provider-key" => "Setup refused a provider API key. Paste only the key itself, without spaces, line breaks or placeholder text.",
+        "provider-key" => "Outbeat can't use that provider API key. Paste only the key itself, without spaces, line breaks or placeholder text.",
         "provider-key-missing" => "Setup needs the API key for the selected provider.",
-        "garmin-key" => "Setup refused the Garmin key. Paste only the key, without spaces.",
+        "garmin-key" => "Outbeat can't use that Garmin key. Paste only the key, without spaces.",
         "history-date" => "History date must be a calendar date no later than today.",
         "chat-catalog" => "Outbeat couldn't use the model list. Choose a provider and enter a model name or ID for each entry.",
         "endpoint" => "Outbeat couldn't use a service address. Use a web address without sign-in details or extra parameters. For Ollama, use its address on this computer.",
-        "advanced" => "Setup refused an advanced memory or summary value. Restore the default and retry.",
+        "advanced" => "Outbeat can't use a memory setting. Restore the default and try again.",
         "canonical-path" | "database-file" => "Outbeat couldn't use that database location. Choose the file itself, not a shortcut or link.",
-        "database-schema" | "database-compatibility" | "database-control" => "Setup refused the existing database. Back it up, or create a new database instead.",
+        "database-schema" | "database-compatibility" | "database-control" => "Outbeat can't use that database. Back it up, or create a new database instead.",
         _ => "Outbeat couldn't check the setup details. Review your keys, dates, database location and any advanced settings you changed.",
     }
 }
@@ -304,9 +304,10 @@ pub fn validate(
     cancel: &AtomicBool,
     quitting: &AtomicBool,
 ) -> Result<BTreeMap<String, String>, &'static str> {
-    let mut input = serde_json::to_vec(fields).map_err(|_| "Invalid settings.")?;
+    let mut input = serde_json::to_vec(fields)
+        .map_err(|_| "Outbeat couldn't use these settings. Review your changes.")?;
     if input.len() > 96 * 1024 {
-        return Err("Settings too large.");
+        return Err("Your settings are too large to save. Shorten unusually long entries.");
     }
     input.push(b'\n');
     let bytes = bundled(

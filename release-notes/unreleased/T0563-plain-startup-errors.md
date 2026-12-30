@@ -5,4 +5,4 @@ category: Fixed
 release_note_required: true
 ---
 
-- When Outbeat can't start, finish setup, or use your settings, it explains what went wrong and what you can try next.
+- Startup, setup and Settings messages are in plain words: what happened, what is saved and what you can try next.
