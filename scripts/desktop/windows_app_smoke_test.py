@@ -253,7 +253,9 @@ class LifecycleContracts(unittest.TestCase):
                 + '\nC:\\private\\settings.json\n'
             )
             with (root / 'native-1.log').open('a') as log:
-                log.write('Isolated runtime startup refused: Cannot create desktop window.\n')
+                log.write(
+                    "Isolated runtime startup refused: Outbeat couldn't create the main window. Quit and reopen Outbeat.\n"
+                )
                 log.write('Isolated runtime startup refused: ' + secret + '\n')
                 log.write('Desktop settings validation: database SQLITE_CANTOPEN\n')
                 log.write('Desktop settings validation: fields ' + secret + '\n')

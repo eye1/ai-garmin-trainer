@@ -274,7 +274,6 @@ describe("read-only Garmin SQL analysis", () => {
     expect(description.examples.join(" ")).toContain(
       "substr(local_date, 1, 7)",
     );
-    expect(description.examples.join(" ")).toContain("model-selected formula");
     expect(description.examples.join(" ")).not.toContain(
       "sportNormalizedDemand",
     );

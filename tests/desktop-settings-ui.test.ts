@@ -425,18 +425,18 @@ describe("trusted local desktop settings UI", () => {
     fireEvent.submit(document.getElementById("settings")!);
     failRead = true;
     release({
-      message: "Durability uncertain; reconcile",
+      message: "Outbeat couldn't confirm the settings were saved safely.",
       restartRequired: true,
     });
     await waitFor(() =>
       expect(document.getElementById("status")?.textContent).toContain(
-        "reload failed",
+        "couldn't reload your saved settings",
       ),
     );
     expect(dialog.open).toBe(false);
     expect(input("save").disabled).toBe(true);
     expect(document.getElementById("status")?.textContent).toContain(
-      "Durability uncertain",
+      "couldn't confirm the settings were saved safely",
     );
   });
   it("reports live application separately from pending restart after Save and reload", async () => {
@@ -1011,7 +1011,7 @@ describe("trusted local desktop settings UI", () => {
   });
   it("shows v1 recovery without offering Save or fresh setup", async () => {
     const refusal =
-      "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert.";
+      "This version of Outbeat can't open your old settings. Your files are unchanged. Open Outbeat 0.2.0 or earlier once to update the settings.";
     const original = invoke.getMockImplementation()!;
     invoke.mockImplementation(async (command, args) => {
       if (command === "read_settings") throw refusal;
@@ -1353,7 +1353,7 @@ describe("trusted local desktop settings UI", () => {
     fireEvent.submit(document.getElementById("settings")!);
     await waitFor(() =>
       expect(document.getElementById("status")?.textContent).toContain(
-        "Non-secret draft retained",
+        "Your other edits are still in the form.",
       ),
     );
     expect(input("AI_MODEL").value).toBe("draft-custom");
@@ -1642,7 +1642,7 @@ describe("trusted local desktop settings UI", () => {
     );
     it("shows a native warning alone in the same modal contract, then closes", async () => {
       const warning =
-        "Saved; live fields not applied. Reload to reconcile, or explicitly quit/reopen; no automatic retry.";
+        "Settings were saved but didn't take effect. Reopen Settings to check, or quit and reopen Outbeat to apply them.";
       saveReturns({
         message: `Settings committed. ${warning}`,
         restartRequired: false,
@@ -1750,7 +1750,7 @@ describe("trusted local desktop settings UI", () => {
       fireEvent.submit(document.getElementById("settings")!);
       await waitFor(() =>
         expect(document.getElementById("status")?.textContent).toContain(
-          "Save outcome unknown",
+          "couldn't confirm which settings were saved or took effect",
         ),
       );
       const original = invoke.getMockImplementation()!;
@@ -1766,7 +1766,7 @@ describe("trusted local desktop settings UI", () => {
       fireEvent.click(input("cancel"));
       await waitFor(() =>
         expect(document.getElementById("status")?.textContent).toContain(
-          "Saved settings are invalid or inaccessible.",
+          "Outbeat couldn't read your saved settings.",
         ),
       );
       failRead = false;
@@ -1776,7 +1776,7 @@ describe("trusted local desktop settings UI", () => {
       fireEvent.submit(document.getElementById("settings")!);
       await waitFor(() =>
         expect(document.getElementById("status")?.textContent).toContain(
-          "reload failed",
+          "couldn't reload your saved settings",
         ),
       );
       expect(closes()).toBe(1);

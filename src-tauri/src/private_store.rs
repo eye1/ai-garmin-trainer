@@ -5,7 +5,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 const LIMIT: usize = 128 * 1024;
-const UNSAFE: &str = "Private settings unsafe or inaccessible; preserve originals and check owner, permissions and canonical path.";
+const UNSAFE: &str = "Outbeat couldn't safely open its private files. Keep them unchanged and check that only your account can access them.";
 fn name(part: &OsStr) -> Result<OsString, &'static str> {
     private_fs::valid_name(part)
         .then(|| part.to_owned())
@@ -131,7 +131,7 @@ pub fn capture(path: &Path) -> Result<Capture, &'static str> {
     let part = name(path.file_name().ok_or(UNSAFE)?)?;
     let mut file = parent
         .open_file(&part)?
-        .ok_or("Private settings missing; no fallback. Preserve recovery inputs.")?;
+        .ok_or("Outbeat couldn't find the saved settings. Keep any backup and restore the settings before reopening Outbeat.")?;
     let id = private_fs::id(&file).map_err(|_| UNSAFE)?;
     let mut bytes = Vec::new();
     Read::by_ref(&mut file)
@@ -159,37 +159,37 @@ fn publish_with(
     deny_sync: bool,
 ) -> Result<bool, &'static str> {
     if bytes.len() > LIMIT {
-        return Err("Private settings too large.");
+        return Err("The settings file is too large to save. Reopen Settings and shorten unusually long entries.");
     }
     let mut parent = Parent::open(path.parent().ok_or(UNSAFE)?, true)?;
     if !parent.lock() {
-        return Err("Another settings transaction is active; do not retry until it settles.");
+        return Err("Outbeat is still saving settings. Wait for it to finish before trying again.");
     }
     let target = name(path.file_name().ok_or(UNSAFE)?)?;
     let prior = parent.open_file(&target)?;
     if parent.read(&target)?.as_deref() != expected {
-        return Err("Settings changed; reload and reconcile before saving.");
+        return Err("The saved settings changed. Reopen Settings and review your changes before saving again.");
     }
     parent.remove_abandoned_stages();
     let tmp = OsString::from(format!(".provider-{}.tmp", uuid::Uuid::new_v4()));
     let Ok(mut file) = private_fs::create_at(&parent.file, &tmp) else {
-        return Err("Cannot stage private settings; prior state unchanged.");
+        return Err("Outbeat couldn't start saving your settings. The previous settings are unchanged. Check that you can write to the settings folder.");
     };
     let result = (|| {
         file.write_all(bytes)
             .and_then(|_| file.sync_all())
-            .map_err(|_| "Cannot persist private settings; prior state unchanged.")?;
+            .map_err(|_| "Outbeat couldn't write your settings. The previous settings are unchanged. Check that you have free disk space.")?;
         file.seek(SeekFrom::Start(0))
-            .map_err(|_| "Cannot verify staged settings; prior state unchanged.")?;
+            .map_err(|_| "Outbeat couldn't check the new settings it wrote. The previous settings are unchanged. Quit and reopen before trying again.")?;
         let mut verified = Vec::new();
         Read::by_ref(&mut file)
             .take(LIMIT as u64 + 1)
             .read_to_end(&mut verified)
-            .map_err(|_| "Cannot verify staged settings; prior state unchanged.")?;
+            .map_err(|_| "Outbeat couldn't check the new settings it wrote. The previous settings are unchanged. Quit and reopen before trying again.")?;
         let matches = verified == bytes;
         verified.fill(0);
         if !matches {
-            return Err("Staged settings verification refused; prior state unchanged.");
+            return Err("The new settings didn't match what Outbeat tried to save. The previous settings are unchanged. Quit and reopen before trying again.");
         }
         before(&parent.path)?;
         parent.verify()?;
@@ -200,11 +200,11 @@ fn publish_with(
                 .unwrap_or(false)
             || parent.read(&target)?.as_deref() != expected
         {
-            return Err("Settings identity changed; publication refused.");
+            return Err("The settings file changed while Outbeat was saving, so it stopped. Reopen Settings before trying again.");
         }
         drop(prior);
         if private_fs::rename_at(&parent.file, &tmp, &file, &target, expected.is_some()).is_err() {
-            return Err("Private settings publication refused; prior state preserved.");
+            return Err("Outbeat couldn't replace the old settings and kept them unchanged. Reopen Settings before trying again.");
         }
         Ok(!deny_sync
             && private_fs::sync_dir(&parent.file)

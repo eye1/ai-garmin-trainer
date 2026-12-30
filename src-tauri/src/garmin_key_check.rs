@@ -26,7 +26,7 @@ struct ResultFrame {
 
 fn interpret(bytes: &[u8]) -> Result<Option<&'static str>, &'static str> {
     let invalid =
-        "Garmin key check could not report a result. Reopen or rebuild Outbeat before retrying.";
+        "Outbeat couldn't read the result of the Garmin key check. Quit and reopen Outbeat before trying again.";
     match serde_json::from_slice::<ResultFrame>(bytes).map_err(|_| invalid)? {
         ResultFrame {
             ok: true,
@@ -97,7 +97,7 @@ pub fn before_commit(
             capability: &fixture.capability,
         }),
     })
-    .map_err(|_| "Garmin key check input unavailable.")?;
+    .map_err(|_| "Outbeat couldn't prepare the Garmin key for checking. Reopen Settings and paste the key again.")?;
     frame.push(b'\n');
     let runtime = app.state::<Runtime>();
     let result = onboarding::bundled(

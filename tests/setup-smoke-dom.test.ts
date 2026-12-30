@@ -615,7 +615,7 @@ it.each(["captureRestartWide", "captureRestartNarrow"])(
   },
 );
 const warningText =
-  "Saved; live fields not applied. Reload to reconcile, or explicitly quit/reopen; no automatic retry.";
+  "Settings were saved but didn't take effect. Reopen Settings to check, or quit and reopen Outbeat to apply them.";
 it.each([
   ["warning only", false, ["restart-heading", "save-warning"]],
   [

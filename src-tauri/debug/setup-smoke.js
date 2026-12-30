@@ -309,7 +309,7 @@
     value.keysEdited = keysEdited();
     value.keysRejected =
       byId("status")?.textContent.startsWith(
-        "Settings changed since this form was loaded.",
+        "Settings changed while you were editing.",
       ) === true;
     value.formVisible = visible(byId("garmin-key-section"));
     value.manualControlsAbsent =
@@ -348,12 +348,14 @@
     return value;
   }
   const fixedWarnings = [
-    "Saved; live fields not applied",
-    "Saved; live outcome unknown/unconfirmed.",
-    "Saved; committed state retained, live outcome unknown.",
+    "Settings were saved, but changes didn't take effect because Outbeat is quitting.",
+    "Settings were saved, but Outbeat was busy or its local service wasn't running.",
+    "Settings were saved but didn't take effect.",
+    "Settings were saved, but Outbeat couldn't tell which changes took effect.",
+    "Outbeat couldn't confirm which saved changes took effect.",
     "Other saved settings are pending explicit quit/reopen.",
     "ChatGPT availability was not confirmed",
-    "Verification/directory durability uncertain",
+    "Outbeat couldn't confirm the settings were saved safely.",
     "Garmin couldn't check the key. It was saved; use Sync → Verify connection later.",
   ];
   const styles = new Map();

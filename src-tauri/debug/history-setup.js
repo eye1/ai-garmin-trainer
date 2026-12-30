@@ -49,7 +49,7 @@
       visible(status) &&
       status.childElementCount === 0 &&
       status.textContent ===
-        "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert." &&
+        "This version of Outbeat can't open your old settings. Your files are unchanged. Open Outbeat 0.2.0 or earlier once to update the settings." &&
       byId("settings")?.hidden === true &&
       byId("save")?.disabled === true &&
       !visible(byId("wizard"))

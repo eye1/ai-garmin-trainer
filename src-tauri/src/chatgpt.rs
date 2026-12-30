@@ -13,9 +13,9 @@ use std::sync::{
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const ERROR: &str =
-    "ChatGPT connection unavailable. Reload connection status; no API-key fallback.";
+    "Outbeat couldn't use the ChatGPT connection. Reopen Settings to check it. Outbeat didn't switch providers.";
 pub const MODELS_CONTEXT_CHANGED: &str =
-    "ChatGPT models could not load: connection context changed. Reopen Settings.";
+    "The ChatGPT connection changed while loading models. Reopen Settings before trying again.";
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct ModelDiscovery {
@@ -265,7 +265,7 @@ impl Owner {
                 None,
             )?;
             if !confirmed {
-                return Err("ChatGPT host identity committed; durability uncertain. Reopen and inspect before authorizing.");
+                return Err("Outbeat couldn't confirm it saved the sign-in information it needs. Quit and reopen before signing in.");
             }
         }
         let mut pinned = crate::private_store::PinnedDirectory::open(&root)?;
@@ -413,7 +413,7 @@ impl Owner {
             current.fill(0);
         }
         if !confirmed || store.file_identity.is_none() {
-            return Err("ChatGPT credentials committed; durability uncertain. Reload before another action.");
+            return Err("Outbeat couldn't confirm the ChatGPT connection was saved safely. Reopen Settings to check before making changes.");
         }
         Ok(())
     }
@@ -513,7 +513,7 @@ impl Owner {
                     || Instant::now() >= deadline
                 {
                     return Err(
-                        "ChatGPT operation cancelled or timed out; committed state is preserved.",
+                        "The ChatGPT action was cancelled or took too long. Saved connections were kept. Reopen Settings to check before trying again.",
                     );
                 }
                 match rx.recv_timeout(Duration::from_millis(50)) {
@@ -560,27 +560,27 @@ impl Owner {
                     Some("reconnect-required") => "reconnect-required",
                     Some("denied") => "ChatGPT permission declined; previous connection preserved.",
                     Some("identity") => match value["reason"].as_str() {
-                        Some("format") => "ChatGPT identity validation failed (token format); previous connection preserved.",
-                        Some("header") => "ChatGPT identity validation failed (signing header); previous connection preserved.",
-                        Some("issuer") => "ChatGPT identity validation failed (issuer); previous connection preserved.",
-                        Some("subject") => "ChatGPT identity validation failed (account identity); previous connection preserved.",
-                        Some("audience") => "ChatGPT identity validation failed (issued client); previous connection preserved.",
-                        Some("expiry") => "ChatGPT identity validation failed (token time); previous connection preserved.",
-                        Some("nonce") => "ChatGPT identity validation failed (sign-in nonce); previous connection preserved.",
-                        Some("key") => "ChatGPT identity validation failed (trusted signing key); previous connection preserved.",
-                        Some("signature") => "ChatGPT identity validation failed (signature); previous connection preserved.",
-                        Some("registration") => "ChatGPT identity validation failed (saved registration); previous connection preserved.",
-                        _ => "ChatGPT identity validation failed; previous connection preserved.",
+                        Some("format") => "The ChatGPT sign-in reply had an unexpected format. Your previous connection was kept. Sign in again.",
+                        Some("header") => "The ChatGPT sign-in reply used unexpected signing information. Your previous connection was kept. Sign in again.",
+                        Some("issuer") => "The sign-in reply came from an unexpected service. Your previous connection was kept. Sign in again.",
+                        Some("subject") => "Outbeat couldn't identify the ChatGPT account from the reply. Your previous connection was kept. Sign in again.",
+                        Some("audience") => "The ChatGPT reply was meant for a different connected app. Your previous connection was kept. Sign in again.",
+                        Some("expiry") => "The ChatGPT sign-in reply was expired or not yet valid. Your previous connection was kept. Check your computer's date and time, then sign in again.",
+                        Some("nonce") => "The ChatGPT reply didn't match this sign-in attempt. Your previous connection was kept. Sign in again.",
+                        Some("key") => "Outbeat didn't recognize the key used to sign the ChatGPT reply. Your previous connection was kept. Sign in again.",
+                        Some("signature") => "Outbeat couldn't verify the signature on the ChatGPT reply. Your previous connection was kept. Sign in again.",
+                        Some("registration") => "The ChatGPT reply didn't match your saved connection. Your previous connection was kept. Reopen Settings before signing in again.",
+                        _ => "Outbeat couldn't verify the ChatGPT sign-in. Your previous connection was kept. Sign in again.",
                     },
                     Some("model-discovery") => match value["reason"].as_str() {
-                        Some("network") => "ChatGPT model discovery failed (network); saved connection preserved.",
-                        Some("request") => "ChatGPT model discovery failed (service request); saved connection preserved.",
-                        Some("rate-limit") => "ChatGPT model discovery rate limited; retry later. Saved connection preserved.",
-                        Some("size") => "ChatGPT model discovery failed (response limit); saved connection preserved.",
-                        Some("response") => "ChatGPT model discovery failed (bounded response); saved connection preserved.",
-                        Some("catalog") => "ChatGPT model discovery failed (catalog format); saved connection preserved.",
-                        Some("entry") => "ChatGPT model discovery failed (model metadata); saved connection preserved.",
-                        Some("duplicate") => "ChatGPT model discovery failed (duplicate models); saved connection preserved.",
+                        Some("network") => "Outbeat couldn't reach ChatGPT to load models. Check your internet connection and try again. Your saved connection was kept.",
+                        Some("request") => "ChatGPT couldn't complete the request for models. Try Refresh models later. Your saved connection was kept.",
+                        Some("rate-limit") => "ChatGPT has received too many requests. Wait a while, then try Refresh models again. Your saved connection was kept.",
+                        Some("size") => "ChatGPT sent too much information to load the model list. Try Refresh models later. Your saved connection was kept.",
+                        Some("response") => "Outbeat couldn't read the full reply for the ChatGPT models. Try Refresh models later. Your saved connection was kept.",
+                        Some("catalog") => "The ChatGPT model list came in an unexpected format. Try Refresh models later. Your saved connection was kept.",
+                        Some("entry") => "Outbeat couldn't read the details of a ChatGPT model. Try Refresh models later. Your saved connection was kept.",
+                        Some("duplicate") => "ChatGPT sent duplicate model entries. Try Refresh models later. Your saved connection was kept.",
                         _ => ERROR,
                     },
                     Some("consent-required") => "ChatGPT plan permission required.",
@@ -684,7 +684,7 @@ impl Owner {
                 }
                 match &store.document.pending_authorization {
                     Some(PendingAuthorization { client_id: Some(client) }) => Some(client.clone()),
-                    Some(_) => return Err("An earlier ChatGPT registration has unknown remote effects. Preserve saved state and reconcile the intended connected app before another new registration; do not retry blindly."),
+                    Some(_) => return Err("Outbeat couldn't confirm whether an earlier attempt created a connected app. Keep your saved connections and check your connected apps in ChatGPT before creating another one."),
                     None => {
                         let _gate = self.attempt_gate.lock().map_err(|_| ERROR)?;
                         if !ui_current(scope) || self.attempt.load(Ordering::SeqCst) != epoch || self.stopped.load(Ordering::SeqCst) {
@@ -706,7 +706,7 @@ impl Owner {
                 if registration.is_none() {
                     let store = self.store.lock().map_err(|_| ERROR)?;
                     if store.document.pending_authorization.as_ref().is_some_and(|pending| pending.client_id.is_none()) {
-                        return Err("ChatGPT registration outcome unknown; previous connections are preserved. Reconcile the intended connected app before another new registration; no automatic retry.");
+                        return Err("Outbeat couldn't confirm whether sign-in created a connected app. Your previous connections were kept. Check your connected apps in ChatGPT before creating another one.");
                     }
                 }
                 return Err(error);
@@ -922,7 +922,7 @@ impl Owner {
         self.models_context(scope)?;
         let models: Vec<Model> = serde_json::from_value(result.map_err(|error| match error {
             "reconnect-required" => {
-                "ChatGPT refused model discovery. Reconnect the saved registration."
+                "ChatGPT needs you to sign in again before it can list models. Reconnect the saved connection."
             }
             error => error,
         })?)
@@ -1910,17 +1910,17 @@ mod tests {
         let owner = Owner::start(&fixture.0, &fixture.0).unwrap();
         let r = connected(&owner);
         let before = crate::private_store::read(&owner.path).unwrap();
-        for (reason, label) in [
-            ("format", "token format"),
-            ("header", "signing header"),
-            ("issuer", "issuer"),
-            ("subject", "account identity"),
-            ("audience", "issued client"),
-            ("expiry", "token time"),
-            ("nonce", "sign-in nonce"),
-            ("key", "trusted signing key"),
-            ("signature", "signature"),
-            ("registration", "saved registration"),
+        for (reason, expected_message) in [
+            ("format", "The ChatGPT sign-in reply had an unexpected format. Your previous connection was kept. Sign in again."),
+            ("header", "The ChatGPT sign-in reply used unexpected signing information. Your previous connection was kept. Sign in again."),
+            ("issuer", "The sign-in reply came from an unexpected service. Your previous connection was kept. Sign in again."),
+            ("subject", "Outbeat couldn't identify the ChatGPT account from the reply. Your previous connection was kept. Sign in again."),
+            ("audience", "The ChatGPT reply was meant for a different connected app. Your previous connection was kept. Sign in again."),
+            ("expiry", "The ChatGPT sign-in reply was expired or not yet valid. Your previous connection was kept. Check your computer's date and time, then sign in again."),
+            ("nonce", "The ChatGPT reply didn't match this sign-in attempt. Your previous connection was kept. Sign in again."),
+            ("key", "Outbeat didn't recognize the key used to sign the ChatGPT reply. Your previous connection was kept. Sign in again."),
+            ("signature", "Outbeat couldn't verify the signature on the ChatGPT reply. Your previous connection was kept. Sign in again."),
+            ("registration", "The ChatGPT reply didn't match your saved connection. Your previous connection was kept. Reopen Settings before signing in again."),
         ] {
             fake_helper(
                 &fixture,
@@ -1930,10 +1930,7 @@ mod tests {
             let epoch = owner.reserve_sign_in().unwrap();
             assert_eq!(
                 owner.sign_in(Some(r.id.clone()), false, epoch, None),
-                Err(format!(
-                    "ChatGPT identity validation failed ({label}); previous connection preserved."
-                )
-                .as_str())
+                Err(expected_message)
             );
             assert_eq!(before, crate::private_store::read(&owner.path).unwrap());
         }
@@ -1950,7 +1947,7 @@ mod tests {
             let epoch = owner.reserve_sign_in().unwrap();
             assert_eq!(
                 owner.sign_in(Some(r.id.clone()), false, epoch, None),
-                Err("ChatGPT identity validation failed; previous connection preserved.")
+                Err("Outbeat couldn't verify the ChatGPT sign-in. Your previous connection was kept. Sign in again.")
             );
             assert_eq!(before, crate::private_store::read(&owner.path).unwrap());
         }
@@ -2237,7 +2234,7 @@ mod tests {
         for (code, message) in [
             (
                 "reconnect-required",
-                "ChatGPT refused model discovery. Reconnect the saved registration.",
+                "ChatGPT needs you to sign in again before it can list models. Reconnect the saved connection.",
             ),
             ("consent-required", "ChatGPT plan permission required."),
             (

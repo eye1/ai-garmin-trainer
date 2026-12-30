@@ -947,9 +947,7 @@ class HistorySmokeContracts(unittest.TestCase):
         from types import SimpleNamespace
         from unittest.mock import Mock, call
 
-        failure = (
-            'Settings filename/version conflict; preserve originals and use a compatible build.'
-        )
+        failure = "The settings file name doesn't match its format. Keep the original and restore a matching backup before reopening Outbeat."
         run = SimpleNamespace(
             root=self.destination,
             child=SimpleNamespace(poll=lambda: None),
@@ -957,7 +955,7 @@ class HistorySmokeContracts(unittest.TestCase):
             accept_identity=Mock(return_value=True),
             settings_action=Mock(return_value={'setupFailure': failure}),
         )
-        with self.assertRaisesRegex(RuntimeError, 'filename/version conflict'):
+        with self.assertRaisesRegex(RuntimeError, 'file name doesn.t match its format'):
             HistoryRun.wait_backend(run)
         self.assertEqual(run.settings_action.call_args_list, [call('observe')])
         evidence = json.loads((self.destination / 'native-setup-failure.json').read_text())

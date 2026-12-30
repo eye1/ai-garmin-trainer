@@ -69,7 +69,7 @@ fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf, &'static str> {
         return Ok(config.settings());
     }
     Ok(settings::selected(&app.path().app_config_dir().map_err(
-        |_| "Private app config directory unavailable.",
+        |_| "Outbeat couldn't find its settings folder. Quit and reopen Outbeat.",
     )?))
 }
 
@@ -81,7 +81,7 @@ fn chatgpt_owner(app: &tauri::AppHandle) -> Result<std::sync::Arc<chatgpt::Owner
     let mut owner = runtime
         .chatgpt
         .lock()
-        .map_err(|_| "ChatGPT ownership unavailable.")?;
+        .map_err(|_| "Outbeat couldn't start its ChatGPT connection. Quit and reopen Outbeat.")?;
     if owner.is_none() {
         if runtime.quitting.load(Ordering::SeqCst) {
             return Err("App is quitting.");
@@ -89,11 +89,13 @@ fn chatgpt_owner(app: &tauri::AppHandle) -> Result<std::sync::Arc<chatgpt::Owner
         let path = settings_path(app)?;
         *owner = Some(chatgpt::Owner::start(
             path.parent()
-                .ok_or("Private settings parent unavailable.")?,
+                .ok_or("Outbeat couldn't open the folder for its saved connections. Quit and reopen Outbeat.")?,
             &resources(app)?,
         )?);
     }
-    owner.clone().ok_or("ChatGPT ownership unavailable.")
+    owner
+        .clone()
+        .ok_or("Outbeat couldn't start its ChatGPT connection. Quit and reopen Outbeat.")
 }
 fn notify_model_settings(app: &tauri::AppHandle) {
     if let Some(trainer) = app.get_webview_window("trainer") {
@@ -192,7 +194,9 @@ async fn chatgpt_connect(
             || runtime.chatgpt_context.load(Ordering::SeqCst) != context
             || context > 9_007_199_254_740_989
         {
-            return Err("Connection context changed; reload before signing in.".into());
+            return Err(
+                "The ChatGPT connection changed. Reopen Settings before signing in.".into(),
+            );
         }
         let owner = chatgpt_owner(&app).map_err(str::to_owned)?;
         let epoch = owner.reserve_sign_in().map_err(str::to_owned)?;
@@ -215,7 +219,7 @@ async fn chatgpt_connect(
         let message = if runtime.chatgpt_context.load(Ordering::SeqCst) != reserved
             || runtime.quitting.load(Ordering::SeqCst)
         {
-            "Connection outcome settled after Settings closed. Reopen to inspect saved state."
+            "The connection finished after Settings closed. Reopen Settings to see whether it was saved."
                 .into()
         } else {
             apply_chatgpt_connections(&app, &owner)
@@ -223,7 +227,7 @@ async fn chatgpt_connect(
         Ok(serde_json::json!({"registrationId":result.registration_id,"message":message}))
     })
     .await
-    .map_err(|_| "ChatGPT sign-in interrupted; reload committed state.".to_string())?
+    .map_err(|_| "ChatGPT sign-in was interrupted. Reopen Settings to check the saved connection.".to_string())?
 }
 #[tauri::command]
 async fn chatgpt_action(
@@ -256,7 +260,7 @@ async fn chatgpt_action(
         let runtime = app.state::<Runtime>();
         let context_current = || !runtime.quitting.load(Ordering::SeqCst) && runtime.chatgpt_context.load(Ordering::SeqCst) == context;
         if !context_current() {
-            return Err(if action == "models" { chatgpt::MODELS_CONTEXT_CHANGED } else { "Connection context changed; reload before another action." }.into());
+            return Err(if action == "models" { chatgpt::MODELS_CONTEXT_CHANGED } else { "The ChatGPT connection changed. Reopen Settings before trying again." }.into());
         }
         if action == "usage" {
             system_open::usage_page().map_err(|_| "Usage settings could not open.".to_string())?;
@@ -285,14 +289,14 @@ async fn chatgpt_action(
             "disclose" => owner.disclose(&id,scope).map_err(str::to_owned)?,
             "disconnect" => {
                 let mut activation = String::new();
-                let confirmed = owner.disconnect(&id, || { if runtime.chatgpt_context.load(Ordering::SeqCst) == context && !runtime.quitting.load(Ordering::SeqCst) { activation = apply_chatgpt_connections(&app, &owner); } else { activation = "Live activation deferred after the Settings context closed.".into(); } },scope).map_err(str::to_owned)?;
+                let confirmed = owner.disconnect(&id, || { if runtime.chatgpt_context.load(Ordering::SeqCst) == context && !runtime.quitting.load(Ordering::SeqCst) { activation = apply_chatgpt_connections(&app, &owner); } else { activation = "Settings closed before the connection could take effect. Reopen Settings to check it.".into(); } },scope).map_err(str::to_owned)?;
                 return Ok(format!("Disconnected locally. {} {activation}", if confirmed { "Renewable session revocation confirmed." } else { "Remote revocation was not confirmed; manage access in ChatGPT settings." }).into());
             },
             _ => return Err("Unsupported ChatGPT action.".into()),
         }
-        if !context_current() { return Ok("Connection change committed; live activation deferred after the Settings context closed.".into()); }
+        if !context_current() { return Ok("The connection change was saved, but Settings closed before it took effect. Reopen Settings to check it.".into()); }
         Ok(apply_chatgpt_connections(&app, &owner).into())
-    }).await.map_err(|_| "ChatGPT operation interrupted; reload committed state.".to_string())?
+    }).await.map_err(|_| "The ChatGPT action was interrupted. Reopen Settings to check the saved connection.".to_string())?
 }
 fn resources(app: &tauri::AppHandle) -> Result<PathBuf, &'static str> {
     if cfg!(debug_assertions) {
@@ -301,7 +305,7 @@ fn resources(app: &tauri::AppHandle) -> Result<PathBuf, &'static str> {
         Ok(app
             .path()
             .resource_dir()
-            .map_err(|_| "Bundle resources unavailable.")?
+            .map_err(|_| "Outbeat couldn't find the files it needs. Reinstall Outbeat.")?
             .join("resources"))
     }
 }
@@ -383,10 +387,9 @@ fn launch(
     keep_setup: bool,
 ) -> Result<String, &'static str> {
     let runtime = app.state::<Runtime>();
-    let mut guard = runtime
-        .service
-        .lock()
-        .map_err(|_| "Runtime ownership unavailable.")?;
+    let mut guard = runtime.service.lock().map_err(|_| {
+        "Outbeat couldn't take control of its local service. Quit and reopen Outbeat."
+    })?;
     if runtime.quitting.load(Ordering::SeqCst) {
         return Err("App is quitting.");
     }
@@ -397,7 +400,7 @@ fn launch(
     let _write = runtime
         .settings_write
         .lock()
-        .map_err(|_| "Settings ownership unavailable.")?;
+        .map_err(|_| "Outbeat couldn't get access to its settings. Quit and reopen Outbeat.")?;
     if let Some(run) = app.try_state::<std::sync::Arc<isolated_run::Admission>>() {
         run.verify_settings()?;
     }
@@ -427,12 +430,15 @@ fn launch(
         None
     };
     if let Some(chatgpt) = subscription {
-        let activation: serde_json::Value =
-            serde_json::from_slice(&snapshot).map_err(|_| "Private activation invalid.")?;
+        let activation: serde_json::Value = serde_json::from_slice(&snapshot).map_err(|_| {
+            "Outbeat couldn't prepare the ChatGPT connection for startup. Quit and reopen Outbeat."
+        })?;
         let frame =
             serde_json::json!({"version":4,"activation":activation,"chatgpt":chatgpt.descriptor()});
         snapshot.fill(0);
-        snapshot = serde_json::to_vec(&frame).map_err(|_| "Private activation invalid.")?;
+        snapshot = serde_json::to_vec(&frame).map_err(|_| {
+            "Outbeat couldn't prepare the ChatGPT connection for startup. Quit and reopen Outbeat."
+        })?;
         snapshot.push(b'\n');
     }
     let diagnostics = diagnostics_directory(app).ok();
@@ -468,7 +474,9 @@ fn launch(
     service.live.startup_revision = startup_revision.clone();
     service.live.revision = startup_revision;
     let origin = format!("http://127.0.0.1:{}", service.port);
-    let url = origin.parse().map_err(|_| "Owned origin invalid.")?;
+    let url = origin.parse().map_err(|_| {
+        "Outbeat couldn't use the address for its local service. Quit and reopen Outbeat."
+    })?;
     let expected = origin.clone();
     let title = "Outbeat";
     #[allow(unused_mut)]
@@ -547,7 +555,7 @@ fn launch(
                     eprintln!("Isolated desktop window hresult: {code}");
                 }
             }
-            "Cannot create desktop window."
+            "Outbeat couldn't create the main window. Quit and reopen Outbeat."
         })?;
     let handle = app.clone();
     app.run_on_main_thread(move || {
@@ -576,11 +584,14 @@ fn launch(
                     service.take();
                 }
                 let _ = trainer.destroy();
-                startup::error(&handle, "Cannot show desktop window.");
+                startup::error(
+                    &handle,
+                    "Outbeat couldn't show the main window. Quit and reopen Outbeat.",
+                );
             });
         }
     })
-    .map_err(|_| "Cannot show desktop window.")?;
+    .map_err(|_| "Outbeat couldn't show the main window. Quit and reopen Outbeat.")?;
     *guard = Some(service);
     Ok("Ready. Runtime owns its loopback backend; originals were not relocated.".into())
 }
@@ -704,7 +715,7 @@ async fn read_settings(
         let _write = runtime
             .settings_write
             .lock()
-            .map_err(|_| "Settings ownership unavailable.")?;
+            .map_err(|_| "Outbeat couldn't get access to its settings. Quit and reopen Outbeat.")?;
         let path = settings_path(&app)?;
         let mut snapshot = settings::snapshot(&path, running)?;
         if let Some(service) = service.as_mut().and_then(|guard| guard.as_mut()) {
@@ -712,16 +723,16 @@ async fn read_settings(
                 runtime.live_unknown.store(false, Ordering::SeqCst);
                 snapshot.activation = format!("{}{}", if service.live.revision == snapshot.revision {
                     "Saved live revision is active for subsequent operations."
-                } else { "Saved live revision is not active; no automatic retry. Explicit reopen can apply saved settings." },
+                } else { "The saved changes haven't taken effect. Quit and reopen Outbeat to apply them." },
                 if service.live.pending_fields(&snapshot.fields) || settings::load(&path).map(|saved| service.live.pending_garmin(&saved)).unwrap_or(false) { " Other saved settings are pending explicit quit/reopen." } else { "" });
             }
         } else if service.is_some() {
-            snapshot.activation = "Owned backend not running; saved settings apply on explicit reopen.".into();
+            snapshot.activation = "Outbeat's local service isn't running. Quit and reopen to apply the saved settings.".into();
         }
         Ok(snapshot)
     })
     .await
-    .map_err(|_| "Settings read interrupted.".to_string())?
+    .map_err(|_| "Outbeat was interrupted while reading settings. Reopen Settings.".to_string())?
     .map_err(str::to_owned)
 }
 #[tauri::command]
@@ -766,11 +777,11 @@ async fn save_settings(
             );
         }
         runtime.onboarding_cancel.store(false, Ordering::SeqCst);
-        let _write = runtime.settings_write.lock().map_err(|_| "Settings ownership unavailable.")?;
+        let _write = runtime.settings_write.lock().map_err(|_| "Outbeat couldn't get access to its settings. Quit and reopen Outbeat.")?;
         if runtime.quitting.load(Ordering::SeqCst) { return Err("App is quitting."); }
         if runtime.live_unknown.load(Ordering::SeqCst) {
             let reconciled = runtime.service.try_lock().ok().and_then(|mut guard| guard.as_mut().map(|owned| owned.reconcile_live())).unwrap_or(false);
-            if !reconciled { return Err("Previous live outcome remains unknown. Reload to reconcile or explicitly quit/reopen before another Save; no retry performed."); }
+            if !reconciled { return Err("Outbeat still can't tell which changes took effect. Reopen Settings or quit and reopen Outbeat before saving again."); }
             runtime.live_unknown.store(false, Ordering::SeqCst);
         }
         let (fields, _) = settings::validate(&resources(&app)?, &input.fields)?;
@@ -794,12 +805,12 @@ async fn save_settings(
                 &saved.fields,
                 service.as_ref().and_then(|guard| guard.as_ref()).map(|owned| &owned.live.startup_fields),
             ) || (committed.garmin_changed && service.as_ref().and_then(|guard| guard.as_ref()).map(|owned| owned.live.pending_garmin(&saved)).unwrap_or(true)));
-            if runtime.quitting.load(Ordering::SeqCst) { return Ok(vec![(" Saved; live fields not applied because the app is quitting.", true)]); }
+            if runtime.quitting.load(Ordering::SeqCst) { return Ok(vec![(" Settings were saved, but changes didn't take effect because Outbeat is quitting.", true)]); }
             let Some(owned) = service.as_mut().and_then(|guard| guard.as_mut()) else {
                 if runtime.require_garmin.load(Ordering::SeqCst) && committed.durable && committed.garmin_changed && saved.garmin_api_key.is_some() {
                     return Ok(vec![(" Quit and reopen Outbeat to start.", false)]);
                 }
-                return Ok(vec![(" Saved; live fields not applied: owned backend absent or busy. No start/restart or retry performed.", true)]);
+                return Ok(vec![(" Settings were saved, but Outbeat was busy or its local service wasn't running. Quit and reopen to apply the changes.", true)]);
             };
             let subscription_warning = if saved.chat_catalog.as_ref().map(|catalog| catalog.entries.iter().any(|entry| entry.provider == "chatgpt")).unwrap_or(false) {
                 let owner = runtime.chatgpt.lock().ok().and_then(|owner| owner.clone());
@@ -812,15 +823,15 @@ async fn save_settings(
                     notify_model_settings(&app);
                     (" Live fields applied for subsequent operations; captured work is unchanged.", true)
                 },
-                Err(live_settings::Failure::Unapplied) => (" Saved; live fields not applied. Reload to reconcile, or explicitly quit/reopen; no automatic retry.", false),
+                Err(live_settings::Failure::Unapplied) => (" Settings were saved but didn't take effect. Reopen Settings to check, or quit and reopen Outbeat to apply them.", false),
                 Err(live_settings::Failure::Unknown) => {
                     runtime.live_unknown.store(true, Ordering::SeqCst);
-                    (" Saved; live outcome unknown/unconfirmed. Reload to reconcile exact active state before another Save; no automatic retry.", false)
+                    (" Settings were saved, but Outbeat couldn't tell which changes took effect. Reopen Settings before saving again.", false)
                 },
             };
             Ok::<Vec<(&'static str, bool)>, &'static str>(vec![(outcome, !applied), (pending, !restart_required), (subscription_warning, true)])
         })();
-        let mut suffixes = result.unwrap_or_else(|_| vec![(" Saved; committed state retained, live outcome unknown. Reload before another action; no rollback or retry.", true)]);
+        let mut suffixes = result.unwrap_or_else(|_| vec![(" Outbeat couldn't confirm which saved changes took effect. Reopen Settings before making more changes.", true)]);
         if let Some(warning) = garmin_warning { suffixes.push((warning, true)); }
         Ok(settings::save_result(committed.message, committed.durable, restart_required, &suffixes))
         })();
@@ -830,7 +841,7 @@ async fn save_settings(
         result
     })
     .await
-    .map_err(|_| "Settings save interrupted.".to_string())?
+    .map_err(|_| "Outbeat was interrupted while saving. Reopen Settings to check what was saved.".to_string())?
     .map_err(str::to_owned)
 }
 #[tauri::command]
@@ -856,13 +867,13 @@ fn cancel_onboarding(
 ) -> Result<(), String> {
     setup_only(&window)?;
     let runtime = app.state::<Runtime>();
-    if *runtime
-        .onboarding_id
-        .lock()
-        .map_err(|_| "Setup identity unavailable.")?
-        != id
+    if *runtime.onboarding_id.lock().map_err(|_| {
+        "Outbeat couldn't identify this setup session. Quit and reopen before trying again."
+    })? != id
     {
-        return Err("Stale setup operation.".into());
+        return Err(
+            "This setup request is out of date. Reopen Outbeat before trying again.".into(),
+        );
     }
     runtime.onboarding_cancel.store(true, Ordering::SeqCst);
     Ok(())
@@ -885,23 +896,23 @@ async fn finish_onboarding(
         let runtime = app.state::<Runtime>();
         let mut guard = runtime.onboarding.try_lock().map_err(|_| "Setup operation already active; do not retry until it settles.".to_owned())?;
         let state = guard.as_mut().ok_or("Setup state unavailable.")?;
-        if !state.eligible || state.id != input.id || runtime.quitting.load(Ordering::SeqCst) { return Err("First-run eligibility refused; existing installations are never overwritten.".into()); }
-        if runtime.service.try_lock().map(|service| service.is_some()).unwrap_or(true) { return Err("Runtime already started or starting; no live configuration switch.".into()); }
+        if !state.eligible || state.id != input.id || runtime.quitting.load(Ordering::SeqCst) { return Err("Outbeat can't finish this setup session. Existing settings weren't replaced. Quit and reopen Outbeat.".into()); }
+        if runtime.service.try_lock().map(|service| service.is_some()).unwrap_or(true) { return Err("Outbeat is already open or starting, so setup can't change its settings. Quit and reopen before continuing.".into()); }
         runtime.onboarding_cancel.store(false, Ordering::SeqCst);
         let result = (|| -> Result<onboarding::FinishResult, &'static str> {
             let write = runtime.settings_write.try_lock().map_err(|_| "Settings operation already active.")?;
             let path = settings_path(&app)?;
             let mut message = String::new();
             if !state.settings_committed {
-                if !matches!(std::fs::symlink_metadata(&path), Err(e) if e.kind() == std::io::ErrorKind::NotFound) { return Err("Settings appeared during onboarding. Preserve them and reopen explicitly; no overwrite."); }
+                if !matches!(std::fs::symlink_metadata(&path), Err(e) if e.kind() == std::io::ErrorKind::NotFound) { return Err("Outbeat found settings saved during setup and didn't replace them. Quit and reopen to use them."); }
                 let fresh = matches!(input.selection, onboarding::Selection::CreateNew);
                 let mut frame = settings::preview(&input.settings)?;
                 let validated = onboarding::bundled(&resources(&app)?, if fresh {"--validate-new-activation"} else {"--validate-existing-activation"}, &mut frame, 128 * 1024, &runtime.onboarding_cancel, &runtime.quitting)?;
                 #[derive(serde::Deserialize)]
                 #[serde(deny_unknown_fields)]
                 struct Validated { ok: bool, fields: std::collections::BTreeMap<String, String> }
-                let validated: Validated = serde_json::from_slice(&validated).map_err(|_| "Setup validation protocol refused.")?;
-                if !validated.ok { return Err("Setup validation refused."); }
+                let validated: Validated = serde_json::from_slice(&validated).map_err(|_| "Outbeat couldn't understand the result of the settings check. Quit and reopen Outbeat.")?;
+                if !validated.ok { return Err("Outbeat couldn't use the setup settings. Review your choices before trying Finish again."); }
                 let target = PathBuf::from(validated.fields.get("DATABASE_PATH").ok_or("Select a database.")?);
                 if let Some(db) = &state.database { db.verify(&target)?; }
                 let warning = garmin_key_check::before_commit(&app, &input.settings.garmin_key, startup::garmin_required(&app))?;
@@ -916,7 +927,7 @@ async fn finish_onboarding(
                         onboarding::initialize(&resources(&app)?, &target, &state.root, &mut state.database, &runtime.onboarding_cancel, &runtime.quitting)?;
                     }
                 }
-                if runtime.onboarding_cancel.load(Ordering::SeqCst) || runtime.quitting.load(Ordering::SeqCst) { return Err("Setup cancelled; committed outputs remain available for explicit retry."); }
+                if runtime.onboarding_cancel.load(Ordering::SeqCst) || runtime.quitting.load(Ordering::SeqCst) { return Err("Setup was cancelled. Anything already saved is kept. Use Finish to continue setup when you're ready."); }
                 let fields = onboarding::validate(&resources(&app)?, &validated.fields, &runtime.onboarding_cancel, &runtime.quitting)?;
                 if runtime.quitting.load(Ordering::SeqCst) || runtime.onboarding_cancel.load(Ordering::SeqCst) { return Err("Setup cancelled; no new settings were saved."); }
                 message = settings::save_new(&path, settings::SaveInput { fields, ..input.settings })?;
@@ -924,9 +935,9 @@ async fn finish_onboarding(
                 state.garmin_warning = warning;
                 state.saved_settings = Some(onboarding::OwnedSettings::capture(&path)?);
             }
-            state.saved_settings.as_ref().ok_or("Settings committed but identity unavailable. Preserve state and reopen explicitly.")?.verify(&path)?;
+            state.saved_settings.as_ref().ok_or("Outbeat saved settings but couldn't verify the file. Keep it, then quit and reopen Outbeat.")?.verify(&path)?;
             drop(write);
-            if runtime.onboarding_cancel.load(Ordering::SeqCst) { return Err("Setup cancelled after settings commit. Retry opens only the saved configuration."); }
+            if runtime.onboarding_cancel.load(Ordering::SeqCst) { return Err("Setup was cancelled after saving your settings. Finish will use only those saved settings."); }
             let ready = launch(&app, None, state.garmin_warning.is_some()).inspect_err(|message| {
                 if !runtime.onboarding_cancel.load(Ordering::SeqCst) && !runtime.quitting.load(Ordering::SeqCst) {
                     startup::error(&app, message);
@@ -936,8 +947,12 @@ async fn finish_onboarding(
             Ok(onboarding::FinishResult { message: format!("{ready} {message}{}", state.garmin_warning.unwrap_or_default()), warning: state.garmin_warning.map(str::trim) })
         })();
         if let Ok(mut failure) = runtime.setup_failure.lock() { *failure = result.as_ref().err().copied(); }
-        result.map_err(|error| format!("{error} Database committed: {}. Settings committed: {}. Retry reconciles saved state; no automatic recreation or rollback.", state.database.is_some(), state.settings_committed))
-    }).await.map_err(|_| "Setup result interrupted; inspect commit state before retry.".to_owned())?
+        result.map_err(|error| {
+            let database = if state.database.is_some() { "saved" } else { "not saved" };
+            let settings = if state.settings_committed { "saved" } else { "not saved" };
+            format!("{error} New database: {database}. Settings: {settings}. Outbeat won't replace anything already saved.")
+        })
+    }).await.map_err(|_| "Outbeat couldn't confirm what setup saved. Quit and reopen to check before trying again.".to_owned())?
 }
 
 #[tauri::command]
@@ -969,7 +984,9 @@ async fn choose_path(
             .transpose()
     })
     .await
-    .map_err(|_| "Selection interrupted.".to_string())?
+    .map_err(|_| {
+        "Outbeat couldn't finish choosing the location. Use Choose… to try again.".to_string()
+    })?
 }
 fn main() {
     let intent = isolated_run::intent(&std::env::args_os().skip(1).collect::<Vec<_>>());
@@ -1227,7 +1244,7 @@ fn main() {
                     if guard.as_mut().map(|service| service.exited()).unwrap_or(false) {
                         guard.take();
                         drop(guard);
-                        startup::error(&handle, "Local backend exited. Work may be interrupted; saved turns/checkpoints remain. Inspect ownership and reopen explicitly; no automatic retry.");
+                        startup::error(&handle, "The local service stopped. Work in progress may have been interrupted, but saved chats and sync progress are kept. Quit and reopen Outbeat.");
                         if let Some(window) = handle.get_webview_window("trainer") { let _ = window.destroy(); }
                     }
                 };

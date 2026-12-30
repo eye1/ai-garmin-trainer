@@ -17,7 +17,7 @@ let step = 0;
 let busy = false;
 let unknownOutcome = false;
 const v1Refusal =
-  "Settings version 1 is no longer supported; originals preserved. Open them once with version 0.2.0 or earlier to convert.";
+  "This version of Outbeat can't open your old settings. Your files are unchanged. Open Outbeat 0.2.0 or earlier once to update the settings.";
 let catalog = { version: 1, entries: [], defaultEntryId: null };
 let savedChatgptEntries = [];
 let loadedRevision = null;
@@ -623,7 +623,8 @@ async function chatgptOperation(operation, connectMessage = "") {
     if (authorizing) {
       connectedRegistration = result?.registrationId;
       message =
-        result?.message ?? "Connection outcome unknown; reload saved state.";
+        result?.message ??
+        "Outbeat couldn't confirm the connection. Reopen Settings to check.";
     } else if (loadingModels) modelResult = result;
     else message = result;
   } catch (error) {
@@ -632,7 +633,7 @@ async function chatgptOperation(operation, connectMessage = "") {
         ? error
         : loadingModels
           ? "ChatGPT models could not load. Reopen Settings before trying again."
-          : "Connection outcome unknown. Reload committed state before another attempt.";
+          : "Outbeat couldn't confirm the connection. Reopen Settings to check before trying again.";
   } finally {
     if (epoch === settingsEpoch) {
       const refreshed = await refreshChatgpt();
@@ -1278,7 +1279,7 @@ async function refresh() {
       ? "First run: choose new or existing data, configure a provider, connect Garmin, then Finish and open Trainer."
       : saved.saved
         ? `Saved settings loaded; keys are masked. ${saved.activation || "Live status unknown; no automatic retry."}`
-        : "Existing installation recovery: settings are inaccessible or unsupported. Preserve them and reopen with a compatible build; no blank-install overwrite.";
+        : "Outbeat couldn't open the saved settings. It won't replace them. Keep the file and try the version of Outbeat that last saved it.";
     showChatgptWelcome();
     return true;
   } catch (error) {
@@ -1293,7 +1294,7 @@ async function refresh() {
       status.textContent = v1Refusal;
     } else {
       status.textContent =
-        "Saved settings are invalid or inaccessible. Check private settings permissions/version; no env fallback or key readback. Original data is unchanged.";
+        "Outbeat couldn't read your saved settings. Your data is unchanged. Check that only your account can access the settings file, or try the Outbeat version that last saved it.";
     }
     return false;
   }
@@ -1584,14 +1585,14 @@ byId("settings").addEventListener("submit", async (event) => {
       completed = ordinarySave || Boolean(warning);
     } else {
       unknownOutcome = true;
-      status.textContent = `${message} Saved metadata reload failed; quit/reopen to reconcile before another write.`;
+      status.textContent = `${message} Outbeat couldn't reload your saved settings. Quit and reopen before changing them again.`;
     }
   } catch (error) {
     if (firstRun) {
       status.textContent =
         typeof error === "string"
           ? error
-          : "Setup result unknown. Inspect native commit state; do not blindly retry.";
+          : "Outbeat couldn't confirm what setup saved. Don't repeat Finish until you know what was saved.";
       try {
         await reconcileOnboarding();
         if (checking) {
@@ -1600,7 +1601,7 @@ byId("settings").addEventListener("submit", async (event) => {
         }
       } catch {
         status.textContent +=
-          " Native operation still unknown: quit/reopen explicitly to reconcile; do not repeat Finish.";
+          " Quit and reopen Outbeat to check what was saved before using Finish again.";
         unknownOutcome = true;
         return;
       }
@@ -1612,11 +1613,11 @@ byId("settings").addEventListener("submit", async (event) => {
       status.textContent =
         (typeof error === "string"
           ? error
-          : "Save outcome unknown; saved and live state must be reconciled before another action.") +
-        " Non-secret draft retained; review the reported configuration error. Keys were cleared from the form. " +
+          : "Outbeat couldn't confirm which settings were saved or took effect. Check your settings before changing them again.") +
+        " Your other edits are still in the form. Review the error and re-enter any keys you changed. " +
         (unknownOutcome
-          ? "Reload failed: quit/reopen to reconcile before another write."
-          : "Saved metadata reloaded; no automatic retry.");
+          ? "Outbeat couldn't reload Settings. Quit and reopen before saving again."
+          : "Saved settings were reloaded. Outbeat didn't try to save again.");
     }
   } finally {
     for (const slot of slots) if (keys[slot].value) keys[slot].value = "";
@@ -1677,7 +1678,7 @@ byId("cancel").addEventListener("click", async () => {
       });
     } catch {
       byId("chatgpt-status").textContent =
-        "Cancellation outcome unknown. Wait for settlement or quit; saved connections are retained.";
+        "Outbeat couldn't tell whether cancellation finished. Wait or quit Outbeat; saved connections are kept.";
       return;
     }
     chatgptPending = false;
@@ -1693,7 +1694,7 @@ byId("cancel").addEventListener("click", async () => {
       await invoke("cancel_onboarding", { id: onboarding?.id });
     } catch {
       status.textContent =
-        "Cancellation outcome unknown. Quit to stop owned work; inspect retained state before retry.";
+        "Outbeat couldn't tell whether cancellation finished. Quit and reopen to check what was saved before trying again.";
     }
     return;
   }
@@ -1745,5 +1746,5 @@ byId("reveal-diagnostics").addEventListener("click", async () => {
 });
 initialize().catch(() => {
   status.textContent =
-    "Native settings unavailable. Quit and rebuild/reopen; no data was changed.";
+    "Outbeat couldn't load Settings. No data was changed. Quit and reopen Outbeat.";
 });
