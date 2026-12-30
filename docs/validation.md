@@ -28,7 +28,7 @@ python3.12 -m venv '/absolute/outside-checkout/python-quality'
 )
 ```
 
-Run `npm run desktop:build` from the repository root in a fresh shell without this venv on `PATH`. If a different compiler is selected, the build stops before resource assembly and tells you how to restore the pin. Run ordinary smoke with the same toolchain and environment ([build identity](smoke/ownership.md#ordinary-build-identity-and-current-driver-reuse)).
+Run `npm run desktop:build` from the repository root in a fresh shell without this venv on `PATH`. If the shell's Node major differs from the bundled Node major or the Rust compiler doesn't match its pin, the build stops before resource assembly and tells you how to switch. Run ordinary smoke with the same toolchain and environment ([build identity](smoke/ownership.md#ordinary-build-identity-and-current-driver-reuse)).
 
 Run `npm ci` in a development checkout to enable the pre-push hook for the clone and its linked worktrees. It leaves an existing `core.hooksPath` alone. The hook runs `npm run comments` and `npm run format` on the working tree, not the commits being pushed. If npm or `node_modules` is missing, it prints a hint and skips; required CI still runs both checks.
 

@@ -20,6 +20,43 @@ import ordinary_identity as identity
 from release_smoke import audit, REQUIRED
 
 
+class NodeVersionTests(unittest.TestCase):
+    def test_requires_the_bundled_node_major_and_explains_how_to_switch(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        repo = Path(temporary.name)
+        inputs = repo / 'runtime-inputs.json'
+        required = '25.8.7'
+        inputs.write_text(json.dumps({'nodeVersion': required}), encoding='utf-8')
+        for found, accepted in (
+            (f'v{required}', True),
+            ('v25.9.0', True),
+            ('v22.23.4', False),
+            ('v26.0.0', False),
+            ('v25.0.0-rc.1', False),
+            ('unavailable', False),
+        ):
+            with (
+                self.subTest(found=found),
+                patch.object(identity.platform_target, 'INPUTS', inputs),
+                patch.object(identity.subprocess, 'check_output') as probe,
+            ):
+                if found == 'unavailable':
+                    probe.side_effect = FileNotFoundError('node')
+                else:
+                    probe.return_value = f'{found}\n'.encode()
+                if accepted:
+                    identity.check_node_version(repo)
+                else:
+                    with self.assertRaises(SystemExit) as error:
+                        identity.check_node_version(repo)
+                    message = str(error.exception)
+                    for hint in (found, f'nvm use {required}', 'npm ci', 'npm run desktop:build'):
+                        self.assertIn(hint, message)
+                self.assertEqual(probe.call_args.args[0], ['node', '--version'])
+                self.assertEqual(probe.call_args.kwargs['cwd'], repo)
+
+
 class RustVersionTests(unittest.TestCase):
     def test_accepts_the_pinned_release_and_refuses_other_releases(self):
         temporary = tempfile.TemporaryDirectory()
