@@ -87,8 +87,14 @@ it("observes only closed booleans and clicks only the fixed controls", async () 
   });
   expect(JSON.stringify(observed)).not.toContain("private");
   await command({ type: "titleMemory", action: "generate-title" });
+  const otherRetry = document.createElement("button");
+  otherRetry.textContent = "Retry now";
+  const otherClick = vi.fn();
+  otherRetry.addEventListener("click", otherClick);
+  document.body.append(otherRetry);
   await command({ type: "titleMemory", action: "memory-retry" });
   expect(clicks).toEqual(["Generate title", "Retry now"]);
+  expect(otherClick).not.toHaveBeenCalled();
 });
 
 it("refuses extra fields, unknown actions and non-authored titles", async () => {

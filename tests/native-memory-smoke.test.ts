@@ -77,6 +77,25 @@ it("admits only the fixed whole-summary editor action and refuses private genera
   );
   expect(click).toHaveBeenCalledOnce();
 });
+it("clicks only the Memory Retry now control when Chat also shows Retry now", async () => {
+  const panel = document.querySelector(".memory-root-card")!;
+  const memoryRetry = document.createElement("button");
+  const chatRetry = document.createElement("button");
+  memoryRetry.textContent = chatRetry.textContent = "Retry now";
+  const memoryClick = vi.fn();
+  const chatClick = vi.fn();
+  memoryRetry.addEventListener("click", memoryClick);
+  chatRetry.addEventListener("click", chatClick);
+  panel.append(memoryRetry);
+  document.querySelector("section")!.append(chatRetry);
+  expect((await command({ type: "memory", action: "retry" })).ok).toBe(true);
+  expect(memoryClick).toHaveBeenCalledOnce();
+  expect(chatClick).not.toHaveBeenCalled();
+  memoryRetry.remove();
+  expect((await command({ type: "memory", action: "retry" })).ok).toBe(false);
+  expect(chatClick).not.toHaveBeenCalled();
+});
+
 it("discards the synthetic Memory edit through its in-app panel", async () => {
   const nativeConfirm = vi.fn(async () => false);
   vi.stubGlobal("confirm", nativeConfirm);

@@ -41,8 +41,8 @@
     return el.getClientRects().length > 0;
   };
   const name = (el) => el.getAttribute("aria-label") || el.textContent.trim();
-  function target(label, selector = "button") {
-    const found = [...document.querySelectorAll(selector)].filter(
+  function target(label, selector = "button", root = document) {
+    const found = [...root.querySelectorAll(selector)].filter(
       (el) => name(el) === label && visible(el),
     );
     if (found.length !== 1) throw Error("Missing/ambiguous/hidden target");
@@ -1642,7 +1642,9 @@
           command.action,
         )
           ? matches[0]
-          : target(label);
+          : command.action === "retry"
+            ? target(label, "button", panel)
+            : target(label);
         if (!button) throw Error("Missing canonical memory action");
         if (!panel.contains(button))
           throw Error("Memory-only control required");
@@ -3188,7 +3190,7 @@
     } else if (command.action === "memory-retry") {
       if (!before.noticeVisible || !before.noticeRetryEnabled)
         throw Error("Authored memory retry notice required");
-      target("Retry now").click();
+      target("Retry now", "button", titleMemoryElements().notice).click();
     }
     await new Promise((resolve) => setTimeout(resolve, 120));
     return titleMemoryObservation(command.action);
