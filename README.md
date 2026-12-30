@@ -4,7 +4,7 @@ https://github.com/user-attachments/assets/42663b86-bad4-40a0-816e-f81630457860
 
 **Your hikes. Your goals. An AI trainer to talk it through.**
 
-Outbeat is a free, open-source desktop app for hikers and anyone who would rather be outside. It works with Garmin watches, runs on Mac and Windows 11, keeps your history in a local database on your computer and uses the AI model you choose.
+Outbeat is a free, open-source desktop app for hikers and anyone who would rather be outside. It works with Garmin watches, runs on Apple Silicon Macs, keeps your history in a local database on your computer and uses the AI model you choose.
 
 - **Talk to your trainer.** Ask about any hike, week or season in plain words. The trainer looks through everything your watch recorded and does the math.
 - **Set your own goals.** Tell the trainer what you want to achieve and it suggests goals for the week, each worth points. Your Garmin data fills in the score, and the trainer goes through the week with you.
@@ -19,7 +19,7 @@ You need a Garmin Connect account and one AI model provider.
   curl -fsSL https://raw.githubusercontent.com/eye1/ai-garmin-trainer/main/install.sh | bash
   ```
 
-- **Windows 11 (x64):** download `Outbeat-<version>-windows-x64-setup.exe` from the [latest release](../../releases/latest) and run it. The installer is unsigned, so Edge or Windows may warn first: see [installation step 1](#installation).
+- **Windows releases are paused.** [Outbeat 0.3.2](https://github.com/eye1/ai-garmin-trainer/releases/tag/v0.3.2) is the last Windows 11 x64 version and will not receive updates or fixes.
 
 Then follow the [installation steps](#installation).
 
@@ -53,7 +53,7 @@ It is an independent app, not an interface to Garmin Coach or Garmin's suggested
 
 You need:
 
-- an Apple Silicon Mac (the build targets macOS 12 or later; that minimum is not tested certification) or a Windows 11 x64 PC;
+- an Apple Silicon Mac (the build targets macOS 12 or later; that minimum is not tested certification), or a Windows 11 x64 PC for 0.3.2 only;
 - a Garmin Connect account with data from a Garmin device;
 - one AI model provider from the [table below](#choose-a-model).
 
@@ -66,7 +66,7 @@ You need:
 
      [`install.sh`](install.sh) downloads the [latest release](../../releases/latest), verifies its published checksum and copies the app to Applications. It needs no `sudo` and does not touch your data. To install the DMG by hand instead, see the [release guide](docs/release.md).
 
-   - **Windows 11:** download `Outbeat-<version>-windows-x64-setup.exe` from the [latest release](../../releases/latest) and run it. It installs for your user only, without administrator rights, and needs the Microsoft Edge WebView2 Runtime that Windows 11 includes. Because the installer is unsigned, Edge may say it "isn't commonly downloaded" and offer only Delete: open the arrow next to **Delete** and choose **Keep anyway**. If Windows then shows "Windows protected your PC", choose **More info**, then **Run anyway**. Never turn off Windows protection to get past these warnings. [Windows notes](docs/windows.md)
+   - **Windows 11 (0.3.2 only):** download `Outbeat-0.3.2-windows-x64-setup.exe` from [Outbeat 0.3.2](https://github.com/eye1/ai-garmin-trainer/releases/tag/v0.3.2) and run it. It installs for your user only, without administrator rights, and needs the Microsoft Edge WebView2 Runtime that Windows 11 includes. Because the installer is unsigned, Edge may say it "isn't commonly downloaded" and offer only Delete: open the arrow next to **Delete** and choose **Keep anyway**. If Windows then shows "Windows protected your PC", choose **More info**, then **Run anyway**. Never turn off Windows protection to get past these warnings. [Windows notes](docs/windows.md)
 
 2. **Open the app:** from Applications on a Mac, or from the Start menu on Windows.
 3. **Follow the first-run Settings.** Create a new database, then add a model provider. [Settings](docs/settings.md#first-run-and-settings) explains each step.
@@ -91,7 +91,7 @@ There is no default model and no automatic fallback. How well the trainer works 
 
 ### Upgrading
 
-There is no auto-update. Quit the app, then install the new release the same way: on a Mac run the install command again, on Windows run the new installer over the old one. Either way the app is replaced and your data is kept. Keep the previous installer and a copy of your settings if you may want to go back. The app is named Outbeat; versions up to 0.1.6 were named _AI Trainer for Garmin Connect_ (up to 0.1.4, _Garmin Trainer_). On a Mac, the installer removes those earlier apps after installing Outbeat, which uses the same data and settings; remove the old Dock pin or Login Item once. Upgrading from the old _Garmin Trainer_ Windows program is not supported. A copy installed by hand is not replaced automatically: do not run both names together. See [installing a release](docs/release.md#installing-a-published-release--only-after-an-actual-authorized-release).
+There is no auto-update. On a Mac, quit the app and run the install command again. It replaces the app and keeps your data. Keep the previous installer and a copy of your settings if you may want to go back. There are no Windows updates beyond 0.3.2. The app is named Outbeat; versions up to 0.1.6 were named _AI Trainer for Garmin Connect_ (up to 0.1.4, _Garmin Trainer_). On a Mac, the installer removes those earlier apps after installing Outbeat, which uses the same data and settings; remove the old Dock pin or Login Item once. Upgrading from the old _Garmin Trainer_ Windows program is not supported. A copy installed by hand is not replaced automatically: do not run both names together. See [installing a release](docs/release.md#installing-a-published-release--only-after-an-actual-authorized-release).
 
 When a new version needs a newer database format, it backs up your database and upgrades it at the next start; you do nothing. The backup stays in the `backups` folder beside the database until you delete it. Older app versions can't open an upgraded database; the release notes say when the format changes. [Database upgrades](docs/desktop.md#schema-upgrades)
 
@@ -149,7 +149,7 @@ Run the app only for yourself on your own computer. It has no sign-in, and other
 ## Status and limits
 
 - **Early software.** Version 0.x, built by one developer.
-- **Apple Silicon Macs and Windows 11 x64.** Every release includes both. The Windows installer is checked automatically on Windows 11 and Windows Server 2025 before release; Windows 10 and Windows on ARM are not supported. See [Windows limits](docs/windows.md).
+- **Platform availability.** New releases are for Apple Silicon Macs only. Windows releases are paused; see [Windows limits](docs/windows.md) for what was tested and what is not supported.
 - **Unsigned.** The downloads are not signed or notarized, so macOS and Windows SmartScreen may warn before the first start.
 - **Garmin's Personal API is new.** It may change, keys can expire or be revoked, and its rate limits are not fully documented. [Garmin access risk](docs/garmin-risk.md)
 - **Personal use only.** Garmin offers the Personal API to individuals for their own data. Hosting this app for other people or sharing a key is not supported.
@@ -170,7 +170,7 @@ npm run desktop:build
 open 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Outbeat.app'
 ```
 
-On Windows, build on a Windows 11 x64 PC: see [Windows build](docs/windows.md#build-from-source-windows-x64-host).
+For development on a Windows 11 x64 PC, see [building from source on Windows](docs/windows.md#build-from-source-windows-x64-host). These builds are not published.
 
 Configure the app in Settings. [Desktop](docs/desktop.md) covers the build, private storage and recovery, and how to [use an existing database](docs/desktop.md#explicit-private-state-adoption).
 
