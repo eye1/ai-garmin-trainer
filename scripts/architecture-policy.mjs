@@ -64,7 +64,6 @@ export const capabilityOwners = {
         "Upgrades an older database in place and verifies its backup.",
       "lib/db/writer-ownership.ts":
         "Holds the OS-released database writer lock.",
-      "lib/diagnostics/doctor.ts": "Probes database health during maintenance.",
       "lib/ai/analytics/sqlite-execution.ts":
         "Opens the bounded analytics reader.",
       "lib/ai/analytics/recipe-execution.ts":
@@ -113,7 +112,6 @@ export const capabilityOwners = {
     packagePattern: /^(?:node:)?child_process$/,
     owners: {
       "lib/db/writer-ownership.ts": "Checks for competing database writers.",
-      "lib/diagnostics/doctor.ts": "Runs local maintenance probes.",
       "lib/ai/analytics/recipe-execution.ts":
         "Launches the isolated analytics recipe process.",
     },
@@ -130,8 +128,6 @@ export const capabilityOwners = {
         "Writes, verifies and publishes the backup before a schema upgrade.",
       "lib/db/writer-ownership.ts":
         "Opens and checks files for exclusive database writer ownership.",
-      "lib/diagnostics/doctor.ts":
-        "Checks whether the configured database exists.",
       "lib/diagnostics/failure-log.ts":
         "Opens and rotates the optional private failure log.",
       "lib/local-data/activity-image-renderer.ts":
@@ -167,8 +163,6 @@ export const capabilityOwners = {
     owners: {
       "lib/env.ts": "Loads and validates runtime configuration.",
       "lib/db/connection.ts": "Honors desktop database startup mode.",
-      "lib/diagnostics/doctor.ts":
-        "Inspects the maintenance command environment.",
       "lib/diagnostics/failure-log.ts":
         "Resolves the optional diagnostics directory.",
       "lib/garmin/composition.ts": "Selects desktop Garmin startup behavior.",

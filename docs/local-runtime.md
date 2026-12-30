@@ -18,7 +18,7 @@ DEEPSEEK_MODEL=deepseek-flash
 
 Legacy auto is DeepSeek-first/OpenAI-by-key, not failure recovery. One-time compatibility captures exact determinable intent; explicit missing-key intent remains unavailable. Never track credentials. OpenAI Luna uses Responses, no Chat Completions/model/reasoning/retry fallback. Shared summary/title selection is independent of Trainer chat.
 
-Doctor/live acknowledgment proves configuration/activation, not funding/entitlement/tools. Before replacing a working provider, validate exact-model coaching/SQL/math/gaps on owned loopback copies; retain working choice if unverified. [Save uncertainty](desktop.md#save-and-live-activation) requires reconciliation, not primary/unrelated process restart. Rollback only relevant inputs, preserving credentials; no schema/back-sync needed. Provider aliases do not guarantee backend revision/future availability.
+Live acknowledgment proves activation, not funding/entitlement/tools. Before replacing a working provider, validate exact-model coaching/SQL/math/gaps on owned loopback copies; retain working choice if unverified. [Save uncertainty](desktop.md#save-and-live-activation) requires reconciliation, not primary/unrelated process restart. Rollback only relevant inputs, preserving credentials; no schema/back-sync needed. Provider aliases do not guarantee backend revision/future availability.
 
 ## ChatGPT subscription
 
@@ -59,13 +59,13 @@ Historical observations remain in Git/PRs. Variable analytical paths confound wh
 
 Explicit catalog/key only; maintenance names AI_PROVIDER=openrouter/OPENROUTER_API_KEY/OPENROUTER_MODEL are not desktop env input. Initial `nvidia/nemotron-3.5-lightning:free` uses fixed HTTPS chat-completions route at openrouter.ai/api/v1. Auto ignores its key; absent/placeholder/failure never substitutes paid provider/model. Saved choice changes only by explicit replacement.
 
-Review privacy/routing before transmitting bounded chat/Garmin context. Free availability/rates/tools vary; doctor is configuration only. Repeated readonly calls may exhaust budget and return truthful fallback—smoke is no reliability guarantee. Validate bounded owned request, keep temporary config ignored and retire test keys/restore choice.
+Review privacy/routing before transmitting bounded chat/Garmin context. Free availability, rates and tool support vary. Repeated readonly calls may exhaust budget and return truthful fallback—smoke is no reliability guarantee. Validate bounded owned request, keep temporary config ignored and retire test keys/restore choice.
 
 ## Anthropic API (Console key and plan credits)
 
 Explicit catalog/key only: add literal Claude model IDs under **Anthropic API** in native Settings and enter one shared key. Maintenance names AI_PROVIDER=anthropic/ANTHROPIC_API_KEY/ANTHROPIC_MODEL are not desktop env input. Requests use the Messages API at the fixed `https://api.anthropic.com` endpoint with the chosen model and the trainer's guarded tools. Auto ignores the key; a missing, placeholder or failing key never substitutes another provider or model. Saved choice changes only by explicit replacement. Trainer chat and the independent memory/title model can use it. Activity images and conversation replay are not supported for Claude.
 
-**Key and credits.** Create an API key in the [Claude Console](https://console.anthropic.com/). A Claude **Max, Ultra or Team** plan includes monthly API credits for the Console organization linked to the plan on claude.ai; every key from that organization draws on them first. Pro, Free and Enterprise plans are not eligible. Once credits run out, requests fail until the next cycle unless the organization has bought credits or enabled auto-reload; the app then shows a credits-exhausted message and does not retry elsewhere. The app cannot see the key's organization, balance or plan entitlement; check them in the Console. Doctor reports only that a key is present and that remote availability is not probed.
+**Key and credits.** Create an API key in the [Claude Console](https://console.anthropic.com/). A Claude **Max, Ultra or Team** plan includes monthly API credits for the Console organization linked to the plan on claude.ai; every key from that organization draws on them first. Pro, Free and Enterprise plans are not eligible. Once credits run out, requests fail until the next cycle unless the organization has bought credits or enabled auto-reload; the app then shows a credits-exhausted message and does not retry elsewhere. The app cannot see the key's organization, balance or plan entitlement; check them in the Console.
 
 **Caching.** One cache breakpoint covers the tool definitions and stable coaching policy, so later turns reuse that prefix at reduced cost; token diagnostics show cache reads/writes. Below the model's minimum cacheable size the request still works, uncached.
 
@@ -73,7 +73,7 @@ Explicit catalog/key only: add literal Claude model IDs under **Anthropic API** 
 
 ## Local desktop mode
 
-[Desktop](desktop.md) owns immutable bundle, selected-DB admission/descendant lifetime and existing-data recovery. No source bootstrap/browser-selection import/Ollama management. Quit before separately approved migration; doctor/status are readonly.
+[Desktop](desktop.md) owns immutable bundle, selected-DB admission/descendant lifetime and existing-data recovery. No source bootstrap/browser-selection import/Ollama management. Ordinary startup [backs up and upgrades a supported older database](desktop.md#schema-upgrades). `db:migrate` is a manual maintenance command; `db:status` is read-only.
 
 ## Native development and restart
 
@@ -83,4 +83,4 @@ npm run desktop:build
 open 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Outbeat.app'
 ```
 
-Quit before rebuilt reopen; config-only startup changes need reopen, not rebuild. No browser mode/port override/listener scanner/service-killing fallback. Manage Ollama independently, e.g. `OLLAMA_HOST=http://127.0.0.1:11434 ollama serve`. Doctor probes the configured Ollama chat model over loopback. Inspect ownership/other consumers before stopping external services.
+Quit before rebuilt reopen; config-only startup changes need reopen, not rebuild. No browser mode/port override/listener scanner/service-killing fallback. Manage Ollama independently, e.g. `OLLAMA_HOST=http://127.0.0.1:11434 ollama serve`. Inspect ownership/other consumers before stopping external services.

@@ -50,7 +50,6 @@ it("sends one cache breakpoint on the stable policy with tools and maps cache us
   const selection = selectedModel();
   expect(selection).toMatchObject({
     provider: "anthropic",
-    selectionMode: "explicit",
     modelName: MODEL,
   });
   const result = await createTrainerGeneration(selection.model)({

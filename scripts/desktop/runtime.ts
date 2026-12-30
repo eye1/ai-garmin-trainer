@@ -216,7 +216,6 @@ async function main(): Promise<void> {
   if (!address || typeof address === "string")
     throw new Error("No owned listener.");
   origin = `http://127.0.0.1:${address.port}`;
-  process.env.NEXT_PUBLIC_APP_URL = origin;
   initializeLiveConfiguration(nonce);
   stage = "database-ownership";
   const summary = await fetch(`${origin}/api/summary`, {

@@ -241,7 +241,7 @@ impl Service {
                     Some("database") => "Outbeat couldn't open your database. Check that the file and its folder can be read and written, then reopen.",
                     Some("database-ownership") => "Database writer admission refused. Quit the other backend and inspect the exact lease/open-file owner; never steal a live lease.",
                     Some("resources") => "Packaged resources failed. Rebuild the desktop resources and verify bundled Node/SQLite; do not install/sign to bypass this error.",
-                    _ => "Local backend startup refused. Check source doctor/status and owned listener readiness; no unrelated service was loaded.",
+                    _ => "Outbeat couldn't start its local service. Quit Outbeat, then open it again.",
                 });
             }
             service.port = message

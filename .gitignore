@@ -10,7 +10,6 @@ out/
 # Local environment and secrets
 .env
 .env.*
-!.env.example
 *.local
 
 # Local data and connector token state

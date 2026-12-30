@@ -180,7 +180,6 @@ describe("desktop editable settings", () => {
     for (const excluded of [
       ...SECRET_SLOTS,
       "NODE_OPTIONS",
-      "NEXT_PUBLIC_APP_URL",
       "GARMIN_MCP_ARGS",
       "TRAINER_DESKTOP_NONCE",
       "GARMIN_MCP_TRANSPORT",

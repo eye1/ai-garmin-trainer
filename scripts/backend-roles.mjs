@@ -175,7 +175,7 @@ const groups = [
       "accepted-failure-reasons",
     ],
   ],
-  ["diagnostics", "adapter", "lib/diagnostics", ["doctor", "failure-log"]],
+  ["diagnostics", "adapter", "lib/diagnostics", ["failure-log"]],
   ["transport", "adapter", "lib", ["stream-cleanup"]],
   [
     "garmin",

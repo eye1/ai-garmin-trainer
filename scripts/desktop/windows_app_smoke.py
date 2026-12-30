@@ -100,7 +100,7 @@ def startup_diagnostic(root, launch, exit_code):
         b'The data upgrade was interrupted. Your data is safe; reopen Outbeat to finish it.': 'upgrade-interrupted',
         b'Database writer admission refused. Quit the other backend and inspect the exact lease/open-file owner; never steal a live lease.': 'backend-writer',
         b'Packaged resources failed. Rebuild the desktop resources and verify bundled Node/SQLite; do not install/sign to bypass this error.': 'backend-resources',
-        b'Local backend startup refused. Check source doctor/status and owned listener readiness; no unrelated service was loaded.': 'backend-refused',
+        b"Outbeat couldn't start its local service. Quit Outbeat, then open it again.": 'backend-refused',
         b'Cannot create desktop window.': 'desktop-window',
         b'Isolated result capability unavailable': 'result-capability',
     }

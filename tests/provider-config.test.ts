@@ -1,279 +1,147 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  aiProviderStatus,
-  isLoopbackAiBaseUrl,
-  selectedModel,
-} from "../src/lib/ai/providers";
-import { getOptionalEnv, hasConfiguredSecret } from "../src/lib/env";
+import { describe, expect, it } from "vitest";
+import { selectedModel } from "../src/lib/ai/providers";
+import { getOptionalEnv } from "../src/lib/env";
 
 function env(input: Record<string, string | undefined>) {
   return getOptionalEnv({
-    NEXT_PUBLIC_APP_URL: "http://localhost:3000",
     DATABASE_PATH: "./test.sqlite",
     GARMIN_HISTORY_START_DATE: "2024-01-01",
     ...input,
   });
 }
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+const bothCloudKeys = {
+  DEEPSEEK_API_KEY: "sentinel-deepseek-key",
+  OPENAI_API_KEY: "sentinel-openai-key",
+  AI_MODEL: "custom-openai-model",
+  DEEPSEEK_MODEL: "custom-deepseek-model",
+};
+
+const explicitProviders = {
+  OPENROUTER_API_KEY: "sentinel-router-key",
+  ANTHROPIC_API_KEY: "sk-ant-sentinel",
+};
+
+const modelCases = [
+  [
+    "defaults to DeepSeek",
+    {
+      DEEPSEEK_API_KEY: "ds-live-test-key",
+      OPENAI_API_KEY: "replace-with-openai-key",
+    },
+    "deepseek",
+    "deepseek-flash",
+  ],
+  [
+    "falls back to OpenAI when DeepSeek is unavailable",
+    {
+      DEEPSEEK_API_KEY: "replace-with-deepseek-key",
+      OPENAI_API_KEY: "sk-live-openai-key",
+    },
+    "openai",
+    "gpt-6-luna",
+  ],
+  [
+    "keeps DeepSeek first with both keys",
+    bothCloudKeys,
+    "deepseek",
+    "custom-deepseek-model",
+  ],
+  [
+    "honors explicit DeepSeek",
+    { ...bothCloudKeys, AI_PROVIDER: "deepseek" },
+    "deepseek",
+    "custom-deepseek-model",
+  ],
+  [
+    "honors explicit OpenAI",
+    { ...bothCloudKeys, AI_PROVIDER: "openai" },
+    "openai",
+    "custom-openai-model",
+  ],
+  [
+    "selects OpenRouter explicitly",
+    { ...explicitProviders, AI_PROVIDER: "openrouter" },
+    "openrouter",
+    "nvidia/nemotron-3.5-lightning:free",
+  ],
+  [
+    "selects the explicit Anthropic model",
+    {
+      ...explicitProviders,
+      AI_PROVIDER: "anthropic",
+      ANTHROPIC_MODEL: "claude-literal",
+    },
+    "anthropic",
+    "claude-literal",
+  ],
+  [
+    "ignores both explicit-only keys when DeepSeek is configured",
+    { ...explicitProviders, DEEPSEEK_API_KEY: bothCloudKeys.DEEPSEEK_API_KEY },
+    "deepseek",
+    "deepseek-flash",
+  ],
+  [
+    "ignores both explicit-only keys when falling back to OpenAI",
+    { ...explicitProviders, OPENAI_API_KEY: bothCloudKeys.OPENAI_API_KEY },
+    "openai",
+    "gpt-6-luna",
+  ],
+  [
+    "accepts explicit Ollama with local defaults and no cloud key",
+    { AI_PROVIDER: "ollama" },
+    "ollama",
+    "qwen3.5:4b",
+  ],
+] as const;
 
 describe("AI provider selection", () => {
-  it("defaults to DeepSeek when a valid DeepSeek key is configured", () => {
-    const status = aiProviderStatus(
-      env({ DEEPSEEK_API_KEY: "ds-live-test-key" }),
-    );
-
-    expect(status).toMatchObject({
-      requested: "auto",
-      selected: "deepseek",
-      selectionMode: "default",
-      modelName: "deepseek-flash",
-    });
+  it.each(modelCases)("%s", (_label, input, provider, modelName) => {
+    expect(selectedModel(env(input))).toMatchObject({ provider, modelName });
   });
 
-  it("falls back to OpenAI in auto mode when DeepSeek is unavailable", () => {
-    const status = aiProviderStatus(
-      env({
-        DEEPSEEK_API_KEY: "replace-with-deepseek-key",
-        OPENAI_API_KEY: "sk-live-openai-key",
-      }),
-    );
-
-    expect(status).toMatchObject({
-      requested: "auto",
-      selected: "openai",
-      selectionMode: "fallback",
-      modelName: "gpt-6-luna",
-      deepseekKeyConfigured: false,
-      openaiKeyConfigured: true,
-    });
-  });
-
-  it("keeps DeepSeek first with both keys and preserves independent model overrides", () => {
-    const both = {
-      DEEPSEEK_API_KEY: "sentinel-deepseek-key",
-      OPENAI_API_KEY: "sentinel-openai-key",
-      AI_MODEL: "custom-openai-model",
-      DEEPSEEK_MODEL: "custom-deepseek-model",
-    };
-    expect(aiProviderStatus(env(both))).toMatchObject({
-      selected: "deepseek",
-      modelName: "custom-deepseek-model",
-    });
-    const status = aiProviderStatus(env({ ...both, AI_PROVIDER: "openai" }));
-    expect(status).toMatchObject({
-      selected: "openai",
-      modelName: "custom-openai-model",
-      selectionMode: "explicit",
-    });
-    expect(JSON.stringify(status)).not.toContain("sentinel-");
-  });
-
-  it("fails closed for explicit OpenAI and keeps chat on that selection", () => {
-    vi.stubEnv("AI_PROVIDER", "openai");
-    vi.stubEnv("AI_MODEL", "gpt-6-luna");
-    vi.stubEnv("DEEPSEEK_API_KEY", "sentinel-deepseek-key");
-    vi.stubEnv("OPENAI_API_KEY", "replace-with-openai-key");
-    expect(aiProviderStatus(getOptionalEnv())).toMatchObject({
-      selected: null,
-      failureClass: "provider.missing_openai_key",
-    });
-    expect(() => selectedModel()).toThrow(/OPENAI_API_KEY/);
-    vi.stubEnv("OPENAI_API_KEY", "sentinel-openai-key");
-    expect(selectedModel()).toMatchObject({
-      provider: "openai",
-      modelName: "gpt-6-luna",
-      selectionMode: "explicit",
-    });
-  });
-
-  it("honors explicit provider overrides without silently falling through", () => {
-    const status = aiProviderStatus(
-      env({
-        AI_PROVIDER: "deepseek",
-        DEEPSEEK_API_KEY: "replace-with-deepseek-key",
-        OPENAI_API_KEY: "sk-live-openai-key",
-      }),
-    );
-
-    expect(status.selected).toBeNull();
-    expect(status.failureClass).toBe("provider.missing_deepseek_key");
-    expect(status.remediation).toMatch(/remove AI_PROVIDER=deepseek/);
-  });
-
-  it("reports an actionable no-provider state when keys are missing or placeholders", () => {
-    const status = aiProviderStatus(
-      env({
-        DEEPSEEK_API_KEY: "replace-with-deepseek-key",
-        OPENAI_API_KEY: "replace-with-openai-key",
-      }),
-    );
-
-    expect(status.selected).toBeNull();
-    expect(status.failureClass).toBe("provider.no_configured_key");
-    expect(status.remediation).toMatch(
-      /placeholder example values are ignored/,
-    );
-    expect(hasConfiguredSecret("replace-with-openai-key")).toBe(false);
-  });
-
-  it("selects OpenRouter only explicitly and rejects missing or placeholder keys", () => {
-    expect(env({}).OPENROUTER_MODEL).toBe("nvidia/nemotron-3.5-lightning:free");
-    expect(() => env({ OPENROUTER_MODEL: "   " })).toThrow();
-    const status = aiProviderStatus(
-      env({
-        AI_PROVIDER: "openrouter",
-        OPENROUTER_API_KEY: "sentinel-router-key",
-      }),
-    );
-    expect(status).toMatchObject({
-      selected: "openrouter",
-      selectionMode: "explicit",
-      modelName: "nvidia/nemotron-3.5-lightning:free",
-      openrouterKeyConfigured: true,
-    });
-    expect(JSON.stringify(status)).not.toContain("sentinel-router-key");
-    for (const key of [undefined, "", "   ", "replace-with-openrouter-key"]) {
-      expect(
-        aiProviderStatus(
-          env({
-            AI_PROVIDER: "openrouter",
-            OPENROUTER_API_KEY: key,
-            DEEPSEEK_API_KEY: "ds-configured",
-          }),
-        ),
-      ).toMatchObject({
-        selected: null,
-        failureClass: "provider.missing_openrouter_key",
-        openrouterKeyConfigured: false,
-      });
-    }
-    expect(
-      aiProviderStatus(env({ OPENROUTER_API_KEY: "sentinel-router-key" }))
-        .selected,
-    ).toBeNull();
-    expect(
-      aiProviderStatus(
-        env({
-          OPENROUTER_API_KEY: "sentinel-router-key",
-          DEEPSEEK_API_KEY: "ds-configured",
-        }),
-      ).selected,
-    ).toBe("deepseek");
-    expect(
-      aiProviderStatus(
-        env({
-          OPENROUTER_API_KEY: "sentinel-router-key",
-          OPENAI_API_KEY: "sk-configured",
-        }),
-      ).selected,
-    ).toBe("openai");
-  });
-
-  it("selects Anthropic only explicitly with the catalog-projected model", () => {
-    const status = aiProviderStatus(
-      env({
-        AI_PROVIDER: "anthropic",
-        ANTHROPIC_API_KEY: "sk-ant-sentinel",
+  it.each([
+    ["deepseek", "DEEPSEEK_API_KEY"],
+    ["openai", "OPENAI_API_KEY"],
+    ["openrouter", "OPENROUTER_API_KEY"],
+    ["anthropic", "ANTHROPIC_API_KEY"],
+  ])("fails closed for explicit %s with no usable key", (provider, keySlot) => {
+    for (const key of [undefined, "", "   ", `replace-with-${provider}-key`]) {
+      const config = env({
+        ...bothCloudKeys,
+        ...explicitProviders,
+        AI_PROVIDER: provider,
         ANTHROPIC_MODEL: "claude-literal",
-      }),
-    );
-    expect(status).toMatchObject({
-      selected: "anthropic",
-      selectionMode: "explicit",
-      modelName: "claude-literal",
-      anthropicKeyConfigured: true,
-    });
-    expect(JSON.stringify(status)).not.toContain("sk-ant-sentinel");
-    for (const key of [undefined, "", "   ", "replace-with-anthropic-key"]) {
-      expect(
-        aiProviderStatus(
-          env({
-            AI_PROVIDER: "anthropic",
-            ANTHROPIC_API_KEY: key,
-            ANTHROPIC_MODEL: "claude-literal",
-            DEEPSEEK_API_KEY: "ds-configured",
-          }),
-        ),
-      ).toMatchObject({
-        selected: null,
-        failureClass: "provider.missing_anthropic_key",
-        anthropicKeyConfigured: false,
+        [keySlot]: key,
       });
+      expect(() => selectedModel(config)).toThrow(keySlot);
     }
-    expect(
-      aiProviderStatus(
-        env({
-          ANTHROPIC_API_KEY: "sk-ant-sentinel",
-          ANTHROPIC_MODEL: "claude-literal",
-        }),
-      ).selected,
-    ).toBeNull();
-    expect(
-      aiProviderStatus(
-        env({
-          ANTHROPIC_API_KEY: "sk-ant-sentinel",
-          OPENAI_API_KEY: "sk-configured",
-        }),
-      ).selected,
-    ).toBe("openai");
-    expect(() => env({ ANTHROPIC_MODEL: "   " })).toThrow();
-  });
-  it("refuses an OpenRouter placeholder without falling back", () => {
-    vi.stubEnv("AI_PROVIDER", "openrouter");
-    vi.stubEnv("OPENROUTER_API_KEY", "sentinel-router-key");
-    vi.stubEnv("OPENAI_API_KEY", "sentinel-openai-key");
-    vi.stubEnv("DEEPSEEK_API_KEY", "sentinel-deepseek-key");
-    vi.stubEnv("OPENROUTER_API_KEY", "replace-with-openrouter-key");
-    expect(() => selectedModel()).toThrow(/OPENROUTER_API_KEY/);
   });
 
-  it("accepts explicit Ollama chat with local defaults and no cloud key", () => {
-    const status = aiProviderStatus(env({ AI_PROVIDER: "ollama" }));
-
-    expect(status).toMatchObject({
-      requested: "ollama",
-      selected: "ollama",
-      selectionMode: "explicit",
-      modelName: "qwen3.5:4b",
-      deepseekKeyConfigured: false,
-      openaiKeyConfigured: false,
-      ollamaBaseUrlLoopback: true,
-      failureClass: null,
+  it("reports an actionable no-provider state in auto mode", () => {
+    const config = env({
+      ...explicitProviders,
+      DEEPSEEK_API_KEY: "replace-with-deepseek-key",
+      OPENAI_API_KEY: "replace-with-openai-key",
     });
-    expect(isLoopbackAiBaseUrl("http://127.0.0.1:11434/v1")).toBe(true);
+    expect(() => selectedModel(config)).toThrow(/placeholder/);
   });
 
-  it("rejects explicit Ollama chat configured with a non-loopback endpoint", () => {
-    const status = aiProviderStatus(
-      env({
-        AI_PROVIDER: "ollama",
-        OLLAMA_BASE_URL: "https://example.com:11434/v1",
-      }),
+  it("rejects explicit Ollama with a non-loopback endpoint without echoing it", () => {
+    const config = env({
+      ...bothCloudKeys,
+      AI_PROVIDER: "ollama",
+      OLLAMA_BASE_URL: "https://example.com:11434/v1",
+    });
+    expect(() => selectedModel(config)).toThrow(
+      /^(?!.*example\.com).*OLLAMA_BASE_URL.*loopback/,
     );
-
-    expect(status.selected).toBeNull();
-    expect(status).toMatchObject({
-      failureClass: "provider.ollama_non_loopback",
-      ollamaBaseUrlLoopback: false,
-    });
-    expect(JSON.stringify(status)).not.toContain("https://example.com");
   });
 
-  it("constructs the explicit Ollama chat model through the trainer-chat selector", () => {
-    vi.stubEnv("AI_PROVIDER", "ollama");
-    vi.stubEnv("OLLAMA_MODEL", "qwen3.5:4b");
-    vi.stubEnv("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1");
-
-    const selection = selectedModel();
-
-    expect(selection).toMatchObject({
-      provider: "ollama",
-      selectionMode: "explicit",
-      modelName: "qwen3.5:4b",
-    });
-    expect(selection.model).toBeTruthy();
-  });
+  it.each(["OPENROUTER_MODEL", "ANTHROPIC_MODEL"])(
+    "rejects blank %s",
+    (field) => {
+      expect(() => env({ [field]: "   " })).toThrow();
+    },
+  );
 });

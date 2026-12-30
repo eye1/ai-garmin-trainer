@@ -32,4 +32,4 @@ Earlier builds used an unofficial connector with saved token files. On upgrade, 
 
 ## Maintenance CLIs
 
-The non-serving source CLIs (`doctor`, `db:status`, `db:migrate`) never read native Settings, the Garmin key or token files and never contact Garmin. There is no terminal Garmin sign-in command.
+The non-serving source CLIs (`db:status`, `db:migrate`) never read native Settings, the Garmin key or token files and never contact Garmin. There is no terminal Garmin sign-in command.

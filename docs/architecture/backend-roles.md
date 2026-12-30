@@ -6,7 +6,7 @@ Part of [architecture](../architecture.md).
 
 [`scripts/backend-roles.mjs`](../../scripts/backend-roles.mjs) is the per-file feature/layer inventory; do not maintain a parallel file list here. [Guardrails](../project-guardrails.md#featurelayer-ownership-runtime-and-erased-contracts) owns allowed edges, erased contracts and checker limitations. Folder names confer no exemption.
 
-Feature applications consume plain contracts/ports; adapters supply capabilities; composition binds them; HTTP invokes composition, not concrete infrastructure. Follow the relevant [area guide](../architecture.md#area-guides) for Chat/AI, Garmin, analytics/local-data, personalization and plans. Operational auth/migration/status/doctor scripts are outer entrypoints, not domain services.
+Feature applications consume plain contracts/ports; adapters supply capabilities; composition binds them; HTTP invokes composition, not concrete infrastructure. Follow the relevant [area guide](../architecture.md#area-guides) for Chat/AI, Garmin, analytics/local-data, personalization and plans. Operational auth/migration/status scripts are outer entrypoints, not domain services.
 
 Composition binds functions **without opening resources at import time**. Lifetimes:
 
