@@ -1,7 +1,7 @@
 [
   {
     "key": "DATABASE_PATH",
-    "label": "SQLite database path — new destination or existing compatible file",
+    "label": "Database file",
     "type": "path"
   },
   {
@@ -49,7 +49,7 @@
   },
   {
     "key": "OLLAMA_BASE_URL",
-    "label": "Local Ollama chat endpoint",
+    "label": "Ollama address",
     "default": "http://127.0.0.1:11434/v1",
     "advanced": true
   },

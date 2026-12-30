@@ -132,15 +132,15 @@
       otherValidationBlocked,
       documentVisible: document.visibilityState === "visible",
       formConnected: byId("settings")?.isConnected === true,
-      saveRejected: status.includes("Your other edits are still in the form."),
+      saveRejected: status.includes("Your changes are still here"),
       settingsUnavailable:
         refusedV1() ||
         status.startsWith("Outbeat couldn't read your saved settings."),
       commandPermissionDenied: status.includes("not allowed"),
       commandArgumentsInvalid: status.startsWith("invalid args"),
       savedForNextLaunch: [
-        "Settings committed. Quit and reopen to apply; the running backend is unchanged.",
-        "Settings committed. Live fields applied for subsequent operations; captured work is unchanged. Other saved settings are pending explicit quit/reopen.",
+        "Settings saved. Quit and reopen Outbeat to apply your other changes.",
+        "Settings saved. Changes that don't need a restart apply to new work. Quit and reopen Outbeat to apply your other changes.",
       ].includes(status),
       privateControlsAbsent: [
         "GARMIN_MCP_TOKEN_DIR",
@@ -545,7 +545,7 @@
               label,
               staticCopy(
                 "history-help",
-                "Limits older exploration, not latest sync. Off allows automatic discovery; a limit does not prove remote coverage. Save, then quit and reopen to apply.",
+                "Limits only how far back older history is imported, not the latest sync. Off lets Outbeat find how far back to go. Save, then quit and reopen to apply.",
               ),
             ];
             if (
@@ -600,7 +600,7 @@
               ),
               staticCopy(
                 "memory-size-help",
-                "Aim for 1,000–20,000 Unicode characters of generated text, not a maximum. Separately saved preferences do not count toward this target.",
+                "Aim for 1,000–20,000 characters of generated text, not a maximum. Separately saved preferences do not count toward this target.",
               ),
               staticCopy(
                 "memory-off-help",
@@ -613,7 +613,7 @@
                 byId("SUMMARY_MODEL").value !== "gpt-6-luna" ||
                 bind.childElementCount ||
                 bind.textContent.replace(/\s+/g, " ").trim() !==
-                  "Use this catalog entry on Save"
+                  "Use this model on Save"
               )
                 throw Error("Unknown explicit binding control");
               labels.push(bind);
@@ -626,7 +626,7 @@
             if (
               !draft ||
               draft.childElementCount ||
-              !/^Draft: (On|Off)\. Saved startup setting: (On|Off)\. (Unsaved changes\. )?Save, then quit and reopen to apply memory changes\.$/.test(
+              !/^Selected: (On|Off)\. Saved: (On|Off)\. (Unsaved changes\. )?Save, then quit and reopen to apply memory changes\.$/.test(
                 draft.textContent,
               )
             )

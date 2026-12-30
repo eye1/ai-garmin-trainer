@@ -110,7 +110,7 @@ impl Catalog {
             .map(|default| !ids.contains(default))
             .unwrap_or(false)
         {
-            return Err("Choose an existing default entry or explicitly clear the default.");
+            return Err("Choose a default model from your list, or none.");
         }
         Ok(())
     }

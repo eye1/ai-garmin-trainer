@@ -98,7 +98,7 @@ function renderKey(slot) {
     (slot === GARMIN_SLOT || slot === MAPBOX_SLOT ? busy : catalogLocked()) ||
     !state?.available;
   byId(`${slot}-status`).textContent = !state?.available
-    ? "Unavailable — reload before editing"
+    ? "Unavailable — reopen Settings"
     : state.intent === "replace"
       ? "Replacement pending Save"
       : state.intent === "clear"
@@ -295,7 +295,7 @@ function updateChatgptModelControls() {
     label.hidden = Boolean(added);
     label.querySelector(".chatgpt-model-note").textContent = added
       ? saved?.id === added.id
-        ? "Saved in catalog"
+        ? "Already in your list"
         : "Added — Save pending"
       : saved
         ? "Removed — Save pending"
@@ -316,7 +316,7 @@ function updateChatgptModelControls() {
       : "Select all";
   byId("chatgpt-model-selection").textContent =
     selected.length > remaining
-      ? `${selected.length} selected to add; only ${remaining} catalog slots available. Deselect models before adding; nothing will be added partially.`
+      ? `${selected.length} selected, but only ${remaining} more fit in your model list. Deselect some first.`
       : `${selected.length} selected to add${inputs.length ? "" : " — refresh models to load available choices"}.`;
   byId("catalog-chatgpt-add").textContent = selected.length
     ? `Add selected (${selected.length})`
@@ -332,25 +332,25 @@ let chatgptSwitchChoices = null;
 const NEW_CHATGPT_ACCOUNT = "new-account";
 function modelRefreshBlock(connection) {
   if (chatgptAuthorizing) return "Sign-in is in progress.";
-  if (chatgptPending) return "A ChatGPT operation is in progress.";
-  if (busy) return "Wait for the current Settings operation.";
+  if (chatgptPending) return "Outbeat is still working with ChatGPT.";
+  if (busy) return "Wait for Settings to finish.";
   if (chatgptContext === null || connection?.state === "unavailable")
     return "Connection status unavailable. Reopen Settings.";
   if (chatgptSwitchChoices !== null || chatgptConnections.length > 1)
-    return "Finish choosing the active connection.";
+    return "Choose which ChatGPT account to use first.";
   if (!connection) return "Connect a ChatGPT account first.";
   if (
     connection.state === "reconnect-required" ||
     connection.state === "disconnected"
   )
-    return "Reconnect the saved registration.";
-  if (!connection.planEnabled) return "Enable plan permission first.";
+    return "Reconnect your ChatGPT account first.";
+  if (!connection.planEnabled) return "Click Enable plan use first.";
   return null;
 }
 function modelDiscoveryMessage(result, connection, connectMessage) {
   const discovery = result?.discovery;
   if (!discovery || connection?.models.length !== discovery.count)
-    return "Model list could not be verified. Reopen Settings before trying again.";
+    return "Outbeat couldn't check the model list. Reopen Settings before trying again.";
   const { count, changed } = discovery;
   const newCount = connection.models.filter(
     (model) =>
@@ -364,9 +364,9 @@ function modelDiscoveryMessage(result, connection, connectMessage) {
   const listed = `${count} ${count === 1 ? "model" : "models"}`;
   const outcome =
     count === 0
-      ? "ChatGPT returned no listable models."
+      ? "ChatGPT has no models to add."
       : newCount === 0
-        ? `ChatGPT listed ${listed}; all are already in your catalog.`
+        ? `ChatGPT listed ${listed}; all are already in your model list.`
         : `ChatGPT listed ${listed}; ${newCount} new to add.`;
   return [
     outcome,
@@ -493,12 +493,12 @@ function renderChatgpt(message) {
       : switching
         ? input.value === NEW_CHATGPT_ACCOUNT
           ? "This creates a connected app. To reconnect, choose a saved connection instead. Existing access stays active until sign-in succeeds."
-          : "Continue privately in your browser to reuse this saved connection. Local labels do not identify remote app entries."
+          : "Continue in your browser to sign in to this saved connection."
         : reconcile
-          ? "Choose one connection to keep active. Other records remain private for recovery; existing model choices will not switch accounts."
+          ? "Choose one account to use. The others are kept, and models you added stay with their account."
           : connection
-            ? `${connection.label} — ${connection.state === "connected" ? (connection.planEnabled ? "plan permission enabled" : "signed in; plan permission required") : connection.state === "identity-only" ? "signed in; plan permission required" : connection.state === "reconnect-required" ? "reconnect required" : connection.state === "unavailable" ? "connection state unavailable; reload before retry" : "disconnected"}.`
-            : "Choose a saved registration or continue in your system browser.");
+            ? `${connection.label} — ${connection.state === "connected" ? (connection.planEnabled ? "plan use enabled" : "signed in; click Enable plan use") : connection.state === "identity-only" ? "signed in; click Enable plan use" : connection.state === "reconnect-required" ? "reconnect required" : connection.state === "unavailable" ? "status unavailable; reopen Settings" : "disconnected"}.`
+            : "Not connected.");
   byId("chatgpt-connect").hidden =
     reconcile || Boolean(connection && connection.state === "connected");
   updateChatgptModelControls();
@@ -544,7 +544,7 @@ async function refreshChatgpt() {
     chatgptConnections = [];
     chatgptSwitchChoices = null;
     renderChatgpt(
-      "Connection status unavailable. Reload before choosing a registration; no paid fallback.",
+      "Outbeat couldn't check your ChatGPT connection. Reopen Settings. Outbeat didn't switch providers.",
     );
     return false;
   }
@@ -564,7 +564,7 @@ async function beginChatgptSwitch() {
     renderChatgpt();
   } catch {
     message =
-      "Saved connection choices unavailable. Reload before switching; no new registration was started.";
+      "Outbeat couldn't load your saved accounts. Reopen Settings before switching. No new sign-in was started.";
   } finally {
     if (epoch === settingsEpoch) {
       chatgptPending = false;
@@ -599,10 +599,10 @@ async function chatgptOperation(operation, connectMessage = "") {
   setBusy(true);
   renderChatgpt(
     authorizing
-      ? "Complete sign-in privately in your system browser. This attempt expires in three minutes."
+      ? "Finish signing in through your browser within three minutes."
       : loadingModels
         ? [connectMessage, "Loading ChatGPT models…"].filter(Boolean).join(" ")
-        : "Updating the selected ChatGPT registration…",
+        : "Updating your ChatGPT connection…",
   );
   let message;
   let connectedRegistration = null;
@@ -671,7 +671,7 @@ async function chatgptOperation(operation, connectMessage = "") {
         if (authorizing && connectedRegistration && !shouldLoad) {
           const reason =
             modelRefreshBlock(connection) ??
-            "Reopen Settings to read the saved connection.";
+            "Reopen Settings to check the connection.";
           message += ` Models not loaded. ${reason}`;
         }
         renderChatgpt(
@@ -715,7 +715,7 @@ async function dismissChatgptWelcome() {
     if (epoch !== settingsEpoch) return;
     chatgptWelcomeRegistration = null;
     byId("chatgpt-status").textContent =
-      "Disclosure acknowledgment was not saved. Retry or reopen Settings.";
+      "Outbeat couldn't remember that you saw this message. Try again or reopen Settings.";
     if (selectedChatgpt()?.id === id) showChatgptWelcome(selectedChatgpt());
   }
 }
@@ -866,7 +866,7 @@ function renderSummaryModels(
     });
   }
   if (!choices.some((choice) => choice.value === value)) {
-    const unavailableLabel = "Unavailable saved choice — reselect explicitly";
+    const unavailableLabel = "Saved model unavailable — choose another";
     let label = unavailableLabel;
     if (value === "gpt-6-luna") label = "OpenAI / gpt-6-luna — fixed model";
     else {
@@ -878,7 +878,7 @@ function renderSummaryModels(
           typeof saved.modelId === "string" &&
           saved.modelId.length <= 256
         )
-          label = `${providers[saved.provider]} / ${saved.modelId} — unavailable; reselect explicitly`;
+          label = `${providers[saved.provider]} / ${saved.modelId} — unavailable; choose another`;
       } catch {
         label = unavailableLabel;
       }
@@ -929,7 +929,7 @@ function renderCatalog() {
             account.textContent =
               chatgptConnections.find(
                 (connection) => connection.id === entry.registrationId,
-              )?.label ?? "Unavailable saved registration";
+              )?.label ?? "Account unavailable";
             wrapper.append(account);
           }
           input.setAttribute("aria-describedby", `${entry.id}-error`);
@@ -968,7 +968,7 @@ function renderCatalog() {
             ? byId(`${neighbor.id}-modelId`)
             : byId(`catalog-${provider}-add`)
           ).focus();
-          status.textContent = `${context} removed from draft; saved settings unchanged.`;
+          status.textContent = `${context} removed. Not saved yet.`;
         });
         actions.append(remove);
         row.append(actions);
@@ -1012,7 +1012,7 @@ for (const provider of Object.keys(providers)) {
       catalog.entries.push(...entries);
       renderCatalog();
       byId(`${entries[0].id}-modelId`).focus();
-      status.textContent = `${entries.length} ChatGPT models added to draft; Save settings to apply.`;
+      status.textContent = `${entries.length} ChatGPT models added. Save settings to keep them.`;
       return;
     }
     const entry = { id: `entry_${crypto.randomUUID()}`, provider, modelId: "" };
@@ -1052,8 +1052,8 @@ function renderMemory() {
     ([key, value]) => byId(key).value !== value,
   );
   byId("memory-draft").textContent = firstRun
-    ? `Draft: ${on ? "On" : "Off"}. Finish applies these settings.`
-    : `Draft: ${on ? "On" : "Off"}. Saved startup setting: ${savedMemory.SUMMARY_ENABLED === "true" ? "On" : "Off"}. ${changed ? "Unsaved changes. " : ""}Save, then quit and reopen to apply memory changes.`;
+    ? `Memory: ${on ? "On" : "Off"}. Finish applies this.`
+    : `Selected: ${on ? "On" : "Off"}. Saved: ${savedMemory.SUMMARY_ENABLED === "true" ? "On" : "Off"}. ${changed ? "Unsaved changes. " : ""}Save, then quit and reopen to apply memory changes.`;
 }
 
 function fieldValues() {
@@ -1123,7 +1123,7 @@ function renderStep() {
   byId("save").hidden = wizard && step !== 3;
   byId("save").textContent = wizard
     ? onboarding?.settingsCommitted
-      ? "Retry opening saved Trainer"
+      ? "Try opening Trainer again"
       : "Finish and open Trainer"
     : "Save settings";
   byId("memory-section").hidden = wizard && step !== 3;
@@ -1133,8 +1133,12 @@ function renderStep() {
   byId("map-section").hidden = wizard;
   renderMemory();
   renderHistory();
+  const alreadySaved = [
+    onboarding?.databaseCommitted && "database",
+    onboarding?.settingsCommitted && "settings",
+  ].filter(Boolean);
   byId("review-summary").textContent =
-    `${byId("database-selection").value === "create-new" ? "Create new" : "Use existing"} database. Chat catalog: ${catalog.entries.length} entries (choose a model explicitly in Trainer). Garmin: ${garminDraftSummary()}. Memory: ${byId("SUMMARY_ENABLED").value === "true" ? "On" : "Off"}. Database committed: ${Boolean(onboarding?.databaseCommitted)}. Settings committed: ${Boolean(onboarding?.settingsCommitted)}.`;
+    `${byId("database-selection").value === "create-new" ? "New" : "Existing"} database. Chat models: ${catalog.entries.length} (choose one in Trainer). Garmin: ${garminDraftSummary()}. Memory: ${byId("SUMMARY_ENABLED").value === "true" ? "On" : "Off"}.${alreadySaved.length ? ` Already saved: ${alreadySaved.join(" and ")}.` : ""}`;
 }
 function garminDraft() {
   const state = keyStates.get(GARMIN_SLOT);
@@ -1250,7 +1254,7 @@ async function refresh() {
       ) {
         const option = document.createElement("option");
         option.value = value;
-        option.textContent = "Unsupported saved value — change explicitly";
+        option.textContent = "Saved value not supported — choose another";
         input.append(option);
       }
       input.value = value;
@@ -1276,9 +1280,11 @@ async function refresh() {
     renderStep();
     renderConnection();
     status.textContent = firstRun
-      ? "First run: choose new or existing data, configure a provider, connect Garmin, then Finish and open Trainer."
+      ? "Choose your data, add a chat model, connect Garmin, then click Finish and open Trainer."
       : saved.saved
-        ? `Saved settings loaded; keys are masked. ${saved.activation || "Live status unknown; no automatic retry."}`
+        ? ["Saved settings loaded. Keys are hidden.", saved.activation]
+            .filter(Boolean)
+            .join(" ")
         : "Outbeat couldn't open the saved settings. It won't replace them. Keep the file and try the version of Outbeat that last saved it.";
     showChatgptWelcome();
     return true;
@@ -1384,7 +1390,8 @@ function createField(field) {
         const selected = await invoke("choose_path", { kind: field.type });
         if (selected) input.value = selected;
       } catch {
-        status.textContent = "Path selection unavailable. No settings changed.";
+        status.textContent =
+          "Outbeat couldn't open the file chooser. Nothing changed.";
       }
     });
     parent.append(button);
@@ -1536,8 +1543,8 @@ byId("settings").addEventListener("submit", async (event) => {
   status.textContent = checking
     ? busyCopy
     : firstRun
-      ? "Checking local setup… Cancel retains already committed outputs."
-      : "Validating settings…";
+      ? "Setting up… If you cancel, anything already saved is kept."
+      : "Checking settings…";
   if (checking) {
     byId("save").textContent = busyCopy;
     byId("review-garmin").hidden = ordinarySave;
@@ -1573,8 +1580,7 @@ byId("settings").addEventListener("submit", async (event) => {
       },
     );
     const refreshed = await refresh();
-    const message =
-      result?.message ?? "Setup settled; saved settings reloaded.";
+    const message = result?.message ?? "Setup finished.";
     if (refreshed) {
       status.textContent = message;
       showRestart = ordinarySave && result.restartRequired === true;
@@ -1614,10 +1620,10 @@ byId("settings").addEventListener("submit", async (event) => {
         (typeof error === "string"
           ? error
           : "Outbeat couldn't confirm which settings were saved or took effect. Check your settings before changing them again.") +
-        " Your other edits are still in the form. Review the error and re-enter any keys you changed. " +
+        " Your changes are still here; re-enter any keys." +
         (unknownOutcome
-          ? "Outbeat couldn't reload Settings. Quit and reopen before saving again."
-          : "Saved settings were reloaded. Outbeat didn't try to save again.");
+          ? " Outbeat couldn't reload Settings. Quit and reopen before saving again."
+          : "");
     }
   } finally {
     for (const slot of slots) if (keys[slot].value) keys[slot].value = "";
@@ -1664,8 +1670,8 @@ byId("next").addEventListener("click", () => {
 byId("database-selection").addEventListener("change", () => {
   status.textContent =
     byId("database-selection").value === "create-new"
-      ? "Create new never overwrites an existing file, sidecar or writer lease. A custom destination needs an existing owner-private parent."
-      : "Select an existing Outbeat database. An older one is backed up and upgraded; missing or unsupported files are refused, never initialized.";
+      ? "A new database never replaces an existing file. A custom location needs an existing folder only your account can access."
+      : "Choose your Outbeat database. An older one is backed up and upgraded. Outbeat won't use a missing or unsupported file or create one in its place.";
 });
 byId("cancel").addEventListener("click", async () => {
   if (chatgptPending) {
@@ -1688,8 +1694,8 @@ byId("cancel").addEventListener("click", async () => {
   }
   if (busy && (firstRun || garminCheckPending)) {
     status.textContent = firstRun
-      ? "Cancellation requested. Wait for the operation to settle; committed database/settings remain saved."
-      : "Cancellation requested. Wait for Save to settle.";
+      ? "Cancelling… Anything already saved is kept."
+      : "Cancelling… Wait for Save to finish.";
     try {
       await invoke("cancel_onboarding", { id: onboarding?.id });
     } catch {
@@ -1705,8 +1711,7 @@ byId("cancel").addEventListener("click", async () => {
   setBusy(false);
   step = 0;
   renderStep();
-  status.textContent =
-    "Edits cancelled. Saved settings and current backend unchanged; any independently committed database is retained.";
+  status.textContent = `Edits cancelled. Your saved settings are unchanged.${onboarding?.databaseCommitted ? " The new database is kept." : ""}`;
   if (!firstRun && !savePending && !garminRequiredAtLaunch)
     await closeSettings();
 });

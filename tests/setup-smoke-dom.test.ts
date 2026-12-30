@@ -78,7 +78,7 @@ beforeEach(async () => {
     if (command === "save_settings")
       return {
         message:
-          "Settings committed. Live fields applied for subsequent operations; captured work is unchanged.",
+          "Settings saved. Changes that don't need a restart apply to new work.",
         restartRequired: false,
       };
     return "";
@@ -406,7 +406,7 @@ it.each(["configured", "not configured"])(
     controller.__trainerSetupSmoke("cancel");
     await waitFor(() =>
       expect(select.selectedOptions[0].textContent).toContain(
-        "unavailable; reselect explicitly",
+        "unavailable; choose another",
       ),
     );
     expect(select.value).toBe(saved);
@@ -551,7 +551,7 @@ async function openRestart(warning: string | null = null, restart = true) {
     command === "save_settings"
       ? {
           message:
-            "Settings committed. Live fields applied for subsequent operations; captured work is unchanged.",
+            "Settings saved. Changes that don't need a restart apply to new work.",
           restartRequired: restart,
           warning,
         }

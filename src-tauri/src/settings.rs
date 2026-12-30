@@ -56,13 +56,13 @@ fn refuse_retired_edits(fields: &BTreeMap<String, String>) -> Result<(), &'stati
         .keys()
         .any(|key| RETIRED_GARMIN_FIELDS.contains(&key.as_str()))
     {
-        return Err("Retired Garmin connector settings cannot be edited.");
+        return Err("Old Garmin settings can't be changed. Reopen Settings.");
     }
     if fields
         .keys()
         .any(|key| RETIRED_MEMORY_FIELDS.contains(&key.as_str()))
     {
-        return Err("Retired memory settings cannot be edited.");
+        return Err("Old memory settings can't be changed. Reopen Settings.");
     }
     Ok(())
 }
@@ -407,9 +407,9 @@ fn encode(settings: &Settings) -> Result<Vec<u8>, &'static str> {
 pub const DURABILITY_UNCERTAIN: &str = " Outbeat couldn't confirm the settings were saved safely. Quit and reopen to check before trying again. Older settings files were kept.";
 fn message(durable: bool, fresh: bool) -> String {
     let state = if fresh {
-        "First-run settings committed."
+        "Setup saved."
     } else {
-        "Settings committed."
+        "Settings saved."
     };
     format!("{state}{}", if durable { "" } else { DURABILITY_UNCERTAIN })
 }
@@ -551,7 +551,7 @@ fn save_inner(path: &Path, input: SaveInput, fresh: bool) -> Result<SavedCommit,
             "{}{}",
             message(durable, fresh),
             if migrating {
-                " Catalog migration committed; original v2 retained unchanged."
+                " Your model list was moved to the new format. Your earlier settings file is kept."
             } else {
                 ""
             }
@@ -759,9 +759,10 @@ pub fn validate(
     resources: &Path,
     fields: &BTreeMap<String, String>,
 ) -> Result<(BTreeMap<String, String>, bool), &'static str> {
-    let mut input = serde_json::to_vec(fields).map_err(|_| "Invalid settings.")?;
+    let mut input = serde_json::to_vec(fields)
+        .map_err(|_| "Outbeat couldn't use these settings. Review your changes.")?;
     if input.len() > 96 * 1024 {
-        return Err("Settings too large.");
+        return Err("Your settings are too large to save. Shorten unusually long entries.");
     }
     input.push(b'\n');
     let runtime = crate::process_tree::runtime_directory(resources);
@@ -1189,15 +1190,15 @@ mod tests {
     }
     #[test]
     fn save_result_separates_fixed_warnings_without_changing_message() {
-        let applied = " Live fields applied for subsequent operations; captured work is unchanged.";
-        let pending = " Other saved settings are pending explicit quit/reopen.";
+        let applied = " Changes that don't need a restart apply to new work.";
+        let pending = " Quit and reopen Outbeat to apply your other changes.";
         let clean = save_result(
-            "Settings committed.".into(),
+            "Settings saved.".into(),
             true,
             false,
             &[(applied, false), ("", true), ("", true)],
         );
-        assert_eq!(clean.message, format!("Settings committed.{applied}"));
+        assert_eq!(clean.message, format!("Settings saved.{applied}"));
         assert_eq!(clean.warning, None);
         let warned = save_result(
             message(false, false),
@@ -1207,7 +1208,7 @@ mod tests {
         );
         assert_eq!(
             warned.message,
-            format!("Settings committed.{DURABILITY_UNCERTAIN}{applied}{pending}")
+            format!("Settings saved.{DURABILITY_UNCERTAIN}{applied}{pending}")
         );
         assert_eq!(
             warned.warning.as_deref(),
@@ -1223,7 +1224,7 @@ mod tests {
         let root = root();
         let path = selected(&root);
         let message = save_new(&path, input(&path, BTreeMap::new(), replacement())).unwrap();
-        assert!(message.contains("committed"));
+        assert_eq!(message, "Setup saved.");
         assert!(!message.contains("Quit"));
         let original = private_store::read(&path).unwrap();
         assert!(save_new(&path, input(&path, BTreeMap::new(), BTreeMap::new())).is_err());
@@ -1358,11 +1359,11 @@ mod tests {
                 );
                 assert_eq!(
                     preview(&requested).unwrap_err(),
-                    "Retired memory settings cannot be edited."
+                    "Old memory settings can't be changed. Reopen Settings."
                 );
                 assert_eq!(
                     save(&path, requested).unwrap_err(),
-                    "Retired memory settings cannot be edited."
+                    "Old memory settings can't be changed. Reopen Settings."
                 );
             }
             assert_eq!(private_store::read(&path).unwrap(), bytes);
